@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sheet.schema.json",
+  "title": "sheet.json — a Sheet's shape: its tabs and columns",
+  "description": "Marks a package as a Sheet. Its cells aren't in this file: each row is a row of the package's store at <tab id>/<row id> (sheet-row.schema.json); a package carries them as rows.json. The shape is also kept as the row sheet/shape, which changes with the cells in one go: sheet.json is the shape as of the version. A Sheet's files are sheet.json and rows.json (and an ignored index.html). Up to 25,000 rows across tabs.",
+  "type": "object",
+  "required": ["tabs"],
+  "properties": {
+    "locale": { "description": "How numbers and dates are read and shown. Default en-US.", "type": "string", "pattern": "^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8}){0,3}$" },
+    "timeZone": { "description": "IANA zone for NOW() and TODAY().", "type": "string", "pattern": "^[A-Za-z0-9_+/-]{1,60}$" },
+    "tabs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/tab" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+    "hue": { "enum": ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] },
+    "tab": {
+      "type": "object",
+      "required": ["id", "name", "columns"],
+      "properties": {
+        "id": { "description": "Not \"sheet\", which the shape row uses.", "allOf": [{ "$ref": "#/$defs/id" }], "not": { "const": "sheet" } },
+        "name": { "description": "1–100 characters, none of [ ] * ? : \\ /, unique in the sheet (case ignored).", "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^\\[\\]*?:\\\\/]+$" },
+        "columns": {
+          "description": "In order: the first is A. Cells name columns by id, so moving one rewrites nothing.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 702,
+          "items": { "$ref": "#/$defs/column" }
+        },
+        "frozen": {
+          "type": "object",
+          "properties": {
+            "rows": { "type": "integer", "minimum": 0, "maximum": 50 },
+            "columns": { "type": "integer", "minimum": 0, "maximum": 20 }
+          }
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "width": { "description": "px. Default 120.", "type": "integer", "minimum": 8, "maximum": 2000 },
+        "type": { "description": "What its cells under a header hold. None: whatever is typed.", "enum": ["text", "number", "checkbox", "dropdown", "date", "time", "dateTime", "person"] },
+        "options": {
+          "description": "A dropdown's options, 1–100, labels unique (case ignored).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "required": ["label"],
+            "properties": {
+              "label": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "color": { "anyOf": [{ "$ref": "#/$defs/hue" }, { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }] }
+            },
+            "additionalProperties": false
+          }
+        },
+        "several": { "description": "A dropdown cell may hold several options.", "type": "boolean" },
+        "format": { "description": "A number or date pattern: \"$#,##0.00\", \"0%\", \"yyyy-mm-dd\".", "type": "string", "minLength": 1, "maxLength": 100 }
+      },
+      "if": { "properties": { "type": { "const": "dropdown" } }, "required": ["type"] },
+      "then": { "required": ["options"] }
+    }
+  }
+}

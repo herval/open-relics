@@ -1,0 +1,228 @@
+#!/usr/bin/env node
+// Validates Open Relics packages: the marker file against its schema, the manifest, rows.json, comments.json,
+// and what a schema alone can't say (the files a marker names are there, a deck's slides are one <section> each, a
+// query's $names have rules, the package's paths and size).
+//
+//   node scripts/validate.mjs                 every folder under examples/
+//   node scripts/validate.mjs path/to/pkg …   those packages
+//
+// Needs Ajv 8 (JSON Schema 2020-12): from this folder's node_modules, or AJV_PATH pointing at ajv/dist/2020.js.
+
+import { createRequire } from "node:module";
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { join, relative, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+const ajvAt = [process.env.AJV_PATH, "ajv/dist/2020"].filter(Boolean);
+let Ajv2020;
+for (const p of ajvAt) {
+  try {
+    Ajv2020 = require(p);
+    break;
+  } catch {}
+}
+if (!Ajv2020) {
+  console.error("Ajv 8 not found: run npm install, or set AJV_PATH to ajv/dist/2020.js.");
+  process.exit(2);
+}
+Ajv2020 = Ajv2020.default || Ajv2020;
+
+const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, strictTypes: false, strictTuples: false, allowUnionTypes: true });
+ajv.addFormat("uri", /^[a-z][a-z0-9+.-]*:\S+$/i);
+ajv.addFormat("date-time", (s) => /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(s) && !Number.isNaN(Date.parse(s)));
+const schemaDir = join(root, "schemas");
+for (const f of readdirSync(schemaDir).filter((f) => f.endsWith(".schema.json"))) ajv.addSchema(JSON.parse(readFileSync(join(schemaDir, f), "utf8")));
+const check = (id, value) => {
+  const v = ajv.getSchema(id);
+  if (!v) throw new Error(`no schema ${id}`);
+  return v(value) ? [] : v.errors.map((e) => `${e.instancePath || "/"} ${e.message}${e.params?.allowedValues ? ` (${e.params.allowedValues.join(", ")})` : ""}`);
+};
+
+const MARKERS = [
+  ["canvas.json", "canvas"],
+  ["deck.json", "slides"],
+  ["sheet.json", "sheet"],
+  ["board.json", "whiteboard"],
+  ["dashboard.json", "dashboard"],
+  ["doc.md", "doc"],
+];
+const FILES_MAX = 512;
+const BYTES_MAX = 48 * 1024 * 1024;
+
+function filesOf(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const name of readdirSync(d)) {
+      const p = join(d, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else out.push(relative(dir, p).split("\\").join("/"));
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+function validate(dir) {
+  const problems = [];
+  const files = filesOf(dir);
+  const has = (p) => files.includes(p);
+  const text = (p) => readFileSync(join(dir, p), "utf8");
+  const json = (p) => {
+    try {
+      return JSON.parse(text(p));
+    } catch (e) {
+      problems.push(`${p}: not JSON (${e.message})`);
+      return undefined;
+    }
+  };
+  const against = (p, id, value = json(p)) => {
+    if (value !== undefined) for (const e of check(id, value)) problems.push(`${p}${e.startsWith("/") ? e : ` ${e}`}`);
+    return value;
+  };
+
+  // The package: its paths and size.
+  let bytes = 0;
+  for (const p of files) {
+    bytes += statSync(join(dir, p)).size;
+    if (p.split("/").some((s) => s.startsWith(".") || s === "node_modules")) problems.push(`${p}: no dotfiles, dot-folders or node_modules in a package`);
+  }
+  if (files.length > FILES_MAX) problems.push(`${files.length} files: ${FILES_MAX} at most`);
+  if (bytes > BYTES_MAX) problems.push(`${bytes} bytes: 48 MB at most`);
+
+  const type = MARKERS.find(([m]) => has(m))?.[1] ?? "app";
+  for (const m of ["relic.json", "agentbook.json"]) if (has(m)) against(m, "relic.schema.json");
+  if (has("comments.json")) against("comments.json", "comments.schema.json");
+
+  if (type === "app") {
+    if (!has("index.html")) problems.push("an app has an index.html");
+    if (has("rows.json")) against("rows.json", "rows.schema.json");
+  }
+
+  if (type === "canvas") {
+    const c = against("canvas.json", "canvas.schema.json");
+    const boards = c ? (Array.isArray(c.artboards) ? c.artboards.map((b) => b.file) : Object.keys(c.boards || {})) : [];
+    for (const f of boards) if (!has(f)) problems.push(`canvas.json names ${f}, which isn't in the package`);
+    for (const f of c?.order || []) if (!boards.includes(f)) problems.push(`canvas.json's order names ${f}, which isn't a board`);
+  }
+
+  if (type === "slides") {
+    const d = against("deck.json", "deck.schema.json");
+    const ids = files.map((p) => /^slides\/([A-Za-z0-9_-]{1,64})\.html$/.exec(p)?.[1]).filter(Boolean);
+    for (const p of files) if (/^slides\/.*\.html?$/.test(p) && !/^slides\/[A-Za-z0-9_-]{1,64}\.html$/.test(p)) problems.push(`${p}: a slide is slides/<id>.html, the id letters, digits, _ and -`);
+    for (const id of d?.order || []) if (!ids.includes(id)) problems.push(`deck.json's order names ${id}, with no slides/${id}.html`);
+    if (!ids.length) problems.push("a deck needs a slide");
+    if (ids.length > 500) problems.push(`${ids.length} slides: 500 at most`);
+    for (const id of ids) {
+      const html = text(`slides/${id}.html`).replace(/<x-embed\b[\s\S]*?<\/x-embed>/gi, "").replace(/<!--[\s\S]*?-->/g, "");
+      const sections = [...html.matchAll(/<section\b([^>]*)>/gi)];
+      if (sections.length !== 1) problems.push(`slides/${id}.html has ${sections.length} <section>s: one, and nothing around it`);
+      else if (!new RegExp(`\\bid=["']${id}["']`).test(sections[0][1])) problems.push(`slides/${id}.html: its <section> has id="${id}"`);
+      if (/<script\b/i.test(html)) problems.push(`slides/${id}.html: a slide runs no script`);
+    }
+  }
+
+  if (type === "sheet") {
+    const s = against("sheet.json", "sheet.schema.json");
+    const other = files.filter((p) => !["sheet.json", "rows.json", "index.html", "relic.json", "agentbook.json", "comments.json"].includes(p));
+    if (other.length) problems.push(`a Sheet's files are sheet.json and rows.json, not ${other.join(", ")}`);
+    if (s && has("rows.json")) {
+      const rows = against("rows.json", "sheet-row.schema.json#/$defs/rowsFile");
+      const names = new Set();
+      for (const t of s.tabs || []) {
+        if (names.has(String(t.name).toLowerCase())) problems.push(`sheet.json: two tabs are called "${t.name}"`);
+        names.add(String(t.name).toLowerCase());
+      }
+      let n = 0;
+      for (const [tab, list] of Object.entries(rows || {})) {
+        const t = s.tabs.find((x) => x.id === tab);
+        if (!t) {
+          problems.push(`rows.json has rows for "${tab}", which is no tab of sheet.json`);
+          continue;
+        }
+        const cols = new Set(t.columns.map((c) => c.id));
+        list.forEach((r, i) => {
+          n++;
+          for (const c of Object.keys(r.cells || {})) if (!cols.has(c)) problems.push(`rows.json, ${t.name}, row ${i + 1}: no column "${c}"`);
+        });
+      }
+      if (n > 25000) problems.push(`${n} rows: 25,000 at most`);
+    }
+  }
+
+  if (type === "whiteboard") {
+    const b = against("board.json", "board.schema.json");
+    const rows = has("rows.json") ? against("rows.json", "rows.schema.json") : {};
+    const elements = Object.entries(rows || {}).filter(([p]) => p.startsWith("elements/"));
+    if (elements.length > 3000) problems.push(`${elements.length} elements: 3,000 at most`);
+    const ids = new Set(elements.map(([p]) => p.slice("elements/".length)));
+    for (const [p, el] of elements) {
+      for (const e of check("board-element.schema.json", el)) problems.push(`rows.json ${p}${e.startsWith("/") ? e : ` ${e}`}`);
+      if (el.type === "arrow") for (const end of [el.from, el.to]) if (typeof end === "string" && !ids.has(end)) problems.push(`rows.json ${p}: joins ${end}, which isn't an element`);
+      if (el.type === "image" && /^\/?_blob\//.test(el.src) && !files.some((f) => f.startsWith(el.src.replace(/^\//, "")))) problems.push(`rows.json ${p}: ${el.src} isn't among the package's files`);
+    }
+    if (rows?.["board/pages"]) for (const e of check("board.schema.json#/$defs/pages", rows["board/pages"])) problems.push(`rows.json board/pages${e}`);
+    for (const id of b?.order || []) if (!ids.has(id)) problems.push(`board.json's order names ${id}, which isn't an element`);
+    const size = Buffer.byteLength(JSON.stringify(rows || {}));
+    if (size > 3.5 * 1024 * 1024) problems.push(`rows of ${size} bytes: 3.5 MB at most`);
+  }
+
+  if (type === "dashboard") {
+    const d = against("dashboard.json", "dashboard.schema.json");
+    if (d) {
+      const layout = d.layout || (d.panels ? "grid" : "html");
+      if (layout === "html" && !has("index.html")) problems.push("an html dashboard has an index.html, its page");
+      if (layout === "grid" && !Array.isArray(d.panels)) problems.push("a grid dashboard has panels");
+      const params = d.params || {};
+      for (const [id, ds] of Object.entries(d.datasets || {})) {
+        const s = ds.source || {};
+        const path = s.kind === "file" ? s.path : ds.saved?.path;
+        if (path && !has(path)) problems.push(`dashboard.json: datasets.${id} names ${path}, which isn't in the package`);
+        if (s.kind === "query") {
+          const said = [s.text, s.formula, ...Object.values(s.queries || {})].filter(Boolean).join(" ");
+          const used = [...new Set([...said.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]))].filter((n) => !["from", "to", "interval"].includes(n));
+          for (const n of used) {
+            const r = s.rules?.[n];
+            const pins = (x) => (x?.items ? pins(x.items) : !!(x && (x.enum || x.pattern || ["number", "integer", "boolean"].includes(x.type))));
+            if (!pins(r)) problems.push(`datasets.${id}: its query uses $${n}, so source.rules.${n} pins what it may be (enum, pattern, or a number's type)`);
+            if (!(n in params)) problems.push(`datasets.${id}: its query uses $${n}, so params.${n} gives its first value`);
+            else if (r?.enum && !r.enum.includes(params[n])) problems.push(`params.${n} begins as ${JSON.stringify(params[n])}, which datasets.${id}'s rule doesn't allow`);
+          }
+        }
+      }
+      if (params.range != null && !/^(15m|1h|4h|12h|24h|2d|7d|30d|90d)$/.test(params.range) && !/^[\dTZ:.+-]+\/[\dTZ:.+-]+$/.test(params.range)) problems.push(`params.range is a time range: 7d, or two dates with / between`);
+      const panelIds = new Set();
+      for (const p of d.panels || []) {
+        if (panelIds.has(p.id)) problems.push(`panels: two have the id ${p.id}`);
+        panelIds.add(p.id);
+        if (p.dataset && !d.datasets?.[p.dataset]) problems.push(`panels.${p.id}: no dataset ${p.dataset}`);
+      }
+    }
+  }
+
+  if (type === "doc") {
+    const d = has("doc.json") ? against("doc.json", "doc.schema.json") : null;
+    for (const t of d?.tabs || []) if (!has(t.file)) problems.push(`doc.json's tab ${t.id} names ${t.file}, which isn't in the package`);
+    for (const m of text("doc.md").matchAll(/\]\((files\/[^)\s]+)\)/g)) if (!has(decodeURIComponent(m[1]))) problems.push(`doc.md names ${m[1]}, which isn't in the package`);
+  }
+
+  return { type, files: files.length, problems };
+}
+
+const dirs = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync(join(root, "examples")).map((d) => join(root, "examples", d)).filter((d) => statSync(d).isDirectory());
+let failed = 0;
+for (const dir of dirs) {
+  if (!existsSync(dir)) {
+    console.log(`✗ ${dir}: not there`);
+    failed++;
+    continue;
+  }
+  const { type, files, problems } = validate(dir);
+  const name = relative(process.cwd(), dir) || dir;
+  console.log(`${problems.length ? "✗" : "✓"} ${name} — ${type}, ${files} file${files === 1 ? "" : "s"}`);
+  for (const p of problems) console.log(`    ${p}`);
+  if (problems.length) failed++;
+}
+console.log(failed ? `\n${failed} of ${dirs.length} packages have problems.` : `\nAll ${dirs.length} packages are valid.`);
+process.exit(failed ? 1 : 0);

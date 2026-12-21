@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "widget.schema.json",
+  "title": "A widget on a grid dashboard (a panel)",
+  "description": "A widget has saved data, or a query (inline, or a dataset by name) whose answer the host turns into data of its type for each viewer's filters and range. The grid is 12 columns wide. A widget's data is up to 200 KB as JSON.",
+  "type": "object",
+  "required": ["id", "type"],
+  "properties": {
+    "id": { "description": "A filter widget's id is the name of the filter (param) it sets.", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,60}$" },
+    "type": { "enum": ["metric", "chart", "table", "list", "tasks", "note", "doc", "link", "options", "diagram", "html", "filter"] },
+    "title": { "type": "string", "maxLength": 120 },
+    "width": { "description": "quarter 3, third 4, half 6, two-thirds 8, full 12 columns. Default by type.", "enum": ["quarter", "third", "half", "two-thirds", "full"] },
+    "stack": { "description": "Widgets with the same stack share one cell, one above the other.", "type": ["string", "null"] },
+    "data": { "description": "Saved data, by type ($defs). Empty when a query fills it.", "type": "object" },
+    "dataset": { "description": "A dataset of dashboard.json, by id, whose answer fills it.", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "query": { "$ref": "#/$defs/query" },
+    "shape": { "$ref": "#/$defs/shape" },
+    "thresholds": {
+      "description": "A metric or a chart is warn at or past warn, bad at or past bad (in the direction its good says).",
+      "type": "object",
+      "properties": { "warn": { "type": "number" }, "bad": { "type": "number" } }
+    },
+    "markers": { "description": "A query whose answers are moments drawn on a chart.", "$ref": "#/$defs/query" }
+  },
+  "not": { "required": ["dataset", "query"] },
+  "allOf": [
+    { "if": { "properties": { "type": { "const": "metric" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/metric" } } } },
+    { "if": { "properties": { "type": { "const": "chart" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/chart" } } } },
+    { "if": { "properties": { "type": { "const": "table" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/table" } } } },
+    { "if": { "properties": { "type": { "const": "list" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/list" } } } },
+    { "if": { "properties": { "type": { "const": "tasks" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/tasks" } } } },
+    { "if": { "properties": { "type": { "enum": ["note", "doc"] } } }, "then": { "properties": { "data": { "$ref": "#/$defs/markdown" } } } },
+    { "if": { "properties": { "type": { "const": "link" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/link" } } } },
+    { "if": { "properties": { "type": { "const": "options" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/options" } } } },
+    { "if": { "properties": { "type": { "const": "diagram" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/diagram" } } } },
+    { "if": { "properties": { "type": { "const": "html" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/html" } } } },
+    { "if": { "properties": { "type": { "const": "filter" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/filter" } } } }
+  ],
+  "$defs": {
+    "text": { "type": ["string", "number"] },
+    "status": { "enum": ["ok", "warn", "bad", "idle"] },
+    "numbers": { "type": "array", "maxItems": 400, "items": { "type": ["number", "null"] } },
+    "cell": {
+      "description": "Text, a number, a status with words, or a meter 0–100.",
+      "anyOf": [
+        { "type": ["string", "number", "null"] },
+        { "type": "object", "properties": { "status": { "$ref": "#/$defs/status" }, "text": { "$ref": "#/$defs/text" } }, "additionalProperties": false },
+        { "type": "object", "required": ["meter"], "properties": { "meter": { "type": "number", "minimum": 0, "maximum": 100 } }, "additionalProperties": false }
+      ]
+    },
+    "follows": {
+      "description": "How saved data follows the page's filters: where the picked value is in it, by filter id (match), or what it shows for each value (per).",
+      "properties": {
+        "match": { "type": "object", "additionalProperties": { "type": "string" } },
+        "per": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "object" } } }
+      }
+    },
+    "metric": {
+      "allOf": [{ "$ref": "#/$defs/follows" }],
+      "type": "object",
+      "properties": {
+        "value": { "anyOf": [{ "$ref": "#/$defs/text" }, { "type": "null" }] },
+        "unit": { "$ref": "#/$defs/text" },
+        "change": { "description": "'+8%'", "$ref": "#/$defs/text" },
+        "good": { "description": "Which way is good.", "enum": ["up", "down"] },
+        "vs": { "description": "'since yesterday'", "$ref": "#/$defs/text" },
+        "status": { "anyOf": [{ "$ref": "#/$defs/status" }, { "type": "object", "required": ["status"], "properties": { "status": { "$ref": "#/$defs/status" }, "text": { "type": "string" } } }] },
+        "series": { "description": "A sparkline.", "$ref": "#/$defs/numbers" }
+      }
+    },
+    "chart": {
+      "allOf": [{ "$ref": "#/$defs/follows" }],
+      "type": "object",
+      "properties": {
+        "kind": { "description": "Default line. stacked: bars stacked. scatter: points, numbers on both axes, no x.", "enum": ["line", "bar", "stacked", "scatter"] },
+        "x": { "description": "Labels, one per value. Not for a scatter.", "type": "array", "maxItems": 400, "items": { "type": ["string", "number"] } },
+        "series": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "$ref": "#/$defs/text" },
+              "values": { "$ref": "#/$defs/numbers" },
+              "points": { "type": "array", "maxItems": 400, "items": { "type": "object", "required": ["x", "y"], "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "label": { "$ref": "#/$defs/text" } } } },
+              "before": { "description": "The period before, drawn dashed.", "type": "boolean" }
+            }
+          }
+        },
+        "unit": { "$ref": "#/$defs/text" },
+        "x_unit": { "$ref": "#/$defs/text" },
+        "target": { "type": "object", "required": ["value"], "properties": { "value": { "type": "number" }, "label": { "$ref": "#/$defs/text" } } },
+        "markers": { "type": "array", "maxItems": 6, "items": { "type": "object", "required": ["x"], "properties": { "x": { "$ref": "#/$defs/text" }, "label": { "$ref": "#/$defs/text" } } } }
+      }
+    },
+    "table": {
+      "allOf": [{ "$ref": "#/$defs/follows" }],
+      "type": "object",
+      "properties": {
+        "columns": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "rows": { "description": "Lists in column order, or objects by column name.", "type": "array", "maxItems": 500, "items": { "anyOf": [{ "type": "array", "items": { "$ref": "#/$defs/cell" } }, { "type": "object", "additionalProperties": { "$ref": "#/$defs/cell" } }] } },
+        "sort": { "description": "The column shown sorted by: 'Cost' smallest first, '-Cost' largest first.", "type": "string", "maxLength": 81 }
+      }
+    },
+    "item": {
+      "type": "object",
+      "properties": {
+        "text": { "$ref": "#/$defs/text" },
+        "sub": { "$ref": "#/$defs/text" },
+        "status": { "$ref": "#/$defs/status" },
+        "label": { "$ref": "#/$defs/text" },
+        "link": { "type": "string", "format": "uri" },
+        "ask": { "description": "Asks the reader's OK: answered with ok true or false, ok_by, ok_at.", "const": "ok" },
+        "ok": { "type": "boolean" },
+        "ok_by": { "$ref": "#/$defs/text" },
+        "ok_at": { "$ref": "#/$defs/text" },
+        "done": { "type": "boolean" }
+      }
+    },
+    "list": {
+      "allOf": [{ "$ref": "#/$defs/follows" }],
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "maxItems": 300, "items": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/item" }] } },
+        "check": { "description": "A checklist.", "type": "boolean" }
+      }
+    },
+    "tasks": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "object", "properties": { "text": { "type": "string" }, "note": { "type": "string" }, "for": { "type": "string" }, "done": { "type": "boolean" }, "id": { "type": "string" } } }
+            ]
+          }
+        }
+      }
+    },
+    "markdown": {
+      "description": "note: short markdown. doc: long markdown.",
+      "type": "object",
+      "properties": { "text": { "$ref": "#/$defs/text" } }
+    },
+    "link": {
+      "type": "object",
+      "required": ["url"],
+      "properties": { "url": { "type": "string", "format": "uri" }, "title": { "$ref": "#/$defs/text" }, "text": { "$ref": "#/$defs/text" } }
+    },
+    "options": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 120 },
+              "text": { "$ref": "#/$defs/text" },
+              "pros": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+              "cons": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+              "image": { "type": "string", "format": "uri" },
+              "pick": { "description": "The writer's recommendation.", "type": "boolean" },
+              "chosen": { "description": "The reader's pick.", "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "diagram": {
+      "description": "Boxes and arrows laid out left to right along the arrows, or a Mermaid diagram's source.",
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "maxItems": 30,
+          "items": { "type": "object", "required": ["title"], "properties": { "id": { "type": "string", "maxLength": 40 }, "title": { "$ref": "#/$defs/text" }, "text": { "$ref": "#/$defs/text" }, "state": { "enum": ["on", "done", "failed", "off"] } } }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 60,
+          "items": { "type": "object", "required": ["from", "to"], "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "label": { "type": "string", "maxLength": 40 } } }
+        },
+        "mermaid": { "type": "string" }
+      }
+    },
+    "html": {
+      "description": "A live block: its own code, run sandboxed with no network (see the spec's Live blocks). Each of html, css, js up to 200 KB.",
+      "type": "object",
+      "required": ["html"],
+      "properties": {
+        "html": { "type": "string", "maxLength": 204800 },
+        "css": { "type": "string", "maxLength": 204800 },
+        "js": { "type": "string", "maxLength": 204800 },
+        "data": { "description": "Given to the block as relic.data." },
+        "height": { "description": "px it starts at, 40–1600.", "type": "number" }
+      }
+    },
+    "filter": {
+      "description": "A row of choices that narrows the page for whoever's looking (in the address, not a version). Its id is the filter's name.",
+      "type": "object",
+      "properties": {
+        "values": { "type": "array", "maxItems": 60, "items": { "type": "string", "maxLength": 80 } },
+        "all": { "description": "'All services'", "type": "string", "maxLength": 60 },
+        "kind": { "description": "time: values are periods (24h, 7d, 30d, 90d).", "const": "time" }
+      }
+    },
+    "query": {
+      "description": "A query in its source's own language, run through the dashboard owner's connector for whoever is looking. $names in it are filters, each with a rule.",
+      "type": "object",
+      "required": ["source", "lang"],
+      "properties": {
+        "source": { "description": "The connector: datadog, postgres, …", "type": "string" },
+        "lang": { "description": "The source's language: metrics, logs, sql, …", "type": "string" },
+        "text": { "type": "string" },
+        "queries": { "description": "Several, by name, that formula combines.", "type": "object", "additionalProperties": { "type": "string" } },
+        "formula": { "type": "string" },
+        "compute": { "type": "string" },
+        "by": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "sort": { "type": "string" },
+        "dataset": { "description": "The dataset this is a copy of.", "type": "string" }
+      }
+    },
+    "shape": {
+      "description": "How a query's answer (a time series, a table or one value) becomes the widget's data.",
+      "type": "object",
+      "properties": {
+        "reduce": { "enum": ["last", "avg", "sum", "max", "min"] },
+        "unit": { "type": "string" },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "compare": { "const": "previous" },
+        "good": { "enum": ["up", "down"] },
+        "spark": { "type": "boolean" },
+        "kind": { "enum": ["line", "bar", "stacked"] },
+        "series": { "type": "string" },
+        "top": { "type": "integer", "minimum": 1 },
+        "columns": { "type": "object", "additionalProperties": { "type": "string" } },
+        "sort": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1 },
+        "units": { "type": "object", "additionalProperties": { "type": "string" } },
+        "text": { "type": "string" },
+        "sub": { "type": "string" },
+        "status": { "type": "string" },
+        "label": { "type": "string" },
+        "link": { "type": "string" },
+        "html": { "type": "string" },
+        "css": { "type": "string" },
+        "js": { "type": "string" },
+        "height": { "type": "number" }
+      }
+    }
+  }
+}

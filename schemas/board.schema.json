@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "board.schema.json",
+  "title": "board.json — a Whiteboard",
+  "description": "Marks a package as a Whiteboard, and says what the row board/meta holds. What's on the board is rows of the package's store: one element at elements/<id> (board-element.schema.json), and its pages at board/pages when it has more than the first. Any other row (comments/…, board/style, …) belongs to the tool it came from: kept as it is, never drawn. A package carries the rows as rows.json. Up to 3,000 elements and 3.5 MB of rows; 400 pictures of up to 10 MB each, 40 MB in all, as _blob/<id>.<png|jpg|gif|webp|svg>.",
+  "type": "object",
+  "required": ["v"],
+  "properties": {
+    "v": { "const": 1 },
+    "title": { "type": "string", "maxLength": 120 },
+    "order": {
+      "description": "Element ids, back to front. Ones not named are drawn first, by id with numbers in order (e9 before e10).",
+      "type": "array",
+      "maxItems": 3000,
+      "items": { "$ref": "board-element.schema.json#/$defs/id" },
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "pages": {
+      "description": "The row board/pages. The first page, p1, is always there. A page may sit under another (8 deep). gone: deleted, its elements kept.",
+      "type": "object",
+      "properties": {
+        "pages": {
+          "type": "object",
+          "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9]{0,23}$" },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "maxLength": 120 },
+              "at": { "description": "Sort key among siblings.", "type": "number" },
+              "parent": { "type": "string" },
+              "gone": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Relics</title>
+<meta name="agentbook:search" content="Open Relics 1.0, an open MIT-licensed standard for the docs, apps, canvases, slides, sheets, whiteboards, dashboards and live blocks that AI assistants make. Each type has its files, rules and limits, and a playground that draws an example package as you edit it; the core covers packages, rows, the sandbox and the host bridge, with the reference implementations taken from agentbook and the license.">
+<style>
+/* IBM Plex, Latin, under the SIL Open Font License 1.1: fonts/OFL.txt */
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/IBMPlexMono-400.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:500;font-display:swap;src:url(fonts/IBMPlexMono-500.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/IBMPlexMono-600.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"IBM Plex Sans";font-style:italic;font-weight:400;font-display:swap;src:url(fonts/IBMPlexSans-400i.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/IBMPlexSans.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"IBM Plex Serif";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/IBMPlexSerif-400.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"IBM Plex Serif";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/IBMPlexSerif-600.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+</style>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b0e15);--ink:light-dark(#10131a,#e8ebf1);--ink2:light-dark(#465062,#a9b2c1);--ink3:light-dark(#778194,#7a8497);
+--rule:light-dark(#e3e6ec,#212937);--rule2:light-dark(#cbd1da,#334054);--well:light-dark(#f3f5f8,#121824);--paper:light-dark(#ffffff,#161d2a);
+--field:light-dark(#142878,#0d1845);--accent:light-dark(#e3452a,#ff6b4c);--blue:light-dark(#1f52dd,#7398ff);--green:light-dark(#13835a,#4ccb92);
+--yellow:light-dark(#ffd45a,#e9c046);--pink:light-dark(#f08bb2,#e57aa3);--purple:light-dark(#7650df,#a68dff);--teal:light-dark(#0e9b8f,#3ec7b9);
+--sk:light-dark(#c8ced9,#3a4559);--ground:light-dark(#f7f8fa,#10151f);--dot:light-dark(#dde1e8,#232c3b);
+--mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;--serif:"IBM Plex Serif",Georgia,serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+code,pre,.mono{font-family:var(--mono)}
+code{font-size:.86em;background:var(--well);padding:1px 5px;border-radius:4px}
+pre{background:var(--well);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.55;font-size:13.5px;margin:0 0 16px}
+pre code{background:none;padding:0;font-size:inherit}
+h1,h2,h3{line-height:1.12;margin:0 0 .5em;font-weight:600;letter-spacing:-.01em}
+h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.022em}
+h2{font-size:clamp(24px,3vw,30px)}
+h3{font-size:19px;margin-bottom:.4em}
+p{margin:0 0 1em}
+img,svg,canvas{max-width:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:0 20px}
+.muted{color:var(--ink2)}.small{font-size:14px}
+.top{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--rule)}
+.bar{display:flex;align-items:center;gap:20px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:600;white-space:nowrap;font-size:17px}
+.brand em{font-style:normal;font-weight:500;font-size:12px;color:var(--ink3);border:1px solid var(--rule2);border-radius:20px;padding:1px 8px}
+nav.main{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-left:auto}
+nav.main a{flex:none;display:flex;align-items:center;min-height:40px;padding:0 11px;border-radius:7px;color:var(--ink2);text-decoration:none;font-size:14.5px;font-weight:500;white-space:nowrap}
+nav.main a:hover{background:var(--well);color:var(--ink)}
+nav.main a.on{background:var(--ink);color:var(--bg)}
+@media(max-width:820px){.bar{height:auto;flex-wrap:wrap;padding:10px 0 6px;gap:4px}nav.main{margin-left:-6px;width:calc(100% + 12px)}}
+.hero{background:var(--field);color:#fff}
+.hero-in{display:grid;grid-template-columns:1.05fr 1fr;gap:48px;align-items:center;padding:64px 20px 72px}
+.hero h1{color:#fff}
+.lede{font-size:18px;line-height:1.55;color:var(--ink2);max-width:62ch}
+.hero .lede{color:#c9d2f6}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 18px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:8px;font-weight:600;text-decoration:none;border:1px solid var(--rule2);color:var(--ink);background:var(--bg);cursor:pointer;font-size:15.5px}
+.hero .btn{background:transparent;color:#fff;border-color:#ffffff5c}
+.btn.pri,.hero .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.meta{font-size:14px;color:var(--ink3);margin:0}.hero .meta{color:#a8b4e8}
+@media(max-width:900px){.hero-in{grid-template-columns:1fr;gap:32px;padding:40px 20px 48px}}
+.det{background:var(--paper);color:var(--ink);border-radius:14px;display:grid;grid-template-columns:205px 1fr;overflow:hidden;box-shadow:0 24px 60px #0006}
+.det-files{background:var(--well);padding:14px 0;border-right:1px solid var(--rule);font-family:var(--mono);font-size:13.5px}
+.det-head{padding:0 16px 8px;color:var(--ink3)}
+.det-files label,.det-files .fx{display:flex;align-items:center;gap:9px;padding:0 16px;min-height:36px;cursor:pointer}
+.det-files .fx{cursor:default;color:var(--ink3)}
+.det-files input{width:17px;height:17px;accent-color:var(--accent);margin:0}
+.det-files label.win{background:color-mix(in srgb,var(--accent) 15%,transparent);font-weight:600}
+.det-out{padding:22px 24px;display:flex;flex-direction:column;justify-content:center}
+.det-art svg{width:100%;height:190px}
+.det-name{font-size:28px;font-weight:600;margin-top:4px;line-height:1.2}
+.det-why{color:var(--ink2);font-size:15px;margin:4px 0 10px}
+@media(max-width:560px){.det{grid-template-columns:1fr}.det-files{border-right:0;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:1fr 1fr}.det-head{grid-column:1/-1}.det-art svg{height:150px}}
+.stripband{border-bottom:1px solid var(--rule);background:var(--bg)}
+.strip{display:grid;grid-template-columns:repeat(8,1fr)}
+.strip a{display:block;padding:14px 12px 12px;text-decoration:none;color:var(--ink);border-right:1px solid var(--rule)}
+.strip a:first-child{border-left:1px solid var(--rule)}
+.strip a:hover{background:var(--well)}
+.strip a.on{background:var(--well);box-shadow:inset 0 -3px var(--accent)}
+.strip svg{width:100%;height:auto;display:block;margin-bottom:6px}
+.strip b{display:block;font-size:15px;font-weight:600}
+.strip code{display:block;background:none;padding:0;color:var(--ink3);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip.mini svg{display:none}.strip.mini a{padding:12px}
+@media(max-width:900px){.strip{grid-template-columns:repeat(4,1fr)}.strip a:nth-child(-n+4){border-bottom:1px solid var(--rule)}.strip a:nth-child(5){border-left:1px solid var(--rule)}}
+@media(max-width:480px){.strip.mini{grid-template-columns:repeat(2,1fr)}.strip.mini a{border-left:1px solid var(--rule);border-bottom:1px solid var(--rule)}}
+.band{padding:56px 0;border-bottom:1px solid var(--rule)}
+.band.alt{background:var(--well)}
+.band>.wrap>h2{margin-bottom:.35em}
+.band .intro{color:var(--ink2);max-width:70ch;margin-bottom:28px;font-size:17px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+@media(max-width:860px){.three,.two{grid-template-columns:1fr;gap:28px}}
+.ill{height:120px;margin-bottom:14px;display:flex;align-items:flex-end}
+.ill svg{height:120px;width:auto}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+.t th,.t td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.t th{font-weight:600;color:var(--ink2);font-size:13.5px;border-bottom:1.5px solid var(--rule2)}
+.t td:first-child{white-space:nowrap}
+.t td.wrapok{white-space:normal}
+.tw{overflow-x:auto;margin-bottom:12px}
+.kw{font-family:var(--mono);font-size:11.5px;font-weight:600;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px;white-space:nowrap}
+.kw-must{background:var(--accent);color:#fff}.kw-should{background:var(--blue);color:#fff}.kw-may{background:var(--rule2);color:var(--ink)}
+ul.rules{list-style:none;padding:0;margin:0}
+ul.rules li{padding:11px 0;border-bottom:1px solid var(--rule)}
+ul.rules li:first-child{padding-top:0}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:0;align-items:end}
+.lv{border-left:1px solid var(--rule2);padding:0 22px 0 18px}
+.lv .stair{background:var(--field);border-radius:6px 6px 0 0;margin-bottom:14px}
+.lv:nth-child(1) .stair{height:44px;opacity:.55}.lv:nth-child(2) .stair{height:84px;opacity:.78}.lv:nth-child(3) .stair{height:124px}
+.lv h3{margin-bottom:6px}.lv p{color:var(--ink2);font-size:15px}
+@media(max-width:760px){.levels{grid-template-columns:1fr;gap:20px}.lv .stair{height:10px!important;border-radius:4px}}
+.thead{background:var(--well);border-bottom:1px solid var(--rule)}
+.th{display:grid;grid-template-columns:1.3fr 1fr;gap:40px;align-items:center;padding:40px 20px 44px}
+.th-art svg{width:100%;max-height:250px}
+.crumb{font-size:14px;margin-bottom:8px}.crumb a{color:var(--ink2)}
+.facts{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:16px;font-size:14.5px;color:var(--ink2)}
+.facts b{color:var(--ink);font-weight:600}
+.marker{font-family:var(--mono);background:var(--accent);color:#fff;padding:2px 9px;border-radius:5px;font-size:13.5px}
+@media(max-width:800px){.th{grid-template-columns:1fr;gap:16px;padding:28px 20px 32px}.th-art{order:-1;max-width:300px}}
+.pg{display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1.3fr);border:1px solid var(--rule2);border-radius:12px;overflow:hidden;background:var(--paper);min-height:480px}
+.pg-files{background:var(--well);border-right:1px solid var(--rule);padding:8px 0;font-family:var(--mono);font-size:13px}
+.pf{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:none;color:var(--ink2);padding:0 14px;font:13px var(--mono);cursor:pointer;min-height:38px}
+.pf:hover{color:var(--ink)}.pf.on{background:var(--paper);color:var(--ink);box-shadow:inset 3px 0 var(--accent)}
+.pf i{font-style:normal;font-size:10.5px;background:var(--accent);color:#fff;border-radius:4px;padding:0 5px;font-family:"IBM Plex Sans";font-weight:600}
+.pg-edit{display:flex;flex-direction:column;border-right:1px solid var(--rule)}
+.pg-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--rule);font:13px var(--mono);min-height:46px}
+.sbtn{font:500 14px "IBM Plex Sans",sans-serif;border:1px solid var(--rule2);background:var(--bg);color:var(--ink);border-radius:7px;padding:0 13px;min-height:36px;cursor:pointer}
+.sbtn:hover{border-color:var(--ink3)}
+.pg textarea{flex:1;min-height:320px;width:100%;border:0;resize:vertical;padding:14px;font:13.5px/1.6 var(--mono);background:var(--paper);color:var(--ink);tab-size:2;outline:none}
+.pg textarea:disabled{color:var(--ink3)}
+.pg-probs{margin:0;padding:0;list-style:none;font-size:14px}
+.pg-probs li{padding:9px 14px;border-top:1px solid var(--rule);color:var(--accent)}
+.pg-probs li.info{color:var(--ink2)}
+.pg-view{background:var(--bg);padding:18px;overflow:hidden}
+@media(max-width:1020px){.pg{grid-template-columns:170px minmax(0,1fr)}.pg-view{grid-column:1/-1;border-top:1px solid var(--rule)}}
+@media(max-width:620px){.pg{grid-template-columns:1fr}.pg-files{display:flex;overflow-x:auto;border-right:0;border-bottom:1px solid var(--rule);padding:0}.pf{width:auto;white-space:nowrap}.pf.on{box-shadow:inset 0 -3px var(--accent)}.pg-edit{border-right:0}.pg textarea{min-height:220px;font-size:16px}}
+.tree{font:14px/1.9 var(--mono);background:var(--well);border-radius:10px;padding:16px 18px;overflow-x:auto;white-space:pre}
+.tree .c{color:var(--ink3)}.tree .m{color:var(--accent);font-weight:600}
+.card{border:1px solid var(--rule2);border-radius:12px;padding:20px 22px;background:var(--paper)}
+.limits{display:flex;flex-wrap:wrap;gap:10px 0}
+.limits div{padding:4px 22px 4px 0;margin-right:22px;border-right:1px solid var(--rule)}
+.limits div:last-child{border-right:0}
+.limits b{display:block;font-size:24px;font-weight:600;line-height:1.2}
+.limits span{font-size:13.5px;color:var(--ink2)}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:.88em;padding:0 8px;border-radius:20px;background:var(--well);border:1px solid var(--rule);line-height:1.6;white-space:nowrap}
+.h-gray{background:light-dark(#eceef2,#2a3140);color:light-dark(#4a5260,#c3cad6)}.h-red{background:light-dark(#fde3df,#4a2320);color:light-dark(#a9331f,#ff9d8c)}
+.h-orange{background:light-dark(#ffe8d6,#47301c);color:light-dark(#a24d0d,#ffb37a)}.h-yellow{background:light-dark(#fff3c4,#3f3717);color:light-dark(#7d6200,#f2d36b)}
+.h-green{background:light-dark(#d9f3e4,#173a2a);color:light-dark(#11704b,#7fe0b0)}.h-teal{background:light-dark(#d4f2ef,#153a37);color:light-dark(#0c6f66,#74d9cf)}
+.h-blue{background:light-dark(#dfe8ff,#1c2a4d);color:light-dark(#1f4cc4,#9db7ff)}.h-purple{background:light-dark(#ebe3ff,#2c2350);color:light-dark(#5b39c2,#c2b1ff)}
+.h-pink{background:light-dark(#fde2ee,#45213a);color:light-dark(#a3305f,#ffa8cb)}
+.docv{max-width:680px;font-size:16px;line-height:1.65}
+.docv.serif{font-family:var(--serif)}.docv.monof{font-family:var(--mono);font-size:14.5px}
+.docv .d1{font-size:30px;font-weight:600;margin:0 0 14px;line-height:1.15}.docv .d2{font-size:21px;font-weight:600;margin:22px 0 8px}.docv .d3{font-size:17px;font-weight:600;margin:18px 0 6px}
+.docv p{margin:0 0 12px}.docv ul,.docv ol{margin:0 0 12px;padding-left:22px}
+.callout{display:flex;gap:10px;background:light-dark(#fff7dc,#2b2716);border-radius:8px;padding:12px 14px;margin:0 0 12px}
+.callout .em{font-size:18px;line-height:1.4}
+.todo{display:flex;gap:10px;align-items:flex-start;margin:0 0 6px}
+.todo .box{flex:none;width:17px;height:17px;border:1.6px solid var(--ink3);border-radius:4px;margin-top:4px}
+.todo.done .box{background:var(--green);border-color:var(--green);box-shadow:inset 0 0 0 3px var(--bg)}
+.todo.done span:last-child{color:var(--ink3);text-decoration:line-through}
+details.tog{margin:0 0 10px}details.tog summary{cursor:pointer}details.tog p{margin:6px 0 0 18px;color:var(--ink2)}
+blockquote{margin:0 0 12px;padding:2px 0 2px 14px;border-left:3px solid var(--rule2);color:var(--ink2)}
+table.dt{border-collapse:collapse;margin:0 0 12px;font-size:14.5px}
+.dt th,.dt td{border:1px solid var(--rule2);padding:6px 10px}.dt th{background:var(--well);font-weight:600}
+.fill-green{background:light-dark(#d9f3e4,#173a2a)}.fill-blue{background:light-dark(#dfe8ff,#1c2a4d)}.fill-yellow{background:light-dark(#fff3c4,#3f3717)}.fill-red{background:light-dark(#fde3df,#4a2320)}.fill-gray{background:var(--well)}.fill-purple{background:light-dark(#ebe3ff,#2c2350)}.fill-orange{background:light-dark(#ffe8d6,#47301c)}.fill-pink{background:light-dark(#fde2ee,#45213a)}.fill-teal{background:light-dark(#d4f2ef,#153a37)}
+.math{font-family:var(--serif);font-style:italic;font-size:18px;text-align:center;padding:14px;margin:0 0 12px;border-radius:8px;background:var(--well)}
+.tex{font-family:var(--serif);font-style:italic}
+.ask{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--rule2);border-radius:10px;padding:10px 10px 10px 14px;margin:0 0 12px}
+.ask .sbtn{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fig{margin:0 0 12px;border:1px solid var(--rule2);border-radius:10px;overflow:hidden}
+.fig .in{background:var(--well);padding:10px}.fig .in svg{display:block;width:100%;height:150px}
+.fig figcaption{font-size:13.5px;color:var(--ink2);padding:7px 12px}
+.pic{background:var(--well);border-radius:8px;display:flex;align-items:center;justify-content:center;height:150px;margin:0 0 12px;color:var(--ink3);font-size:14px}
+.filechip{display:inline-flex;align-items:center;gap:10px;border:1px solid var(--rule2);border-radius:9px;padding:8px 14px 8px 8px;margin:0 0 12px}
+.filechip .ext{font:600 11px var(--mono);background:var(--accent);color:#fff;border-radius:5px;padding:6px 6px}
+.fns{font-size:14px;color:var(--ink2);border-top:1px solid var(--rule);padding-top:10px}
+.toc{border-left:2px solid var(--accent);padding:4px 0 4px 12px;margin:0 0 12px;font-size:14.5px;color:var(--ink2)}
+.fn{color:var(--blue)}
+.mm svg{width:100%;height:auto;display:block;margin:0 0 12px}
+.cv{position:relative;background-color:var(--ground);background-image:radial-gradient(var(--dot) 1.2px,transparent 1.3px);background-size:18px 18px;border-radius:10px;overflow:hidden}
+.cv-b{position:absolute;border-radius:6px;box-shadow:0 0 0 1px var(--rule2),0 6px 18px #0000001c;overflow:hidden;background:#fff;cursor:pointer}
+.cv-b:hover{box-shadow:0 0 0 2px var(--blue)}
+.cv-t{position:absolute;font-size:12px;font-weight:600;color:var(--ink2);white-space:nowrap}
+.cv-n{position:absolute;background:#ffe38a;color:#3a3000;padding:8px 10px;font-size:12px;line-height:1.35;box-shadow:0 2px 8px #0002;transform:rotate(-1.5deg)}
+.cv-h{position:absolute;font-weight:600;color:var(--ink);line-height:1.1}
+.cv-r{position:absolute;border:1.5px solid var(--ink3);border-radius:6px}
+.cv-focus{margin-top:12px;font-size:14px;color:var(--ink2)}
+.dk-stage{position:relative;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px var(--rule2)}
+.dk-bar{display:flex;align-items:center;gap:10px;margin:10px 0}
+.dk-bar span{font-size:14px;color:var(--ink2);flex:1;text-align:center}
+.dk-notes{font-size:14.5px;color:var(--ink2);background:var(--well);border-radius:8px;padding:10px 12px;min-height:42px}
+.dk-notes b{color:var(--ink);font-weight:600;margin-right:6px}
+.dk-strip{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.dk-strip button{border:1px solid var(--rule2);background:var(--bg);border-radius:6px;padding:0 10px;min-height:36px;font-size:13.5px;cursor:pointer;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dk-strip button.on{border-color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.sh-bar{display:flex;gap:10px;align-items:center;border:1px solid var(--rule2);border-radius:8px 8px 0 0;padding:6px 10px;font:13px var(--mono);min-height:38px;background:var(--well)}
+.sh-bar b{min-width:34px;color:var(--ink2)}.sh-bar code{background:none;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-wrap{overflow:auto;border:1px solid var(--rule2);border-top:0;max-height:380px}
+table.sh{border-collapse:collapse;font-size:14px;table-layout:fixed}
+.sh th,.sh td{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:0 8px;height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh thead th{background:var(--well);color:var(--ink3);font-weight:500;font-size:12.5px;position:sticky;top:0}
+.sh tbody th{background:var(--well);color:var(--ink3);font-weight:500;font-size:12.5px;width:40px;text-align:center}
+.sh td.num{text-align:right;font-variant-numeric:tabular-nums}
+.sh tr.head td{font-weight:600;background:light-dark(#fafbfc,#141b27)}
+.sh td.sel{box-shadow:inset 0 0 0 2px var(--blue)}
+.sh td{cursor:cell}
+.sh td.fx{position:relative}.sh td.fx::after{content:"";position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--green)}
+.cb{display:inline-block;width:16px;height:16px;border:1.6px solid var(--ink3);border-radius:4px;vertical-align:-3px}
+.cb.on{background:var(--blue);border-color:var(--blue);box-shadow:inset 0 0 0 3px var(--bg)}
+.pill{display:inline-block;padding:0 9px;border-radius:20px;font-size:13px;line-height:22px}
+.person{display:inline-block;padding:0 8px;border-radius:20px;font-size:13px;background:var(--well);border:1px solid var(--rule)}
+.err{color:var(--accent);font-weight:600}
+.sh-tabs{display:flex;gap:4px;margin-top:8px}
+.sh-tabs button{border:1px solid var(--rule2);background:var(--bg);border-radius:6px;min-height:34px;padding:0 12px;cursor:pointer;font-size:13.5px}
+.sh-tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bd svg{display:block;width:100%;height:auto;max-height:520px;border-radius:10px}
+.dg{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.dp{border:1px solid var(--rule2);border-radius:10px;padding:12px 14px;background:var(--paper)}
+.dp h4{margin:0 0 6px;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.dp .src{font:11.5px var(--mono);color:var(--ink3);float:right}
+@media(max-width:700px){.dp{grid-column:1/-1!important}}
+.mv{font-size:30px;font-weight:600;line-height:1.1}.mv small{font-size:15px;color:var(--ink2);font-weight:500;margin-left:4px}
+.chg{font-size:13.5px;margin-top:2px}.chg.good{color:var(--green)}.chg.bad{color:var(--accent)}.chg span{color:var(--ink3)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.st-ok{background:var(--green)}.st-warn{background:#e0a100}.st-bad{background:var(--accent)}.st-idle{background:var(--ink3)}
+.dash-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.dash-src{margin-top:14px;border-top:1px solid var(--rule);padding-top:10px;font-size:14px}
+.dash-src div{padding:4px 0;color:var(--ink2)}.dash-src code{font-size:12px}
+.wt{width:100%;border-collapse:collapse;font-size:13.5px}.wt th,.wt td{text-align:left;padding:5px 6px 5px 0;border-bottom:1px solid var(--rule)}.wt th{color:var(--ink3);font-weight:500}
+.wl{list-style:none;margin:0;padding:0;font-size:14px}.wl li{padding:5px 0;border-bottom:1px solid var(--rule)}.wl li small{display:block;color:var(--ink3)}
+.sim{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.vw{border:1px solid var(--rule2);border-radius:12px;overflow:hidden;background:var(--paper)}
+.vw-h{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--well);border-bottom:1px solid var(--rule);font-size:13.5px}
+.vw-h b{font-weight:600}.vw-h span{color:var(--ink3);font-family:var(--mono);font-size:12px}
+.vw-b{padding:14px}
+.poll button{display:block;width:100%;text-align:left;position:relative;border:1px solid var(--rule2);background:var(--bg);border-radius:8px;min-height:44px;padding:0 12px;margin:0 0 8px;cursor:pointer;overflow:hidden;font-size:15px}
+.poll button i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--blue) 18%,transparent);transition:width .3s}
+.poll button span{position:relative;display:flex;justify-content:space-between}
+.poll button.mine{border-color:var(--blue);font-weight:600}
+.poll .q{font-weight:600;margin:0 0 10px}
+.poll .er{font-size:13px;color:var(--accent);min-height:20px}
+.log{margin-top:14px;background:#0d1220;color:#cdd6ee;border-radius:12px;padding:12px 14px;font:12.5px/1.65 var(--mono);height:236px;overflow:auto}
+.log div{white-space:pre-wrap;word-break:break-word}
+.log .to{color:#8fb0ff}.log .back{color:#7fe0b0}.log .ch{color:#ffcf6e}.log .no{color:#ff8d7a}
+@media(max-width:860px){.sim{grid-template-columns:1fr}}
+.lb-row{display:flex;gap:10px;align-items:center;margin:0 0 10px;font-size:14px}
+.lb-row input[type=range]{flex:1;accent-color:var(--accent);height:28px}
+.lb-plan{display:flex;gap:6px;margin-bottom:10px}
+.lb-plan button{flex:1;min-height:40px;border:1px solid var(--rule2);background:var(--bg);border-radius:8px;cursor:pointer}
+.lb-plan button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lb-big{font-size:28px;font-weight:600}.lb-big small{font-size:14px;color:var(--ink2);font-weight:500}
+.lb-bars{display:flex;align-items:flex-end;gap:3px;height:60px;margin-top:8px}.lb-bars i{flex:1;background:var(--blue);border-radius:2px 2px 0 0;opacity:.85}
+.meter{height:8px;background:var(--well);border-radius:5px;overflow:hidden;margin:6px 0 4px}.meter i{display:block;height:100%;background:var(--green)}
+.form{display:grid;gap:10px}
+.form label{font-size:14px;font-weight:600;display:grid;gap:5px}
+.form input,.form select,.form textarea{border:1px solid var(--rule2);border-radius:8px;padding:9px 11px;background:var(--bg);font-size:16px;min-height:44px}
+.form textarea{font:14px/1.55 var(--mono);min-height:150px;resize:vertical}
+.verdict{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.vd{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:9px;font-weight:600;font-size:15px}
+.vd.yes{background:light-dark(#d9f3e4,#173a2a);color:light-dark(#0d6a46,#7fe0b0)}.vd.no{background:light-dark(#fde3df,#4a2320);color:light-dark(#a9331f,#ff9d8c)}
+.why{font-size:14px;color:var(--ink2);margin-top:8px}
+.seq svg{width:100%;height:auto;display:block}
+.matrix td:nth-child(3),.matrix td:nth-child(4){white-space:normal;min-width:180px}
+.check{list-style:none;padding:0;margin:0}
+.check li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.check li::before{content:"";flex:none;width:18px;height:18px;border:1.6px solid var(--ink3);border-radius:5px;margin-top:3px}
+.lic{white-space:pre-wrap;font:13.5px/1.65 var(--mono);background:var(--well);border-radius:10px;padding:18px 20px}
+footer{padding:36px 0 48px;color:var(--ink2);font-size:14.5px}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.pp{fill:var(--paper)}.sk{stroke:var(--sk);stroke-width:1.3}.ik{fill:var(--ink)}.ln{fill:var(--rule2)}.yl{fill:var(--yellow)}.ac{fill:var(--accent)}
+.bl{fill:var(--blue)}.gr{fill:var(--green)}.pu{fill:var(--purple)}.pk{fill:var(--pink)}.tl{fill:var(--teal)}.o2{opacity:.22}.o5{opacity:.55}.wl2{fill:var(--well)}
+.ar{fill:none;stroke:var(--ink2);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.okp{fill:none;stroke:#fff;stroke-width:1.8}
+.arA{fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linecap:round}.txt{font:600 11px var(--mono);fill:var(--ink2)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+<a class="brand" href="#home"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M4 2.5h12.5l5.5 5.5v15.5H4z" style="fill:var(--ink)"/><path d="M16.5 2.5V8H22" style="fill:none;stroke:var(--bg);stroke-width:1.6"/><circle cx="10.5" cy="16" r="3.2" style="fill:var(--accent)"/></svg>Open Relics<em>1.0 draft</em></a>
+<nav class="main" id="nav"></nav>
+</div></header>
+<main id="main"></main>
+<footer><div class="wrap"><span>Open Relics 1.0, draft of December 21, 2026. Text, schemas and reference code under the MIT License.</span><span>© 2026 Herval Freire. First used by agentbook and Telepatia.</span></div></footer>
+<script>
+(() => {
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const num = (v, or) => (typeof v === "number" && Number.isFinite(v) ? v : or);
+const kw = (k) => `<span class="kw kw-${k.toLowerCase()}">${k}</span>`;
+const FENCE = (s) => s.replace(/~~~/g, "```");
+const natural = (a, b) => a.localeCompare(b, "en", { numeric: true });
+const sanitize = (h) => String(h || "").replace(/<(script|iframe|object|embed|link|meta|base)\b[\s\S]*?(<\/\1\s*>|>)/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+const cssSan = (c) => String(c || "").replace(/@import[^;]*;/gi, "").replace(/url\(\s*['"]?\s*(https?:|\/\/)[^)]*\)/gi, "none");
+function pj(text, name, P) {
+  if (text == null) { P.push(`${name} is missing.`); return null; }
+  try { return JSON.parse(text); } catch (e) { P.push(`${name} isn't JSON: ${e.message}`); return null; }
+}
+const fmtDate = (d) => { const t = Date.parse(d + "T12:00:00Z"); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : esc(d); };
+
+/* ---------- drawings ---------- */
+const svg = (inner, vb = "0 0 240 160") => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
+const DRAW = {
+  doc: () => svg(`<rect x="58" y="8" width="124" height="146" rx="5" class="pp sk"/><rect x="72" y="22" width="66" height="9" rx="2" class="ik"/><rect x="72" y="40" width="96" height="4" rx="2" class="ln"/><rect x="72" y="49" width="88" height="4" rx="2" class="ln"/><rect x="72" y="58" width="92" height="4" rx="2" class="ln"/><rect x="72" y="70" width="96" height="20" rx="3" class="yl o5"/><circle cx="81" cy="80" r="4" class="ac"/><rect x="90" y="78" width="64" height="4" rx="2" class="ik o5"/><rect x="72" y="98" width="9" height="9" rx="2" class="gr"/><path d="M74 102.5l1.8 1.8 3.4-3.6" class="okp"/><rect x="87" y="100.5" width="60" height="4" rx="2" class="ln"/><rect x="72" y="114" width="36" height="11" rx="5.5" class="bl o2"/><rect x="112" y="114" width="40" height="11" rx="5.5" class="gr o2"/><rect x="72" y="133" width="44" height="4" rx="2" class="ln"/><rect x="120" y="133" width="10" height="4" rx="2" class="ac"/><rect x="134" y="133" width="30" height="4" rx="2" class="ln"/>`),
+  app: () => svg(`<rect x="28" y="12" width="184" height="136" rx="8" class="pp sk"/><path d="M28 32h184" class="ar" style="stroke:var(--sk)"/><circle cx="41" cy="22" r="3.2" class="ac"/><circle cx="51" cy="22" r="3.2" class="yl"/><circle cx="61" cy="22" r="3.2" class="gr"/><rect x="46" y="44" width="84" height="8" rx="2" class="ik"/><rect x="46" y="62" width="148" height="16" rx="4" class="wl2"/><rect x="46" y="62" width="112" height="16" rx="4" class="bl"/><rect x="46" y="84" width="148" height="16" rx="4" class="wl2"/><rect x="46" y="84" width="70" height="16" rx="4" class="bl o5"/><rect x="46" y="106" width="148" height="16" rx="4" class="wl2"/><rect x="46" y="106" width="36" height="16" rx="4" class="bl o2"/><rect x="46" y="128" width="52" height="11" rx="5.5" class="ac"/>`),
+  canvas: () => svg(`<rect x="12" y="30" width="62" height="108" rx="7" class="pp sk"/><rect x="20" y="40" width="34" height="6" rx="2" class="ik"/><rect x="20" y="54" width="46" height="34" rx="3" class="bl o2"/><rect x="20" y="94" width="40" height="4" rx="2" class="ln"/><rect x="20" y="118" width="46" height="11" rx="5" class="ac"/><rect x="89" y="18" width="62" height="108" rx="7" class="pp sk"/><rect x="97" y="28" width="30" height="6" rx="2" class="ik"/><rect x="97" y="42" width="46" height="10" rx="3" class="ln"/><rect x="97" y="56" width="46" height="10" rx="3" class="ln"/><rect x="97" y="70" width="46" height="10" rx="3" class="ln"/><rect x="97" y="106" width="46" height="11" rx="5" class="ac"/><rect x="166" y="38" width="62" height="108" rx="7" class="pp sk"/><circle cx="197" cy="78" r="15" class="gr o5"/><path d="M190 78l5 5 9-10" class="okp" style="stroke:var(--green)"/><rect x="178" y="104" width="38" height="5" rx="2" class="ln"/><path d="M76 84h10M83 80l4 4-4 4" class="ar"/><path d="M153 72h10M160 68l4 4-4 4" class="ar"/><rect x="104" y="130" width="40" height="26" class="yl" transform="rotate(-5 124 143)"/>`),
+  slides: () => svg(`<rect x="18" y="12" width="204" height="115" rx="5" class="pp sk"/><rect x="36" y="34" width="104" height="13" rx="2" class="ik"/><rect x="36" y="56" width="84" height="5" rx="2" class="ln"/><rect x="36" y="67" width="72" height="5" rx="2" class="ln"/><rect x="36" y="78" width="78" height="5" rx="2" class="ln o5"/><rect x="36" y="104" width="34" height="10" rx="5" class="ac"/><circle cx="178" cy="72" r="26" class="bl o2"/><circle cx="178" cy="72" r="14" class="bl"/><rect x="18" y="136" width="44" height="22" rx="3" class="pp" style="stroke:var(--accent);stroke-width:2"/><rect x="71" y="136" width="44" height="22" rx="3" class="pp sk"/><rect x="124" y="136" width="44" height="22" rx="3" class="pp sk"/><rect x="177" y="136" width="44" height="22" rx="3" class="pp sk"/>`),
+  sheet: () => { let s = `<rect x="16" y="16" width="208" height="128" rx="5" class="pp sk"/><rect x="16" y="16" width="208" height="18" rx="5" class="wl2"/>`; const xs = [16, 36, 98, 146, 190, 224]; for (const x of xs.slice(1, -1)) s += `<path d="M${x} 16v128" style="stroke:var(--sk)"/>`; for (let r = 0; r < 6; r++) s += `<path d="M16 ${34 + r * 18}h208" style="stroke:var(--sk);stroke-width:.8"/>`; for (let r = 0; r < 6; r++) { const y = 40 + r * 18; s += `<rect x="42" y="${y}" width="${[44, 36, 48, 30, 40, 26][r]}" height="5" rx="2" class="${r === 0 ? "ik" : "ln"}"/>`; if (r) s += `<rect x="104" y="${y - 2}" width="34" height="10" rx="5" class="${["", "gr", "bl", "pk", "gr", "yl"][r]} o5"/><rect x="${178 - [0, 22, 16, 26, 20, 18][r]}" y="${y}" width="${[0, 22, 16, 26, 20, 18][r]}" height="5" rx="2" class="ln"/><rect x="200" y="${y - 2}" width="9" height="9" rx="2" class="${r % 2 ? "bl" : "wl2"}" style="stroke:var(--sk)"/>`; } return svg(s + `<rect x="146" y="124" width="44" height="18" style="fill:none;stroke:var(--blue);stroke-width:2"/>`); },
+  whiteboard: () => svg(`<rect x="0" y="0" width="240" height="160" rx="8" style="fill:var(--ground)"/><rect x="16" y="22" width="76" height="44" rx="11" style="fill:#c9ddff;stroke:#7d9fdf"/><polygon points="164,18 200,46 164,74 128,46" style="fill:#ffd0b5;stroke:#e09a72"/><rect x="132" y="96" width="58" height="52" style="fill:#ffe58f" transform="rotate(3 161 122)"/><rect x="140" y="108" width="40" height="4" rx="2" style="fill:#8a7420"/><rect x="140" y="117" width="30" height="4" rx="2" style="fill:#8a7420"/><ellipse cx="56" cy="122" rx="38" ry="22" style="fill:#c4ecd0;stroke:#6fbf8a"/><path d="M92 44h30" class="ar"/><path d="M117 39l6 5-6 5" class="ar"/><path d="M54 66v30" class="ar"/><path d="M49 91l5 6 5-6" class="ar"/><path d="M200 120c8-16 22-8 18 6s-18 12-10 22" class="arA"/>`),
+  dashboard: () => svg(`<rect x="14" y="14" width="66" height="54" rx="5" class="pp sk"/><rect x="24" y="26" width="38" height="13" rx="2" class="ik"/><rect x="24" y="46" width="22" height="5" rx="2" class="gr"/><path d="M24 60l8-4 8 2 8-6 8 1 10-6" class="ar" style="stroke:var(--green)"/><rect x="88" y="14" width="138" height="54" rx="5" class="pp sk"/><path d="M98 56l18-10 18 6 18-18 18 8 18-14 18 6" class="arA"/><path d="M98 60l18-4 18 2 18-8 18 4 18-6 18 2" class="ar o5" style="stroke:var(--blue)"/><rect x="14" y="76" width="104" height="70" rx="5" class="pp sk"/>${[46, 32, 54, 24, 40].map((h, i) => `<rect x="${26 + i * 18}" y="${136 - h}" width="12" height="${h}" rx="2" class="bl${i === 2 ? "" : " o5"}"/>`).join("")}<rect x="126" y="76" width="100" height="70" rx="5" class="pp sk"/>${[0, 1, 2, 3].map((r) => `<rect x="136" y="${90 + r * 13}" width="42" height="5" rx="2" class="ln"/><circle cx="198" cy="${92.5 + r * 13}" r="3" class="${r === 2 ? "ac" : "gr"}"/><rect x="204" y="${90 + r * 13}" width="14" height="5" rx="2" class="ln"/>`).join("")}`),
+  live: () => svg(`<rect x="26" y="12" width="188" height="136" rx="8" class="pp sk" style="stroke-dasharray:4 3"/>${[22, 30, 38, 46, 56, 66, 78, 90].map((h, i) => `<rect x="${46 + i * 19}" y="${104 - h}" width="13" height="${h}" rx="2" class="bl${i > 4 ? " o5" : ""}"/>`).join("")}<path d="M46 124h148" style="stroke:var(--rule2);stroke-width:4;stroke-linecap:round"/><path d="M46 124h88" style="stroke:var(--accent);stroke-width:4;stroke-linecap:round"/><circle cx="134" cy="124" r="7" class="pp" style="stroke:var(--accent);stroke-width:3"/>`),
+  package: () => svg(`<path d="M30 40h60l10 12h110v92H30z" class="yl o5"/><path d="M30 52h180v92H30z" class="yl"/>${["index.html", "deck.json", "slides/"].map((t, i) => `<rect x="${52 + i * 54}" y="${70 + (i % 2) * 6}" width="44" height="54" rx="3" class="pp sk"/><rect x="${58 + i * 54}" y="${80 + (i % 2) * 6}" width="${i === 1 ? 30 : 26}" height="4" rx="2" class="${i === 1 ? "ac" : "ln"}"/><rect x="${58 + i * 54}" y="${89 + (i % 2) * 6}" width="22" height="4" rx="2" class="ln"/>`).join("")}`),
+  marker: () => svg(`<rect x="60" y="20" width="120" height="120" rx="6" class="pp sk"/><rect x="74" y="36" width="56" height="8" rx="2" class="ac"/><rect x="74" y="54" width="90" height="4" rx="2" class="ln"/><rect x="74" y="64" width="72" height="4" rx="2" class="ln"/><rect x="74" y="74" width="84" height="4" rx="2" class="ln"/><circle cx="170" cy="30" r="16" class="ac"/><path d="M163 30l5 5 9-10" class="okp"/>`),
+  frame: () => svg(`<rect x="40" y="26" width="120" height="96" rx="8" class="pp" style="stroke:var(--ink);stroke-width:2"/><rect x="56" y="44" width="60" height="7" rx="2" class="ik"/><rect x="56" y="58" width="86" height="34" rx="3" class="bl o2"/><path d="M160 74h40" class="ar"/><path d="M194 68l7 6-7 6" class="ar"/><circle cx="214" cy="74" r="10" class="ac o2"/><path d="M174 40l24-18M198 40l-24-18" style="stroke:var(--accent);stroke-width:2.4;stroke-linecap:round"/><text x="200" y="20" class="txt">net</text><text x="166" y="98" class="txt">use()</text>`),
+};
+
+/* ---------- types ---------- */
+const TYPES = [
+  { id: "doc", name: "Doc", marker: "doc.md", one: "Writing that people and agents change a block at a time. Markdown, with extensions written so that any markdown reader still shows something sensible.", drawn: "the host", rows: "none" },
+  { id: "app", name: "App", marker: "", one: "HTML, CSS and JavaScript of its own: a tool, a game, an explainer, a report with its own layout. Through the bridge it keeps rows, knows who's looking and saves files.", drawn: "itself, in the sandbox", rows: "what people put in it" },
+  { id: "canvas", name: "Canvas", marker: "canvas.json", one: "Screens side by side, to pan, zoom and open one at a time: a redesign, a flow, three directions to pick from.", drawn: "the host's viewer, each screen itself", rows: "none" },
+  { id: "slides", name: "Slides", marker: "deck.json", one: "A deck to page through, present and edit. One HTML section a slide on a 1920 × 1080 canvas, with speaker notes and steps.", drawn: "the host", rows: "none" },
+  { id: "sheet", name: "Sheet", marker: "sheet.json", one: "A workbook of tabs: typed columns, dropdowns, checkboxes, dates, people and formulas that carry their last value.", drawn: "the host", rows: "its cells" },
+  { id: "whiteboard", name: "Whiteboard", marker: "board.json", one: "Shapes, sticky notes, sections, tables, pictures and pen lines on a page without edges, joined by arrows.", drawn: "the host", rows: "its elements" },
+  { id: "dashboard", name: "Dashboard", marker: "dashboard.json", one: "Numbers from named datasets (queries, files, saved rows), drawn as a grid of panels or a layout of its own, with filters checked against rules.", drawn: "the host's grid, or its own HTML", rows: "optional" },
+  { id: "live", name: "Live block", marker: "", one: "A small page inside a doc or a dashboard that draws itself and can be used: a chart, a calculator, a map. What readers set in it is its state.", drawn: "itself, in a stricter sandbox", rows: "one state value" },
+];
+const TYPE = Object.fromEntries(TYPES.map((t) => [t.id, t]));
+const MARKERS = [["canvas.json", "canvas"], ["deck.json", "slides"], ["sheet.json", "sheet"], ["board.json", "whiteboard"], ["dashboard.json", "dashboard"], ["doc.md", "doc"]];
+const markerOf = (t) => (t.id === "app" ? "none: index.html" : t.id === "live" ? "files/<name>.html" : t.marker);
+const strip = (on, mini) => `<div class="stripband"><div class="wrap strip${mini ? " mini" : ""}">${TYPES.map((t) => `<a href="#${t.id}" class="${t.id === on ? "on" : ""}">${DRAW[t.id]()}<b>${t.name}</b><code>${esc(t.id === "app" ? "index.html" : t.id === "live" ? "a part" : t.marker)}</code></a>`).join("")}</div></div>`;
+
+/* ---------- markdown, for a doc ---------- */
+function mdInline(s, ctx) {
+  let t = esc(s);
+  t = t.replace(/&lt;(\/?)(u|mark|sup|sub)&gt;/g, "<$1$2>");
+  t = t.replace(/&lt;span data-c=&quot;(\w+)&quot;&gt;(.*?)&lt;\/span&gt;/g, '<span class="h-$1">$2</span>');
+  t = t.replace(/`([^`]+)`/g, (m, c) => `<code>${c.replace(/[*$[\]@]/g, (x) => "&#" + x.charCodeAt(0) + ";")}</code>`);
+  t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>");
+  t = t.replace(/\$([^$]+)\$/g, '<span class="tex">$1</span>');
+  t = t.replace(/\[\[(\d{4}-\d{2}-\d{2})\]\]/g, (m, d) => `<span class="chip h-gray">${fmtDate(d)}</span>`);
+  t = t.replace(/\[\[([^:\]]+):\s*([^\]]+)\]\]/g, (m, k, v) => { const c = (ctx.choices[k.trim()] || {})[v.trim()] || "gray"; return `<span class="chip h-${esc(c)}">${v}</span>`; });
+  t = t.replace(/\[\^(\w+)\]/g, '<sup class="fn">$1</sup>');
+  t = t.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+  t = t.replace(/(^|\s)@([a-z][\w-]*)/gi, '$1<span class="chip h-blue">@$2</span>');
+  return t;
+}
+function miniMermaid(src) {
+  const nodes = new Map(), edges = [];
+  const node = (tok) => { const m = tok.trim().match(/^([\w-]+)\s*(?:\[([^\]]*)\]|\(([^)]*)\)|\{([^}]*)\})?/); if (!m) return null; const label = m[2] || m[3] || m[4]; if (!nodes.has(m[1])) nodes.set(m[1], { id: m[1], label: label || m[1] }); else if (label) nodes.get(m[1]).label = label; return m[1]; };
+  for (const line of src.split("\n")) { const parts = line.split(/\s*-->\s*(?:\|[^|]*\|\s*)?/); if (parts.length < 2) continue; let prev = node(parts[0]); for (let k = 1; k < parts.length; k++) { const cur = node(parts[k]); if (prev && cur) edges.push([prev, cur]); prev = cur; } }
+  if (!nodes.size) return `<pre><code>${esc(src)}</code></pre>`;
+  const rank = new Map([...nodes.keys()].map((k) => [k, 0]));
+  for (let it = 0; it < nodes.size; it++) for (const [a, b] of edges) if (rank.get(b) < rank.get(a) + 1 && rank.get(a) < nodes.size) rank.set(b, rank.get(a) + 1);
+  const cols = []; for (const [id, r] of rank) (cols[r] = cols[r] || []).push(id);
+  const BW = 150, BH = 44, GX = 60, GY = 18, H = Math.max(...cols.map((c) => c.length)) * (BH + GY) - GY;
+  const pos = new Map(); cols.forEach((c, x) => c.forEach((id, y) => pos.set(id, { x: x * (BW + GX), y: (H - (c.length * (BH + GY) - GY)) / 2 + y * (BH + GY) })));
+  const W = cols.length * (BW + GX) - GX;
+  let s = edges.map(([a, b]) => { const p = pos.get(a), q = pos.get(b); const x1 = p.x + BW, y1 = p.y + BH / 2, x2 = q.x, y2 = q.y + BH / 2; return `<path d="M${x1} ${y1}C${x1 + 30} ${y1} ${x2 - 30} ${y2} ${x2 - 2} ${y2}" class="ar"/><path d="M${x2 - 8} ${y2 - 5}l7 5-7 5" class="ar"/>`; }).join("");
+  s += [...nodes.values()].map((n) => { const p = pos.get(n.id); return `<rect x="${p.x}" y="${p.y}" width="${BW}" height="${BH}" rx="8" class="pp" style="stroke:var(--blue);stroke-width:1.5"/><text x="${p.x + BW / 2}" y="${p.y + BH / 2 + 5}" text-anchor="middle" style="font:500 13px 'IBM Plex Sans';fill:var(--ink)">${esc(n.label.slice(0, 22))}</text>`; }).join("");
+  return `<div class="mm"><svg viewBox="-4 -4 ${W + 8} ${H + 8}" style="max-width:${W + 8}px">${s}</svg></div>`;
+}
+function mdDoc(src, files, P) {
+  const lines = src.split("\n");
+  const choices = {};
+  for (let i = 0; i < lines.length; i++) if (/^```choices\s*$/.test(lines[i])) for (i++; i < lines.length && !/^```/.test(lines[i]); i++) { const m = lines[i].match(/^([^:|]+):\s*(.*)$/); if (!m) continue; const o = {}; m[2].split("|").forEach((x) => { const [l, c] = x.split(":").map((y) => y.trim()); if (l) o[l] = c || "gray"; }); choices[m[1].trim()] = o; }
+  const ctx = { choices }, inl = (s) => mdInline(s, ctx), out = [], heads = [], notes = {};
+  const fence = (lang, body) => {
+    if (lang === "math") return `<div class="math">${esc(body)}</div>`;
+    if (lang === "mermaid") return miniMermaid(body);
+    if (lang === "ask") return `<div class="ask"><span>${inl(body)}</span><button class="sbtn" type="button" tabindex="-1">Ask</button></div>`;
+    if (lang === "choices") return "";
+    if (lang === "toc") return "<!--toc-->";
+    if (lang === "csv") { const r = body.trim().split("\n").map((l) => l.split(",")); return `<table class="dt"><thead><tr>${r[0].map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${r.slice(1).map((x) => `<tr>${x.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`; }
+    return `<pre><code>${esc(body)}</code></pre>`;
+  };
+  const media = (alt, src2, attrs) => {
+    const w = (attrs.match(/width=(\d+)/) || [])[1], al = (attrs.match(/align=(center|right)/) || [])[1];
+    if (/^files\//.test(src2) && files[src2] === undefined) P.push(`doc.md shows ${src2}, which isn't among the files.`);
+    const style = `${w ? `max-width:${w}px;` : ""}${al === "center" ? "margin-left:auto;margin-right:auto;" : al === "right" ? "margin-left:auto;" : ""}`;
+    if (/\.html?$/i.test(src2)) return `<figure class="fig" style="${style}"><div class="in">${DRAW.live()}</div><figcaption>${esc(alt)}: a live block, ${esc(src2)}</figcaption></figure>`;
+    if (/\.(mp4|webm|mov|mp3|m4a|wav|ogg)$/i.test(src2)) return `<div class="pic" style="${style}">▶ ${esc(alt)}</div>`;
+    return `<div class="pic" style="${style}">${esc(alt || src2)}</div>`;
+  };
+  let i = 0, m;
+  while (i < lines.length) {
+    const L = lines[i];
+    if ((m = L.match(/^```\s*([\w-]*)/))) { const body = []; i++; while (i < lines.length && !/^```/.test(lines[i])) body.push(lines[i++]); i++; out.push(fence(m[1], body.join("\n"))); continue; }
+    if (!L.trim()) { i++; continue; }
+    if ((m = L.match(/^\{:\s*align=(center|right)\s*\}\s*$/))) { if (out.length) out[out.length - 1] = out[out.length - 1].replace(/^<(\w+)/, `<$1 style="text-align:${m[1]}"`); i++; continue; }
+    if ((m = L.match(/^(#{1,3})\s+(.*)$/))) { heads.push({ n: m[1].length, t: m[2] }); out.push(`<div class="d${m[1].length}">${inl(m[2])}</div>`); i++; continue; }
+    if (/^(-{3,}|\*{3,})\s*$/.test(L)) { out.push("<hr>"); i++; continue; }
+    if (/^\|/.test(L) && i + 1 < lines.length && /^\|?\s*:?-{3,}/.test(lines[i + 1])) {
+      const split = (r) => r.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
+      const head = split(L), al = split(lines[i + 1]).map((c) => (/^:-+:$/.test(c) ? "center" : /-+:$/.test(c) ? "right" : "left")), rows = [];
+      i += 2; while (i < lines.length && /^\|/.test(lines[i])) rows.push(split(lines[i++]));
+      let widths = [], fills = {};
+      if (i < lines.length && (m = lines[i].match(/^\{:(.*)\}\s*$/))) { const a = m[1]; const w = a.match(/widths="([^"]*)"/); if (w) widths = w[1].split(",").map(Number); const f = a.match(/fills="([^"]*)"/); if (f) f[1].split(/[\s;]+/).forEach((x) => { const mm = x.match(/^(\d+),(\d+):(\w+)$/); if (mm) fills[mm[1] + "," + mm[2]] = mm[3]; }); i++; }
+      const cell = (tag, c, r, j) => `<${tag} style="text-align:${al[j] || "left"}" class="${fills[r + "," + j] ? "fill-" + esc(fills[r + "," + j]) : ""}">${inl(c)}</${tag}>`;
+      out.push(`<div class="tw"><table class="dt">${widths.length ? `<colgroup>${widths.map((w) => `<col style="width:${Number(w) || 100}px">`).join("")}</colgroup>` : ""}<thead><tr>${head.map((c, j) => cell("th", c, 0, j)).join("")}</tr></thead><tbody>${rows.map((r, ri) => `<tr>${r.map((c, j) => cell("td", c, ri + 1, j)).join("")}</tr>`).join("")}</tbody></table></div>`);
+      continue;
+    }
+    if ((m = L.match(/^-\s\[( |x|X)\]\s+(.*)$/))) { out.push(`<div class="todo${m[1] !== " " ? " done" : ""}"><span class="box"></span><span>${inl(m[2])}</span></div>`); i++; continue; }
+    if ((m = L.match(/^-\s>\s+(.*)$/))) { const body = []; i++; while (i < lines.length && /^\s{2,}\S/.test(lines[i])) body.push(lines[i++].trim()); out.push(`<details class="tog"><summary>${inl(m[1])}</summary><p>${inl(body.join(" "))}</p></details>`); continue; }
+    if (/^\s*[-*]\s+(?!\[[ xX]\]\s)(?!>\s)/.test(L)) { const items = []; while (i < lines.length && (m = lines[i].match(/^(\s*)[-*]\s+(?!\[[ xX]\]\s)(?!>\s)(.*)$/))) { items.push(`<li style="margin-left:${Math.min(3, Math.floor(m[1].length / 2)) * 18}px">${inl(m[2])}</li>`); i++; } out.push(`<ul>${items.join("")}</ul>`); continue; }
+    if (/^\s*\d+\.\s+/.test(L)) { const items = []; while (i < lines.length && (m = lines[i].match(/^\s*\d+\.\s+(.*)$/))) { items.push(`<li>${inl(m[1])}</li>`); i++; } out.push(`<ol>${items.join("")}</ol>`); continue; }
+    if ((m = L.match(/^>\s*(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u))) { out.push(`<div class="callout"><span class="em">${m[1]}</span><div>${inl(m[2])}</div></div>`); i++; continue; }
+    if (/^>\s?/.test(L)) { const q = []; while (i < lines.length && /^>\s?/.test(lines[i])) q.push(lines[i++].replace(/^>\s?/, "")); out.push(`<blockquote>${inl(q.join(" "))}</blockquote>`); continue; }
+    if ((m = L.match(/^!\[([^\]]*)\]\(([^)\s]+)\)(\{[^}]*\})?\s*$/))) { out.push(media(m[1], m[2], m[3] || "")); i++; continue; }
+    if ((m = L.match(/^\[([^\]]+)\]\((files\/[^)\s]+)\)\s*$/))) { if (files[m[2]] === undefined) P.push(`doc.md names ${m[2]}, which isn't among the files.`); out.push(`<div><span class="filechip"><span class="ext">${esc((m[2].split(".").pop() || "file").toUpperCase().slice(0, 4))}</span>${esc(m[1])}</span></div>`); i++; continue; }
+    if ((m = L.match(/^\[\^(\w+)\]:\s*(.*)$/))) { notes[m[1]] = m[2]; i++; continue; }
+    const para = [L]; i++;
+    while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|```|>|\||-\s|\*\s|\d+\.\s|!\[|\{:|---|\[\^)/.test(lines[i])) para.push(lines[i++]);
+    out.push(`<p>${inl(para.join(" "))}</p>`);
+  }
+  if (Object.keys(notes).length) out.push(`<ol class="fns">${Object.entries(notes).map(([k, v]) => `<li value="${Number(k) || 1}">${inl(v)}</li>`).join("")}</ol>`);
+  return out.join("").replace("<!--toc-->", `<nav class="toc">${heads.map((h) => `<div style="padding-left:${(h.n - 1) * 14}px">${esc(h.t)}</div>`).join("")}</nav>`);
+}
+
+/* ---------- renderers, one a type ---------- */
+const R = {};
+R.doc = (files, out) => {
+  const P = [];
+  const meta = files["doc.json"] != null ? pj(files["doc.json"], "doc.json", P) || {} : {};
+  if (files["doc.md"] == null) { P.push("doc.md is missing: a doc is its doc.md."); out.innerHTML = ""; return P; }
+  const look = isObj(meta.look) ? meta.look : {};
+  if (look.font && !["serif", "mono"].includes(look.font)) P.push('doc.json look.font is "serif" or "mono"; left out, sans.');
+  if (look.width && !["wide", "full"].includes(look.width)) P.push('doc.json look.width is "wide" or "full"; left out, a column for reading.');
+  (Array.isArray(meta.tabs) ? meta.tabs : []).forEach((t) => { if (t && t.file && files[t.file] === undefined) P.push(`doc.json names the tab ${t.file}, which isn't among the files.`); });
+  const tabs = [{ title: "Doc", file: "doc.md" }, ...(Array.isArray(meta.tabs) ? meta.tabs.filter((t) => t && files[t.file] != null) : [])];
+  const st = out._doc || (out._doc = { tab: 0 }); st.tab = Math.min(st.tab, tabs.length - 1);
+  out.innerHTML = `${tabs.length > 1 ? `<div class="sh-tabs" style="margin:0 0 14px">${tabs.map((t, k) => `<button type="button" data-t="${k}" class="${k === st.tab ? "on" : ""}">${esc(t.title || t.file)}</button>`).join("")}</div>` : ""}<article class="docv ${look.font === "serif" ? "serif" : look.font === "mono" ? "monof" : ""}" style="${look.width === "wide" ? "max-width:820px" : look.width === "full" ? "max-width:none" : ""}">${mdDoc(files[tabs[st.tab].file], files, P)}</article>`;
+  $$(".sh-tabs button", out).forEach((b) => b.addEventListener("click", () => { st.tab = Number(b.dataset.t); R.doc(files, out); }));
+  return P;
+};
+const screenName = (f) => { const s = (f.split("/").pop() || f).replace(/(\.dc)?\.html?$/i, "").replace(/[-_]+/g, " ").trim() || f; return s[0].toUpperCase() + s.slice(1); };
+R.canvas = (files, out) => {
+  const P = [], c = pj(files["canvas.json"], "canvas.json", P);
+  if (!isObj(c)) { out.innerHTML = ""; return P; }
+  let boards = [];
+  if (Array.isArray(c.artboards)) boards = c.artboards.filter((b) => isObj(b) && b.file);
+  else if (isObj(c.boards)) { const order = [...new Set([...(Array.isArray(c.order) ? c.order.map(String) : []), ...Object.keys(c.boards)])]; boards = order.filter((f) => isObj(c.boards[f])).map((f) => ({ file: f, ...c.boards[f] })); }
+  else P.push('canvas.json needs boards: { "home.html": { "x": 0, "y": 0, "w": 1280, "h": 800 } }.');
+  let nx = 0;
+  boards = boards.map((b) => { const w = num(b.w, 1280), h = num(b.h, 800), o = { file: b.file, x: num(b.x, nx), y: num(b.y, 0), w, h, title: b.title || screenName(b.file) }; nx = Math.max(nx, o.x + w + 80); return o; });
+  boards.forEach((b) => { if (files[b.file] === undefined) P.push(`canvas.json names ${b.file}, which isn't among the files.`); });
+  const notes = (Array.isArray(c.annotations) ? c.annotations : Object.values(isObj(c.notes) ? c.notes : {})).filter(isObj);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const ext = (x, y, w, h) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); };
+  boards.forEach((b) => ext(b.x, b.y - 50, b.w, b.h + 50));
+  const nbox = (n) => ({ x: num(n.x, 0), y: num(n.y, 0), w: num(n.w, n.kind === "title1" ? 900 : 260), h: num(n.h, n.kind === "title1" ? 80 : 120) });
+  notes.forEach((n) => { const b = nbox(n); ext(b.x, b.y, b.w, b.h); });
+  if (!Number.isFinite(x0)) { out.innerHTML = ""; return P; }
+  x0 -= 50; y0 -= 30; x1 += 50; y1 += 50;
+  const W = out.clientWidth || 600, s = Math.min(W / (x1 - x0), 1);
+  out.innerHTML = `<div class="cv" style="height:${Math.ceil((y1 - y0) * s)}px"></div><div class="cv-focus">${boards.length} screen${boards.length === 1 ? "" : "s"}. Open one to see it at full size.</div>`;
+  const cv = out.firstChild;
+  for (const n of notes) {
+    const b = nbox(n), d = document.createElement("div");
+    d.style.cssText = `left:${(b.x - x0) * s}px;top:${(b.y - y0) * s}px;width:${b.w * s}px;`;
+    if (n.kind === "title1") { d.className = "cv-h"; d.style.fontSize = Math.max(11, 44 * s) + "px"; }
+    else if (["rect", "oval", "section"].includes(n.kind)) { d.className = "cv-r"; d.style.height = b.h * s + "px"; if (n.kind === "oval") d.style.borderRadius = "50%"; }
+    else { d.className = "cv-n"; d.style.fontSize = Math.max(9, 18 * s) + "px"; d.style.padding = `${Math.max(4, 14 * s)}px`; }
+    d.textContent = String(n.text || "");
+    cv.appendChild(d);
+  }
+  for (const b of boards) {
+    const t = document.createElement("div"); t.className = "cv-t"; t.style.cssText = `left:${(b.x - x0) * s}px;top:${(b.y - y0) * s - 20}px`; t.textContent = b.title; cv.appendChild(t);
+    const d = document.createElement("div"); d.className = "cv-b"; d.tabIndex = 0; d.setAttribute("role", "button"); d.setAttribute("aria-label", "Open " + b.title);
+    d.style.cssText = `left:${(b.x - x0) * s}px;top:${(b.y - y0) * s}px;width:${b.w * s}px;height:${b.h * s}px`;
+    const inner = document.createElement("div"); inner.style.cssText = `width:${b.w}px;height:${b.h}px;transform:scale(${s});transform-origin:0 0`;
+    const page = sanitize(files[b.file] || "").replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (m, css) => `<style>${cssSan(css).replace(/(^|[{},;\s])(?:html|body)(?=\s*[{,:.[#])/g, "$1:host")}</style>`);
+    inner.attachShadow({ mode: "open" }).innerHTML = `<style>:host{all:initial;display:block;width:${b.w}px;height:${b.h}px;overflow:hidden;background:#fff;color:#111;font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}</style>${page}`;
+    d.appendChild(inner); cv.appendChild(d);
+    const open = () => { const f = $(".cv-focus", out); const s2 = Math.min(1, (out.clientWidth || 600) / b.w, 640 / b.h); f.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:var(--ink)">${esc(b.title)}</b><button class="sbtn" type="button">All screens</button></div><div class="dk-stage" style="width:${b.w * s2}px;height:${b.h * s2}px"><div style="width:${b.w}px;height:${b.h}px;transform:scale(${s2});transform-origin:0 0"></div></div>`; f.querySelector(".dk-stage div").attachShadow({ mode: "open" }).innerHTML = inner.shadowRoot.innerHTML; f.querySelector("button").onclick = () => R.canvas(files, out); f.scrollIntoView({ block: "nearest" }); };
+    d.addEventListener("click", open); d.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+  }
+  return P;
+};
+R.slides = (files, out) => {
+  const P = [], d = pj(files["deck.json"], "deck.json", P) || {};
+  const ids = Object.keys(files).map((p) => (p.match(/^slides\/([A-Za-z0-9_-]{1,64})\.html$/) || [])[1]).filter(Boolean);
+  const order = Array.isArray(d.order) ? [...new Set(d.order.map(String))] : [];
+  const slides = [...order.filter((id) => ids.includes(id)), ...ids.filter((id) => !order.includes(id)).sort(natural)];
+  order.filter((id) => !ids.includes(id)).forEach((id) => P.push(`deck.json's order names ${id}, with no slides/${id}.html.`));
+  if (d.size != null && !/^(16:9|4:3)$/.test(String(d.size).replace(/\s/g, ""))) P.push('deck.json size is "16:9" or "4:3".');
+  if (!slides.length) { P.push('A deck needs a slide: slides/cover.html, with one <section id="cover">.'); out.innerHTML = ""; return P; }
+  slides.forEach((id) => { const n = (files[`slides/${id}.html`].replace(/<!--[\s\S]*?-->/g, "").replace(/<x-embed\b[\s\S]*?<\/x-embed>/gi, "").match(/<section\b/gi) || []).length; if (n !== 1) P.push(`slides/${id}.html has ${n} <section>s: a slide's file is exactly one.`); });
+  const size = String(d.size || "16:9").replace(/\s/g, "") === "4:3" ? [1440, 1080] : [1920, 1080];
+  const st = out._deck || (out._deck = { at: 0, step: 0 }); st.at = Math.min(st.at, slides.length - 1);
+  const nameOf = (id) => { const h = files[`slides/${id}.html`] || ""; const m = h.replace(/<aside\b[\s\S]*?<\/aside>/gi, "").match(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/i); return m ? m[1].replace(/<[^>]*>/g, "").trim() : id; };
+  out.innerHTML = `<div class="dk-stage"><div class="dk-scale"></div></div><div class="dk-bar"><button class="sbtn dk-prev" type="button" aria-label="Back">←</button><span class="dk-pos"></span><button class="sbtn dk-next" type="button" aria-label="On">→</button></div><div class="dk-notes"></div><div class="dk-strip">${slides.map((id, k) => `<button type="button" data-k="${k}">${k + 1}. ${esc(nameOf(id))}</button>`).join("")}</div>`;
+  const stage = $(".dk-stage", out), sc = $(".dk-scale", out), W = stage.clientWidth || 600, s = W / size[0];
+  stage.style.height = size[1] * s + "px"; sc.style.cssText = `width:${size[0]}px;height:${size[1]}px;transform:scale(${s});transform-origin:0 0`;
+  const root = sc.attachShadow({ mode: "open" });
+  const show = () => {
+    const id = slides[st.at];
+    root.innerHTML = `<style>:host{all:initial;display:block;width:${size[0]}px;height:${size[1]}px;overflow:hidden;background:#fff;color:#111}section{box-sizing:border-box;display:block;width:${size[0]}px;height:${size[1]}px;overflow:hidden}aside{display:none}.fragment{opacity:0;transition:opacity .3s}.fragment.visible{opacity:1}</style><style>${cssSan(files["deck.css"])}</style>${sanitize(files[`slides/${id}.html`])}`;
+    const frags = $$(".fragment", root).filter((x) => !x.closest("aside"));
+    const keys = [...new Set(frags.map((x, k) => x.dataset.fragmentIndex ?? "n" + k))].sort((a, b) => (Number.parseFloat(a.replace(/^n/, "")) || 0) - (Number.parseFloat(b.replace(/^n/, "")) || 0));
+    st.n = keys.length; st.step = Math.min(st.step, st.n);
+    frags.forEach((x, k) => x.classList.toggle("visible", keys.indexOf(x.dataset.fragmentIndex ?? "n" + k) < st.step));
+    const aside = $("aside", root);
+    $(".dk-notes", out).innerHTML = `<b>Notes</b>${esc(aside ? aside.textContent.trim() : "None.")}`;
+    $(".dk-pos", out).textContent = `Slide ${st.at + 1} of ${slides.length}${st.n ? `, step ${st.step} of ${st.n}` : ""}`;
+    $$(".dk-strip button", out).forEach((b) => b.classList.toggle("on", Number(b.dataset.k) === st.at));
+  };
+  $(".dk-next", out).onclick = () => { if (st.step < st.n) st.step++; else if (st.at < slides.length - 1) { st.at++; st.step = 0; } show(); };
+  $(".dk-prev", out).onclick = () => { if (st.step > 0) st.step--; else if (st.at > 0) { st.at--; st.step = 0; } show(); };
+  $$(".dk-strip button", out).forEach((b) => (b.onclick = () => { st.at = Number(b.dataset.k); st.step = 0; show(); }));
+  show();
+  return P;
+};
+const HUES = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+function numFmt(v, fmt) {
+  if (!fmt) return v.toLocaleString("en-US", { maximumFractionDigits: 10 });
+  const dec = ((fmt.split(".")[1] || "").match(/0/g) || []).length;
+  if (/%/.test(fmt)) return (v * 100).toFixed(dec) + "%";
+  const cur = ((fmt.match(/^[^#0,.]*/) || [""])[0]).replace(/"/g, "");
+  return (v < 0 ? "-" : "") + cur + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: /,/.test(fmt) });
+}
+const letters = (i) => { let s = ""; for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+function cellShow(c, col) {
+  if (c == null) return ["", ""];
+  let v = c, f = null;
+  if (isObj(c) && typeof c.formula === "string") { f = c; v = c.value; } else if (isObj(c) && typeof c.spill === "string") v = c.value;
+  const fmt = (f && f.format) || col.format;
+  if (typeof v === "boolean" || col.type === "checkbox") return [`<span class="cb${v === true ? " on" : ""}" role="img" aria-label="${v === true ? "Checked" : "Not checked"}"></span>`, ""];
+  if (typeof v === "number") return [esc(numFmt(v, fmt)), "num"];
+  if (typeof v === "string") {
+    if (col.type === "dropdown") return [(col.several ? v.split(/\s*,\s*/) : [v]).filter(Boolean).map((x) => { const o = (col.options || []).find((o2) => o2 && o2.label === x); const h = o && o.color; return `<span class="pill ${HUES.includes(h) ? "h-" + h : ""}" style="${h && /^#/.test(h) ? `background:${esc(h)}33` : ""}">${esc(x)}</span>`; }).join(" "), ""];
+    return [esc(v), ""];
+  }
+  if (Array.isArray(v)) return [v.map((p) => `<span class="person">${esc(p && (p.name || p.user))}</span>`).join(" "), ""];
+  if (isObj(v)) {
+    if ("date" in v) return [fmtDate(String(v.date)), "num"];
+    if ("time" in v) return [esc(v.time), "num"];
+    if ("dateTime" in v) return [esc(String(v.dateTime).replace("T", " ")), "num"];
+    if ("number" in v) return [esc(v.shown ?? v.number), "num"];
+    if ("markdown" in v) return [mdInline(String(v.markdown), { choices: {} }), ""];
+    if ("error" in v) return [`<span class="err">${esc(v.error)}</span>`, ""];
+    if ("user" in v) return [`<span class="person">${esc(v.name || v.user)}</span>`, ""];
+  }
+  return [esc(JSON.stringify(v)), ""];
+}
+R.sheet = (files, out) => {
+  const P = [], sh = pj(files["sheet.json"], "sheet.json", P), rows = files["rows.json"] != null ? pj(files["rows.json"], "rows.json", P) || {} : {};
+  if (!isObj(sh)) { out.innerHTML = ""; return P; }
+  const tabs = Array.isArray(sh.tabs) ? sh.tabs.filter(isObj) : [];
+  if (!tabs.length) { P.push('sheet.json needs a tab: { "tabs": [{ "id": "t1", "name": "Sheet 1", "columns": [{ "id": "a" }] }] }.'); out.innerHTML = ""; return P; }
+  Object.keys(rows).forEach((k) => { if (!tabs.some((t) => t.id === k)) P.push(`rows.json has rows for "${k}", a tab sheet.json doesn't have.`); });
+  tabs.forEach((t) => (t.columns || []).forEach((col) => { if (col.type && !["text", "number", "checkbox", "dropdown", "date", "time", "dateTime", "person"].includes(col.type)) P.push(`Column ${col.id}'s type is one of text, number, checkbox, dropdown, date, time, dateTime, person.`); }));
+  const st = out._sheet || (out._sheet = { tab: 0, sel: "A1" }); st.tab = Math.min(st.tab, tabs.length - 1);
+  const tab = tabs[st.tab], cols = Array.isArray(tab.columns) ? tab.columns.filter(isObj) : [], ids = cols.map((c) => c.id);
+  const list = Array.isArray(rows[tab.id]) ? rows[tab.id] : [];
+  list.forEach((r, ri) => Object.keys((r && r.cells) || {}).forEach((k) => { if (!ids.includes(k)) P.push(`${tab.id}, row ${ri + 1}: a cell in column "${k}", which the tab doesn't have.`); }));
+  const raw = {};
+  const body = list.map((r, ri) => `<tr class="${r && r.head ? "head" : ""}"><th>${ri + 1}</th>${cols.map((col, ci) => { const c = r && r.cells ? r.cells[col.id] : undefined; const a = letters(ci) + (ri + 1); raw[a] = c; const [h, cls] = cellShow(c, r && r.head ? {} : col); return `<td data-a="${a}" class="${cls}${isObj(c) && typeof c.formula === "string" ? " fx" : ""}${st.sel === a ? " sel" : ""}">${h}</td>`; }).join("")}</tr>`).join("");
+  const fr = isObj(tab.frozen) ? tab.frozen : {};
+  out.innerHTML = `<div class="sh-bar"><b class="sh-a"></b><code class="sh-r"></code></div><div class="sh-wrap"><table class="sh"><colgroup><col style="width:40px">${cols.map((c) => `<col style="width:${num(c.width, 120)}px">`).join("")}</colgroup><thead><tr><th></th>${cols.map((c, i) => `<th>${letters(i)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div><div class="sh-tabs">${tabs.map((t, k) => `<button type="button" data-t="${k}" class="${k === st.tab ? "on" : ""}">${esc(t.name || t.id)}</button>`).join("")}<span class="small muted" style="margin-left:auto;align-self:center">${list.length} rows${fr.rows ? `, ${fr.rows} frozen` : ""}</span></div>`;
+  const pick = (a) => { st.sel = a; $$("td", out).forEach((td) => td.classList.toggle("sel", td.dataset.a === a)); const c = raw[a]; $(".sh-a", out).textContent = a; $(".sh-r", out).textContent = c === undefined ? "" : isObj(c) && typeof c.formula === "string" ? `${c.formula}   →   ${JSON.stringify(c.value)}` : JSON.stringify(c); };
+  $(".sh", out).addEventListener("click", (e) => { const td = e.target.closest("td"); if (td) pick(td.dataset.a); });
+  $$(".sh-tabs button", out).forEach((b) => (b.onclick = () => { st.tab = Number(b.dataset.t); st.sel = "A1"; R.sheet(files, out); }));
+  pick(st.sel);
+  return P;
+};
+/* whiteboard */
+const FILL = { yellow: "#ffe58f", peach: "#ffd0b5", pink: "#ffc9de", green: "#c4ecd0", blue: "#c9ddff", purple: "#dccfff", white: "#ffffff" };
+const FILL_ALSO = { gray: "white", grey: "white", orange: "peach", red: "#f49090", teal: "#77ddc7" };
+const INK = { ink: "#1d1f24", terracotta: "#c4552f", blue: "#2c64d8", green: "#2b8a57", purple: "#7348d0" };
+const INK_ALSO = { gray: "#797979", grey: "#797979", red: "#dc3c3d", orange: "#d25f25", yellow: "#f2a600", teal: "#019c7f", pink: "#ce447d" };
+const HEX = /^#[0-9a-f]{6}$/i;
+const fillOf = (v) => (typeof v !== "string" ? "" : FILL[v] || (HEX.test(v) ? v : FILL_ALSO[v] ? FILL[FILL_ALSO[v]] || FILL_ALSO[v] : ""));
+const inkOf = (v) => (typeof v !== "string" ? "" : INK[v] || (HEX.test(v) ? v : INK_ALSO[v] || ""));
+const SIZES = { small: 14, body: 16, large: 28, title: 48, huge: 96 };
+const pxOf = (v, or = 16) => (typeof v === "string" && SIZES[v] ? SIZES[v] : typeof v === "number" && Number.isFinite(v) ? Math.min(400, Math.max(8, v)) : or);
+const KINDS = ["rect", "rounded", "ellipse", "diamond", "pill", "hexagon", "parallelogram", "database", "queue", "document", "cloud", "person"];
+function wrapText(text, width, size) {
+  const per = Math.max(4, Math.floor(width / (size * 0.56))), out = [];
+  for (const para of String(text).split("\n")) { let line = ""; for (const w of para.split(/\s+/)) { if ((line + " " + w).trim().length > per && line) { out.push(line); line = w; } else line = (line + " " + w).trim(); } out.push(line); }
+  return out;
+}
+function textSvg(text, x, y, w, h, size, color, align, valign) {
+  const lines = wrapText(text, Math.max(20, w - 20), size), lh = size * 1.35, total = lines.length * lh;
+  const top = valign === "top" ? y + 12 + size : y + (h - total) / 2 + size * 1.02;
+  const ax = align === "left" ? x + 12 : align === "right" ? x + w - 12 : x + w / 2, anchor = align === "left" ? "start" : align === "right" ? "end" : "middle";
+  return `<text x="${ax}" y="${top}" text-anchor="${anchor}" style="font:400 ${size}px 'IBM Plex Sans',sans-serif;fill:${color}">${lines.map((l, k) => { const b = /^\*\*.*\*\*$/.test(l.trim()); const t = l.replace(/\*\*|`/g, "").replace(/^#+\s*/, ""); return `<tspan x="${ax}" dy="${k ? lh : 0}"${b ? ' style="font-weight:600"' : ""}>${esc(t)}</tspan>`; }).join("")}</text>`;
+}
+R.whiteboard = (files, out) => {
+  const P = [], meta = pj(files["board.json"], "board.json", P) || {}, rows = files["rows.json"] != null ? pj(files["rows.json"], "rows.json", P) || {} : {};
+  if (meta.v !== undefined && meta.v !== 1) P.push("board.json's v is 1.");
+  const els = new Map(), kept = [];
+  for (const [p, d] of Object.entries(rows)) {
+    if (p.startsWith("elements/")) { const id = p.slice(9); if (!/^[A-Za-z0-9_.~:@+-]{1,40}$/.test(id)) { P.push(`${p}: an element's id is 1 to 40 letters, digits and _ . ~ : @ + -.`); continue; } if (isObj(d)) els.set(id, d); }
+    else if (p !== "board/meta" && p !== "board/pages") kept.push(p);
+  }
+  const ord = Array.isArray(meta.order) ? meta.order.map(String) : [];
+  ord.filter((id) => !els.has(id)).forEach((id) => P.push(`board.json's order names ${id}, with no elements/${id}.`));
+  const order = [...ord.filter((id) => els.has(id)), ...[...els.keys()].filter((id) => !ord.includes(id))];
+  const on = (d) => (typeof d.page !== "string" || d.page === "p1");
+  const DEF = { shape: [180, 120], note: [180, 180], container: [400, 300], image: [200, 140] };
+  const box = (id) => {
+    const d = els.get(id); if (!d || d.type === "arrow" || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return null;
+    if (d.type === "text") { const size = pxOf(d.size); const w = num(d.wrap, 0) || Math.max(40, Math.max(...String(d.text || "").split("\n").map((l) => l.length)) * size * 0.56); const lines = wrapText(d.text || "", w, size).length; return { x: d.x, y: d.y, w, h: lines * size * 1.35 + 6 }; }
+    if (d.type === "table") { const cols = Object.values(isObj(d.cols) ? d.cols : {}); const nr = Object.keys(isObj(d.rows) ? d.rows : {}).length; return { x: d.x, y: d.y, w: cols.reduce((a, c) => a + num(c && c.w, 160), 0) || 160, h: nr * pxOf(d.size) * 2.2 }; }
+    if (d.type === "stroke" && Array.isArray(d.points) && d.points.length) { const xs = d.points.map((p) => p[0]), ys = d.points.map((p) => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(8, Math.max(...xs) - Math.min(...xs)), h: Math.max(8, Math.max(...ys) - Math.min(...ys)) }; }
+    const [w, h] = DEF[d.type] || [200, 120]; return { x: d.x, y: d.y, w: Math.min(8000, Math.max(8, num(d.w, w))), h: Math.min(8000, Math.max(8, num(d.h, h))) };
+  };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const id of order) { const d = els.get(id); if (!on(d)) continue; const b = box(id); if (b) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y - (d.type === "container" ? 26 : 0)); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); } else if (d.type === "arrow") for (const e of [d.from, d.to]) if (Array.isArray(e)) { x0 = Math.min(x0, e[0]); y0 = Math.min(y0, e[1]); x1 = Math.max(x1, e[0]); y1 = Math.max(y1, e[1]); } }
+  if (!Number.isFinite(x0)) { x0 = 0; y0 = 0; x1 = 400; y1 = 240; }
+  const pad = 40; x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  const center = (b) => [b.x + b.w / 2, b.y + b.h / 2];
+  const clip = (b, tx, ty) => { const [cx, cy] = center(b), dx = tx - cx, dy = ty - cy; if (!dx && !dy) return [cx, cy]; const k = Math.min(dx ? b.w / 2 / Math.abs(dx) : Infinity, dy ? b.h / 2 / Math.abs(dy) : Infinity); return [cx + dx * k, cy + dy * k]; };
+  const sideAt = (b, s) => ({ top: [b.x + b.w / 2, b.y], bottom: [b.x + b.w / 2, b.y + b.h], left: [b.x, b.y + b.h / 2], right: [b.x + b.w, b.y + b.h / 2] })[s];
+  const head = (x, y, ang, kind, col) => kind === "arrow" ? `<path d="M${x} ${y}l${-12 * Math.cos(ang - 0.45)} ${-12 * Math.sin(ang - 0.45)}M${x} ${y}l${-12 * Math.cos(ang + 0.45)} ${-12 * Math.sin(ang + 0.45)}" style="stroke:${col};stroke-width:2;fill:none;stroke-linecap:round"/>` : kind === "circle" ? `<circle cx="${x}" cy="${y}" r="4.5" style="fill:${col}"/>` : "";
+  let s = `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" style="fill:var(--ground)"/>`;
+  const SHADE = "#00000040";
+  for (const id of order) {
+    const d = els.get(id); if (!on(d)) continue;
+    const b = box(id), tc = inkOf(d.ink) || INK.ink;
+    const rot = (k) => (Number.isFinite(d.turn) && d.turn && b ? ` transform="rotate(${d.turn} ${b.x + b.w / 2} ${b.y + b.h / 2})"` : k || "");
+    if (d.type === "shape" && b) {
+      const kind = KINDS.includes(d.kind) ? d.kind : "rounded", f = d.hollow ? "none" : fillOf(d.color) || FILL.green, st2 = inkOf(d.stroke) || SHADE, sty = `style="fill:${f};stroke:${st2};stroke-width:1.5"`, { x, y, w, h } = b;
+      let g;
+      if (kind === "ellipse") g = `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" ${sty}/>`;
+      else if (kind === "diamond") g = `<polygon points="${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}" ${sty}/>`;
+      else if (kind === "hexagon") g = `<polygon points="${x + w * 0.2},${y} ${x + w * 0.8},${y} ${x + w},${y + h / 2} ${x + w * 0.8},${y + h} ${x + w * 0.2},${y + h} ${x},${y + h / 2}" ${sty}/>`;
+      else if (kind === "parallelogram") g = `<polygon points="${x + w * 0.18},${y} ${x + w},${y} ${x + w * 0.82},${y + h} ${x},${y + h}" ${sty}/>`;
+      else if (kind === "database") { const e = Math.min(18, h / 5); g = `<path d="M${x} ${y + e}A${w / 2} ${e} 0 0 1 ${x + w} ${y + e}V${y + h - e}A${w / 2} ${e} 0 0 1 ${x} ${y + h - e}Z" ${sty}/><path d="M${x} ${y + e}A${w / 2} ${e} 0 0 0 ${x + w} ${y + e}" style="fill:none;stroke:${st2};stroke-width:1.5"/>`; }
+      else if (kind === "document") g = `<path d="M${x} ${y}H${x + w}V${y + h - 12}Q${x + w * 0.75} ${y + h - 26} ${x + w / 2} ${y + h - 10}T${x} ${y + h - 6}Z" ${sty}/>`;
+      else if (kind === "person") g = `<circle cx="${x + w / 2}" cy="${y + h * 0.28}" r="${Math.min(w, h) * 0.2}" ${sty}/><path d="M${x + w * 0.15} ${y + h}C${x + w * 0.15} ${y + h * 0.55} ${x + w * 0.85} ${y + h * 0.55} ${x + w * 0.85} ${y + h}Z" ${sty}/>`;
+      else g = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${kind === "rect" ? 3 : kind === "pill" || kind === "queue" ? h / 2 : kind === "cloud" ? h * 0.45 : 14}" ${sty}/>`;
+      s += `<g${rot()}>${g}${kind === "person" ? "" : textSvg(d.text || "", x, y, w, h, pxOf(d.size, 15), tc, d.textAlign || "center")}</g>`;
+    } else if (d.type === "note" && b) {
+      s += `<g${rot()}${!d.turn && d.tilt ? ` transform="rotate(${Math.max(-2, Math.min(2, d.tilt))} ${b.x + b.w / 2} ${b.y + b.h / 2})"` : ""}><rect x="${b.x + 2}" y="${b.y + 4}" width="${b.w}" height="${b.h}" style="fill:#0000001a"/><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" style="fill:${fillOf(d.color) || FILL.yellow}"/>${textSvg(d.text || "", b.x, b.y, b.w, b.h, pxOf(d.size), tc, d.textAlign || "left", "top")}${d.author ? `<text x="${b.x + 12}" y="${b.y + b.h - 12}" style="font:500 12px 'IBM Plex Sans';fill:#0008">${esc(d.author)}</text>` : ""}</g>`;
+    } else if (d.type === "container" && b) {
+      s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="12" style="fill:${fillOf(d.color) || FILL.white};fill-opacity:.55;stroke:${SHADE};stroke-width:1.2"/><text x="${b.x + 2}" y="${b.y - 10}" style="font:600 15px 'IBM Plex Sans';fill:var(--ink2)">${esc(String(d.text || "").replace(/\s*\n\s*/g, " "))}</text>`;
+    } else if (d.type === "text" && b) {
+      const size = pxOf(d.size), c = d.color && d.color !== "ink" ? inkOf(d.color) || "var(--ink)" : "var(--ink)";
+      s += `<g${rot()}>${textSvg(d.text || "", b.x - 12, b.y - 12, b.w + 24, b.h, size, c, d.textAlign || "left", "top")}</g>`;
+    } else if (d.type === "table" && b) {
+      const cols = Object.entries(isObj(d.cols) ? d.cols : {}).filter(([, c]) => isObj(c)).sort((a, c) => num(a[1].at, 1e9) - num(c[1].at, 1e9));
+      const rws = Object.entries(isObj(d.rows) ? d.rows : {}).filter(([, r]) => isObj(r)).sort((a, c) => num(a[1].at, 1e9) - num(c[1].at, 1e9));
+      const size = pxOf(d.size), rh = size * 2.2; let yy = b.y;
+      rws.forEach(([, r], ri) => { let xx = b.x; cols.forEach(([cid, c]) => { const w = num(c.w, 160); s += `<rect x="${xx}" y="${yy}" width="${w}" height="${rh}" style="fill:${ri === 0 && d.head !== false ? "#eef1f6" : fillOf(d.color) || "#fff"};stroke:#0000002a"/><text x="${xx + 8}" y="${yy + rh / 2 + size * 0.35}" style="font:${ri === 0 && d.head !== false ? 600 : 400} ${size}px 'IBM Plex Sans';fill:#1d1f24">${esc(String(r[cid] ?? "").slice(0, Math.floor(w / (size * 0.56))))}</text>`; xx += w; }); yy += rh; });
+    } else if (d.type === "image" && b) {
+      s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="4" style="fill:#e7ebf1;stroke:#0000001f"/><path d="M${b.x + b.w * 0.2} ${b.y + b.h * 0.75}l${b.w * 0.2} -${b.h * 0.3} ${b.w * 0.15} ${b.h * 0.15} ${b.w * 0.15} -${b.h * 0.25} ${b.w * 0.15} ${b.h * 0.4}z" style="fill:#b8c2d1"/><text x="${b.x + 8}" y="${b.y + b.h - 8}" style="font:12px 'IBM Plex Sans';fill:#556">${esc(d.alt || d.src || "picture")}</text>`;
+      if (typeof d.src === "string" && /^\/_blob\//.test(d.src) && !Object.keys(files).some((p) => p.startsWith(d.src.slice(1)))) P.push(`elements/${id} shows ${d.src}, with no _blob file of that id here.`);
+    } else if (d.type === "stroke" && Array.isArray(d.points)) {
+      s += `<polyline points="${d.points.map((p) => p.join(",")).join(" ")}" style="fill:none;stroke:${inkOf(d.color) || "var(--ink)"};stroke-width:${num(d.width, 3)};stroke-linecap:round;stroke-linejoin:round"/>`;
+    } else if (d.type === "arrow") {
+      const end = (e, other) => { if (Array.isArray(e) && e.length === 2) return e; const bb = typeof e === "string" ? box(e) : null; if (!bb) return null; return other; };
+      const fb = typeof d.from === "string" ? box(d.from) : null, tb = typeof d.to === "string" ? box(d.to) : null;
+      if ((typeof d.from === "string" && !fb) || (typeof d.to === "string" && !tb)) { P.push(`elements/${id} is an arrow to ${!fb ? d.from : d.to}, which isn't on the board.`); continue; }
+      if (!end(d.from, 1) || !end(d.to, 1)) { P.push(`elements/${id} needs from and to: an element's id, or a place [x, y].`); continue; }
+      const tp = tb ? (d.toSide ? sideAt(tb, d.toSide) : center(tb)) : d.to, fp = fb ? (d.fromSide ? sideAt(fb, d.fromSide) : center(fb)) : d.from;
+      const a = fb ? (d.fromSide ? fp : clip(fb, tp[0], tp[1])) : fp, z = tb ? (d.toSide ? tp : clip(tb, fp[0], fp[1])) : tp;
+      const col = inkOf(d.color) || "var(--ink2)", ang = Math.atan2(z[1] - a[1], z[0] - a[0]);
+      const heads = Array.isArray(d.heads) ? d.heads : d.head === "both" ? ["arrow", "arrow"] : d.head === "none" ? ["none", "none"] : ["none", "arrow"];
+      s += `<path d="M${a[0]} ${a[1]}L${z[0]} ${z[1]}" style="stroke:${col};stroke-width:${num(d.weight, 2)};fill:none${d.dash ? ";stroke-dasharray:7 6" : ""}"/>${head(z[0], z[1], ang, heads[1], col)}${head(a[0], a[1], ang + Math.PI, heads[0], col)}`;
+      if (d.label) { const mx = (a[0] + z[0]) / 2, my = (a[1] + z[1]) / 2, lw = String(d.label).length * 7.4 + 14; s += `<rect x="${mx - lw / 2}" y="${my - 12}" width="${lw}" height="22" rx="5" style="fill:var(--ground)"/><text x="${mx}" y="${my + 4}" text-anchor="middle" style="font:500 13px 'IBM Plex Sans';fill:var(--ink2)">${esc(d.label)}</text>`; }
+    } else if (b) {
+      s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" style="fill:none;stroke:var(--ink3);stroke-dasharray:6 5"/><text x="${b.x + b.w / 2}" y="${b.y + b.h / 2 + 5}" text-anchor="middle" style="font:500 14px var(--mono);fill:var(--ink3)">${esc(d.type || "?")}</text>`;
+      if (!["shape", "note", "container", "text", "table", "image", "stroke"].includes(d.type)) P.push(`elements/${id} is a ${d.type}: kept whole, drawn as a box with its name.`);
+    }
+  }
+  if (kept.length) P.push(`Kept as they are, not drawn: ${kept.join(", ")}.`);
+  out.innerHTML = `<div class="bd"><svg viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" role="img" aria-label="${esc(meta.title || "Whiteboard")}">${s}</svg></div>`;
+  return P;
+};
+/* dashboards */
+const SERIES = ["var(--blue)", "var(--accent)", "var(--green)", "var(--purple)"];
+function chartSvg(d, wide) {
+  const W = wide ? 560 : 300, H = 190, L = 44, B = 26, T = 10, Rr = 10, x = Array.isArray(d.x) ? d.x : [], series = (Array.isArray(d.series) ? d.series : []).filter(isObj).slice(0, 4);
+  const kind = d.kind || "line", n = Math.max(x.length, ...series.map((s) => (s.values || []).length), 1);
+  const stack = kind === "stacked", vals = series.map((s) => (s.values || []).map((v) => num(v, 0)));
+  const max = Math.max(1, ...(stack ? Array.from({ length: n }, (_, i) => vals.reduce((a, v) => a + (v[i] || 0), 0)) : vals.flat()));
+  const nice = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / nice) * nice;
+  const X = (i) => L + (kind === "line" ? (n === 1 ? 0.5 : i / (n - 1)) : (i + 0.5) / n) * (W - L - Rr), Y = (v) => T + (1 - v / top) * (H - T - B);
+  let s = [0, 0.5, 1].map((f) => `<path d="M${L} ${Y(top * f)}H${W - Rr}" style="stroke:var(--rule);stroke-width:1"/><text x="${L - 6}" y="${Y(top * f) + 4}" text-anchor="end" style="font:11px 'IBM Plex Sans';fill:var(--ink3)">${(top * f).toLocaleString("en-US", { notation: "compact" })}</text>`).join("");
+  const step = Math.ceil(x.length / (wide ? 8 : 5));
+  s += x.map((l, i) => (i % step ? "" : `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" style="font:11px 'IBM Plex Sans';fill:var(--ink3)">${esc(String(l).slice(0, 8))}</text>`)).join("");
+  if (kind === "line") s += vals.map((v, k) => `<path d="${v.map((y, i) => `${i ? "L" : "M"}${X(i)} ${Y(y)}`).join("")}" style="fill:none;stroke:${SERIES[k]};stroke-width:2.2;stroke-linejoin:round"/>`).join("");
+  else { const bw = ((W - L - Rr) / n) * 0.7; const acc = new Array(n).fill(0); vals.forEach((v, k) => v.forEach((y, i) => { const w2 = stack ? bw : bw / vals.length, xx = X(i) - bw / 2 + (stack ? 0 : k * w2), y2 = stack ? acc[i] + y : y; s += `<rect x="${xx}" y="${Y(y2)}" width="${Math.max(1, w2 - 2)}" height="${Y(stack ? acc[i] : 0) - Y(y2)}" rx="2" style="fill:${SERIES[k]}"/>`; if (stack) acc[i] += y; })); }
+  const legend = series.length > 1 ? `<div class="small muted">${series.map((s2, k) => `<span style="margin-right:12px"><span class="dot" style="background:${SERIES[k]}"></span>${esc(s2.name)}</span>`).join("")}</div>` : "";
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${s}</svg>${legend}`;
+}
+const spark = (v) => { const a = (Array.isArray(v) ? v : []).map((x) => num(x, 0)); if (a.length < 2) return ""; const mx = Math.max(...a), mn = Math.min(...a), sp = mx - mn || 1; return `<svg viewBox="0 0 120 28" style="width:100%;height:28px;display:block;margin-top:6px"><path d="${a.map((y, i) => `${i ? "L" : "M"}${(i / (a.length - 1)) * 118 + 1} ${26 - ((y - mn) / sp) * 24}`).join("")}" style="fill:none;stroke:var(--blue);stroke-width:1.8"/></svg>`; };
+const cellW = (c) => (isObj(c) && "meter" in c ? `<span style="display:inline-block;width:60px;height:7px;background:var(--well);border-radius:4px;overflow:hidden;vertical-align:1px"><i style="display:block;height:100%;width:${Math.max(0, Math.min(100, num(c.meter, 0)))}%;background:var(--blue)"></i></span>` : isObj(c) && c.status ? `<span class="dot st-${esc(c.status)}"></span>${esc(c.text ?? c.status)}` : esc(isObj(c) ? JSON.stringify(c) : c));
+const WIDGET = {
+  metric: (d) => { const ch = String(d.change || ""), up = /^\+/.test(ch), good = d.good ? (up ? d.good === "up" : d.good === "down") : null; return `<div class="mv">${esc(d.value)}${d.unit ? `<small>${esc(d.unit)}</small>` : ""}</div>${ch ? `<div class="chg ${good === true ? "good" : good === false ? "bad" : ""}">${esc(ch)} <span>${esc(d.vs || "")}</span></div>` : ""}${d.status ? `<div class="chg"><span class="dot st-${esc(isObj(d.status) ? d.status.status : d.status)}"></span>${esc(isObj(d.status) ? d.status.text : d.status)}</div>` : ""}${spark(d.series)}`; },
+  chart: (d, wide) => chartSvg(d, wide),
+  table: (d) => { const cols = Array.isArray(d.columns) ? d.columns : []; return `<div class="tw"><table class="wt"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${(d.rows || []).map((r) => `<tr>${(Array.isArray(r) ? r : cols.map((c) => r[c])).map((c) => `<td>${cellW(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`; },
+  list: (d) => `<ul class="wl">${(d.items || []).map((it) => { const o = isObj(it) ? it : { text: it }; return `<li>${o.status ? `<span class="dot st-${esc(o.status)}"></span>` : ""}${esc(o.text)}${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</li>`; }).join("")}</ul>`,
+  tasks: (d) => `<div>${(d.items || []).map((it) => { const o = isObj(it) ? it : { text: it }; return `<div class="todo${o.done ? " done" : ""}"><span class="box"></span><span>${esc(o.text)}</span></div>`; }).join("")}</div>`,
+  note: (d) => String(d.text || "").split("\n").map((l) => `<p style="margin:0 0 6px">${mdInline(l, { choices: {} })}</p>`).join(""),
+  doc: (d) => WIDGET.note(d),
+  link: (d) => `<a href="${esc(d.url)}">${esc(d.title || d.url)}</a>${d.text ? `<p class="small muted" style="margin:4px 0 0">${esc(d.text)}</p>` : ""}`,
+  filter: (d, wide, p, params) => { const on = params && p && p.id in params ? String(params[p.id]) : null; return `<div style="display:flex;flex-wrap:wrap;gap:6px">${[...(d.all ? [d.all] : []), ...(d.values || [])].map((v, k) => `<span class="chip${(on == null ? k === 0 : v === on) ? " h-blue" : ""}">${esc(v)}</span>`).join("")}</div>`; },
+  options: (d) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">${(d.items || []).map((o) => `<div style="border:1px solid ${o.pick ? "var(--accent)" : "var(--rule2)"};border-radius:8px;padding:8px 10px"><b>${esc(o.name)}</b><div class="small muted">${esc(o.text || "")}</div></div>`).join("")}</div>`,
+  diagram: (d) => miniMermaid(d.mermaid || (d.edges || []).map((e) => `${e.from} --> ${e.to}`).join("\n")),
+  html: () => `<div class="fig" style="margin:0"><div class="in">${DRAW.live()}</div></div>`,
+};
+const WIDTHS = { quarter: 3, third: 4, half: 6, "two-thirds": 8, full: 12 };
+const RULE_WORDS = ["type", "enum", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "items", "minItems", "maxItems", "description", "title", "format", "default"];
+function ruleProblem(r, inList) {
+  if (!isObj(r)) return 'a rule is { enum }, { pattern }, { type: "number", minimum, maximum } or a list\'s { items, minItems }';
+  const odd = Object.keys(r).find((k) => !RULE_WORDS.includes(k)); if (odd) return `a rule has no "${odd}"`;
+  if (r.enum !== undefined && (!Array.isArray(r.enum) || !r.enum.length || r.enum.length > 500)) return "enum is the list of values it may be";
+  if (r.pattern !== undefined) { if (typeof r.pattern !== "string" || r.pattern.length > 500) return "pattern is a regular expression, as text"; try { new RegExp(`^(?:${r.pattern})$`, "u"); } catch (e) { return `its pattern can't be read (${e.message})`; } if (/\([^()]*[+*}][^()]*\)\s*[+*{]/.test(r.pattern)) return "its pattern repeats something that repeats already, like (a+)+"; }
+  if (r.items !== undefined) return inList ? "a list in a list isn't a filter" : ruleProblem(r.items, true);
+  return null;
+}
+const pins = (r) => (r.items ? pins(r.items) : !!r.enum || !!r.pattern || ["number", "integer", "boolean"].includes(String(r.type)));
+function ruleAllows(r, v) {
+  if (Array.isArray(v)) return !!r.items && v.length >= (r.minItems ?? 0) && v.length <= (r.maxItems ?? 200) && v.every((x) => ruleAllows(r.items, x));
+  if (r.items) return false;
+  if (r.enum && !r.enum.includes(v)) return false;
+  if (r.pattern !== undefined && (typeof v !== "string" || !new RegExp(`^(?:${r.pattern})$`, "u").test(v))) return false;
+  const numeric = r.type === "number" || r.type === "integer" || r.minimum !== undefined || r.maximum !== undefined;
+  if (numeric && (typeof v !== "number" || !Number.isFinite(v) || (r.type === "integer" && !Number.isInteger(v)) || v < (r.minimum ?? -Infinity) || v > (r.maximum ?? Infinity))) return false;
+  if (r.type === "boolean" && typeof v !== "boolean") return false;
+  if (r.type === "string" && typeof v !== "string") return false;
+  if (typeof v === "string" && (v.length > (r.maxLength ?? 1000) || v.length < (r.minLength ?? 0) || /[\r\n\0]/.test(v))) return false;
+  return true;
+}
+R.dashboard = (files, out) => {
+  const P = [], d = pj(files["dashboard.json"], "dashboard.json", P);
+  if (!isObj(d)) { out.innerHTML = ""; return P; }
+  const params = isObj(d.params) ? d.params : {}, ds = isObj(d.datasets) ? d.datasets : {};
+  const layout = d.layout || (Array.isArray(d.panels) ? "grid" : "html");
+  for (const [id, x] of Object.entries(ds)) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) P.push(`"${id}" can't be a dataset's name: letters, digits, _ and -.`);
+    const src = isObj(x) && isObj(x.source) ? x.source : null; if (!src) { P.push(`datasets.${id} is { title, source }.`); continue; }
+    if (!["query", "widget", "file", "store", "call"].includes(src.kind)) P.push(`datasets.${id}.source.kind is query, widget, file, store or call.`);
+    if (src.kind === "file" && files[src.path] === undefined) P.push(`datasets.${id} reads ${src.path}, which isn't among the files.`);
+    if (src.kind === "query") {
+      const used = [...new Set((String(src.text || "").match(/\$([A-Za-z_]\w*)/g) || []).map((v) => v.slice(1)))].filter((v) => !["from", "to", "interval"].includes(v));
+      for (const n of used) { const r = isObj(src.rules) ? src.rules[n] : null; const wrong = r ? ruleProblem(r) : null; if (!r || wrong || !pins(r)) P.push(`datasets.${id}: its query uses $${n}, so source.rules.${n} says what it may be${wrong ? ` (${wrong})` : ""}.`); else if (!(n in params)) P.push(`datasets.${id}: its query uses $${n}, so params.${n} gives the value it begins with.`); else if (!ruleAllows(r, params[n])) P.push(`params.${n} begins as ${JSON.stringify(params[n])}, which the rule for it doesn't allow.`); }
+    }
+  }
+  const head = `<div class="dash-top"><b style="font-size:18px;margin-right:6px">${esc(d.title || "Dashboard")}</b>${Object.entries(params).map(([k, v]) => `<span class="chip">${esc(k)}: ${esc(Array.isArray(v) ? v.join(", ") : v)}</span>`).join("")}</div>`;
+  const sources = `<div class="dash-src">${Object.entries(ds).map(([id, x]) => `<div><span class="chip h-${{ query: "blue", file: "green", widget: "purple", store: "teal", call: "orange" }[x && x.source && x.source.kind] || "gray"}">${esc(x && x.source && x.source.kind)}</span> <code>${esc(id)}</code> ${esc(x && x.title)}</div>`).join("")}</div>`;
+  if (layout === "html") {
+    if (files["index.html"] == null) P.push('A dashboard with layout "html" draws its index.html.');
+    const draws = [...String(files["index.html"] || "").matchAll(/data-draw="([^"]+)"/g)].map((m) => m[1]);
+    out.innerHTML = `${head}<div class="card"><p style="margin:0 0 6px"><b>index.html</b> draws ${draws.length ? draws.map((x) => `<code>${esc(x)}</code>`).join(", ") : "its datasets"} with <code>dash</code>, in the app's sandbox. The host gives it each dataset by name.</p></div>${sources}`;
+    return P;
+  }
+  const panels = Array.isArray(d.panels) ? d.panels.filter(isObj) : [];
+  panels.forEach((p, k) => { if (p.dataset && p.query) P.push(`panels[${k}] has a dataset and a query: one or the other.`); if (p.type === "filter" && !(p.id in params)) P.push(`The filter panel "${p.id}" sets params.${p.id}, which params doesn't give a first value.`); if (!WIDGET[p.type]) P.push(`panels[${k}].type "${p.type}" is one of ${Object.keys(WIDGET).join(", ")}.`); if (p.width && !WIDTHS[p.width]) P.push(`panels[${k}].width is quarter, third, half, two-thirds or full.`); if (p.dataset && !ds[p.dataset]) P.push(`panels[${k}] reads the dataset ${p.dataset}, which datasets doesn't name.`); });
+  out.innerHTML = `${head}<div class="dg">${panels.map((p) => { const span = WIDTHS[p.width] || 6; let inner; try { inner = (WIDGET[p.type] || (() => `<span class="muted">${esc(p.type)}</span>`))(isObj(p.data) ? p.data : {}, span >= 6, p, params); } catch (e) { inner = `<span class="err">${esc(e.message)}</span>`; } return `<div class="dp" style="grid-column:span ${span}">${p.dataset ? `<span class="src">${esc(p.dataset)}</span>` : ""}<h4>${esc(p.title || p.type)}</h4>${inner}</div>`; }).join("")}</div>${sources}<p class="small muted" style="margin:10px 0 0">Sample numbers.</p>`;
+  return P;
+};
+
+/* ---------- examples ---------- */
+const EX = {
+  doc: { marker: "doc.md", open: "doc.md", files: {
+    "doc.md": FENCE(`# Launch plan
+
+> 💡 Ship the readers before the January release.
+
+Owner @ana, due [[2027-01-15]]. Status: [[Status: Doing]]
+
+~~~choices
+Status: To do | Doing:blue | Done:green
+~~~
+
+## Steps
+
+- [x] Write the format down
+- [ ] Extract the reference code
+- > Why MIT?
+  So any product can ship a reader without asking anyone.
+
+| Package | Owner | Days |
+| --- | --- | ---: |
+| Schemas | Ana | 3 |
+| Readers | Ben | 8 |
+{: widths="200,140,80" fills="1,2:green"}
+
+Without a shared format, $n$ products need this many translators:
+
+~~~math
+t = n(n-1)
+~~~
+
+~~~mermaid
+graph LR
+  A[Product A] --> F[Package]
+  B[Product B] --> F
+  F --> C[Product C]
+~~~
+
+~~~ask
+Which formats lose something on the way in?
+~~~
+
+![Opens per day](files/opens.html)
+
+[Plan.pdf](files/plan.pdf)
+
+The <mark>marker file</mark> decides the type.[^1]
+
+[^1]: The first one present, in the order the core gives.`),
+    "doc.json": `{
+  "title": "Launch plan",
+  "look": { "font": "serif" },
+  "guide": "Keep the Steps table current. Ask before changing dates.",
+  "tabs": [{ "id": "risks", "title": "Risks", "file": "tabs/risks.md" }]
+}`,
+    "tabs/risks.md": `## Risks
+
+- A host draws an extension its own way
+- A reader drops what it doesn't know
+
+> ⚠️ Readers keep what they can't draw.`,
+    "files/opens.html": `<!doctype html>
+<div id="c"></div>
+<script>
+  const v = relic.state || { days: 30 };
+  // draws a chart from relic.data, kept as the block's state
+<\/script>`,
+    "files/plan.pdf": null,
+  } },
+  canvas: { marker: "canvas.json", open: "canvas.json", files: {
+    "canvas.json": `{
+  "title": "Checkout",
+  "boards": {
+    "screens/cart.html": { "x": 0, "y": 0, "w": 390, "h": 760, "title": "Cart" },
+    "screens/pay.html": { "x": 470, "y": 0, "w": 390, "h": 760, "title": "Pay" },
+    "screens/done.html": { "x": 940, "y": 0, "w": 390, "h": 760, "title": "Done" }
+  },
+  "order": ["screens/cart.html", "screens/pay.html", "screens/done.html"],
+  "notes": {
+    "t1": { "x": 0, "y": -150, "text": "Checkout in three screens", "kind": "title1" },
+    "n1": { "x": 470, "y": 800, "w": 300, "text": "Wallets first: most orders last month paid with one." }
+  },
+  "launch": { "view": "canvas" }
+}`,
+    "screens/cart.html": `<!doctype html>
+<style>
+  body { margin: 0; font-family: "IBM Plex Sans", sans-serif; }
+  .top { padding: 28px 24px 12px; font-size: 28px; font-weight: 600; }
+  .row { display: flex; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid #e5e7eb; font-size: 18px; }
+  .go { margin: 28px 24px; background: #142878; color: #fff; text-align: center; padding: 18px; border-radius: 12px; font-weight: 600; font-size: 18px; }
+</style>
+<div class="top">Cart</div>
+<div class="row"><span>Field notebook</span><b>$18</b></div>
+<div class="row"><span>Pencils, 6</span><b>$9</b></div>
+<div class="row"><span>Total</span><b>$27</b></div>
+<div class="go">Check out</div>`,
+    "screens/pay.html": `<!doctype html>
+<style>
+  body { margin: 0; font-family: "IBM Plex Sans", sans-serif; }
+  .top { padding: 28px 24px 12px; font-size: 28px; font-weight: 600; }
+  .w { margin: 12px 24px; padding: 18px; border: 2px solid #142878; border-radius: 12px; font-size: 18px; font-weight: 600; }
+  .c { margin: 12px 24px; padding: 18px; border: 1px solid #d1d5db; border-radius: 12px; font-size: 18px; color: #555; }
+  .go { margin: 28px 24px; background: #e3452a; color: #fff; text-align: center; padding: 18px; border-radius: 12px; font-weight: 600; font-size: 18px; }
+</style>
+<div class="top">Pay</div>
+<div class="w">Wallet</div>
+<div class="c">Card</div>
+<div class="go">Pay $27</div>`,
+    "screens/done.html": `<!doctype html>
+<style>
+  body { margin: 0; font-family: "IBM Plex Sans", sans-serif; text-align: center; }
+  .ok { width: 120px; height: 120px; border-radius: 50%; background: #d9f3e4; margin: 160px auto 24px; color: #13835a; font-size: 64px; line-height: 120px; }
+  h1 { font-size: 30px; margin: 0 0 8px; }
+  p { color: #555; font-size: 18px; }
+</style>
+<div class="ok">✓</div>
+<h1>Paid</h1>
+<p>A receipt is on its way.</p>`,
+  } },
+  slides: { marker: "deck.json", open: "slides/plan.html", files: {
+    "deck.json": `{
+  "title": "Open Relics",
+  "order": ["cover", "plan", "close"],
+  "size": "16:9",
+  "faces": {
+    "plex": { "family": "IBM Plex Sans", "href": "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" }
+  }
+}`,
+    "deck.css": `section { font-family: "IBM Plex Sans", sans-serif; padding: 130px 150px; background: #fff; color: #10131a; }
+section.dark { background: #142878; color: #fff; }
+h1 { font-size: 118px; line-height: 1.02; margin: 30px 0 40px; letter-spacing: -2px; }
+h2 { font-size: 84px; margin: 0 0 56px; letter-spacing: -1px; }
+p, li { font-size: 44px; line-height: 1.4; }
+li { margin-bottom: 18px; }
+.tag { display: inline-block; background: #e3452a; color: #fff; padding: 8px 26px; border-radius: 40px; font-size: 32px; font-weight: 600; }`,
+    "slides/cover.html": `<section id="cover" class="dark">
+  <span class="tag">1.0 draft</span>
+  <h1>Everything an AI makes, as files.</h1>
+  <p>Eight types. One bridge. MIT.</p>
+  <aside>Open with the cost: n products need n(n-1) translators.</aside>
+</section>`,
+    "slides/plan.html": `<section id="plan" data-transition="fade">
+  <h2>The plan</h2>
+  <ul>
+    <li>Write the format down</li>
+    <li class="fragment">Extract the reference code</li>
+    <li class="fragment">Two hosts pass the tests</li>
+  </ul>
+  <aside>Each click shows the next step.</aside>
+</section>`,
+    "slides/close.html": `<section id="close">
+  <h2>Read it. Ship a reader.</h2>
+  <p>spec/, schemas/, examples/</p>
+</section>`,
+  } },
+  sheet: { marker: "sheet.json", open: "rows.json", files: {
+    "sheet.json": `{
+  "locale": "en-US",
+  "timeZone": "America/Sao_Paulo",
+  "tabs": [{
+    "id": "t1",
+    "name": "Rollout",
+    "frozen": { "rows": 1 },
+    "columns": [
+      { "id": "a", "width": 150 },
+      { "id": "b", "width": 110, "type": "dropdown", "options": [
+        { "label": "Done", "color": "green" },
+        { "label": "Doing", "color": "blue" },
+        { "label": "To do", "color": "gray" }
+      ] },
+      { "id": "c", "width": 100, "type": "number", "format": "$#,##0" },
+      { "id": "d", "width": 80, "type": "checkbox" },
+      { "id": "e", "width": 120, "type": "date" }
+    ]
+  }]
+}`,
+    "rows.json": `{
+  "t1": [
+    { "head": true, "cells": { "a": "Package", "b": "Status", "c": "Cost", "d": "Tested", "e": "Due" } },
+    { "cells": { "a": "core", "b": "Done", "c": 1200, "d": true, "e": { "date": "2027-01-08" } } },
+    { "cells": { "a": "sheet", "b": "Doing", "c": 4800, "d": false, "e": { "date": "2027-01-22" } } },
+    { "cells": { "a": "board", "b": "To do", "c": 3100, "d": false, "e": { "date": "2027-02-05" } } },
+    { "cells": { "a": "Total", "c": { "formula": "=SUM(C2:C4)", "value": 9100 } } }
+  ]
+}`,
+  } },
+  whiteboard: { marker: "board.json", open: "rows.json", files: {
+    "board.json": `{ "v": 1, "title": "Opening a package", "order": ["s1", "e1", "e2", "e3", "a1", "a2", "n1", "t1"] }`,
+    "rows.json": `{
+  "elements/s1": { "type": "container", "x": -30, "y": -40, "w": 760, "h": 210, "color": "white", "text": "Any host" },
+  "elements/e1": { "type": "shape", "kind": "document", "x": 0, "y": 0, "w": 180, "h": 110, "color": "blue", "text": "**Package**\\nfolder or .zip" },
+  "elements/e2": { "type": "shape", "kind": "diamond", "x": 270, "y": -5, "w": 160, "h": 120, "color": "peach", "text": "Marker file?" },
+  "elements/e3": { "type": "shape", "kind": "rounded", "x": 520, "y": 0, "w": 180, "h": 110, "color": "green", "text": "The type's viewer" },
+  "elements/a1": { "type": "arrow", "from": "e1", "to": "e2" },
+  "elements/a2": { "type": "arrow", "from": "e2", "to": "e3", "label": "first one wins" },
+  "elements/n1": { "type": "note", "x": 280, "y": 220, "w": 180, "h": 150, "color": "yellow", "text": "None: an app, opened at index.html", "author": "Ana" },
+  "elements/t1": { "type": "text", "x": 0, "y": 230, "text": "Readers keep what they can't draw.", "size": "large", "wrap": 230 },
+  "elements/x1": { "type": "timer", "x": 540, "y": 240, "w": 150, "h": 110, "seconds": 300 }
+}`,
+  } },
+  dashboard: { marker: "dashboard.json", open: "dashboard.json", files: {
+    "dashboard.json": `{
+  "title": "Format adoption",
+  "layout": "grid",
+  "params": { "range": "30d", "env": "prod" },
+  "datasets": {
+    "opens": {
+      "title": "Packages opened",
+      "source": {
+        "kind": "query", "source": "datadog", "lang": "metrics",
+        "text": "sum:pa.opens{env:$env}.as_count()",
+        "rules": { "env": { "enum": ["prod", "staging"] } }
+      }
+    },
+    "hosts": { "title": "Hosts", "source": { "kind": "file", "path": "data/hosts.csv", "format": "csv" } }
+  },
+  "panels": [
+    { "id": "env", "type": "filter", "title": "Environment", "width": "full", "data": { "values": ["prod", "staging"] } },
+    { "id": "m1", "type": "metric", "title": "Packages opened", "width": "third", "dataset": "opens",
+      "data": { "value": "18,420", "change": "+12%", "good": "up", "vs": "vs the 30 days before", "series": [8, 9, 11, 10, 13, 12, 15, 16, 18] } },
+    { "id": "m2", "type": "metric", "title": "Hosts passing", "width": "third",
+      "data": { "value": "3", "unit": "of 4", "status": { "status": "warn", "text": "Acme: 201 of 230 tests" } } },
+    { "id": "m3", "type": "metric", "title": "Median open", "width": "third",
+      "data": { "value": "84", "unit": "ms", "change": "-9%", "good": "down", "vs": "vs the 30 days before" } },
+    { "id": "c1", "type": "chart", "title": "Opens by type", "width": "half",
+      "data": { "kind": "bar", "x": ["Doc", "App", "Slides", "Sheet", "Board"], "series": [{ "name": "Opens", "values": [6200, 5100, 3300, 2400, 1420] }] } },
+    { "id": "t1", "type": "table", "title": "Hosts", "width": "half", "dataset": "hosts",
+      "data": { "columns": ["Host", "Level", "Tests"], "rows": [
+        ["agentbook", "Host", { "status": "ok", "text": "412 of 412" }],
+        ["Reader demo", "Reader", { "status": "ok", "text": "96 of 96" }],
+        ["Acme", "Editor", { "status": "warn", "text": "201 of 230" }]
+      ] } }
+  ]
+}`,
+    "data/hosts.csv": `Host,Level,Passed,Tests
+agentbook,Host,412,412
+Reader demo,Reader,96,96
+Acme,Editor,201,230`,
+  } },
+};
+
+/* ---------- playground ---------- */
+const mounted = [];
+function playground(id) {
+  const ex = EX[id];
+  return `<div class="pg" id="pg-${id}"><div class="pg-files" role="group" aria-label="Files">${Object.keys(ex.files).map((p) => `<button type="button" class="pf" data-p="${esc(p)}">${esc(p)}${p === ex.marker ? "<i>marker</i>" : ""}</button>`).join("")}</div><div class="pg-edit"><div class="pg-bar"><b class="pg-name"></b><button type="button" class="sbtn pg-reset">Reset</button></div><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="File text"></textarea><ul class="pg-probs" aria-live="polite"></ul></div><div class="pg-view"><div class="pg-out"></div></div></div>`;
+}
+function mountPlayground(id) {
+  const ex = EX[id], root = $("#pg-" + id); if (!root) return;
+  const files = { ...ex.files }; let cur = ex.open;
+  const ta = $("textarea", root), out = $(".pg-out", root), probs = $(".pg-probs", root);
+  const show = () => { $(".pg-name", root).textContent = cur; const v = files[cur]; ta.value = v == null ? "" : v; ta.disabled = v == null; ta.placeholder = v == null ? "A binary file: listed by its name." : ""; $$(".pf", root).forEach((b) => { b.classList.toggle("on", b.dataset.p === cur); b.setAttribute("aria-pressed", String(b.dataset.p === cur)); }); };
+  const draw = () => { let P; try { P = R[id](files, out) || []; } catch (e) { P = ["Couldn't draw: " + e.message]; } probs.innerHTML = P.map((p) => `<li class="${/^Kept|kept whole/.test(p) ? "info" : ""}">${esc(p)}</li>`).join(""); };
+  root.addEventListener("click", (e) => { const b = e.target.closest(".pf"); if (b) { cur = b.dataset.p; show(); } if (e.target.closest(".pg-reset")) { Object.assign(files, ex.files); show(); draw(); } });
+  let t; ta.addEventListener("input", () => { files[cur] = ta.value; clearTimeout(t); t = setTimeout(draw, 160); });
+  ta.addEventListener("keydown", (e) => { if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"); ta.dispatchEvent(new Event("input")); } });
+  show(); draw();
+  mounted.push(draw);
+}
+
+/* ---------- rows: paths and rules (as agentbook's app-rows) ---------- */
+const SEG = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
+function rowPathProblem(path, rows) {
+  if (typeof path !== "string" || !path) return "A path is words with / between them, like tasks/t1.";
+  const s = path.split("/");
+  if (path.length > 1000 || s.length > 16) return "Too long: 16 parts and 1,000 characters at most.";
+  if (s.some((x) => !SEG.test(x) || x === "." || x === "..")) return "Each part is letters, digits and _ - . ~ : @ +.";
+  if (rows === true && s.length % 2) return `A collection (${s.length} part${s.length === 1 ? "" : "s"}): a row's path has an even number of parts.`;
+  return null;
+}
+const ORDER = { view: 0, interact: 1, admin: 2, owner: 3, self: 9 };
+function rulesFrom(given) {
+  if (!Array.isArray(given)) return { error: "db.rules is a list: [{ path, read?, write? }]." };
+  if (given.length > 64) return { error: "64 rules at most." };
+  const rules = [];
+  for (const r of given) {
+    if (!isObj(r) || typeof r.path !== "string") return { error: "Each rule is { path, read?, write? }." };
+    const path = r.path.replace(/^\/+|\/+$/g, ""), own = path === "{self}" || path.endsWith("/{self}"), plain = own ? path.slice(0, -6).replace(/\/$/, "") : path;
+    if (plain.includes("{")) return { error: `"${r.path}": {self} is the last part of a path, and the only one in braces.` };
+    const wrong = plain ? rowPathProblem(plain) : null; if (wrong) return { error: `"${r.path}": ${wrong}` };
+    for (const k of ["read", "write"]) if (r[k] !== undefined && !(typeof r[k] === "string" && Object.hasOwn(ORDER, r[k]))) return { error: `"${r.path}": ${k} is view, interact, admin, owner or self.` };
+    if (r.write === "view") return { error: `"${r.path}": write is interact at the least.` };
+    if (own && (r.read === "self" || r.write === "self")) return { error: `"${r.path}": self goes on the rule at "${plain}".` };
+    if (rules.some((x) => x.path === path)) return { error: `"${path}" has two rules.` };
+    rules.push({ path, read: r.read, write: r.write });
+  }
+  const at = (p) => rules.find((r) => r.path === p);
+  for (const r of rules) {
+    const under = at(r.path ? `${r.path}/{self}` : "{self}");
+    if (under && (!r.read || !r.write)) return { error: `"${r.path}" has each person's own part under it, so its rule says both read and write.` };
+    if (!under && (r.read === "self" || r.write === "self")) return { error: `"${r.path}": self needs a rule at "${r.path}/{self}".` };
+    if (r.read === "self" && r.write !== "self") return { error: `"${r.path}": read "self" goes with write "self".` };
+  }
+  return { rules };
+}
+function levelsAt(rules, path, self) {
+  const at = (p) => rules.find((r) => r.path === p), parts = path ? path.split("/") : [];
+  let now = { read: "view", write: "interact" };
+  for (let i = 0; i <= parts.length; i++) {
+    const here = parts.slice(0, i).join("/"), r = at(here);
+    if (r) now = { read: r.read || now.read, write: r.write || now.write };
+    if (i === parts.length) break;
+    const own = at(here ? `${here}/{self}` : "{self}") || (here === "data/users" ? {} : null);
+    if (!own) continue;
+    if (parts[i] !== self) { if (!r) return null; continue; }
+    const mine = { read: own.read || now.read, write: own.write || now.write }, less = (a, b) => (ORDER[a] <= ORDER[b] ? a : b);
+    now = r ? { read: less(mine.read, now.read), write: less(mine.write, now.write) } : mine;
+  }
+  return { read: ORDER[now.read] <= ORDER[now.write] ? now.read : now.write, write: now.write };
+}
+const may = (rules, path, who, what) => { const l = levelsAt(rules, path, who.self); return !!l && l[what] !== "self" && ORDER[who.level] >= ORDER[l[what]]; };
+
+/* ---------- pages ---------- */
+const NAV = [["home", "Overview"], ["core", "Core"], ["types", "Types"], ["bridge", "Bridge"], ["impl", "Implementations"], ["interop", "Interop"], ["license", "License"]];
+const P = {};
+const tbl = (head, rows, cls = "") => `<div class="tw"><table class="t ${cls}"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td${String(c).replace(/<[^>]*>/g, "").length > 26 ? ' class="wrapok"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const rules = (list) => `<ul class="rules">${list.map((r) => { const k = (r.match(/\b(MUST|SHOULD|MAY)\b/) || [])[1]; return `<li>${k ? kw(k) : ""}${r.replace(/\b(MUST NOT|MUST|SHOULD|MAY)\b/g, "<b>$1</b>")}</li>`; }).join("")}</ul>`;
+const limits = (list) => `<div class="limits">${list.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join("")}</div>`;
+
+P.home = () => {
+  mounted.push(mountDetector);
+  return `<section class="hero"><div class="wrap hero-in"><div><h1>Everything an AI makes, as files any app can open.</h1><p class="lede">Open Relics is an open format for the docs, apps, canvases, slides, sheets, whiteboards and dashboards that assistants make. Made in one product, a relic opens, runs and stays editable in another, with no account and no network.</p><div class="cta"><a class="btn pri" href="#core">Read the core</a><a class="btn" href="#types">The eight types</a><a class="btn" href="#impl">Implementations</a></div><p class="meta">Version 1.0, draft of December 21, 2026. MIT License.</p></div>
+  <div class="det" id="det"><div class="det-files"><div class="det-head">launch-plan/</div>${MARKERS.map(([f]) => `<label><input type="checkbox" data-m="${f}"${f === "deck.json" || f === "board.json" ? " checked" : ""}>${f}</label>`).join("")}<div class="fx">index.html</div><div class="fx">relic.json</div></div><div class="det-out"><div class="det-art" id="detArt"></div><div class="det-name" id="detName"></div><div class="det-why" id="detWhy"></div><a id="detGo" href="#slides">The format</a></div></div></div></section>
+  ${strip("")}
+  <section class="band"><div class="wrap"><h2>Three rules carry the whole standard</h2><p class="intro">Each type below adds files and fields. None of them changes these.</p><div class="three">
+    <div><div class="ill">${DRAW.package()}</div><h3>A relic is a folder of files.</h3><p class="muted">Or a ZIP of one. Paths are relative and stay inside. Fonts, pictures and libraries it uses are among its files, so a package opens the same in ten years as today.</p></div>
+    <div><div class="ill">${DRAW.marker()}</div><h3>One file names the type.</h3><p class="muted"><code>canvas.json</code>, <code>deck.json</code>, <code>sheet.json</code>, <code>board.json</code>, <code>dashboard.json</code> or <code>doc.md</code>; the first one present wins. With none, the package is an app, opened at <code>index.html</code>.</p></div>
+    <div><div class="ill">${DRAW.frame()}</div><h3>No network; one bridge.</h3><p class="muted">Its code runs sandboxed, reaching only its own files. What it keeps, who is looking, and saving a file go through <code>relic.use(name)</code>, which a host answers or returns as null.</p></div>
+  </div></div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>Why write it down</h2><p class="muted">Chat products call them artifacts; here they're relics, what's left of a conversation that's worth keeping. Each product keeps them its own way, so moving one takes a translator for every pair of products: n products, n(n−1) translators. agentbook built importers from claude.ai, ChatGPT, PowerPoint, Excel and Open Artifacts, and every one of them lands on the formats below. Written down, they need one reader and one writer each.</p><p class="muted">The formats are already in use: agentbook stores all eight this way today, and its code becomes the reference implementations, under the same MIT License as this text.</p></div>
+  <div>${tbl(["Type", "Marker", "Rows"], TYPES.map((t) => [`<a href="#${t.id}">${t.name}</a>`, `<code>${esc(markerOf(t))}</code>`, t.rows]))}</div></div></section>
+  <section class="band"><div class="wrap"><h2>Three levels of conformance</h2><p class="intro">A product claims the level it passes, per type: a host can be an Editor of sheets and a Reader of whiteboards.</p><div class="levels">
+    <div class="lv"><div class="stair"></div><h3>Reader</h3><p>Opens a package and draws each type it claims. Keeps every file, field and row it doesn't understand, and writes them back unchanged.</p></div>
+    <div class="lv"><div class="stair"></div><h3>Editor</h3><p>Also changes the relic and saves it: within the type's rules, against the version it read, sending only what changed where the type says so.</p></div>
+    <div class="lv"><div class="stair"></div><h3>Host</h3><p>Also runs code: the sandbox, the bridge, rows with their rules, live-block state, and the datasets of dashboards, as each viewer.</p></div>
+  </div></div></section>`;
+};
+function mountDetector() {
+  const det = $("#det"); if (!det) return;
+  const upd = () => {
+    const on = $$("input", det).filter((i) => i.checked).map((i) => i.dataset.m);
+    const win = MARKERS.find(([f]) => on.includes(f)), id = win ? win[1] : "app", t = TYPE[id];
+    $$("label", det).forEach((l) => l.classList.toggle("win", !!win && $("input", l).dataset.m === win[0]));
+    $("#detArt").innerHTML = DRAW[id](); $("#detName").textContent = t.name;
+    $("#detWhy").innerHTML = win ? (on.length > 1 ? `<code>${win[0]}</code> comes first of the ${on.length} markers here.` : `<code>${win[0]}</code> is the marker here.`) : "No marker: an app, opened at <code>index.html</code>.";
+    const go = $("#detGo"); go.href = "#" + id; go.textContent = `The ${t.name.toLowerCase()} format`;
+  };
+  det.addEventListener("change", upd); upd();
+}
+P.types = () => `<section class="thead"><div class="wrap th"><div><h1>The eight types</h1><p class="lede">Seven package types, told apart by their marker file, and one part, the live block, that docs and dashboards carry.</p></div><div class="th-art">${DRAW.package()}</div></div></section>${strip("")}
+  <section class="band"><div class="wrap">${tbl(["Type", "Marker", "What it holds", "Drawn by", "Rows"], TYPES.map((t) => [`<a href="#${t.id}"><b>${t.name}</b></a>`, `<code>${esc(markerOf(t))}</code>`, t.one, t.drawn, t.rows]))}</div></section>`;
+
+P.core = () => {
+  mounted.push(mountCore);
+  return `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>Core</h1><p class="lede">What every package has, whatever its type: its files, the manifest, rows and who may change them, the sandbox it runs in, and what a reader keeps.</p><div class="facts"><span>Keywords: ${kw("MUST")}${kw("SHOULD")}${kw("MAY")} as in RFC 2119</span></div></div><div class="th-art">${DRAW.package()}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>A package</h2><p class="muted">A folder, or a ZIP of one (<code>.relic</code>, or <code>.zip</code>). Everything below is optional but the marker or <code>index.html</code>.</p>
+  <div class="tree">launch-plan/
+├─ <span class="m">deck.json</span>          <span class="c">the marker: the type</span>
+├─ index.html         <span class="c">an app's entry; else a fallback viewer</span>
+├─ relic.json      <span class="c">the manifest</span>
+├─ rows.json          <span class="c">the rows it starts with</span>
+├─ comments.json      <span class="c">comments, an optional module</span>
+├─ files/…            <span class="c">its own files</span>
+├─ _blob/9f2c41.png   <span class="c">uploads, by id</span>
+└─ _web/fonts.gstatic.com/…  <span class="c">web pieces, taken in</span></div></div>
+  <div><h2>Paths</h2>${rules(["MUST be relative, with / between parts: no leading /, no trailing /, at most 8 parts and 200 characters.", "MUST NOT have a part that is empty, is .. or starts with a dot. Characters are letters, digits, space and _ - . ~ @ +.", "Text files MUST be UTF-8. A file's type is its extension.", "A package holds up to 512 files and 48 MB. Hosts MUST accept that much, and producers SHOULD stay inside it."])}
+  <div class="form" style="margin-top:18px"><label>Try a path<input id="pathIn" value="slides/cover.html" autocomplete="off" spellcheck="false"></label><div id="pathOut"></div></div></div></div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>The type</h2><p class="muted">The first of these files present at the package's top names its type. A reader MUST decide the same way, so a package with two markers is the same type everywhere.</p>${tbl(["Order", "Marker", "Type"], [...MARKERS.map(([f, t], k) => [String(k + 1), `<code>${f}</code>`, `<a href="#${t}">${TYPE[t].name}</a>`]), ["none", "<code>index.html</code>", '<a href="#app">App</a>']])}</div>
+  <div><h2>relic.json</h2><p class="muted">The manifest. A package without one has everything, under the default rules.</p><pre><code>{
+  "spec": "1.0",
+  "title": "Launch plan",
+  "description": "What we ship in January.",
+  "icon": "🚀",
+  "lang": "en",
+  "capabilities": {
+    "db": { "rules": [
+      { "path": "votes", "read": "view", "write": "interact" }
+    ] },
+    "self": { "publish": false }
+  },
+  "from": { "url": "https://…", "version": "12", "at": "2026-12-20T14:03:00Z" }
+}</code></pre>${tbl(["Field", "Is"], [["<code>spec</code>", "The version it was written to. A 1.x reader opens any 1.y package."], ["<code>capabilities</code>", "Narrows what the page may do: db rules, and whether it may publish itself. It never widens what the host gives."], ["<code>from</code>", "Where it came from: a link, its version there and when it was copied."], ["legacy", "Hosts MAY also read <code>agentbook.json</code>, the same shape."]])}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>Rows</h2><p class="muted">What a relic keeps outside its files: votes in an app, a sheet's cells, a board's elements. Rows live on the host and change for everyone at once. A row is a JSON object at a path; collections and rows take turns along it.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 20px;font:14px var(--mono)">${["boards", "b1", "columns", "c2"].map((p, k) => `<span class="chip ${k % 2 ? "h-blue" : "h-gray"}">${p}</span>${k < 3 ? '<span class="muted">/</span>' : ""}`).join("")}<span class="small muted" style="font-family:'IBM Plex Sans'">collection, row, collection, row</span></div>
+  ${rules(["A row's path MUST have an even number of parts, each letters, digits and _ - . ~ : @ +; at most 16 parts and 1,000 characters.", "A row is a JSON object, up to 256 KB and 32 levels deep. A relic holds up to 25,000 rows and 64 MB of them.", "An update merges objects into objects; <code>{ \"__delete__\": true }</code> takes a field out; anything else replaces what was there.", "In a package, <code>rows.json</code> gives the starting rows by path. A sheet's gives each tab's rows as a list instead."])}
+  ${limits([["256 KB", "a row"], ["25,000", "rows"], ["64 MB", "all rows"], ["64", "rules"]])}</div>
+  <div><h2>Who may read and write</h2><p class="muted">Each viewer has a level: <b>view</b> (sees it), <b>interact</b> (uses it), <b>admin</b> (can edit it), <b>owner</b>. With no rules, whoever views reads and interact writes. A rule holds at its path and below; <code>{self}</code> is each viewer's own part, which nobody else reaches unless the rule above lets them.</p>
+  <div class="form"><label>Rules (relic.json's db.rules)<textarea id="ruleIn" spellcheck="false">[
+  { "path": "votes", "read": "view", "write": "admin" },
+  { "path": "votes/{self}", "read": "view", "write": "interact" },
+  { "path": "drafts", "read": "self", "write": "self" },
+  { "path": "drafts/{self}", "read": "view", "write": "interact" },
+  { "path": "config", "read": "view", "write": "admin" }
+]</textarea></label>
+  <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px"><label>Row<input id="rowIn" value="votes/ana" spellcheck="false" autocomplete="off"></label><label>Viewer<select id="whoIn"><option>ana</option><option selected>ben</option><option>cleo</option></select></label><label>Level<select id="lvIn"><option>view</option><option selected>interact</option><option>admin</option><option>owner</option></select></label></div><div id="ruleOut"></div></div></div></div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>The sandbox</h2><p class="muted">A relic is someone's code. Hosts serve it where that code can reach nothing: a frame with no origin and no network, so it can't send what it's shown anywhere or tell anyone who looked.</p>${tbl(["Policy", "So"], [["<code>sandbox allow-scripts</code>", "Scripts run with no origin: no cookies, none of the host's storage."], ["<code>default-src 'none'</code>", "Nothing loads unless named below."], ["scripts, styles, fonts, pictures, media", "From its own files, or inline."], ["<code>connect-src</code> its own files", "It fetches its own <code>data.json</code>, and nothing else."], ["<code>frame-src</code> its own files", "A canvas frames its screens."], ["<code>form-action 'none'</code>, <code>base-uri 'none'</code>", "No forms out, no base to hijack; no popups."]])}
+  ${rules(["Hosts MUST serve every HTML file of a package with this policy, or one stricter, and on an origin that isn't their own.", "A file opened alone in a tab MUST be framed inside a small page of the host's, so its code can't move the tab elsewhere.", "Hosts SHOULD give the frame stand-ins for <code>localStorage</code>, <code>sessionStorage</code> and cookies, kept per viewer and per relic (5 MB), filled before its first script runs."])}</div>
+  <div><h2>Web pieces, taken in</h2><p class="muted">A package names a library on a CDN or a Google Font; the frame can't fetch it. So the host fetches it once, when the package is written, and keeps it as one of its files.</p><pre><code>&lt;!-- as written --&gt;
+&lt;script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"&gt;&lt;/script&gt;
+
+&lt;!-- as kept --&gt;
+&lt;script src="_web/cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"&gt;&lt;/script&gt;</code></pre>
+  ${rules(["Hosts SHOULD take in each <code>&lt;script src&gt;</code>, <code>&lt;link href&gt;</code>, <code>&lt;img src&gt;</code> and CSS <code>url()</code> or <code>@import</code> from the public internet when a file is written, under <code>_web/&lt;host&gt;/&lt;path&gt;</code>, checking <code>integrity</code> first.", "A module's <code>import</code> from a URL isn't taken in: producers MUST put those files in the package.", "What couldn't be taken in is named in the write's answer, and the document keeps pointing at the web there."])}
+  <h2 style="margin-top:28px">Theme and links</h2>${rules(["Hosts set <code>data-theme=\"light\"</code> or <code>\"dark\"</code> on the frame's <code>&lt;html&gt;</code> and keep it in step. Relics SHOULD read well in both, and with neither.", "A relic's <code>#name</code> SHOULD become part of the host's own address, so a link opens it there.", "A link to the web opens in a new tab, after a click."])}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>Keep what you don't know</h2>${rules(["Readers MUST keep files, fields, rows and element types they don't understand, and write them back unchanged.", "Editors MUST NOT rewrite what they didn't change: an edit to one slide leaves the others' bytes alone.", "A type's marker file names its version where it has one (<code>\"v\": 1</code>); a reader of an older version shows what it can and says what it couldn't."])}</div>
+  <div><h2>Versions and comments</h2>${rules(["Hosts SHOULD keep each write as a version that can be restored. A version is the list of files by hash, so a long history costs little.", "Editors MUST save against the version they read, and refuse a write over a change made since.", "Comments, when a package carries them, are in <code>comments.json</code>: each on a place (the whole relic, words in a doc, a widget, a screen, a slide, an element, a cell as <code>tab!column:row</code>, a dataset), with replies and whether it's resolved. A host without comments keeps the file as it is."])}
+  <pre><code>[{ "id": "c1", "on": { "kind": "text", "ref": "doc.md", "quote": "Ship the readers" },
+   "by": "u_ana", "name": "Ana", "at": "2026-12-20T14:03:00Z", "text": "Before or after the holiday?",
+   "replies": [{ "id": "c2", "by": "u_ben", "name": "Ben", "at": "2026-12-20T15:10:00Z", "text": "After." }] }]</code></pre></div></div></section>`;
+};
+function mountCore() {
+  const pi = $("#pathIn"), po = $("#pathOut");
+  const ap = (p) => { const s = String(p).trim().replace(/\\/g, "/").replace(/^\.\//, ""); if (!s) return "Give a path."; if (s.length > 200) return "200 characters at most."; if (s.startsWith("/")) return "Relative: no leading /."; if (s.endsWith("/")) return "A file's path doesn't end in /."; const parts = s.split("/"); if (parts.length > 8) return "8 parts at most."; const bad = parts.find((x) => !x || x.startsWith(".") || !/^[\w\-.~@+ ]+$/.test(x)); if (bad !== undefined) return bad === "" ? "A part is empty: two / in a row." : bad.startsWith(".") ? `"${bad}" starts with a dot.` : `"${bad}" has a character outside letters, digits, space and _ - . ~ @ +.`; return null; };
+  const pu = () => { const w = ap(pi.value), mk = MARKERS.find(([f]) => f === pi.value.trim()); po.innerHTML = w ? `<span class="vd no">No</span><div class="why">${esc(w)}</div>` : `<span class="vd yes">Yes</span><div class="why">${mk ? `A marker: the type is ${TYPE[mk[1]].name}.` : /^_web\//.test(pi.value) ? "A web piece, taken in when written." : /^_blob\//.test(pi.value) ? "An upload, by its id." : "A file of the package."}</div>`; };
+  pi.addEventListener("input", pu); pu();
+  const ri = $("#ruleIn"), ro = $("#ruleOut");
+  const ru = () => {
+    let given; try { given = JSON.parse(ri.value); } catch (e) { ro.innerHTML = `<div class="why" style="color:var(--accent)">Not JSON: ${esc(e.message)}</div>`; return; }
+    const r = rulesFrom(given); if (r.error) { ro.innerHTML = `<div class="why" style="color:var(--accent)">${esc(r.error)}</div>`; return; }
+    const path = $("#rowIn").value.trim(), wrong = rowPathProblem(path, true); if (wrong) { ro.innerHTML = `<div class="why" style="color:var(--accent)">${esc(wrong)}</div>`; return; }
+    const who = { self: $("#whoIn").value, level: $("#lvIn").value }, l = levelsAt(r.rules, path, who.self);
+    const rd = may(r.rules, path, who, "read"), wr = may(r.rules, path, who, "write");
+    ro.innerHTML = `<div class="verdict"><span class="vd ${rd ? "yes" : "no"}">Read: ${rd ? "yes" : "no"}</span><span class="vd ${wr ? "yes" : "no"}">Write: ${wr ? "yes" : "no"}</span></div><div class="why">${l && l.read === "self" ? `<code>${esc(path)}</code> is under a rule of self: only the person whose part it is reads and writes there.` : l ? `<code>${esc(path)}</code> asks <b>${l.read}</b> to read and <b>${l.write}</b> to write; ${esc(who.self)} has <b>${who.level}</b>.` : `<code>${esc(path)}</code> is someone else's own part, and no rule above lets ${esc(who.self)} in.`}</div>`;
+  };
+  ["input", "change"].forEach((e) => { ri.addEventListener(e, ru); $("#rowIn").addEventListener(e, ru); $("#whoIn").addEventListener(e, ru); $("#lvIn").addEventListener(e, ru); });
+  ru();
+}
+
+const DETAIL = {
+  doc: {
+    files: `launch-plan/
+├─ <span class="m">doc.md</span>          <span class="c">the doc</span>
+├─ doc.json        <span class="c">title, look, guide, tabs</span>
+├─ tabs/risks.md   <span class="c">a tab: a doc of its own</span>
+└─ files/          <span class="c">pictures, attachments, live blocks</span>`,
+    rules: ["doc.md MUST be CommonMark with GitHub's tables. Every extension is plain text, so a markdown reader that knows none of them still shows the words.", "A Reader MUST draw CommonMark and tables, and SHOULD draw each extension; one it doesn't draw it shows as written.", "An Editor MUST keep markdown it can't edit as written, and MUST NOT rewrite blocks it didn't touch.", "Comments and suggestions find their place by the words they're on, so an edit elsewhere doesn't move them.", "A picture whose file is <code>files/&lt;name&gt;.html</code> is a live block.", "An <code>ask</code> block MUST NOT start an agent by itself: its button fills a message for the person to send."],
+    fields: [["Write", "Means"], [["<code>> 💡 text</code>", "A callout, by its emoji"], ["<code>- [ ]</code>, <code>- [x]</code>", "A to-do"], ["<code>- > text</code>", "A toggle: what's indented under it folds"], ["<code>{: widths=\"200,120\" fills=\"1,2:green\" spans=\"0,0:2x1\"}</code>", "Under a table: column widths, cell colours, merged cells (rows from 0, the header)"], ["<code>![alt](files/x.png){width=336 align=center}</code>", "A sized, placed picture"], ["<code>[[2027-01-15]]</code>", "A date"], ["<code>[[Status: Done]]</code> with a <code>choices</code> block", "A choice, its options and colours listed once: <code>Status: To do | Done:green</code>"], ["<code>@name</code>", "A person or an agent"], ["<code>&lt;u&gt; &lt;mark&gt; &lt;sup&gt; &lt;sub&gt; &lt;span data-c=\"red\"&gt;</code>", "How words look"], ["<code>$…$</code>, a <code>math</code> block", "A formula, in TeX"], ["a <code>mermaid</code> block", "A diagram"], ["<code>[Plan.pdf](files/plan.pdf)</code> alone on a line", "A file to open or save"], ["<code>![Demo](files/demo.mp4)</code>", "A video or a sound"], ["an <code>ask</code> block", "A question with a button that puts it to an agent"], ["<code>{: align=center}</code> under a block", "Centred, or right"], ["a <code>toc</code> block; <code>[^1]</code>", "The headings; a footnote"]]],
+    fields2: [["doc.json", "Is"], [["<code>title</code>", "Its name; else the first heading."], ["<code>look.font</code>", "serif or mono; left out, sans."], ["<code>look.width</code>", "wide or full; left out, a column for reading."], ["<code>guide</code>", "Instructions for the agents that keep it, read with the doc."], ["<code>tabs</code>", "[{ id, title, file }], in order; each file is tabs/&lt;id&gt;.md."]]],
+    limits: [["CommonMark", "plus GitHub tables"], ["16", "extensions"], ["16 KB", "a live block's state"]],
+  },
+  app: {
+    files: `poll/
+├─ <span class="m">index.html</span>      <span class="c">the entry: no marker file</span>
+├─ app.js, style.css
+├─ relic.json   <span class="c">rules for its rows</span>
+├─ rows.json       <span class="c">rows it starts with</span>
+└─ _web/…          <span class="c">libraries, taken in</span>`,
+    rules: ["index.html MUST be there, and everything it loads MUST be among its files.", "An app MUST work with no network: hosts serve the app in the sandbox (Core).", "An app MUST expect <code>await relic.use(name)</code> to be null, and keep working without that ability.", "What people put in it that should stay, or be seen by others, goes in rows (<code>db</code>). <code>localStorage</code> is one person's, on one browser.", "An app MAY save a new version of its own page with <code>self.publish()</code>, unless relic.json says <code>\"self\": { \"publish\": false }</code>.", "IndexedDB, <code>alert</code>, popups, the clipboard and form posts aren't there: an app builds its own dialogs and saves files with <code>downloads</code>."],
+    limits: [["512", "files"], ["48 MB", "in all"], ["25,000", "rows"], ["1,000", "uploads, 256 MB"]],
+  },
+  canvas: {
+    files: `checkout/
+├─ <span class="m">canvas.json</span>        <span class="c">where each screen sits</span>
+├─ screens/cart.html  <span class="c">a whole page each</span>
+├─ screens/pay.html
+├─ screens/done.html
+└─ index.html         <span class="c">optional: the host's viewer is used</span>`,
+    rules: ["canvas.json MUST name each screen by its file, with its place and size.", "Readers MUST take both shapes: <code>boards</code>, <code>order</code> and <code>notes</code> as kept, and <code>artboards</code> and <code>annotations</code> as lists, as an export writes them.", "Each screen is a whole HTML document, framed alone with the sandbox policy. A link to another screen's file opens that screen.", "index.html is the host's viewer. A package MAY carry one as a fallback; hosts SHOULD use their own.", "A screen with no place goes to the right of the one before, 80 px apart; with no size it's 1280 × 800."],
+    fields: [["canvas.json", "Is"], [["<code>title</code>", "Its name."], ["<code>boards</code>", "{ \"&lt;file&gt;\": { x, y, w, h, title?, page?, expand?, radius? } }: expand \"fill\" fills the window when the screen opens."], ["<code>order</code>", "The screens, for ← and →."], ["<code>notes</code>", "{ id: { x, y, text, kind?, w?, h? } }: a sticky note, or kind title1, rect, oval, section or image (src)."], ["<code>pages</code>", "[{ id, name }], when the screens are on several pages."], ["<code>launch</code>", "{ view: \"canvas\" or \"focused\", file?, page? }: what opens first."], ["<code>artboards</code>, <code>annotations</code>", "The same as lists."]]],
+    limits: [["512", "files"], ["1280 × 800", "a screen with no size"], ["80 px", "between screens with no place"]],
+  },
+  slides: {
+    files: `q3-review/
+├─ <span class="m">deck.json</span>          <span class="c">title, order, size, fonts</span>
+├─ deck.css           <span class="c">what every slide shares</span>
+├─ slides/cover.html  <span class="c">one &lt;section id="cover"&gt;</span>
+├─ slides/plan.html
+└─ files/…            <span class="c">pictures, fonts</span>`,
+    rules: ["Each <code>slides/&lt;id&gt;.html</code> MUST be exactly one <code>&lt;section id=\"&lt;id&gt;\"&gt;</code>, laid out on 1920 × 1080 (1440 × 1080 for 4:3). Ids are letters, digits, _ and -, up to 64.", "deck.json's order lists slide ids; slide files it doesn't name come after, in natural order.", "Speaker notes are the section's <code>&lt;aside&gt;</code>.", "Slides MUST NOT run script. Readers draw each from HTML through an allow-list, in its own shadow root; a live part, <code>&lt;x-embed&gt;</code>, gets a frame of its own.", "Steps: elements with class <code>fragment</code> show one click at a time (<code>data-fragment-index</code> groups them); <code>data-build-in</code> and <code>data-build-out</code> are read too. <code>data-transition</code> on a section names how it comes in.", "Paths in a slide, deck.css or a font resolve from the deck's root.", "An Editor changes the slide's own HTML at the place of the edit, never what a viewer added, and saves each slide against the version it read."],
+    fields: [["deck.json", "Is"], [["<code>title</code>", "Its name."], ["<code>order</code>", "Slide ids, in order."], ["<code>size</code>", "\"16:9\" (1920 × 1080) or \"4:3\" (1440 × 1080)."], ["<code>faces</code>", "{ key: { family, href } } for a Google Fonts css2 link, taken in when written; or { family, files: [{ src, weight?, style? }] } from its own files. Up to 32."]]],
+    fields2: [["In a slide", "Is"], [["<code>&lt;aside&gt;</code>", "Speaker notes"], ["<code>.fragment</code>", "A step"], ["<code>data-transition</code>", "How the slide comes in"], ["<code>&lt;x-shape&gt;</code>, <code>&lt;x-icon&gt;</code>, <code>&lt;x-connector&gt;</code>", "Drawn shapes, icons and connectors"], ["<code>&lt;x-embed&gt;</code>", "A live part, in its own frame"]]],
+    limits: [["500", "slides"], ["1920 × 1080", "16:9"], ["32", "font families"]],
+  },
+  sheet: {
+    files: `rollout/
+├─ <span class="m">sheet.json</span>   <span class="c">tabs and columns</span>
+└─ rows.json    <span class="c">each tab's rows, in order</span>`,
+    rules: ["A sheet's cells are rows: a tab's row at <code>&lt;tab id&gt;/&lt;row id&gt;</code> is <code>{ at, cells, head? }</code>; the workbook's shape is the row <code>sheet/shape</code>. In a package, rows.json gives each tab's rows as a list, in order.", "Rows and columns go by id. An address like B7 is where a cell is now; formulas MUST follow their cells when rows and columns move.", "A formula cell MUST carry its last value, so a Reader with no calculator draws it.", "<code>at</code> keys sort as text, so a row goes between two others by writing that row alone.", "A function the host can't calculate keeps the value it came with (<code>\"kept\": true</code>).", "A write over a change made since the sheet was read is refused: the writer reads again."],
+    fields: [["sheet.json", "Is"], [["<code>locale</code>, <code>timeZone</code>", "How numbers and dates are read and shown."], ["<code>tabs[]</code>", "{ id, name, columns, frozen?: { rows, columns } }"], ["<code>columns[]</code>", "{ id, width?, type?, options?, several?, format? }"], ["<code>type</code>", "text, number, checkbox, dropdown, date, time, dateTime or person."], ["<code>options</code>", "A dropdown's: [{ label, color }]; color is gray, red, orange, yellow, green, teal, blue, purple, pink or #rrggbb."], ["<code>format</code>", "How numbers show: \"$#,##0.00\", \"0%\"."]]],
+    fields2: [["A cell", "Holds"], [["<code>12</code>, <code>true</code>, <code>\"text\"</code>", "A number, a checkbox, words"], ["<code>{ \"date\": \"2027-01-08\" }</code>", "A date; also time, dateTime"], ["<code>{ \"number\": 0.25, \"shown\": \"25%\" }</code>", "A number as shown"], ["<code>{ \"markdown\": \"**bold**\" }</code>", "Words with marks"], ["<code>{ \"user\": \"ana\", \"name\": \"Ana\" }</code>", "A person, or a list of them"], ["<code>{ \"formula\": \"=SUM(C2:C4)\", \"value\": 9100 }</code>", "A formula and what it came to"], ["<code>{ \"spill\": \"D2\", \"value\": 3 }</code>", "Filled by D2's formula"], ["<code>{ \"error\": \"#DIV/0!\" }</code>", "An error"]]],
+    limits: [["25,000", "rows over its tabs"], ["702", "columns a tab (ZZ)"], ["200", "tabs"], ["32,767", "characters a cell"]],
+  },
+  whiteboard: {
+    files: `import-flow/
+├─ <span class="m">board.json</span>        <span class="c">title, and order back to front</span>
+├─ rows.json         <span class="c">elements/&lt;id&gt;, board/pages</span>
+└─ _blob/9f2c41.png  <span class="c">its pictures</span>`,
+    rules: ["Elements are rows at <code>elements/&lt;id&gt;</code>; pages after the first at <code>board/pages</code>. board.json's order is back to front.", "Readers MUST keep an element of a type they don't draw, whole, and SHOULD show it as a box with its type's name.", "An edit sends only the fields that change, merged into the row, so two people on two fields of one element both keep what they did.", "An arrow's ends are an element's id or a place <code>[x, y]</code>; an end on an element follows it.", "A locked element MUST NOT change, by people or agents, until someone unlocks it.", "A picture is a file at <code>_blob/&lt;id&gt;.&lt;ext&gt;</code>, named by src <code>\"/_blob/&lt;id&gt;\"</code>, or a small data: URL."],
+    fields: [["Element", "Fields"], [["every one", "type, page, locked, groups (innermost first), turn (degrees)"], ["<code>shape</code>", "x, y, w, h, kind, color, text, size, textAlign, ink, stroke, hollow. Kinds: rect, rounded, ellipse, diamond, pill, hexagon, parallelogram, database, queue, document, cloud, person."], ["<code>note</code>", "x, y, w, h, color, text, size, author, tilt: a sticky note, which stays people's"], ["<code>text</code>", "x, y, text, size, color, wrap, textAlign"], ["<code>container</code>", "x, y, w, h, color, text: a section"], ["<code>arrow</code>", "from, to, fromSide, toSide, heads ([none|arrow|circle] × 2), dash, color, label, bends, bow, weight"], ["<code>table</code>", "x, y, cols { id: { w, at } }, rows { id: { at, &lt;col&gt;: text } }, head, fills, aligns"], ["<code>image</code>", "x, y, w, h, src, alt, href, crop { zoom, x, y }"], ["<code>stroke</code>", "points [[x, y], …], color, width, brush: a pen line"]]],
+    fields2: [["Values", "Are"], [["fills", "yellow, peach, pink, green, blue, purple, white, or #rrggbb"], ["inks", "ink, terracotta, blue, green, purple, or #rrggbb"], ["sizes", "small 14, body 16, large 28, title 48, huge 96, or px"], ["text", "Markdown: **bold**, *italic*, `code`, links, lists"]]],
+    limits: [["3,000", "elements"], ["3.5 MB", "a board"], ["400", "pictures, 40 MB"], ["4,000", "points a pen line"]],
+  },
+  dashboard: {
+    files: `adoption/
+├─ <span class="m">dashboard.json</span>   <span class="c">datasets, filters, panels</span>
+├─ index.html       <span class="c">layout "html" only</span>
+└─ data/hosts.csv   <span class="c">a file dataset</span>`,
+    rules: ["dashboard.json names its datasets and its filters (<code>params</code>). Layout <code>grid</code> draws <code>panels</code>; layout <code>html</code> draws index.html, whose scripts read datasets through <code>dash</code>.", "A query never leaves the page as text: the frame asks for a dataset by name with filter values, and the host checks each value against its rule before asking the connector as the dashboard's owner.", "Each <code>$name</code> a query uses MUST have a rule that limits it: <code>enum</code>, <code>pattern</code>, a number range or boolean. A dashboard with one that doesn't is refused when written.", "A <code>call</code> dataset (another product's connector) shows the answer saved with it, and its date, until someone gives it a query here.", "Elements marked <code>data-source=\"&lt;dataset&gt;\"</code> open the dataset behind them. Filters go in the address, so a link opens the same view.", "Whoever sees a dashboard can ask its queries for any value its rules allow, with its owner's access: owners write rules with that in mind."],
+    fields: [["dashboard.json", "Is"], [["<code>layout</code>", "\"grid\" or \"html\" (the default with an index.html and no panels)."], ["<code>params</code>", "Each filter's first value. <code>range</code> is the time: \"7d\", or \"2026-01-01/2026-02-01\"."], ["<code>datasets.&lt;id&gt;</code>", "{ title, description?, link?, source, saved?, updated?, fixed? }"], ["source <code>query</code>", "{ source, lang, text, rules }: asked through the owner's connector"], ["source <code>widget</code>", "{ page, widget }: another dashboard's saved widget, as the viewer may see it"], ["source <code>file</code>", "{ path, format: csv, tsv, json or text }"], ["source <code>store</code>", "{ path }: rows kept on the dashboard"], ["source <code>call</code>", "{ connector, tool, args }: shown from <code>saved</code>"], ["<code>panels[]</code>", "{ id, type, title?, width?, data?, dataset? or query?, shape?, thresholds?, markers?, stack? }. A filter panel's id is the param it sets."]]],
+    fields2: [["In the page (html)", "Does"], [["<code>dash.data(id)</code>", "A dataset now: { status, data, message, refreshing, truncated, meta }"], ["<code>dash.draw(name, fn)</code>", "Fills each element with data-draw=\"name\", again on new data, a filter or a width"], ["<code>dash.calc</code>, <code>dash.loader</code>", "A value worked out from datasets; an answer into rows"], ["<code>dash.params()</code>, <code>setParams</code>, <code>resetParams</code>", "The filters"], ["<code>dash.refresh(id)</code>, <code>setLink</code>, <code>colors</code>", "Ask again, link a view, the palette"]]],
+    limits: [["60", "datasets"], ["12", "panel types"], ["5,000", "rows to an html panel"], ["200 KB", "a panel's data"]],
+  },
+  live: {
+    rules: ["A live block is one HTML document: a doc's <code>files/&lt;name&gt;.html</code>, or a grid panel's <code>{ html, css, js, data, height }</code>.", "It runs in a stricter sandbox than an app: no network at all, not even files beside it. Hosts MAY give it their fonts.", "Its state is one JSON value, up to 16 KB, kept with the page or doc it's in, 256 KB for all of theirs. State isn't a version, and changing it isn't news.", "What an Editor sets is everyone's. What a Reader sets stays with that Reader.", "<code>ask(text)</code> fills a message for the person; the block MUST NOT send it."],
+    limits: [["16 KB", "a block's state"], ["256 KB", "all blocks on a page"], ["1 MB", "data from a live routine"]],
+  },
+};
+const IMPL = [
+  ["core", "Type detection, paths, limits, ZIP in and out, web pieces taken in", "plugin/shared/artifact-type.ts, artifacts.ts, bundle.ts; server/artifact-web.ts", 448, "artifact-pages.ts"],
+  ["rows", "Row paths, the rules engine, merges, the store and what changed since", "plugin/shared/app-rows.ts; server/storage/app-rows.ts; server/api/app-data.ts", 1009, "artifact-pages.ts"],
+  ["bridge", "The <code>relic</code> object in the frame, and the host's side that answers it", "server/app-bridge.ts, page-frame.ts; web/components/pages/app-use.ts", 459, "artifact-ui.ts"],
+  ["sandbox", "The frame's policy, every way out closed, storage stand-ins", "server/frame-out.ts, frame-store.ts; web/lib/frame-store.ts", 232, "frame-out.ts, frame-store.ts"],
+  ["live-block", "The block's document and its state", "server/live-block.ts, api/live-state.ts; plugin/shared/live-state.ts; web/lib/live-frames.ts", 520, "live-block.ts"],
+  ["doc", "Markdown to blocks and back, the extensions, figures, Mermaid", "plugin/shared/notes-md.ts, doc-figure.ts, mermaid.ts, jsx.ts", 1084, "doc-blocks.ts, docs-ui.ts"],
+  ["canvas", "canvas.json, both shapes, and the viewer", "plugin/shared/canvas.ts, canvas-viewer.ts", 582, "canvas-ui.ts"],
+  ["slides", "deck.json, drawing slides, presenting, editing in place", "plugin/shared/deck.ts, deck-draw.ts; web/deck/; server/deck-frame.ts", 2000, "slides.ts, slides-ui.ts"],
+  ["pptx", "PowerPoint into slides, in the browser or in Node", "plugin/shared/pptx.ts", 967, "slides.ts"],
+  ["sheet", "The format, edits, values, references, formulas, CSV", "plugin/shared/sheet*.ts, csv.ts; web/sheet/; server/sheet-calc.ts", 5300, "sheets.ts, sheet-edits.ts, sheet-calc.ts, sheet-files.ts"],
+  ["board", "The format, edits, drawing, arrows round what's between", "plugin/shared/board.ts; web/board/", 3442, "boards.ts, boards-ui.ts"],
+  ["dashboard", "dashboard.json, filter rules, the grid's shapes, the dash runtime", "plugin/shared/dash-page.ts, dashboards.ts, filter-rules.ts; web/dash/; server/dash-frame.ts", 1621, "dashboards.ts, dash-page.ts"],
+  ["widgets", "The twelve panel types and how their data is checked", "plugin/shared/widgets.ts, page-shape.ts", 562, "dashboards.ts"],
+  ["importers", "From claude.ai docs, data, boards and sheets; ChatGPT pages; Excel", "plugin/cli/claude-*.ts, chatgpt*.ts; plugin/shared/chatgpt.ts, xlsx-in.ts", 2136, "chatgpt.ts, boards.ts, sheet-files.ts"],
+  ["check", "A headless look: errors, overflow, dark theme, and each type's own checks", "plugin/cli/artifact-look.ts, tools/artifact-check.ts", 526, "artifact-check.ts"],
+];
+const IMPL_OF = { doc: ["doc", "live-block"], app: ["bridge", "rows", "sandbox"], canvas: ["canvas"], slides: ["slides", "pptx"], sheet: ["sheet"], whiteboard: ["board"], dashboard: ["dashboard", "widgets"], live: ["live-block"] };
+
+function typePage(id) {
+  const t = TYPE[id], d = DETAIL[id];
+  const sim = id === "app" ? appSim() : id === "live" ? liveSim() : playground(id);
+  mounted.push(id === "app" ? mountAppSim : id === "live" ? mountLiveSim : () => mountPlayground(id));
+  if (id === "dashboard") mounted.push(mountRuleTry);
+  const impl = IMPL.filter((r) => IMPL_OF[id].includes(r[0]));
+  return `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#types">Types</a></p><h1>${t.name}</h1><p class="lede">${t.one}</p><div class="facts"><span>Marker <span class="marker">${esc(markerOf(t))}</span></span><span>Drawn by <b>${t.drawn}</b></span><span>Rows: <b>${t.rows}</b></span></div></div><div class="th-art">${DRAW[id]()}</div></div></section>${strip(id, true)}
+  <section class="band"><div class="wrap"><h2>${id === "app" ? "Two people, one app" : id === "live" ? "An editor and a reader" : "Edit the package"}</h2><p class="intro">${id === "app" ? "A poll kept in rows. Each pane is a viewer with a level; the log is every message between the frame and the host." : id === "live" ? "The same block open twice. Ana can edit the doc; Ben only reads it." : "Change any file and the reader beside it draws the package again, with what's wrong underneath."}</p>${sim}</div></section>
+  <section class="band alt"><div class="wrap two">${d.files ? `<div><h2>Files</h2><div class="tree">${d.files}</div>${d.fields ? `<h3 style="margin-top:28px">${d.fields[0][0]}</h3>${tbl(d.fields[0], d.fields[1])}` : ""}</div>` : `<div><h2>Where it lives</h2>${tbl(["Inside", "As"], [["a doc", "<code>![Opens](files/opens.html)</code>: an HTML file of the doc's, shown as a figure"], ["a grid dashboard", "a panel of type <code>html</code>: { html, css, js, data, height }"], ["an app", "not used: an app is already its own page"]])}<h3 style="margin-top:28px">Members of <code>relic</code></h3>${tbl(["Member", "Is"], LIVE_API)}</div>`}
+  <div><h2>Rules</h2>${rules(d.rules)}${d.fields2 ? `<h3 style="margin-top:28px">${d.fields2[0][0]}</h3>${tbl(d.fields2[0], d.fields2[1])}` : ""}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>Limits</h2>${limits(d.limits)}${id === "dashboard" ? `<h3 style="margin-top:32px">Try a filter rule</h3><div class="form"><label>Rule<textarea id="frRule" spellcheck="false" style="min-height:90px">{ "enum": ["prod", "staging"] }</textarea></label><label>Value someone asks for<input id="frVal" value="&quot;dev&quot;" spellcheck="false" autocomplete="off"></label><div id="frOut"></div></div>` : ""}${id === "app" ? `<h3 style="margin-top:32px">Abilities</h3><p class="muted">The <a href="#bridge">bridge</a> lists what <code>relic.use()</code> gives and how a host answers.</p>` : ""}</div>
+  <div><h2>Reference code</h2><p class="muted">Taken from agentbook, where the type runs today. Line counts are of the source as of December 21, 2026.</p>${tbl(["Package", "From", "Lines", "Tests"], impl.map((r) => [`<code>@open-relics/${r[0]}</code>`, `<span class="small">${r[2]}</span>`, r[3].toLocaleString("en-US"), `<span class="small">${r[4]}</span>`]))}</div></div></section>`;
+}
+const LIVE_API = [["<code>state</code>", "What readers set, or null; one JSON value"], ["<code>setState(v)</code>, <code>onState(fn)</code>", "Set it; hear each change"], ["<code>data</code>, <code>on(fn)</code>", "The block's own data, and each new one from a live routine"], ["<code>query(params)</code>", "Ask the live routine again; answers with the new data"], ["<code>filters</code>, <code>filter(id, v)</code>", "A dashboard's filters as picked; narrow them"], ["<code>widgets</code>", "The other panels' data, not their code"], ["<code>ask(text)</code>", "Fill a message for the person to send"], ["<code>open(url)</code>", "Open a web page, after a click"]];
+
+/* app simulator */
+function appSim() {
+  return `<div class="sim">${[["ana", "Ana", "admin"], ["ben", "Ben", "interact"], ["cleo", "Cleo", "view"]].map(([id, n, l]) => `<div class="vw"><div class="vw-h"><b>${n}</b><span>level ${l}</span></div><div class="vw-b poll" data-who="${id}"></div></div>`).join("")}</div><div class="log" id="log" aria-live="polite"></div>`;
+}
+function mountAppSim() {
+  const rows = new Map(), people = { ana: "admin", ben: "interact", cleo: "view" }, OPTS = ["IBM Plex Sans", "Inter", "Source Sans 3"];
+  const ruleset = [{ path: "votes", read: "view", write: "interact" }];
+  let rev = 0, n = 0; const log = $("#log"), err = {};
+  const line = (cls, txt) => { const d = document.createElement("div"); d.className = cls; d.textContent = txt; log.appendChild(d); log.scrollTop = log.scrollHeight; while (log.childNodes.length > 60) log.removeChild(log.firstChild); };
+  const host = (who, op, args) => {
+    const id = "k" + (++n).toString(36);
+    line("to", `${who} → {"relic":1,"type":"use","id":"${id}","op":"${op}","args":${JSON.stringify(args)}}`);
+    if (op === "db.set") {
+      if (!may(ruleset, args.path, { self: who, level: people[who] }, "write")) { line("no", `${who} ← {"type":"used","id":"${id}","error":{"code":"not_granted","message":"view can't write votes"}}`); err[who] = "Not saved: level view can't write votes."; render(); return; }
+      rows.set(args.path, args.data); rev++; err[who] = "";
+      line("back", `${who} ← {"type":"used","id":"${id}","value":null}`);
+      Object.keys(people).forEach((p) => line("ch", `${p} ⇠ {"type":"changed","at":${rev}}`));
+    }
+    render();
+  };
+  const render = () => {
+    const tally = OPTS.map((o) => [...rows.values()].filter((v) => v.pick === o).length), total = tally.reduce((a, b) => a + b, 0);
+    $$(".poll").forEach((el) => { const who = el.dataset.who, mine = (rows.get("votes/" + who) || {}).pick; el.innerHTML = `<p class="q">Font for the spec?</p>${OPTS.map((o, k) => `<button type="button" data-o="${esc(o)}" class="${mine === o ? "mine" : ""}"><i style="width:${total ? (tally[k] / total) * 100 : 0}%"></i><span><span>${esc(o)}</span><b>${tally[k]}</b></span></button>`).join("")}<div class="er">${esc(err[who] || "")}</div>`; });
+  };
+  $$(".poll").forEach((el) => el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) host(el.dataset.who, "db.set", { path: "votes/" + el.dataset.who, data: { pick: b.dataset.o } }); }));
+  ["ana", "ben", "cleo"].forEach((w) => line("to", `${w} → {"relic":1,"type":"use","id":"u${w}","op":"use","args":{"name":"db"}}`));
+  rows.set("votes/ana", { pick: "IBM Plex Sans" }); rows.set("votes/dan", { pick: "Inter" }); rev = 2;
+  line("back", `all ← {"type":"used","value":{"granted":true}}  then db.query votes: 2 rows`);
+  render();
+}
+/* live block simulator */
+function liveSim() {
+  return `<div class="sim">${[["ana", "Ana", "Editor: shared"], ["ben", "Ben", "Reader: only Ben"]].map(([id, n, l]) => `<div class="vw"><div class="vw-h"><b>${n}</b><span>${l}</span></div><div class="vw-b lb" data-who="${id}"></div></div>`).join("")}<div class="vw"><div class="vw-h"><b>Kept with the doc</b><span>state</span></div><div class="vw-b"><pre id="lbState" style="margin:0 0 10px;font-size:12.5px"></pre><div class="meter"><i id="lbMeter"></i></div><div class="small muted" id="lbBytes"></div><div class="small muted" id="lbBen" style="margin-top:10px"></div></div></div></div>`;
+}
+function mountLiveSim() {
+  let shared = { plan: "Team", seats: 12, at: "2026-12-21T10:02:00Z", by: "ana" }, local = null;
+  const PRICE = { Team: 8, Business: 15 }, MAX = 60 * 15 * 12;
+  $$(".lb").forEach((el) => {
+    const who = el.dataset.who;
+    el.innerHTML = `<div class="lb-plan">${Object.keys(PRICE).map((p) => `<button type="button" data-p="${p}">${p}</button>`).join("")}</div><div class="lb-row"><label for="s-${who}">Seats</label><input id="s-${who}" type="range" min="1" max="60"><b class="lb-n"></b></div><div class="lb-big"></div><div class="lb-bars">${"<i></i>".repeat(12)}</div>`;
+  });
+  const draw = () => {
+    $$(".lb").forEach((el) => {
+      const who = el.dataset.who, st = who === "ben" && local ? local : shared, month = st.seats * PRICE[st.plan];
+      $$("button", el).forEach((b) => { b.classList.toggle("on", b.dataset.p === st.plan); b.setAttribute("aria-pressed", String(b.dataset.p === st.plan)); });
+      const r = $("input", el); if (Number(r.value) !== st.seats) r.value = st.seats;
+      $(".lb-n", el).textContent = st.seats;
+      $(".lb-big", el).innerHTML = `$${(month * 12).toLocaleString("en-US")}<small> a year</small>`;
+      $$(".lb-bars i", el).forEach((b, m) => (b.style.height = Math.max(2, ((month * (m + 1)) / MAX) * 100) + "%"));
+    });
+    const v = { plan: shared.plan, seats: shared.seats }, json = JSON.stringify({ v, at: shared.at, by: shared.by }, null, 1), bytes = new TextEncoder().encode(JSON.stringify(v)).length;
+    $("#lbState").textContent = json; $("#lbMeter").style.width = Math.max(1, (bytes / 16384) * 100) + "%"; $("#lbBytes").textContent = `${bytes} bytes of 16,384`;
+    $("#lbBen").textContent = local ? `Ben's own: ${JSON.stringify(local)}. Nobody else sees it.` : "Ben sees Ana's.";
+  };
+  const set = (who, ch) => { if (who === "ana") { shared = { ...shared, ...ch, at: new Date().toISOString().slice(0, 19) + "Z", by: "ana" }; } else local = { plan: (local || shared).plan, seats: (local || shared).seats, ...ch }; draw(); };
+  $$(".lb").forEach((el) => { el.addEventListener("click", (e) => { const b = e.target.closest("button[data-p]"); if (b) set(el.dataset.who, { plan: b.dataset.p }); }); el.addEventListener("input", (e) => { if (e.target.type === "range") set(el.dataset.who, { seats: Number(e.target.value) }); }); });
+  draw();
+}
+function mountRuleTry() {
+  const ri = $("#frRule"), vi = $("#frVal"), o = $("#frOut"); if (!ri) return;
+  const run = () => {
+    let r; try { r = JSON.parse(ri.value); } catch (e) { o.innerHTML = `<div class="why" style="color:var(--accent)">The rule isn't JSON: ${esc(e.message)}</div>`; return; }
+    const wrong = ruleProblem(r); if (wrong) { o.innerHTML = `<div class="why" style="color:var(--accent)">${esc(wrong)}.</div>`; return; }
+    if (!pins(r)) { o.innerHTML = `<span class="vd no">Refused when written</span><div class="why">This rule doesn't limit the value, so anyone who sees the dashboard could ask for anything.</div>`; return; }
+    let v; try { v = JSON.parse(vi.value); } catch { v = vi.value; }
+    const ok = ruleAllows(r, v);
+    o.innerHTML = `<span class="vd ${ok ? "yes" : "no"}">${ok ? "Asked" : "Refused before any query"}</span><div class="why">${esc(JSON.stringify(v))} ${ok ? "fits the rule; the host asks the connector." : "doesn't fit the rule; the connector never hears of it."}</div>`;
+  };
+  ri.addEventListener("input", run); vi.addEventListener("input", run); run();
+}
+
+P.bridge = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>The bridge</h1><p class="lede">The one way a relic's code reaches past its frame. It asks the page around it by message; the host answers as whoever is looking, under that viewer's level and the relic's rules.</p></div><div class="th-art">${DRAW.frame()}</div></div></section>
+  <section class="band"><div class="wrap"><h2>One call, end to end</h2><p class="intro">The frame has no network, so each call is a message to the host's page, which asks the host's server as the viewer. A change anyone makes comes back to every open copy as <code>changed</code>.</p><div class="seq">${seqSvg()}</div></div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>Abilities</h2><pre><code>const db = await relic.use("db");
+if (db) {
+  await db.doc("votes/" + me.id).set({ pick: "Inter" });
+  db.collection("votes").onSnapshot((s) =&gt; draw(s.docs));
+}</code></pre>${tbl(["Name", "Gives"], [["<code>db</code>", "Rows. <code>doc(path)</code>: get, set, update, delete, onSnapshot, acquire. <code>collection(path)</code>: where, orderBy, limit, get, onSnapshot, doc, add. 64 listeners at most."], ["<code>user</code>", "id, me, name, avatarUrl, email (MAY be null), isOwner, canEdit, can(name), profiles(ids), search(text)"], ["<code>self</code>", "publish(html, or files by path), metadata(links): the page saves itself as a new version"], ["<code>assets</code>", "upload(blob), list(), delete(id): pictures people add. 1,000 and 256 MB."], ["<code>downloads</code>", "save({ filename, data }): a file to the viewer's device"], ["reserved", "<code>model</code>, <code>connectors</code>, <code>room</code>, <code>comments</code>: null until a later version defines them"]])}
+  ${rules(["<code>await relic.use(name)</code> MUST resolve to the ability, or to null when the host hasn't it, doesn't grant it here, or the relic is open where nothing answers (alone in a tab, an old version, someone else's copy).", "Hosts MUST check every call against the viewer's level and the rules, on their server, not in the page.", "Hosts MUST answer only the frame they made, and take <code>open</code> and <code>ask</code> only right after a click."])}</div>
+  <div><h2>Messages</h2>${tbl(["Way", "Message"], [["frame → host", '<code>{ "relic": 1, "type": "use", "id", "op", "args" }</code>'], ["host → frame", '<code>{ "type": "used", "id", "value" }</code> or <code>{ …, "error": { "code", "message" } }</code>'], ["host → frame", '<code>{ "type": "changed", "at": rev }</code>: rows changed; listeners ask for what changed since'], ["host → frame", "<code>{ \"type\": \"theme\", \"theme\": \"dark\" }</code>"]])}
+  <h3 style="margin-top:24px">Operations</h3><p class="small muted"><code>use</code>, <code>db.get</code>, <code>db.query</code>, <code>db.set</code>, <code>db.update</code>, <code>db.delete</code>, <code>db.acquire</code>, <code>db.watch</code>, <code>user.profiles</code>, <code>user.search</code>, <code>self.publish</code>, <code>self.metadata</code>, <code>assets.upload</code>, <code>assets.list</code>, <code>assets.delete</code>, <code>downloads.save</code>.</p>
+  <h3 style="margin-top:24px">Errors</h3>${tbl(["Code", "When"], [["<code>not_granted</code>", "The viewer's level or the rules don't allow it"], ["<code>invalid_argument</code>", "A bad path, or a row that isn't a JSON object"], ["<code>too_large</code>, <code>quota_exceeded</code>", "Past a row's, the rows' or the uploads' limit"], ["<code>conflict</code>", "Changed since it was read"], ["<code>resource_exhausted</code>", "Too many listeners or calls"], ["<code>unsupported_type</code>", "An upload of a kind the host won't keep"], ["<code>unavailable</code>", "Nothing answered in 30 seconds"]])}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>Live blocks</h2><p class="muted">A block inside a doc or a dashboard gets a smaller set of members on the same object, no rows and no abilities: <code>use()</code> resolves to null there.</p>${tbl(["Member", "Is"], LIVE_API)}</div>
+  <div><h2>Names other products use</h2><p class="muted">Pages made elsewhere call the same things by other names. Hosts MAY give them those names too, so they run unchanged.</p>${tbl(["Name", "Same as"], [["<code>window.claude.use(name)</code>", "<code>relic.use(name)</code>, for pages made on claude.ai"], ["<code>window.openai.widgetState</code>, <code>setWidgetState</code>", "<code>state</code>, <code>setState</code>, for ChatGPT's figures"], ["<code>window.openai.sendFollowUpMessage</code>, <code>openExternal</code>", "<code>ask</code>, <code>open</code>"], ["<code>window.agentbook</code>", "The live-block members, as agentbook names them today"], ["<code>{ \"agentbook\": 1, … }</code>", "The message envelope, as agentbook sends it today"]])}<p class="small muted">Each alias is an interface, implemented anew. Open Relics isn't affiliated with Anthropic, OpenAI, Open Artifacts or New Relic, and includes none of their code.</p></div></div></section>`;
+function seqSvg() {
+  const X = [110, 420, 730], lanes = ["Relic, in its frame", "Host page", "Host server"];
+  const msg = [[0, 1, 70, 'use("db")', "accent"], [1, 2, 110, "db.set votes/ben as Ben", "ink2"], [2, 2, 150, "check level and rules", "self"], [2, 1, 190, "ok, rev 42", "green"], [1, 0, 230, "used { value: null }", "green"], [2, 1, 280, "rows changed", "blue"], [1, 0, 320, "changed { at: 42 } to every copy", "blue"]];
+  let s = lanes.map((l, k) => `<rect x="${X[k] - 95}" y="6" width="190" height="34" rx="8" class="${k ? "pp" : "ac o2"}" style="stroke:var(--sk)"/><text x="${X[k]}" y="28" text-anchor="middle" style="font:600 14px 'IBM Plex Sans';fill:var(--ink)">${l}</text><path d="M${X[k]} 42V350" style="stroke:var(--rule2);stroke-dasharray:4 5"/>`).join("");
+  s += `<rect x="${X[0] - 70}" y="52" width="140" height="290" rx="6" style="fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:3 4"/><text x="${X[0]}" y="360" text-anchor="middle" class="txt" style="fill:var(--accent)">no network</text>`;
+  for (const [a, b, y, t, c] of msg) {
+    const col = c === "accent" ? "var(--accent)" : c === "green" ? "var(--green)" : c === "blue" ? "var(--blue)" : "var(--ink2)";
+    if (c === "self") { s += `<rect x="${X[2] - 80}" y="${y - 16}" width="160" height="26" rx="6" style="fill:var(--well);stroke:var(--sk)"/><text x="${X[2]}" y="${y + 2}" text-anchor="middle" style="font:500 12.5px 'IBM Plex Sans';fill:var(--ink)">${t}</text>`; continue; }
+    const x1 = X[a], x2 = X[b], dir = x2 > x1 ? 1 : -1;
+    s += `<path d="M${x1} ${y}H${x2 - dir * 4}" style="stroke:${col};stroke-width:2"/><path d="M${x2 - dir * 10} ${y - 5}L${x2 - dir * 2} ${y}L${x2 - dir * 10} ${y + 5}" style="fill:none;stroke:${col};stroke-width:2"/><text x="${(x1 + x2) / 2}" y="${y - 8}" text-anchor="middle" style="font:500 12.5px var(--mono);fill:var(--ink)">${t}</text>`;
+  }
+  return `<svg viewBox="0 0 840 370" role="img" aria-label="Sequence of one call through the bridge">${s}</svg>`;
+}
+
+P.impl = () => {
+  const total = IMPL.reduce((a, r) => a + r[3], 0);
+  return `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>Implementations</h1><p class="lede">Fifteen packages, taken from agentbook, where all eight types run today: ${total.toLocaleString("en-US")} lines of TypeScript, with the tests that already cover them.</p><div class="facts"><span><b>${IMPL.length}</b> packages</span><span><b>${total.toLocaleString("en-US")}</b> lines</span><span><b>8 of 8</b> types</span></div></div><div class="th-art">${DRAW.dashboard()}</div></div></section>
+  <section class="band"><div class="wrap"><h2>The packages</h2><p class="intro">Each becomes <code>@open-relics/&lt;name&gt;</code> under the MIT License. The names are proposals; the code and its tests are there now.</p>${tbl(["Package", "Does", "From agentbook", "Lines", "Its tests"], IMPL.map((r) => [`<code>${r[0]}</code>`, r[1], `<span class="small">${r[2]}</span>`, r[3].toLocaleString("en-US"), `<span class="small">test/${r[4].split(", ").join(", test/")}</span>`]))}</div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>What they stand on</h2><p class="muted">Every dependency can ship inside an MIT package.</p>${tbl(["Library", "For", "License"], [["Formualizer 0.17", "Sheet formulas", "MIT or Apache-2.0"], ["KaTeX 0.18", "Formulas in docs", "MIT"], ["Mermaid 12", "Diagrams in docs", "MIT"], ["d3 7", "The dash runtime", "ISC"], ["DOMPurify 3", "Cleaning figures and slides", "MPL-2.0 or Apache-2.0"], ["re2js 2", "Patterns in filter rules", "MIT"], ["Ajv 8", "Checking against the schemas", "MIT"]])}</div>
+  <div><h2>Conformance tests</h2><p class="muted">agentbook's tests of each format become a suite any product runs against its own reader: the packages under <code>examples/</code>, each with what a reader must draw, keep and refuse.</p>${tbl(["Suite", "From"], [["Packages and the sandbox", "test/artifact-pages.ts, frame-out.ts, frame-store.ts"], ["Docs", "test/doc-blocks.ts, docs-ui.ts"], ["Slides", "test/slides.ts, slides-ui.ts"], ["Sheets", "test/sheets.ts, sheet-edits.ts, sheet-calc.ts, sheet-files.ts"], ["Whiteboards", "test/boards.ts, boards-ui.ts"], ["Dashboards", "test/dashboards.ts, dash-page.ts"], ["Live blocks", "test/live-block.ts"]])}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>What agentbook changes to conform</h2><ul class="check">${["Read <code>relic.json</code>, and keep reading <code>agentbook.json</code>.", "Give the frame <code>window.relic</code>, keeping <code>window.claude</code> and <code>window.agentbook</code> as aliases.", "Send and take the <code>{ \"relic\": 1 }</code> envelope beside <code>{ \"agentbook\": 1 }</code>.", "Take <code>self</code> as the capability name beside <code>artifact</code>.", "Export and import a doc as a package: doc.md, doc.json, tabs/ and files/. Today a doc is a record that copies as markdown.", "Write a grid dashboard or a page as dashboard.json with layout grid. Today those are records.", "Export and import comments.json.", "Move the fifteen packages into their own repository under MIT, and build agentbook on them."].map((x) => `<li><span>${x}</span></li>`).join("")}</ul></div>
+  <div><h2>Before the packages ship</h2>${rules(["agentbook is under the PolyForm Strict License today. The code above goes out under MIT once Herval Freire, who holds the copyright of agentbook too, relicenses it; the spec text and schemas are MIT now.", "Importers that read other products' files keep no code of theirs: each reads the files and writes ours.", "A canvas from claude.ai keeps the runtime it came with in its own files; the reference viewer doesn't ship one."])}</div></div></section>`;
+};
+
+P.interop = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>Interop</h1><p class="lede">What comes in from other products and files today, through agentbook's importers, and what doesn't yet.</p></div><div class="th-art">${DRAW.whiteboard()}</div></div></section>
+  <section class="band"><div class="wrap"><h2>In</h2>${tbl(["From", "Becomes", "Comes", "Doesn't come"], [["claude.ai Docs", '<a href="#doc">Doc</a>', "Tabs, pictures, charts, comments under the names of who made them", "Changes made there later: an import is a copy"], ["claude.ai web pages", '<a href="#app">App</a>', "Files, fonts, the rows the importer can read; <code>use()</code> calls work as they did", "Other people's private rows"], ["claude.ai Design", '<a href="#canvas">Canvas</a>', "Whole, with its files and fonts; the .zip too", "Nothing kept apart"], ["claude.ai Slides", '<a href="#slides">Slides</a>', "Pictures, fonts, notes, steps, transitions", "Comments"], ["claude.ai Sheets", '<a href="#sheet">Sheet</a>', "Tabs, header rows, dropdowns, checkboxes, people, formats, formulas", "Charts, pivot tables, merged cells, comments"], ["claude.ai Whiteboards", '<a href="#whiteboard">Whiteboard</a>', "Pages, groups, stacking order, pictures, pen lines (textured brushes as plain ones)", "Comments. Stickers, embeds, timers and link cards are kept and drawn as named boxes"], ["claude.ai dashboards", '<a href="#dashboard">Dashboard</a>', "The page, filters, files, typed rows, each query's answer with its date", "Live calls to claude.ai's connectors"], ["ChatGPT pages", '<a href="#doc">Doc</a>', "Callouts, tables, formulas, pictures, live figures, prompts as ask blocks, comments, instructions as the guide, pages inside as docs inside", "Videos, sounds, PDFs and Office files stay linked"], ["ChatGPT sites", '<a href="#app">App</a>', "Built files", "A server of its own: an agent rebuilds that where the code is"], ["ChatGPT slides", '<a href="#slides">Slides</a>', "Through PowerPoint: download the deck as .pptx there", "As for PowerPoint, below"], ["PowerPoint (.pptx)", '<a href="#slides">Slides</a>', "Text, pictures, shapes, lines, tables, charts, notes, hidden slides, links", "Animations, transitions, sound, video, SmartArt with no picture"], ["Excel (.xlsx), CSV", '<a href="#sheet">Sheet</a>', "Tabs, formulas, number formats, dates, dropdowns, checkboxes, widths, header rows, what's frozen", "Colours, fonts, merged cells, charts, pivot tables, comments, macros"], ["Open Artifacts whiteboards", '<a href="#whiteboard">Whiteboard</a>', "board meta and each element, as they are", "Nothing: the board format is the same"]], "matrix")}</div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>Out</h2>${tbl(["Type", "Goes out as"], [["Every type", "Its package, as a folder or a ZIP"], ["Sheet", "Excel (.xlsx) with its formulas; a CSV per tab"], ["Slides", "One HTML file that pages and presents with no network"], ["Doc", "Markdown, readable anywhere"]])}</div>
+  <div><h2>Not yet</h2>${rules(["Slides out as PowerPoint.", "Sheets and whiteboards from ChatGPT."])}</div></div></section>`;
+
+P.license = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>License and governance</h1><p class="lede">The text, the schemas, the examples and the reference code are under the MIT License: use them in any product, open or closed, with the notice kept.</p></div><div class="th-art">${DRAW.marker()}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>MIT License</h2><div class="lic">Copyright (c) 2026 Herval Freire
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</div></div>
+  <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test.", "Herval Freire keeps the repository and cuts releases. agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
+  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>LICENSE</code>", "The text on the left"]])}</div></div></section>`;
+
+/* ---------- routing ---------- */
+function route() {
+  const h = (location.hash.slice(1) || "home").split(/[/?]/)[0];
+  mounted.length = 0;
+  const html = TYPE[h] ? typePage(h) : (P[h] || P.home)();
+  $("#main").innerHTML = html;
+  const navOn = TYPE[h] ? "types" : P[h] ? h : "home";
+  $("#nav").innerHTML = NAV.map(([id, n]) => `<a href="#${id}" class="${id === navOn ? "on" : ""}"${id === navOn ? ' aria-current="page"' : ""}>${n}</a>`).join("");
+  const run = mounted.slice(); mounted.length = 0;
+  for (const fn of run) { try { fn(); } catch (e) { console.error(e); } }
+  redraws = mounted.slice();
+  document.title = (TYPE[h] ? TYPE[h].name + ": " : P[h] && h !== "home" ? NAV.find((n) => n[0] === h)[1] + ": " : "") + "Open Relics";
+  window.scrollTo(0, 0);
+}
+let redraws = [], lastW = window.innerWidth, rt;
+window.addEventListener("hashchange", route);
+window.addEventListener("resize", () => { if (Math.abs(window.innerWidth - lastW) < 40) return; lastW = window.innerWidth; clearTimeout(rt); rt = setTimeout(() => redraws.forEach((f) => { try { f(); } catch (e) { console.error(e); } }), 200); });
+route();
+})();
+</script>
+</body>
+</html>

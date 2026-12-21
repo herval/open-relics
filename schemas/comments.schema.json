@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "comments.schema.json",
+  "title": "comments.json — the optional comments module",
+  "description": "Comments on a package, each anchored to a place of its type: words in a doc, a widget or panel, a canvas screen, a slide, a whiteboard element, a sheet cell, a dashboard dataset. A host that doesn't support comments keeps the file as it is.",
+  "type": "array",
+  "items": { "$ref": "#/$defs/comment" },
+  "$defs": {
+    "anchor": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["relic", "text", "widget", "screen", "slide", "element", "cell", "dataset"] },
+        "ref": {
+          "description": "What it's on, by kind: text → the doc file (doc.md, tabs/<id>.md); widget → widget or panel id; screen → the screen's file; slide → the slide id; element → elements/<id> row's id; cell → <tab id>!<column id>:<row id>; dataset → the dataset id. None for relic.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "quote": { "description": "For text: the words it's on, as the markdown has them.", "type": "string", "maxLength": 2000 }
+      }
+    },
+    "reply": {
+      "type": "object",
+      "required": ["id", "by", "at", "text"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 80 },
+        "by": { "description": "A user id, or an agent's.", "type": "string", "maxLength": 120 },
+        "name": { "description": "How the author is shown.", "type": "string", "maxLength": 120 },
+        "at": { "type": "string", "format": "date-time" },
+        "text": { "description": "Markdown.", "type": "string", "maxLength": 20000 },
+        "imported": { "description": "Brought in from elsewhere, under the author's name.", "type": "boolean" }
+      }
+    },
+    "comment": {
+      "allOf": [{ "$ref": "#/$defs/reply" }],
+      "type": "object",
+      "required": ["on"],
+      "properties": {
+        "on": { "$ref": "#/$defs/anchor" },
+        "resolved": { "type": "boolean" },
+        "replies": { "type": "array", "items": { "$ref": "#/$defs/reply" } }
+      }
+    }
+  }
+}
