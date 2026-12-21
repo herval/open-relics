@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <style>
+    text { font: 500 24px "IBM Plex Mono", monospace; fill: #10131a }
+    .file { animation: drop .6s cubic-bezier(.3, 1.2, .5, 1) both }
+    .pop { animation: pop .5s ease-out both; transform-box: fill-box; transform-origin: center }
+    @keyframes drop { from { opacity: 0; transform: translateY(-280px) } }
+    @keyframes pop { from { opacity: 0; transform: scale(.55) } }
+  </style>
+  <rect width="1280" height="720" fill="#142878"/>
+  <text x="640" y="190" text-anchor="middle" style="font-size: 32px; fill: #c9d3f5">launch-plan/</text>
+  <path class="pop" style="animation-delay: .2s" fill="#ffd45a"
+    d="M440 246h120q10 0 16 8l18 24h230q16 0 16 16v300q0 16-16 16H440q-16 0-16-16V262q0-16 16-16z"/>
+  <g class="file" style="animation-delay: .8s">
+    <rect x="480" y="314" width="320" height="62" rx="11" fill="#fff"/>
+    <rect x="498" y="333" width="24" height="24" rx="5" fill="#e3452a"/>
+    <text x="538" y="353">deck.json</text>
+  </g>
+  <g class="file" style="animation-delay: 1.15s">
+    <rect x="480" y="390" width="320" height="62" rx="11" fill="#fff"/>
+    <rect x="498" y="409" width="24" height="24" rx="5" fill="#1f52dd"/>
+    <text x="538" y="429">slides/cover.html</text>
+  </g>
+  <g class="file" style="animation-delay: 1.5s">
+    <rect x="480" y="466" width="320" height="62" rx="11" fill="#fff"/>
+    <rect x="498" y="485" width="24" height="24" rx="5" fill="#13835a"/>
+    <text x="538" y="505">deck.css</text>
+  </g>
+  <g class="pop" style="animation-delay: 2.1s">
+    <rect x="824" y="320" width="124" height="50" rx="25" fill="#e3452a"/>
+    <text x="886" y="353" text-anchor="middle" style="fill: #fff">marker</text>
+  </g>
+</svg>

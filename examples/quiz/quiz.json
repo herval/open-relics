@@ -1,0 +1,50 @@
+{
+  "title": "Open Relics in five questions",
+  "pass": 4,
+  "questions": [
+    {
+      "id": "q1", "kind": "choice",
+      "text": "Which file makes a package a slide deck?",
+      "choices": ["sheet.json", "deck.json", "board.json", "index.html"],
+      "answer": 1,
+      "explain": "deck.json is the marker of slides. With no marker at all, a package is a page.",
+      "source": "Core, The type"
+    },
+    {
+      "id": "q2", "kind": "truefalse",
+      "text": "A page can load a chart library from a CDN.",
+      "answer": false,
+      "explain": "Pages run with no network. What a page loads is among its own files.",
+      "source": "Core, The sandbox"
+    },
+    {
+      "id": "q3", "kind": "multi",
+      "text": "Which types keep their content in rows?",
+      "choices": ["Sheet", "Slides", "Whiteboard", "Canvas"],
+      "answer": [0, 2],
+      "explain": "A sheet's cells and a whiteboard's elements are rows, so two people can change them at once.",
+      "source": "Types"
+    },
+    {
+      "id": "q4", "kind": "choice",
+      "text": "Where do the votes of a poll live?",
+      "choices": ["In the page's HTML", "In rows on the host", "In localStorage", "In relic.json"],
+      "answer": 1,
+      "explain": "The host keeps rows and sends each change to everyone looking. The files stay as they were.",
+      "source": "Core, Rows"
+    },
+    {
+      "id": "q5", "kind": "text",
+      "text": "Which file is the manifest?",
+      "answer": ["relic.json", "relic"],
+      "explain": "It's optional. A package without one has everything, under the default rules.",
+      "source": "Core, relic.json"
+    }
+  ],
+  "cards": [
+    { "id": "marker", "front": "Marker", "back": "The file that names a package's type, like deck.json or doc.md." },
+    { "id": "row", "front": "Row", "back": "A JSON object the host keeps outside the files: a vote, a cell, a sticky note." },
+    { "id": "live", "front": "Live block", "back": "A small page inside a doc or a dashboard that draws itself." },
+    { "id": "use", "front": "relic.use(name)", "back": "How a page asks its host for an ability. Null when the host has none by that name." }
+  ]
+}

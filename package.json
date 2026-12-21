@@ -2,7 +2,7 @@
   "name": "open-relics",
   "version": "1.0.0-draft",
   "private": true,
-  "description": "Open Relics: an open format for the docs, apps, canvases, slides, sheets, whiteboards and dashboards that assistants make.",
+  "description": "Open Relics: an open format for the docs, pages, canvases, slides, sheets, whiteboards and dashboards that assistants make.",
   "license": "MIT",
   "author": "Herval Freire",
   "type": "module",

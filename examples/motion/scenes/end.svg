@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <style>
+    text { font: 700 80px "IBM Plex Sans", sans-serif; fill: #fff; animation: up .6s ease-out .15s both }
+    circle { animation: pop .5s ease-out both; transform-box: fill-box; transform-origin: center }
+    @keyframes up { from { opacity: 0; transform: translateY(26px) } }
+    @keyframes pop { from { opacity: 0; transform: scale(.4) } }
+  </style>
+  <rect width="1280" height="720" fill="#142878"/>
+  <circle cx="640" cy="250" r="24" fill="#ff6b4c"/>
+  <text x="640" y="380" text-anchor="middle">Open Relics</text>
+</svg>

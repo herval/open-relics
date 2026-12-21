@@ -47,6 +47,9 @@ const MARKERS = [
   ["board.json", "whiteboard"],
   ["dashboard.json", "dashboard"],
   ["doc.md", "doc"],
+  // Drafts, after the six of 1.0.
+  ["quiz.json", "quiz"],
+  ["motion.json", "motion"],
 ];
 const FILES_MAX = 512;
 const BYTES_MAX = 48 * 1024 * 1024;
@@ -91,12 +94,12 @@ function validate(dir) {
   if (files.length > FILES_MAX) problems.push(`${files.length} files: ${FILES_MAX} at most`);
   if (bytes > BYTES_MAX) problems.push(`${bytes} bytes: 48 MB at most`);
 
-  const type = MARKERS.find(([m]) => has(m))?.[1] ?? "app";
+  const type = MARKERS.find(([m]) => has(m))?.[1] ?? "page";
   for (const m of ["relic.json", "agentbook.json"]) if (has(m)) against(m, "relic.schema.json");
   if (has("comments.json")) against("comments.json", "comments.schema.json");
 
-  if (type === "app") {
-    if (!has("index.html")) problems.push("an app has an index.html");
+  if (type === "page") {
+    if (!has("index.html")) problems.push("a page has an index.html");
     if (has("rows.json")) against("rows.json", "rows.schema.json");
   }
 
@@ -205,6 +208,38 @@ function validate(dir) {
     const d = has("doc.json") ? against("doc.json", "doc.schema.json") : null;
     for (const t of d?.tabs || []) if (!has(t.file)) problems.push(`doc.json's tab ${t.id} names ${t.file}, which isn't in the package`);
     for (const m of text("doc.md").matchAll(/\]\((files\/[^)\s]+)\)/g)) if (!has(decodeURIComponent(m[1]))) problems.push(`doc.md names ${m[1]}, which isn't in the package`);
+  }
+
+  if (type === "quiz") {
+    const q = against("quiz.json", "quiz.schema.json");
+    for (const list of ["questions", "cards"]) {
+      const ids = new Set();
+      for (const x of q?.[list] || []) {
+        if (ids.has(x.id)) problems.push(`quiz.json: two ${list} have the id ${x.id}`);
+        ids.add(x.id);
+      }
+    }
+    for (const x of q?.questions || []) {
+      if (!["choice", "multi"].includes(x.kind)) continue;
+      for (const k of [].concat(x.answer)) if (Number.isInteger(k) && k >= (x.choices || []).length) problems.push(`quiz.json: ${x.id}'s answer is ${k}, with choices 0 to ${(x.choices || []).length - 1}`);
+    }
+    if (q?.pass > (q?.questions || []).length) problems.push(`quiz.json: pass is ${q.pass}, of ${(q.questions || []).length} questions`);
+  }
+
+  if (type === "motion") {
+    const m = against("motion.json", "motion.schema.json");
+    const ids = new Set();
+    for (const x of m?.scenes || []) {
+      if (ids.has(x.id)) problems.push(`motion.json: two scenes have the id ${x.id}`);
+      ids.add(x.id);
+      const file = [`scenes/${x.id}.svg`, `scenes/${x.id}.html`].find(has);
+      if (!file) problems.push(`motion.json names the scene ${x.id}, with no scenes/${x.id}.svg or .html`);
+      else if (/\b(setTimeout|setInterval|requestAnimationFrame|Math\.random|Date\.now)\b/.test(text(file))) problems.push(`${file} keeps a time of its own: a scene draws from the time alone`);
+      if (x.at + x.for > m.duration + 0.001) problems.push(`motion.json: ${x.id} runs past the duration of ${m.duration} s`);
+    }
+    if (m?.poster > m?.duration) problems.push(`motion.json: poster is past the duration of ${m.duration} s`);
+    for (const k of ["captions", "audio"]) if (m?.[k] && !has(m[k])) problems.push(`motion.json names ${m[k]}, which isn't in the package`);
+    if (m?.captions && has(m.captions) && !/^\uFEFF?WEBVTT/.test(text(m.captions))) problems.push(`${m.captions} starts with the line WEBVTT`);
   }
 
   return { type, files: files.length, problems };

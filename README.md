@@ -1,13 +1,24 @@
 # Open Relics
 
-An open format for what AI agents and people make together: docs, apps, canvases, slides, sheets, whiteboards and dashboards. One package works in any host that implements the spec: a chat product, a workspace, an IDE, a phone app.
+An open format for what AI agents and people make together: docs, pages, canvases, slides, sheets, whiteboards and dashboards. One package works in any host that implements the spec: a chat product, a workspace, an IDE, a phone app.
 
-Spec 1.0 · MIT licensed · © 2026 Herval Freire. agentbook and Telepatia are its first users, and the reference implementations come from agentbook, where every type below is in use today.
+Spec 1.0 · MIT licensed. agentbook is the reference implementation, a Host for every type below; agentbook and Telepatia are its first users.
 
 - **Spec:** [`spec/index.html`](spec/index.html), an interactive page with the rules, diagrams and live examples. Open it in a browser; it needs no network.
 - **Schemas:** [`schemas/`](schemas), JSON Schema 2020-12, one per file the spec defines.
 - **Examples:** [`examples/`](examples), one small valid package per type.
 - **Validator:** `npm install`, then `npm run validate` for every example, or `node scripts/validate.mjs [package …]` for your own. Checks packages against the schemas and the rules a schema can't say.
+
+## In agentbook
+
+agentbook, the reference implementation, opening the packages under [`examples/`](examples):
+
+| | |
+| --- | --- |
+| ![A doc in agentbook](spec/shots/doc.webp) Doc | ![A page in agentbook](spec/shots/page.webp) Page |
+| ![A canvas in agentbook](spec/shots/canvas.webp) Canvas | ![Slides in agentbook](spec/shots/slides.webp) Slides |
+| ![A sheet in agentbook](spec/shots/sheet.webp) Sheet | ![A whiteboard in agentbook](spec/shots/whiteboard.webp) Whiteboard |
+| ![A dashboard in agentbook](spec/shots/dashboard.webp) Dashboard | ![A live block in agentbook](spec/shots/live.webp) Live block |
 
 ## Types
 
@@ -21,7 +32,16 @@ A package's type is its first marker file, in this order.
 | Whiteboard | `board.json` | Shapes, notes, text, sections, arrows, tables, pictures and pen lines, one row per element |
 | Dashboard | `dashboard.json` | Named datasets and filters with rules, drawn by its own HTML or on a grid of widgets |
 | Doc | `doc.md` | Markdown with extensions (chips, callouts, toggles, formulas, Mermaid, files, ask blocks); tabs and files beside it |
-| App | none (`index.html`) | Any HTML page, sandboxed with no network, asking the host for abilities (`relic.use("db")`) |
+| Page | none (`index.html`) | Any HTML, sandboxed with no network, asking the host for abilities (`relic.use("db")`) |
+
+### Drafts
+
+Two types that aren't part of 1.0. Their fields can change in any release, and no host opens them yet, agentbook included. A 1.0 reader opens their `index.html` as a page.
+
+| Type | Marker | What it holds |
+| --- | --- | --- |
+| Quiz | `quiz.json` | Questions and flashcards that the host asks and scores, with each viewer's answers as a row |
+| Motion | `motion.json` | Scenes (`scenes/<id>.svg` or `.html`) on one clock, with captions and audio, to play, scrub or export |
 
 ## Packages
 

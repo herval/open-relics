@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <style>
+    text { font: 600 30px "IBM Plex Sans", sans-serif; fill: #10131a }
+    .days text { font-size: 20px; fill: #465062; text-anchor: middle }
+    .bars rect { animation: grow .6s cubic-bezier(.2, .8, .3, 1) both; transform-box: fill-box; transform-origin: bottom }
+    @keyframes grow { from { transform: scaleY(0) } }
+  </style>
+  <rect width="1280" height="720" fill="#142878"/>
+  <rect x="230" y="90" width="820" height="500" rx="22" fill="#fff"/>
+  <text x="290" y="160">Opens per day</text>
+  <g class="bars" fill="#1f52dd">
+    <rect x="300" y="410" width="64" height="120" style="animation-delay: .30s"/>
+    <rect x="400" y="350" width="64" height="180" style="animation-delay: .45s"/>
+    <rect x="500" y="380" width="64" height="150" style="animation-delay: .60s"/>
+    <rect x="600" y="290" width="64" height="240" style="animation-delay: .75s"/>
+    <rect x="700" y="320" width="64" height="210" style="animation-delay: .90s"/>
+    <rect x="800" y="230" width="64" height="300" style="animation-delay: 1.05s"/>
+    <rect x="900" y="200" width="64" height="330" style="animation-delay: 1.20s" fill="#e3452a"/>
+  </g>
+  <path d="M290 531h690" stroke="#cbd1da" stroke-width="2"/>
+  <g class="days">
+    <text x="332" y="566">Mon</text><text x="432" y="566">Tue</text><text x="532" y="566">Wed</text>
+    <text x="632" y="566">Thu</text><text x="732" y="566">Fri</text><text x="832" y="566">Sat</text>
+    <text x="932" y="566">Sun</text>
+  </g>
+</svg>

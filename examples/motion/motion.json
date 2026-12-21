@@ -1,0 +1,14 @@
+{
+  "title": "How a relic travels",
+  "size": [1280, 720],
+  "fps": 30,
+  "duration": 12,
+  "poster": 9.4,
+  "scenes": [
+    { "id": "folder", "at": 0, "for": 3 },
+    { "id": "travel", "at": 3, "for": 3.5 },
+    { "id": "chart", "at": 6.5, "for": 3.5 },
+    { "id": "end", "at": 10, "for": 2 }
+  ],
+  "captions": "captions.vtt"
+}

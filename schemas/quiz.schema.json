@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quiz.schema.json",
+  "title": "quiz.json — Quiz (draft)",
+  "description": "Marks a package as a Quiz. A draft: not part of 1.0, and its fields can change in any release. The host asks the questions, scores them, and keeps each viewer's answers in the row answers/{self}: { answers: { <question id>: { given, right } }, score }; flashcards in cards/{self}: { got, missed }. A reader keeps a question of a kind it doesn't know, skips it, and leaves it out of the score. A package should carry an index.html, which a 1.0 reader opens as a page.",
+  "type": "object",
+  "anyOf": [{ "required": ["questions"] }, { "required": ["cards"] }],
+  "properties": {
+    "title": { "type": "string", "maxLength": 120 },
+    "pass": { "description": "How many right answers it takes. Left out, a score with no pass.", "type": "integer", "minimum": 1, "maximum": 200 },
+    "questions": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "$ref": "#/$defs/question" } },
+    "cards": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "$ref": "#/$defs/card" } }
+  },
+  "$defs": {
+    "id": { "description": "Unique in its list, and kept when the words change: rows point at it.", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "question": {
+      "type": "object",
+      "required": ["id", "kind", "text", "answer"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["choice", "multi", "truefalse", "text"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "choices": { "description": "For choice and multi.", "type": "array", "minItems": 2, "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+        "answer": { "description": "choice: a choice's number, from 0. multi: a list of them. truefalse: true or false. text: every spelling that counts, compared trimmed and without case." },
+        "explain": { "description": "Why, shown after an answer.", "type": "string", "maxLength": 2000 },
+        "source": { "description": "Where the answer comes from, shown after an answer.", "type": "string", "maxLength": 500 }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "choice" } } }, "then": { "required": ["choices"], "properties": { "answer": { "type": "integer", "minimum": 0, "maximum": 9 } } } },
+        { "if": { "properties": { "kind": { "const": "multi" } } }, "then": { "required": ["choices"], "properties": { "answer": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "integer", "minimum": 0, "maximum": 9 } } } } },
+        { "if": { "properties": { "kind": { "const": "truefalse" } } }, "then": { "properties": { "answer": { "type": "boolean" } } } },
+        { "if": { "properties": { "kind": { "const": "text" } } }, "then": { "properties": { "answer": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 200 } } } } }
+      ]
+    },
+    "card": {
+      "type": "object",
+      "required": ["id", "front", "back"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "front": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "back": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    }
+  }
+}

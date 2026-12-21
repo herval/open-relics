@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz, Motion and MCP Apps</title>
+<style>
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/IBMPlexSans.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/IBMPlexMono-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:500;font-display:swap;src:url(fonts/IBMPlexMono-500.woff2) format("woff2")}
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b0e15);--ink:light-dark(#10131a,#e8ebf1);--ink2:light-dark(#465062,#a9b2c1);--ink3:light-dark(#778194,#7a8497);
+--rule:light-dark(#e3e6ec,#212937);--rule2:light-dark(#cbd1da,#334054);--well:light-dark(#f3f5f8,#121824);--paper:light-dark(#ffffff,#161d2a);
+--field:light-dark(#142878,#0d1845);--accent:light-dark(#e3452a,#ff6b4c);--blue:light-dark(#1f52dd,#7398ff);--green:light-dark(#13835a,#4ccb92);
+--purple:light-dark(#7650df,#a68dff);--ground:light-dark(#f7f8fa,#10151f);
+--mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:var(--blue);text-underline-offset:3px}
+button{font-family:inherit}
+:is(a,button,input,[tabindex]):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+code,.mono{font-family:var(--mono)}
+code{font-size:.86em;background:var(--well);padding:1px 5px;border-radius:4px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 28px}
+@media (max-width:600px){.wrap{padding:0 18px}}
+
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule)}
+.bar{display:flex;align-items:center;gap:12px;height:58px}
+.brand{font-weight:650;color:var(--ink);text-decoration:none;display:flex;gap:9px;align-items:center;flex:none}
+.brand i{width:12px;height:12px;border-radius:50%;background:var(--accent)}
+.pill{font-size:12px;border:1px solid var(--rule2);border-radius:99px;padding:1px 9px;color:var(--ink2);flex:none}
+nav{margin-left:auto;display:flex;gap:2px;overflow-x:auto}
+nav a{color:var(--ink2);text-decoration:none;padding:6px 10px;border-radius:7px;font-size:14.5px;font-weight:500;flex:none}
+nav a:hover{background:var(--well);color:var(--ink)}
+@media (max-width:520px){.pill{display:none}nav a{padding:6px 7px;font-size:14px}}
+
+.hero{background:var(--field);color:#fff;padding:54px 0 50px}
+.hero h1{font-size:clamp(30px,4.6vw,46px);line-height:1.12;margin:0 0 12px;letter-spacing:-.02em;max-width:20ch}
+.hero p{color:#c9d3f5;max-width:62ch;margin:0;font-size:17px}
+.band{padding:60px 0;border-bottom:1px solid var(--rule);scroll-margin-top:58px}
+.band.alt{background:var(--ground)}
+h2{font-size:30px;letter-spacing:-.015em;margin:0 0 6px;line-height:1.2}
+h3{font-size:17px;margin:0 0 8px}
+.lede{color:var(--ink2);max-width:68ch;margin:0 0 28px;font-size:16.5px}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:28px;align-items:start}
+@media (max-width:920px){.two{grid-template-columns:1fr}}
+.panel{background:var(--paper);border:1px solid var(--rule);border-radius:14px;box-shadow:0 1px 2px rgb(0 0 0/.04),0 10px 30px -14px rgb(16 24 40/.2)}
+
+/* files */
+.ftabs{display:flex;gap:2px;padding:8px 10px 0;border-bottom:1px solid var(--rule);overflow-x:auto}
+.ftabs button{font:500 13px var(--mono);border:0;background:none;color:var(--ink2);padding:8px 10px 9px;cursor:pointer;flex:none;border-bottom:2px solid transparent;margin-bottom:-1px;position:relative}
+.ftabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+.ftabs button.new::after{content:"";position:absolute;top:7px;right:2px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+pre.code{margin:0;padding:16px 18px;font:12.5px/1.6 var(--mono);max-height:500px;overflow:auto;white-space:pre;tab-size:2}
+.k{color:var(--blue)}.s{color:var(--green)}.n{color:var(--purple)}.c{color:var(--ink3)}
+.flash{animation:flash 1.1s ease-out}
+@keyframes flash{from{background:color-mix(in srgb,#ffd45a 40%,transparent)}to{background:transparent}}
+
+.rules{margin:24px 0 0;padding:0;list-style:none;display:grid;gap:10px}
+.rules li{display:grid;grid-template-columns:62px 1fr;gap:10px;align-items:baseline;font-size:14.5px;color:var(--ink2)}
+.kw{font:600 11px var(--mono);letter-spacing:.04em;padding:2px 0;border-radius:5px;background:var(--well);color:var(--ink);text-align:center}
+.kw.must{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+
+/* quiz */
+.seg{display:inline-flex;background:var(--well);border-radius:9px;padding:3px;gap:2px;margin-bottom:14px}
+.seg button{border:0;background:none;font-size:14px;font-weight:550;padding:6px 18px;border-radius:7px;color:var(--ink2);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.1)}
+.qz{padding:24px 26px 22px;min-height:440px;display:flex;flex-direction:column}
+@media (max-width:600px){.qz{padding:20px 18px 18px}}
+.qhead{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--ink3);font-size:13.5px;margin-bottom:18px}
+.dots{display:flex;gap:6px}
+.dots i{width:22px;height:5px;border-radius:3px;background:var(--rule2)}
+.dots i.on{background:var(--ink)}.dots i.ok{background:var(--green)}.dots i.no{background:var(--accent)}
+.qtext{font-size:21px;line-height:1.35;font-weight:600;margin:0 0 18px;letter-spacing:-.01em}
+.choices{display:grid;gap:9px}
+.choice{display:flex;align-items:center;gap:12px;text-align:left;font-size:16px;padding:12px 14px;border-radius:10px;border:1.5px solid var(--rule2);background:var(--paper);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s,opacity .15s}
+.choice:hover:not(:disabled){border-color:var(--blue)}
+.choice .key{font:500 12px var(--mono);width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:var(--well);color:var(--ink2);flex:none}
+.choice.ok{border-color:var(--green);background:color-mix(in srgb,var(--green) 11%,var(--paper))}
+.choice.no{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper))}
+.choice.dim{opacity:.5}
+.choice:disabled{cursor:default;color:var(--ink)}
+.txt{display:flex;gap:10px}
+.txt input{flex:1;font:16px var(--mono);padding:11px 14px;border-radius:10px;border:1.5px solid var(--rule2);background:var(--paper);color:var(--ink)}
+.txt input.ok{border-color:var(--green)}.txt input.no{border-color:var(--accent)}
+.why{margin-top:14px;padding:13px 15px;border-radius:10px;background:var(--well);font-size:15px}
+.why b.ok{color:var(--green)}.why b.no{color:var(--accent)}
+.src{display:block;margin-top:4px;font:500 12px var(--mono);color:var(--ink3)}
+.qfoot{margin-top:auto;padding-top:18px;display:flex;justify-content:flex-end;gap:10px}
+.btn{font-size:14.5px;font-weight:600;border-radius:9px;padding:10px 18px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border-color:var(--rule2)}
+.btn:disabled{opacity:.35;cursor:default}
+.score{text-align:center;margin:auto 0}
+.score .big{font-size:68px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.score .big span{font-size:30px;color:var(--ink3);font-weight:500}
+.score p{margin:8px 0 0;color:var(--ink2)}
+.sumlist{list-style:none;padding:0;margin:20px auto 22px;max-width:440px;text-align:left;display:grid;gap:7px;font-size:14.5px}
+.sumlist li{display:grid;grid-template-columns:20px 1fr;gap:8px}
+.ok{color:var(--green)}.no{color:var(--accent)}
+.flip{perspective:1200px;height:240px;margin:0 0 16px;cursor:pointer;border-radius:14px}
+.flip .in{position:relative;height:100%;transition:transform .55s cubic-bezier(.2,.7,.2,1);transform-style:preserve-3d}
+.flip.on .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:14px;display:grid;place-items:center;padding:28px;text-align:center;border:1.5px solid var(--rule2)}
+.front{background:var(--paper);font-size:27px;font-weight:650;letter-spacing:-.01em}
+.front.mono{font:500 24px var(--mono)}
+.back{background:var(--well);transform:rotateY(180deg);font-size:17.5px;line-height:1.5}
+.hint{position:absolute;bottom:12px;left:0;right:0;font:400 12.5px "IBM Plex Sans",sans-serif;color:var(--ink3)}
+.cardbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn.miss{background:none;border-color:var(--accent);color:var(--accent)}
+.btn.got{background:var(--green);border-color:var(--green);color:#fff}
+.tally b{font-weight:600}
+@media (prefers-reduced-motion:reduce){.flip .in{transition:none}}
+
+/* motion */
+.stage{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#142878}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scene{visibility:hidden}
+.cap{position:absolute;left:50%;bottom:5%;transform:translateX(-50%);background:rgb(0 0 0/.74);color:#fff;padding:4px 12px;border-radius:6px;font-size:clamp(11.5px,1.7vw,16px);line-height:1.45;width:max-content;max-width:88%;text-align:center;pointer-events:none}
+.cap:empty{display:none}
+.mbox{padding:14px}
+.ctrl{display:flex;align-items:center;gap:12px;padding:14px 4px 0}
+.play{width:42px;height:42px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);display:grid;place-items:center;cursor:pointer;flex:none}
+.play svg{width:16px;height:16px;fill:currentColor}
+.scrub{flex:1}
+.scrub input{width:100%;margin:0;accent-color:var(--accent);display:block}
+.ticks{position:relative;height:22px;margin-top:2px}
+.ticks button{position:absolute;top:0;border:0;border-left:1.5px solid var(--rule2);background:none;color:var(--ink3);font:500 11px var(--mono);cursor:pointer;padding:2px 0 0 5px;white-space:nowrap}
+.ticks button.on{color:var(--accent);border-left-color:var(--accent)}
+.time{font:500 13px var(--mono);color:var(--ink2);flex:none}
+.cc{font:600 11.5px var(--mono);border:1.5px solid var(--rule2);border-radius:6px;background:none;color:var(--ink2);padding:4px 7px;cursor:pointer;flex:none}
+.cc[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.frameN{font:12px var(--mono);color:var(--ink3);padding:2px 4px 0}
+@media (max-width:600px){.ctrl{flex-wrap:wrap;gap:10px}.scrub{order:5;flex-basis:100%}.time{margin-left:auto;font-size:12.5px}}
+.st-t{font:600 30px "IBM Plex Sans",sans-serif;fill:#fff}
+.st-m{font:500 22px var(--mono)}
+@keyframes up{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:scale(1)}}
+@keyframes drop{from{opacity:0;transform:translateY(-280px)}60%{opacity:1}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes travel{0%{transform:translate(300px,360px)}25%{transform:translate(470px,270px)}50%{transform:translate(640px,240px)}75%{transform:translate(810px,270px)}100%{transform:translate(980px,360px)}}
+.a-up{animation:up .6s cubic-bezier(.2,.7,.2,1) both}
+.a-pop{animation:pop .5s cubic-bezier(.3,1.5,.5,1) both;transform-box:fill-box;transform-origin:center}
+.a-drop{animation:drop .6s cubic-bezier(.3,1.2,.5,1) both}
+.a-fade{animation:fade .45s ease both}
+.a-draw{animation:draw 1.5s ease-in-out both}
+.a-grow{animation:grow .6s cubic-bezier(.2,.8,.3,1) both;transform-box:fill-box;transform-origin:bottom}
+.a-travel{animation:travel 1.6s cubic-bezier(.5,0,.5,1) both}
+
+/* mcp */
+.diag{overflow-x:auto}
+.diag svg{display:block;width:100%;min-width:620px;height:auto}
+.dg-h{fill:var(--paper);stroke:var(--rule2)}
+.dg-n{font:600 14px "IBM Plex Sans",sans-serif;fill:var(--ink)}
+.dg-s{font:400 11.5px var(--mono);fill:var(--ink3)}
+.dg-life{stroke:var(--rule2);stroke-dasharray:4 5}
+.dg-step{cursor:pointer;transition:opacity .2s}
+.dg-step .ln{stroke:var(--ink2);stroke-width:1.6;fill:none}
+.dg-step .hd{fill:var(--ink2)}
+.dg-step .lb{font:500 12.5px var(--mono);fill:var(--ink)}
+.dg-step .no{font:600 11px var(--mono);fill:var(--bg)}
+.dg-step .nb{fill:var(--ink3)}
+.dg-step.future{opacity:.22}
+.dg-step.cur .ln{stroke:var(--accent);stroke-width:2.2}.dg-step.cur .hd,.dg-step.cur .nb{fill:var(--accent)}.dg-step.cur .lb{font-weight:600}
+.dg-step .hit{fill:transparent}
+.stepbar{display:flex;align-items:center;gap:10px;padding:14px 16px;border-top:1px solid var(--rule)}
+.stepbar .note{flex:1;font-size:15px}
+.stepbar .btn{padding:8px 14px}
+.eq{border-top:1px solid var(--rule);padding:14px 18px 16px;font-size:14.5px}
+.eq .lbl{font:600 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink3);display:block;margin-bottom:4px}
+.pays{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:28px}
+@media (max-width:720px){.pays{grid-template-columns:1fr}}
+.pay{padding:20px 22px}
+.pay .dir{font:600 12.5px var(--mono);color:var(--accent);margin-bottom:6px;display:block}
+.pay p{margin:0;color:var(--ink2)}
+.tblw{overflow-x:auto;margin-top:28px}
+table{border-collapse:collapse;width:100%;font-size:14.5px;min-width:560px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:12.5px;color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+td.none{color:var(--ink3)}
+footer{padding:30px 0 50px;color:var(--ink3);font-size:13.5px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar"><a class="brand" href="#"><i></i>Open Relics</a><span class="pill">drafts</span>
+<nav aria-label="Sections"><a href="#quiz">Quiz</a><a href="#motion">Motion</a><a href="#mcp">MCP Apps</a></nav></div></header>
+
+<section class="hero"><div class="wrap">
+<h1>Two new types, and one new language for the bridge</h1>
+<p>A quiz to take, an animation to scrub, and the messages a tool's screen sends inside Claude and ChatGPT. Quiz and Motion are drafts in the spec; MCP Apps isn’t in it.</p>
+</div></section>
+
+<section class="band" id="quiz"><div class="wrap">
+<h2>Quiz</h2>
+<p class="lede">Questions and flashcards that the host plays itself and scores, keeping each person's answers. Gemini and NotebookLM make these today; here one travels as <code>quiz.json</code>.</p>
+<div class="two">
+  <div>
+    <div class="seg" role="group" aria-label="Mode"><button data-mode="quiz" aria-pressed="true">Quiz</button><button data-mode="cards" aria-pressed="false">Flashcards</button></div>
+    <div class="panel qz" id="qz" aria-live="polite"></div>
+  </div>
+  <div>
+    <div class="panel">
+      <div class="ftabs" role="tablist" id="qzTabs"><button role="tab" aria-selected="true" data-f="quiz">quiz.json</button><button role="tab" aria-selected="false" data-f="rows">rows: answers/you</button></div>
+      <pre class="code" id="qzFile"></pre>
+    </div>
+    <ul class="rules">
+      <li><span class="kw must">MUST</span><span>Hosts keep each viewer's answers as rows at <code>answers/{self}</code>, so a score survives a reload and the owner sees results.</span></li>
+      <li><span class="kw">SHOULD</span><span>Hosts check answers on their side, so the key never reaches a viewer's device before they answer.</span></li>
+      <li><span class="kw">MAY</span><span><code>kind</code> is choice, multi, truefalse or text; a text answer lists every spelling that counts.</span></li>
+    </ul>
+  </div>
+</div>
+</div></section>
+
+<section class="band alt" id="motion"><div class="wrap">
+<h2>Motion</h2>
+<p class="lede">An animation made of code: scenes on one clock, with captions and optional narration. Claude Motion makes these, and Google's video overviews are narrated slides on a timeline. A host can scrub, loop or export one to MP4, because every frame comes from the time alone.</p>
+<div class="two">
+  <div class="panel mbox">
+    <div class="stage" id="stage">
+      <svg viewBox="0 0 1280 720" role="img" aria-label="Animation: how a relic travels">
+        <g class="scene" data-scene="folder">
+          <rect width="1280" height="720" fill="#142878"/>
+          <text x="640" y="200" text-anchor="middle" class="st-m a-up" fill="#c9d3f5" style="animation-delay:.1s;font-size:30px">launch-plan/</text>
+          <g class="a-pop" style="animation-delay:.3s">
+            <path d="M440 262h120q10 0 16 8l18 24h230q16 0 16 16v300q0 16-16 16H440q-16 0-16-16V278q0-16 16-16z" fill="#ffd45a"/>
+          </g>
+          <g class="a-drop" style="animation-delay:.9s"><rect x="480" y="330" width="320" height="58" rx="11" fill="#fff"/><rect x="498" y="347" width="24" height="24" rx="5" fill="#e3452a"/><text x="538" y="368" class="st-m" fill="#10131a">deck.json</text></g>
+          <g class="a-drop" style="animation-delay:1.25s"><rect x="480" y="402" width="320" height="58" rx="11" fill="#fff"/><rect x="498" y="419" width="24" height="24" rx="5" fill="#1f52dd"/><text x="538" y="440" class="st-m" fill="#10131a">slides/cover.html</text></g>
+          <g class="a-drop" style="animation-delay:1.6s"><rect x="480" y="474" width="320" height="58" rx="11" fill="#fff"/><rect x="498" y="491" width="24" height="24" rx="5" fill="#13835a"/><text x="538" y="512" class="st-m" fill="#10131a">deck.css</text></g>
+          <g class="a-pop" style="animation-delay:2.2s"><rect x="824" y="336" width="104" height="46" rx="23" fill="#e3452a"/><text x="876" y="366" text-anchor="middle" class="st-m" fill="#fff" style="font-size:18px">marker</text></g>
+        </g>
+        <g class="scene" data-scene="travel">
+          <rect width="1280" height="720" fill="#142878"/>
+          <g class="a-fade"><rect x="150" y="250" width="300" height="220" rx="20" fill="#fff" fill-opacity=".07" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="300" y="232" text-anchor="middle" class="st-t" style="font-size:26px">Chat</text></g>
+          <g class="a-fade" style="animation-delay:.15s"><rect x="830" y="250" width="300" height="220" rx="20" fill="#fff" fill-opacity=".07" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><text x="980" y="232" text-anchor="middle" class="st-t" style="font-size:26px">Workspace</text></g>
+          <path d="M300 360Q640 120 980 360" pathLength="1" stroke-dasharray="1" fill="none" stroke="#c9d3f5" stroke-width="3" stroke-linecap="round" class="a-draw" style="animation-delay:.45s"/>
+          <g class="a-travel" style="animation-delay:.5s"><path d="M-46-30h34q6 0 9 5l6 8h47q9 0 9 9v46q0 9-9 9h-96q-9 0-9-9v-59q0-9 9-9z" fill="#ffd45a"/></g>
+          <g class="a-fade" style="animation-delay:2.1s"><rect x="830" y="250" width="300" height="220" rx="20" fill="none" stroke="#4ccb92" stroke-width="4"/></g>
+          <g class="a-pop" style="animation-delay:2.25s"><circle cx="1112" cy="268" r="30" fill="#4ccb92"/><path d="M1098 268l10 10 19-20" fill="none" stroke="#0d1845" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+        </g>
+        <g class="scene" data-scene="chart">
+          <rect width="1280" height="720" fill="#142878"/>
+          <g class="a-pop"><rect x="230" y="100" width="820" height="520" rx="22" fill="#fff"/></g>
+          <g class="a-fade" style="animation-delay:.2s"><text x="290" y="176" class="st-t" fill="#10131a" style="fill:#10131a">Opens per day</text><line x1="290" y1="540" x2="990" y2="540" stroke="#cbd1da" stroke-width="2"/></g>
+          <g id="bars"></g>
+        </g>
+        <g class="scene" data-scene="end">
+          <rect width="1280" height="720" fill="#142878"/>
+          <circle cx="640" cy="262" r="22" fill="#ff6b4c" class="a-pop" style="animation-delay:.05s"/>
+          <text x="640" y="384" text-anchor="middle" class="st-t a-up" style="font-size:76px;font-weight:700;animation-delay:.15s">Open Relics</text>
+          <text x="640" y="446" text-anchor="middle" class="st-m a-fade" fill="#c9d3f5" style="animation-delay:.65s;font-size:24px">any host · MIT</text>
+        </g>
+      </svg>
+      <div class="cap" id="cap"></div>
+    </div>
+    <div class="ctrl">
+      <button class="play" id="playB" aria-label="Play"><svg viewBox="0 0 16 16" id="playI"><path d="M4 2.5v11l9.5-5.5z"/></svg></button>
+      <div class="scrub"><input type="range" id="scrub" min="0" max="12000" step="33" value="0" aria-label="Time"><div class="ticks" id="ticks"></div></div>
+      <span class="time" id="time">0:00.0 / 0:12.0</span>
+      <button class="cc" id="ccB" aria-pressed="true" aria-label="Captions">CC</button>
+    </div>
+    <div class="frameN" id="frameN"></div>
+  </div>
+  <div>
+    <div class="panel">
+      <div class="ftabs" role="tablist" id="moTabs"><button role="tab" aria-selected="true" data-f="motion">motion.json</button><button role="tab" aria-selected="false" data-f="vtt">captions.vtt</button><button role="tab" aria-selected="false" data-f="scene">scenes/chart.svg</button></div>
+      <pre class="code" id="moFile"></pre>
+    </div>
+    <ul class="rules">
+      <li><span class="kw must">MUST</span><span>Scene <code>id</code> is the file <code>scenes/{id}.svg</code> or <code>.html</code>, and draws any moment from the time alone: CSS animations or the Web Animations API, which the host pauses and seeks. No timers of its own.</span></li>
+      <li><span class="kw must">MUST</span><span>Hosts play, pause, seek and loop the scenes, <code>captions.vtt</code> and any <code>audio</code> file on one clock.</span></li>
+      <li><span class="kw">MAY</span><span>Hosts export the frames at <code>fps</code> as an MP4 or a GIF.</span></li>
+    </ul>
+  </div>
+</div>
+</div></section>
+
+<section class="band" id="mcp"><div class="wrap">
+<h2>Speaking MCP Apps</h2>
+<p class="lede">MCP Apps is the official MCP extension, since January 2026, that lets a tool bring its own screen into Claude or ChatGPT. The screen is one HTML file at a <code>ui://</code> address, and talks to the chat in JSON-RPC messages. Speaking MCP Apps means the Open Relics bridge answers those messages too. Step through one weather tool:</p>
+<div class="two">
+  <div class="panel">
+    <div class="diag" id="diag"></div>
+    <div class="stepbar"><button class="btn ghost" id="sPrev" aria-label="Previous step">←</button><div class="note" id="sNote" aria-live="polite"></div><button class="btn" id="sNext" aria-label="Next step">→</button></div>
+  </div>
+  <div class="panel">
+    <div class="ftabs"><button aria-selected="true" tabindex="-1" id="sMsgName">message</button></div>
+    <pre class="code" id="sMsg"></pre>
+    <div class="eq"><span class="lbl">In Open Relics today</span><span id="sEq"></span></div>
+  </div>
+</div>
+<div class="pays">
+  <div class="panel pay"><span class="dir">MCP App → relic</span><h3>Keep a tool's screen</h3><p>Save the <code>ui://</code> HTML with its last tool result as a page or live block. The screen keeps working in any Open Relics host after the chat is gone.</p></div>
+  <div class="panel pay"><span class="dir">relic → MCP App</span><h3>Ship a relic into chats</h3><p>An MCP server serves a relic's page as a <code>ui://</code> resource, and the page runs inside Claude and ChatGPT unchanged.</p></div>
+</div>
+<div class="tblw"><table>
+<thead><tr><th>Open Relics bridge</th><th>MCP Apps</th></tr></thead>
+<tbody id="mapT"></tbody>
+</table></div>
+</div></section>
+
+<footer><div class="wrap">MCP Apps details from the extension's 2026-01-26 specification.</div></footer>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function pretty(v, ind = "", lead = 0) {
+  const flat = (x) => x === null || typeof x !== "object";
+  if (Array.isArray(v)) {
+    if (v.every(flat)) return "[" + v.map((x) => JSON.stringify(x)).join(", ") + "]";
+    return "[\n" + v.map((x) => ind + "  " + pretty(x, ind + "  ")).join(",\n") + "\n" + ind + "]";
+  }
+  if (v && typeof v === "object") {
+    const ks = Object.keys(v);
+    if (!ks.length) return "{}";
+    if (ks.every((k) => flat(v[k]))) { const one = "{ " + ks.map((k) => JSON.stringify(k) + ": " + JSON.stringify(v[k])).join(", ") + " }"; if (ind.length + lead + one.length <= 56) return one; }
+    return "{\n" + ks.map((k) => ind + "  " + JSON.stringify(k) + ": " + pretty(v[k], ind + "  ", JSON.stringify(k).length + 2)).join(",\n") + "\n" + ind + "}";
+  }
+  return JSON.stringify(v);
+}
+const hlJSON = (src) => esc(src).replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)?|(-?\b\d+(?:\.\d+)?\b)|\b(true|false|null)\b/g, (m, str, colon, num, lit) => str ? (colon ? `<span class="k">${str}</span>${colon}` : `<span class="s">${str}</span>`) : `<span class="n">${num || lit}</span>`);
+function tabs(barSel, files, preSel) {
+  const bar = $(barSel), pre = $(preSel);
+  const show = (f) => { bar.querySelectorAll("button").forEach((b) => { const on = b.dataset.f === f; b.setAttribute("aria-selected", on); if (on) b.classList.remove("new"); }); const x = files[f](); pre.innerHTML = x.html; pre.dataset.f = f; };
+  bar.addEventListener("click", (e) => { const b = e.target.closest("button[data-f]"); if (b) show(b.dataset.f); });
+  show(bar.querySelector("button").dataset.f);
+  return { show, cur: () => pre.dataset.f };
+}
+
+/* ---------- quiz ---------- */
+const QUIZ = {
+  title: "Open Relics in four questions",
+  pass: 3,
+  questions: [
+    { id: "q1", kind: "choice", text: "Which file makes a package a slide deck?", choices: ["sheet.json", "deck.json", "board.json", "index.html"], answer: 1, explain: "deck.json is the slides marker. A package with no marker at all is a page.", source: "Core › Markers" },
+    { id: "q2", kind: "truefalse", text: "A page can load a chart library from a CDN.", answer: false, explain: "Pages run with no network. Everything a page loads is one of its own files.", source: "Core › The sandbox" },
+    { id: "q3", kind: "choice", text: "Where do the votes in a poll live?", choices: ["In the page's HTML", "In rows on the host", "In localStorage", "In relic.json"], answer: 1, explain: "Rows live on the host and change for everyone at once. The files stay as they were.", source: "Core › Rows" },
+    { id: "q4", kind: "text", text: "Name the manifest file a package may carry.", answer: ["relic.json"], explain: "relic.json narrows what a page may do. agentbook.json is read as the old name.", source: "Core › Package" }
+  ],
+  cards: [
+    { front: "Marker", back: "The file that sets a package's type: canvas.json, deck.json, sheet.json, board.json, dashboard.json or doc.md." },
+    { front: "Row", back: "A JSON object the host keeps outside the files: a vote, a sheet's cell, a sticky note." },
+    { front: "Live block", back: "A small page inside a doc or a dashboard that draws its own data." },
+    { front: "relic.use(name)", back: "How a page asks the host for an ability, like db or self. Null where nothing answers." },
+    { front: "Host", back: "The highest conformance level: reads, edits, and runs pages in the sandbox with rows and rules." }
+  ]
+};
+const rows = { "answers/you": {}, "cards/you": { got: [], missed: [] } };
+const QZ = { mode: "quiz", i: 0, picks: {}, card: 0, flipped: false, order: QUIZ.cards.map((_, i) => i) };
+const qzTabs = tabs("#qzTabs", { quiz: () => ({ html: hlJSON(pretty(QUIZ)) }), rows: () => ({ html: hlJSON(pretty(rows)) }) }, "#qzFile");
+function writeRow(key, val) {
+  rows[key] = val;
+  if (qzTabs.cur() === "rows") { qzTabs.show("rows"); const pre = $("#qzFile"); pre.classList.remove("flash"); void pre.offsetWidth; pre.classList.add("flash"); }
+  else $('#qzTabs [data-f="rows"]').classList.add("new");
+}
+const isMono = (s) => /^[\w.()\/-]+$/.test(s) && /[.\/(]/.test(s);
+const keyOf = (q) => (q.kind === "truefalse" ? (q.answer ? 0 : 1) : q.answer);
+function renderQuiz() {
+  const box = $("#qz");
+  if (QZ.mode === "cards") return renderCards(box);
+  const qs = QUIZ.questions;
+  if (QZ.i >= qs.length) return renderScore(box);
+  const q = qs[QZ.i], p = QZ.picks[q.id];
+  const dots = qs.map((x, j) => `<i class="${QZ.picks[x.id] ? (QZ.picks[x.id].right ? "ok" : "no") : j === QZ.i ? "on" : ""}"></i>`).join("");
+  let body;
+  if (q.kind === "text") body = `<form class="txt" id="txtF"><input id="txtIn" class="${p ? (p.right ? "ok" : "no") : ""}" autocomplete="off" spellcheck="false" aria-label="Answer" placeholder="File name" ${p ? "disabled" : ""} value="${p ? esc(p.typed) : ""}"><button class="btn" ${p ? "disabled" : ""}>Check</button></form>`;
+  else {
+    const ch = q.kind === "truefalse" ? ["True", "False"] : q.choices, ans = keyOf(q);
+    body = `<div class="choices">${ch.map((c, k) => `<button class="choice ${p ? (k === ans ? "ok" : k === p.pick ? "no" : "dim") : ""}" data-k="${k}" ${p ? "disabled" : ""}><span class="key">${"ABCD"[k]}</span><span class="${isMono(c) ? "mono" : ""}">${esc(c)}</span></button>`).join("")}</div>`;
+  }
+  const why = p ? `<div class="why"><b class="${p.right ? "ok" : "no"}">${p.right ? "Right." : "Not quite."}</b> ${esc(q.explain)}<span class="src">${esc(q.source)}</span></div>` : "";
+  box.innerHTML = `<div class="qhead"><span>Question ${QZ.i + 1} of ${qs.length}</span><span class="dots" aria-hidden="true">${dots}</span></div><p class="qtext">${esc(q.text)}</p>${body}${why}<div class="qfoot"><button class="btn" id="qNext" ${p ? "" : "disabled"}>${QZ.i === qs.length - 1 ? "See score" : "Next"}</button></div>`;
+  box.querySelectorAll(".choice").forEach((b) => b.addEventListener("click", () => answer(q, +b.dataset.k)));
+  const f = $("#txtF");
+  if (f) f.addEventListener("submit", (e) => { e.preventDefault(); const v = $("#txtIn").value; if (v.trim()) answer(q, null, v); });
+  $("#qNext").addEventListener("click", () => { QZ.i++; renderQuiz(); });
+}
+function answer(q, pick, typed) {
+  const right = q.kind === "text" ? q.answer.includes(typed.trim().toLowerCase()) : pick === keyOf(q);
+  const rec = q.kind === "text" ? { typed: typed.trim(), right } : { pick, right };
+  QZ.picks[q.id] = rec;
+  writeRow("answers/you", { ...rows["answers/you"], [q.id]: rec });
+  renderQuiz();
+  $("#qNext").focus();
+}
+function renderScore(box) {
+  const qs = QUIZ.questions, n = qs.filter((q) => QZ.picks[q.id]?.right).length, passed = n >= QUIZ.pass;
+  if (rows["answers/you"].score !== n) writeRow("answers/you", { ...rows["answers/you"], score: n });
+  box.innerHTML = `<div class="score"><div class="big">${n}<span> of ${qs.length}</span></div><p>${passed ? `Passed: ${QUIZ.pass} needed.` : `${QUIZ.pass} needed to pass.`}</p><ul class="sumlist">${qs.map((q) => `<li><span class="${QZ.picks[q.id]?.right ? "ok" : "no"}">${QZ.picks[q.id]?.right ? "✓" : "✗"}</span><span>${esc(q.text)}</span></li>`).join("")}</ul><button class="btn ghost" id="qAgain">Again</button></div>`;
+  $("#qAgain").addEventListener("click", () => { QZ.i = 0; QZ.picks = {}; writeRow("answers/you", {}); renderQuiz(); });
+}
+function renderCards(box) {
+  const cs = QUIZ.cards, t = rows["cards/you"];
+  if (QZ.card >= QZ.order.length) {
+    box.innerHTML = `<div class="score"><div class="big">${t.got.length}<span> of ${cs.length}</span></div><p>${t.missed.length ? `Missed: ${t.missed.map(esc).join(", ")}.` : "All got."}</p><div class="qfoot" style="justify-content:center;margin-top:22px">${t.missed.length ? `<button class="btn" id="cMissed">Missed ones again</button>` : ""}<button class="btn ghost" id="cAll">All again</button></div></div>`;
+    const again = (only) => { QZ.order = cs.map((_, i) => i).filter((i) => !only || t.missed.includes(cs[i].front)); QZ.card = 0; QZ.flipped = false; writeRow("cards/you", { got: only ? t.got : [], missed: [] }); renderQuiz(); };
+    $("#cAll").addEventListener("click", () => again(false));
+    $("#cMissed")?.addEventListener("click", () => again(true));
+    return;
+  }
+  const c = cs[QZ.order[QZ.card]];
+  box.innerHTML = `<div class="qhead"><span>Card ${QZ.card + 1} of ${QZ.order.length}</span><span class="tally"><b class="ok">${t.got.length}</b> got · <b class="no">${t.missed.length}</b> missed</span></div>
+  <div class="flip ${QZ.flipped ? "on" : ""}" id="flip" role="button" tabindex="0" aria-label="Flip card"><div class="in"><div class="face front ${isMono(c.front) ? "mono" : ""}"><span>${esc(c.front)}</span><span class="hint">Tap to flip</span></div><div class="face back">${esc(c.back)}</div></div></div>
+  <div class="cardbtns"><button class="btn miss" id="cMiss">Missed it</button><button class="btn got" id="cGot">Got it</button></div>
+  <div class="qfoot"><button class="btn ghost" id="cShuf">Shuffle</button></div>`;
+  const flip = $("#flip"), toggle = () => { QZ.flipped = !QZ.flipped; flip.classList.toggle("on", QZ.flipped); };
+  flip.addEventListener("click", toggle);
+  flip.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } });
+  const mark = (got) => { const s = { got: t.got.filter((x) => x !== c.front), missed: t.missed.filter((x) => x !== c.front) }; s[got ? "got" : "missed"].push(c.front); writeRow("cards/you", s); QZ.card++; QZ.flipped = false; renderQuiz(); };
+  $("#cGot").addEventListener("click", () => mark(true));
+  $("#cMiss").addEventListener("click", () => mark(false));
+  $("#cShuf").addEventListener("click", () => { const rest = QZ.order.slice(QZ.card); for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; } QZ.order = QZ.order.slice(0, QZ.card).concat(rest); QZ.flipped = false; renderQuiz(); });
+}
+document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { QZ.mode = b.dataset.mode; document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderQuiz(); }));
+renderQuiz();
+
+/* ---------- motion ---------- */
+const MOTION = {
+  title: "How a relic travels",
+  size: [1280, 720], fps: 30, duration: 12,
+  scenes: [
+    { id: "folder", at: 0, for: 3 },
+    { id: "travel", at: 3, for: 3.5 },
+    { id: "chart", at: 6.5, for: 3.5 },
+    { id: "end", at: 10, for: 2 }
+  ],
+  captions: "captions.vtt"
+};
+const CAPS = [
+  { from: 0, to: 3, text: "A relic is a folder of files. deck.json makes this one a deck." },
+  { from: 3, to: 6.5, text: "Made in a chat, it opens in another workspace as it was." },
+  { from: 6.5, to: 10, text: "Rows keep what people do with it, like opens per day." },
+  { from: 10, to: 12, text: "Open Relics. Any host, MIT licensed." }
+];
+const BARS = [12, 18, 15, 24, 21, 30, 33];
+$("#bars").innerHTML = BARS.map((v, i) => { const h = v * 10, x = 300 + i * 100, d = 0.45 + i * 0.16; return `<rect class="a-grow" x="${x}" y="${540 - h}" width="64" height="${h}" rx="6" fill="${i === BARS.length - 1 ? "#e3452a" : "#1f52dd"}" style="animation-delay:${d.toFixed(2)}s"/><text class="st-m a-fade" x="${x + 32}" y="${528 - h}" text-anchor="middle" fill="#10131a" style="font-size:20px;animation-delay:${(d + 0.35).toFixed(2)}s">${v}</text><text class="st-m" x="${x + 32}" y="574" text-anchor="middle" fill="#778194" style="font-size:18px">${"MTWTFSS"[i]}</text>`; }).join("");
+const vtt = "WEBVTT\n\n" + CAPS.map((c) => `${ts(c.from)} --> ${ts(c.to)}\n${c.text}`).join("\n\n");
+function ts(s) { const m = Math.floor(s / 60), r = s - m * 60; return `${String(m).padStart(2, "0")}:${r.toFixed(3).padStart(6, "0")}`; }
+const SCENE_SRC = `<svg viewBox="0 0 1280 720">
+  <style>
+    @keyframes grow { from { transform: scaleY(0) } }
+    .bar { transform-box: fill-box; transform-origin: bottom;
+           animation: grow .6s ease-out both }
+  </style>
+  <text x="290" y="176">Opens per day</text>
+  <rect class="bar" x="300" y="420" width="64" height="120"
+        style="animation-delay: .45s"/>
+  <rect class="bar" x="400" y="360" width="64" height="180"
+        style="animation-delay: .61s"/>
+  <!-- five more bars -->
+</svg>`;
+const hlHTML = (s) => esc(s).replace(/(&lt;!--.*?--&gt;)|(&lt;\/?)([\w-]+)|([\w-]+)(=)(&quot;.*?&quot;)/g, (m, com, lt, tag, attr, eq, val) => com ? `<span class="c">${com}</span>` : lt ? `${lt}<span class="k">${tag}</span>` : `<span class="n">${attr}</span>${eq}<span class="s">${val}</span>`);
+tabs("#moTabs", { motion: () => ({ html: hlJSON(pretty(MOTION)) }), vtt: () => ({ html: esc(vtt) }), scene: () => ({ html: hlHTML(SCENE_SRC) }) }, "#moFile");
+
+const D = MOTION.duration, FPS = MOTION.fps;
+const sceneEls = MOTION.scenes.map((s) => document.querySelector(`#stage [data-scene="${s.id}"]`));
+let T = 0, playing = false, last = 0, capsOn = true;
+$("#ticks").innerHTML = MOTION.scenes.map((s, i) => `<button data-i="${i}" style="left:${(s.at / D) * 100}%">${s.id}</button>`).join("");
+const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+function setTime(t) {
+  T = Math.max(0, Math.min(D, t));
+  let cur = 0;
+  MOTION.scenes.forEach((s, i) => {
+    const el = sceneEls[i], local = Math.max(0, Math.min(s.for, T - s.at));
+    const on = T >= s.at && (T < s.at + s.for || i === MOTION.scenes.length - 1);
+    if (on) cur = i;
+    el.style.visibility = on ? "visible" : "hidden";
+    for (const a of el.getAnimations({ subtree: true })) { a.pause(); a.currentTime = local * 1000; }
+  });
+  const c = CAPS.find((x) => T >= x.from && T < x.to) || (T >= D ? CAPS[CAPS.length - 1] : null);
+  $("#cap").textContent = capsOn && c ? c.text : "";
+  $("#scrub").value = Math.round(T * 1000);
+  $("#time").textContent = `${fmt(T)} / ${fmt(D)}`;
+  $("#frameN").textContent = `Frame ${Math.min(Math.floor(T * FPS), D * FPS - 1) + 1} of ${D * FPS} · scene ${MOTION.scenes[cur].id}, ${(T - MOTION.scenes[cur].at).toFixed(2)} s in`;
+  document.querySelectorAll("#ticks button").forEach((b) => b.classList.toggle("on", +b.dataset.i === cur));
+}
+function setPlaying(p) {
+  playing = p;
+  $("#playB").setAttribute("aria-label", p ? "Pause" : "Play");
+  $("#playI").innerHTML = p ? '<path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/>' : '<path d="M4 2.5v11l9.5-5.5z"/>';
+  if (p) { last = performance.now(); requestAnimationFrame(loop); }
+}
+function loop(now) {
+  if (!playing) return;
+  const t = T + (now - last) / 1000; last = now;
+  if (t >= D) { setTime(D); setPlaying(false); return; }
+  setTime(t); requestAnimationFrame(loop);
+}
+$("#playB").addEventListener("click", () => { if (!playing && T >= D) setTime(0); setPlaying(!playing); });
+$("#scrub").addEventListener("input", (e) => { setPlaying(false); setTime(+e.target.value / 1000); });
+$("#ticks").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { setPlaying(false); setTime(MOTION.scenes[+b.dataset.i].at + 0.001); } });
+$("#ccB").addEventListener("click", (e) => { capsOn = !capsOn; e.currentTarget.setAttribute("aria-pressed", capsOn); setTime(T); });
+setTime(0);
+
+/* ---------- MCP Apps ---------- */
+const LANES = { page: 120, host: 400, server: 680 };
+const STEPS = [
+  { from: "host", to: "server", label: "tools/list", note: "The host learns the server's tools. One of them names a screen.",
+    msg: { name: "get_forecast", inputSchema: { type: "object", properties: { city: { type: "string" } } }, _meta: { ui: { resourceUri: "ui://weather/forecast" } } },
+    eq: "Nothing: a relic is the screen, not the server." },
+  { from: "host", to: "server", label: "resources/read ui://weather/forecast", note: "The host fetches that screen: one HTML file.",
+    msg: { contents: [{ uri: "ui://weather/forecast", mimeType: "text/html;profile=mcp-app", text: "<!DOCTYPE html>…" }] },
+    eq: "Reading the package's <code>index.html</code>." },
+  { from: "host", to: "page", label: "frame the HTML", note: "The host puts the HTML in a sandboxed frame inside the chat.",
+    msg: null, raw: '<iframe sandbox="allow-scripts" srcdoc="…">',
+    eq: "The same: a sandboxed frame with no network (Core › The sandbox)." },
+  { from: "page", to: "host", label: "ui/initialize", note: "The page says hello. The host answers with its theme, display mode and size.",
+    msg: { jsonrpc: "2.0", id: 1, method: "ui/initialize", params: { protocolVersion: "2026-01-26" }, "← result": { hostContext: { theme: "dark", displayMode: "inline" } } },
+    eq: "The host sets <code>data-theme</code> on the frame's <code>&lt;html&gt;</code>." },
+  { from: "host", to: "page", label: "ui/notifications/tool-result", note: "The tool's answer arrives, and the page draws the forecast.",
+    msg: { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent: { city: "Lisbon", days: [{ day: "Sat", high: 24, rain: 0.1 }] } } },
+    eq: "A live block's <code>relic.data</code>, and <code>on(fn)</code> for each new one." },
+  { from: "page", to: "server", via: "host", label: "tools/call get_forecast", note: "A click asks for fresh data. The host calls the server for the page.",
+    msg: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_forecast", arguments: { city: "Porto" } } },
+    eq: "<code>relic.use(\"connectors\")</code>: reserved, null until a later version." },
+  { from: "page", to: "host", label: "ui/message", note: "“Plan a picnic for Saturday” lands in the chat as the person's message.",
+    msg: { jsonrpc: "2.0", id: 3, method: "ui/message", params: { role: "user", content: { type: "text", text: "Plan a picnic for Saturday" } } },
+    eq: "<code>relic.ask(text)</code>, which fills the message and lets the person send it." }
+];
+const MAP = [
+  ["The <code>{ \"relic\": 1 }</code> envelope over postMessage", "JSON-RPC 2.0 over postMessage"],
+  ["Theme on the frame's <code>&lt;html&gt;</code>", "<code>hostContext.theme</code>, then <code>ui/notifications/host-context-changed</code>"],
+  ["<code>relic.data</code>, <code>on(fn)</code>", "<code>ui/notifications/tool-input</code>, <code>tool-result</code>"],
+  ["<code>relic.ask(text)</code>", "<code>ui/message</code>"],
+  ["<code>relic.open(url)</code>", "<code>ui/open-link</code>"],
+  ["<code>connectors</code>, reserved", "<code>tools/call</code>"],
+  ["<code>db</code> rows and rules", null],
+  ["<code>self.publish()</code>", null],
+  [null, "<code>ui/update-model-context</code>: tell the model what the screen shows"],
+  [null, "<code>ui/request-display-mode</code>: inline, fullscreen or picture in picture"]
+];
+$("#mapT").innerHTML = MAP.map(([a, b]) => `<tr><td class="${a ? "" : "none"}">${a || "nothing yet"}</td><td class="${b ? "" : "none"}">${b || "nothing: MCP Apps keeps no shared state"}</td></tr>`).join("");
+let step = 0;
+function drawDiag() {
+  const top = 104, gap = 56, W = 800, H = top + STEPS.length * gap;
+  const head = (id, name, sub) => { const x = LANES[id]; return `<rect class="dg-h" x="${x - 112}" y="14" width="224" height="58" rx="11"/><text class="dg-n" x="${x}" y="40" text-anchor="middle">${name}</text><text class="dg-s" x="${x}" y="60" text-anchor="middle">${sub}</text><line class="dg-life" x1="${x}" y1="72" x2="${x}" y2="${H}"/>`; };
+  const arrow = (x1, x2, y) => { const dir = Math.sign(x2 - x1); return `<path class="ln" d="M${x1 + dir * 4} ${y}H${x2 - dir * 9}"/><path class="hd" d="M${x2 - dir * 2} ${y}l${-dir * 10} -5.5v11z"/>`; };
+  const rowsSvg = STEPS.map((s, i) => {
+    const y = top + i * gap + 22, x1 = LANES[s.from], x2 = LANES[s.to], mid = s.via ? LANES[s.via] : (x1 + x2) / 2;
+    const cls = i === step ? "cur" : i > step ? "future" : "";
+    const lx = s.via ? (x1 + LANES[s.via]) / 2 + 10 : mid;
+    const lineSvg = s.via ? arrow(x1, x2, y) + `<circle cx="${LANES[s.via]}" cy="${y}" r="4.5" class="hd"/>` : arrow(x1, x2, y);
+    const nx = Math.min(x1, x2) - 26;
+    return `<g class="dg-step ${cls}" data-i="${i}"><rect class="hit" x="0" y="${y - 30}" width="${W}" height="${gap}"/><circle class="nb" cx="${nx}" cy="${y}" r="10"/><text class="no" x="${nx}" y="${y + 4}" text-anchor="middle">${i + 1}</text><text class="lb" x="${lx}" y="${y - 9}" text-anchor="middle">${esc(s.label)}</text>${lineSvg}</g>`;
+  }).join("");
+  $("#diag").innerHTML = `<svg viewBox="0 0 ${W} ${H + 12}" role="img" aria-label="Seven MCP Apps messages between the page, the host and the MCP server">${head("page", "Page, in its frame", "ui://weather/forecast")}${head("host", "Host", "Claude, ChatGPT")}${head("server", "MCP server", "weather")}${rowsSvg}</svg>`;
+  $("#diag").querySelectorAll(".dg-step").forEach((g) => g.addEventListener("click", () => { step = +g.dataset.i; drawDiag(); }));
+  const s = STEPS[step];
+  $("#sNote").innerHTML = `<b>${step + 1} of ${STEPS.length}.</b> ${esc(s.note)}`;
+  $("#sMsgName").textContent = s.msg ? (s.msg.method || s.label.split(" ")[0]) : "iframe";
+  $("#sMsg").innerHTML = s.msg ? hlJSON(pretty(s.msg)) : hlHTML(s.raw);
+  $("#sEq").innerHTML = s.eq;
+  $("#sPrev").disabled = step === 0;
+  $("#sNext").disabled = step === STEPS.length - 1;
+}
+$("#sPrev").addEventListener("click", () => { if (step > 0) { step--; drawDiag(); } });
+$("#sNext").addEventListener("click", () => { if (step < STEPS.length - 1) { step++; drawDiag(); } });
+drawDiag();
+</script>
+</body>
+</html>

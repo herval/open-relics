@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "rows.schema.json",
-  "title": "rows.json — a package's initial rows (apps, whiteboards)",
+  "title": "rows.json — a package's initial rows (pages, whiteboards)",
   "description": "A map of row path to row. A path alternates collection and row ids, so a row's path has an even number of parts: tasks/t1, boards/b1/columns/c2. Each part is 1–200 of A–Z a–z 0–9 _ - . ~ : @ +, never . or ..; 16 parts and 1000 characters at most. A row is a JSON object of up to 256 KB. Up to 25,000 rows and 64 MB in all. A Sheet's rows.json has its own shape: sheet-row.schema.json#/$defs/rowsFile.",
   "type": "object",
   "maxProperties": 25000,

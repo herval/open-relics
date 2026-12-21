@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Open Relics in five questions</title>
+<h1>Open Relics in five questions</h1>
+<ol id="q"></ol>
+<script>
+  // What a 1.0 reader opens: the questions, to read.
+  fetch("quiz.json").then((r) => r.json()).then((quiz) => {
+    for (const q of quiz.questions) {
+      const li = document.createElement("li");
+      li.textContent = q.text;
+      document.querySelector("#q").append(li);
+    }
+  });
+</script>

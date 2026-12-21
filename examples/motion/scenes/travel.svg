@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <style>
+    text { font: 600 28px "IBM Plex Sans", sans-serif; fill: #fff }
+    .app { animation: fade .45s both }
+    .way { animation: draw 1.5s ease-in-out .45s both }
+    .relic { animation: travel 1.6s cubic-bezier(.5, 0, .5, 1) .5s both }
+    .there { animation: fade .3s 2.1s both }
+    @keyframes fade { from { opacity: 0 } }
+    @keyframes draw { from { stroke-dashoffset: 1 } }
+    @keyframes travel {
+      0% { transform: translate(300px, 360px) } 25% { transform: translate(470px, 270px) }
+      50% { transform: translate(640px, 240px) } 75% { transform: translate(810px, 270px) }
+      100% { transform: translate(980px, 360px) }
+    }
+  </style>
+  <rect width="1280" height="720" fill="#142878"/>
+  <g class="app">
+    <rect x="150" y="250" width="300" height="220" rx="20" fill="#253a8c" stroke="#5a6cb8" stroke-width="2"/>
+    <text x="300" y="226" text-anchor="middle">Chat</text>
+    <rect x="830" y="250" width="300" height="220" rx="20" fill="#253a8c" stroke="#5a6cb8" stroke-width="2"/>
+    <text x="980" y="226" text-anchor="middle">Workspace</text>
+  </g>
+  <path class="way" d="M300 360Q640 120 980 360" pathLength="1" stroke-dasharray="1"
+    fill="none" stroke="#c9d3f5" stroke-width="3"/>
+  <path class="relic" fill="#ffd45a"
+    d="M-46-30h34q6 0 9 5l6 8h47q9 0 9 9v46q0 9-9 9h-96q-9 0-9-9v-59q0-9 9-9z"/>
+  <g class="there">
+    <rect x="830" y="250" width="300" height="220" rx="20" fill="none" stroke="#4ccb92" stroke-width="4"/>
+    <circle cx="1112" cy="268" r="30" fill="#4ccb92"/>
+    <path d="M1098 268l10 10 19-20" fill="none" stroke="#0d1845" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>
