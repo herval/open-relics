@@ -1,0 +1,7 @@
+{
+  "spec": "1.0",
+  "title": "Forecast for Lisbon",
+  "description": "Five days of weather, kept from a chat.",
+  "icon": "⛅",
+  "capabilities": { "self": { "publish": false } }
+}

@@ -101,6 +101,14 @@ function validate(dir) {
   if (type === "page") {
     if (!has("index.html")) problems.push("a page has an index.html");
     if (has("rows.json")) against("rows.json", "rows.schema.json");
+    // Draft: a screen kept from a chat, a page with mcp-app.json beside its index.html.
+    if (has("mcp-app.json") || has("mcp-app.html")) {
+      if (!has("mcp-app.json")) problems.push("mcp-app.html is a screen kept from a chat, and needs its mcp-app.json");
+      else against("mcp-app.json", "mcp-app.schema.json");
+      if (!has("mcp-app.html")) problems.push("mcp-app.json has no screen: mcp-app.html isn't in the package");
+      else if (/<(?:script|img|iframe|source|video|audio)\b[^>]*\ssrc=["']?(?:https?:)?\/\/|<link\b[^>]*\shref=["']?(?:https?:)?\/\//i.test(text("mcp-app.html"))) problems.push("mcp-app.html loads from the web: take those files in under _web/");
+      if (has("index.html") && !text("index.html").includes("mcp-app.html")) problems.push("index.html doesn't play mcp-app.html");
+    }
   }
 
   if (type === "canvas") {

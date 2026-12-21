@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open Relics</title>
-<meta name="agentbook:search" content="Open Relics 1.0, an open MIT-licensed standard for the docs, pages, canvases, slides, sheets, whiteboards, dashboards and live blocks that AI assistants make, with drafts for quizzes and motion. Each type has its files, rules and limits, and a playground that draws an example package as you edit it; the core covers packages, rows, the sandbox and the host bridge, with the reference implementations taken from agentbook and the license.">
+<meta name="claude:search" content="The Open Relics 1.0 draft: an open, MIT-licensed file format for the docs, pages, canvases, slides, sheets, whiteboards, dashboards and live blocks that AI assistants make. Each type has its files, rules, limits and a playground that redraws an example as you edit. It also covers packages, saved rows, the sandbox, the host bridge, and drafts for quizzes, motion and MCP Apps. A technical specification with diagrams, also called an artifact standard.">
+<meta name="agentbook:search" content="Open Relics 1.0, an open MIT-licensed standard for the docs, pages, canvases, slides, sheets, whiteboards, dashboards and live blocks that AI assistants make, with drafts for quizzes, motion and MCP Apps, which keeps a tool's screen from a chat as a relic and shows a relic in a chat. Each type has its files, rules and limits, and a playground that draws an example package as you edit it; the core covers packages, rows, the sandbox and the host bridge, with the reference implementations taken from agentbook and the license.">
 <style>
 /* IBM Plex, Latin, under the SIL Open Font License 1.1: fonts/OFL.txt */
 @font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/IBMPlexMono-400.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
@@ -14,6 +15,26 @@
 @font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/IBMPlexSans.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 @font-face{font-family:"IBM Plex Serif";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/IBMPlexSerif-400.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 @font-face{font-family:"IBM Plex Serif";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/IBMPlexSerif-600.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+.mc{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);border:1px solid var(--rule2);border-radius:12px;overflow:hidden;background:var(--paper)}
+.mc-l{padding:16px;background:var(--well);border-right:1px solid var(--rule);display:flex;flex-direction:column;gap:12px}
+.mc-tabs{display:flex;gap:4px}.mc-tabs button{flex:1;border:1px solid var(--rule2);background:var(--bg);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer;font-size:14.5px;font-weight:500}
+.mc-tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.mc-say{align-self:flex-end;background:var(--blue);color:light-dark(#fff,#0b0e15);border-radius:14px 14px 4px 14px;padding:8px 13px;max-width:85%;font-size:15px}
+.mc-t{font-weight:600;font-size:15px}
+.mc-f{border:1px solid var(--rule2);border-radius:12px;overflow:hidden;background:var(--paper)}
+.mc-f iframe{display:block;width:100%;height:300px;border:0}
+.mc-box{margin-top:auto;border:1px solid var(--rule2);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px;font-size:15px;color:var(--ink3)}
+.mc-box.has{color:var(--ink);border-color:var(--blue)}
+.mc-r{display:flex;flex-direction:column}
+.mc-log{list-style:none;margin:0;padding:6px 0;height:236px;overflow-y:auto;border-bottom:1px solid var(--rule)}
+.mc-log button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;border:0;background:none;padding:5px 16px;min-height:32px;font:13px var(--mono);color:var(--ink2);cursor:pointer}
+.mc-log button:hover{color:var(--ink)}.mc-log button.on{background:var(--well);color:var(--ink);box-shadow:inset 3px 0 var(--accent)}
+.mc-log i{flex:none;font-style:normal;width:74px;color:var(--blue)}.mc-log .in i{color:var(--green)}
+.mc-r pre{margin:0;border-radius:0;background:none;flex:1 1 200px;min-height:0;overflow:auto;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mc-eq{border-top:1px solid var(--rule);padding:12px 16px 14px;font-size:14.5px;min-height:86px}
+.mc-eq b{display:block;font-weight:600;margin-bottom:2px}
+@media(max-width:900px){.mc{grid-template-columns:1fr}.mc-l{border-right:0;border-bottom:1px solid var(--rule)}.mc-r pre{flex:none;height:220px}}
+.t .nil{color:var(--ink3)}.matrix2 td:first-child{white-space:normal}.matrix2 td{width:50%}
 </style>
 <style>
 :root{color-scheme:light dark;
@@ -359,6 +380,7 @@ const DRAW = {
   dashboard: () => svg(`<rect x="14" y="14" width="66" height="54" rx="5" class="pp sk"/><rect x="24" y="26" width="38" height="13" rx="2" class="ik"/><rect x="24" y="46" width="22" height="5" rx="2" class="gr"/><path d="M24 60l8-4 8 2 8-6 8 1 10-6" class="ar" style="stroke:var(--green)"/><rect x="88" y="14" width="138" height="54" rx="5" class="pp sk"/><path d="M98 56l18-10 18 6 18-18 18 8 18-14 18 6" class="arA"/><path d="M98 60l18-4 18 2 18-8 18 4 18-6 18 2" class="ar o5" style="stroke:var(--blue)"/><rect x="14" y="76" width="104" height="70" rx="5" class="pp sk"/>${[46, 32, 54, 24, 40].map((h, i) => `<rect x="${26 + i * 18}" y="${136 - h}" width="12" height="${h}" rx="2" class="bl${i === 2 ? "" : " o5"}"/>`).join("")}<rect x="126" y="76" width="100" height="70" rx="5" class="pp sk"/>${[0, 1, 2, 3].map((r) => `<rect x="136" y="${90 + r * 13}" width="42" height="5" rx="2" class="ln"/><circle cx="198" cy="${92.5 + r * 13}" r="3" class="${r === 2 ? "ac" : "gr"}"/><rect x="204" y="${90 + r * 13}" width="14" height="5" rx="2" class="ln"/>`).join("")}`),
   live: () => svg(`<rect x="26" y="12" width="188" height="136" rx="8" class="pp sk" style="stroke-dasharray:4 3"/>${[22, 30, 38, 46, 56, 66, 78, 90].map((h, i) => `<rect x="${46 + i * 19}" y="${104 - h}" width="13" height="${h}" rx="2" class="bl${i > 4 ? " o5" : ""}"/>`).join("")}<path d="M46 124h148" style="stroke:var(--rule2);stroke-width:4;stroke-linecap:round"/><path d="M46 124h88" style="stroke:var(--accent);stroke-width:4;stroke-linecap:round"/><circle cx="134" cy="124" r="7" class="pp" style="stroke:var(--accent);stroke-width:3"/>`),
   quiz: () => svg(`<rect x="46" y="8" width="148" height="144" rx="8" class="pp sk"/><rect x="60" y="23" width="96" height="8" rx="2" class="ik"/><rect x="60" y="37" width="62" height="8" rx="2" class="ik"/>${[0, 1, 2, 3].map((k) => `<rect x="60" y="${56 + k * 21}" width="120" height="16" rx="5" class="${k === 1 ? "gr o2" : "wl2"}"/><circle cx="70" cy="${64 + k * 21}" r="4" class="${k === 1 ? "gr" : "ln"}"/><rect x="80" y="${62 + k * 21}" width="${[52, 64, 40, 58][k]}" height="4" rx="2" class="${k === 1 ? "gr" : "ln"}"/>`).join("")}<circle cx="194" cy="30" r="17" class="gr"/><path d="M186 30l6 6 10-11" class="okp" style="stroke-width:2.6"/>`),
+  mcp: () => svg(`<rect x="8" y="14" width="98" height="132" rx="9" class="pp sk"/><rect x="50" y="24" width="48" height="13" rx="6.5" class="bl"/><rect x="16" y="45" width="82" height="58" rx="5" class="wl2" style="stroke:var(--accent);stroke-width:1.8"/>${[16, 26, 34, 22].map((h, i) => `<rect x="${25 + i * 17}" y="${95 - h}" width="11" height="${h}" rx="2" class="ac${i === 2 ? "" : " o5"}"/>`).join("")}<rect x="16" y="112" width="54" height="4" rx="2" class="ln"/><rect x="16" y="121" width="40" height="4" rx="2" class="ln"/><rect x="134" y="14" width="98" height="132" rx="7" class="pp sk"/><path d="M134 31h98" style="stroke:var(--sk);stroke-width:1.5"/><circle cx="144" cy="22.5" r="2.8" class="ac"/><circle cx="153" cy="22.5" r="2.8" class="yl"/><circle cx="162" cy="22.5" r="2.8" class="gr"/><rect x="142" y="40" width="82" height="76" rx="5" class="wl2" style="stroke:var(--accent);stroke-width:1.8"/>${[24, 38, 50, 32].map((h, i) => `<rect x="${151 + i * 17}" y="${108 - h}" width="11" height="${h}" rx="2" class="ac${i === 2 ? "" : " o5"}"/>`).join("")}<rect x="142" y="126" width="60" height="4" rx="2" class="ln"/><path d="M109 68h20" class="ar"/><path d="M124 63l6 5-6 5" class="ar"/><path d="M131 92h-20" class="ar"/><path d="M116 87l-6 5 6 5" class="ar"/>`),
   motion: () => svg(`<rect x="22" y="10" width="196" height="106" rx="7" style="fill:var(--field)"/><path d="M52 88Q120 6 188 88" style="fill:none;stroke:#fff;stroke-opacity:.45;stroke-width:1.8;stroke-dasharray:4 4"/><rect x="42" y="78" width="22" height="20" rx="3" class="yl o5"/><rect x="66" y="50" width="24" height="22" rx="3" class="yl o5"/><rect x="106" y="32" width="28" height="26" rx="3" class="yl"/><rect x="176" y="78" width="22" height="20" rx="3" style="fill:none;stroke:#fff;stroke-opacity:.6;stroke-width:1.5"/><path d="M22 134h196" style="stroke:var(--rule2);stroke-width:5;stroke-linecap:round"/><path d="M22 134h98" style="stroke:var(--accent);stroke-width:5;stroke-linecap:round"/><circle cx="120" cy="134" r="7.5" class="pp" style="stroke:var(--accent);stroke-width:3"/>${[22, 71, 128, 185].map((x) => `<path d="M${x} 146v8" style="stroke:var(--ink3);stroke-width:1.6"/>`).join("")}`),
   package: () => svg(`<path d="M30 40h60l10 12h110v92H30z" class="yl o5"/><path d="M30 52h180v92H30z" class="yl"/>${["index.html", "deck.json", "slides/"].map((t, i) => `<rect x="${52 + i * 54}" y="${70 + (i % 2) * 6}" width="44" height="54" rx="3" class="pp sk"/><rect x="${58 + i * 54}" y="${80 + (i % 2) * 6}" width="${i === 1 ? 30 : 26}" height="4" rx="2" class="${i === 1 ? "ac" : "ln"}"/><rect x="${58 + i * 54}" y="${89 + (i % 2) * 6}" width="22" height="4" rx="2" class="ln"/>`).join("")}`),
   marker: () => svg(`<rect x="60" y="20" width="120" height="120" rx="6" class="pp sk"/><rect x="74" y="36" width="56" height="8" rx="2" class="ac"/><rect x="74" y="54" width="90" height="4" rx="2" class="ln"/><rect x="74" y="64" width="72" height="4" rx="2" class="ln"/><rect x="74" y="74" width="84" height="4" rx="2" class="ln"/><circle cx="170" cy="30" r="16" class="ac"/><path d="M163 30l5 5 9-10" class="okp"/>`),
@@ -1486,7 +1508,7 @@ function levelsAt(rules, path, self) {
 const may = (rules, path, who, what) => { const l = levelsAt(rules, path, who.self); return !!l && l[what] !== "self" && ORDER[who.level] >= ORDER[l[what]]; };
 
 /* ---------- pages ---------- */
-const NAV = [["home", "Overview"], ["core", "Core"], ["types", "Types"], ["bridge", "Bridge"], ["impl", "Implementations"], ["interop", "Interop"], ["license", "License"]];
+const NAV = [["home", "Overview"], ["core", "Core"], ["types", "Types"], ["bridge", "Bridge"], ["mcp", "MCP Apps"], ["impl", "Implementations"], ["interop", "Interop"], ["license", "License"]];
 const P = {};
 const tbl = (head, rows, cls = "") => `<div class="tw"><table class="t ${cls}"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td${String(c).replace(/<[^>]*>/g, "").length > 26 ? ' class="wrapok"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const rules = (list) => `<ul class="rules">${list.map((r) => { const k = (r.match(/\b(MUST|SHOULD|MAY)\b/) || [])[1]; return `<li>${k ? kw(k) : ""}${r.replace(/\b(MUST NOT|MUST|SHOULD|MAY)\b/g, "<b>$1</b>")}</li>`; }).join("")}</ul>`;
@@ -1837,10 +1859,10 @@ if (db) {
   <h3 style="margin-top:24px">Operations</h3><p class="small muted"><code>use</code>, <code>db.get</code>, <code>db.query</code>, <code>db.set</code>, <code>db.update</code>, <code>db.delete</code>, <code>db.acquire</code>, <code>db.watch</code>, <code>user.profiles</code>, <code>user.search</code>, <code>self.publish</code>, <code>self.metadata</code>, <code>assets.upload</code>, <code>assets.list</code>, <code>assets.delete</code>, <code>downloads.save</code>.</p>
   <h3 style="margin-top:24px">Errors</h3>${tbl(["Code", "When"], [["<code>not_granted</code>", "The viewer's level or the rules don't allow it"], ["<code>invalid_argument</code>", "A bad path, or a row that isn't a JSON object"], ["<code>too_large</code>, <code>quota_exceeded</code>", "Past a row's, the rows' or the uploads' limit"], ["<code>conflict</code>", "Changed since it was read"], ["<code>resource_exhausted</code>", "Too many listeners or calls"], ["<code>unsupported_type</code>", "An upload of a kind the host won't keep"], ["<code>unavailable</code>", "Nothing answered in 30 seconds"]])}</div></div></section>
   <section class="band"><div class="wrap two"><div><h2>Live blocks</h2><p class="muted">A block inside a doc or a dashboard gets a smaller set of members on the same object, no rows and no abilities: <code>use()</code> resolves to null there.</p>${tbl(["Member", "Is"], LIVE_API)}</div>
-  <div><h2>Names other products use</h2><p class="muted">Pages made elsewhere call the same things by other names. Hosts MAY give them those names too, so they run unchanged.</p>${tbl(["Name", "Same as"], [["<code>window.claude.use(name)</code>", "<code>relic.use(name)</code>, for pages made on claude.ai"], ["<code>window.openai.widgetState</code>, <code>setWidgetState</code>", "<code>state</code>, <code>setState</code>, for ChatGPT's figures"], ["<code>window.openai.sendFollowUpMessage</code>, <code>openExternal</code>", "<code>ask</code>, <code>open</code>"], ["<code>window.agentbook</code>", "The live-block members, as agentbook names them today"], ["<code>{ \"agentbook\": 1, … }</code>", "The message envelope, as agentbook sends it today"]])}<p class="small muted">Each alias is an interface, implemented anew. Open Relics isn't affiliated with Anthropic, OpenAI, Open Artifacts or New Relic, and includes none of their code.</p></div></div></section>`;
-function seqSvg() {
-  const X = [110, 420, 730], lanes = ["Relic, in its frame", "Host page", "Host server"];
-  const msg = [[0, 1, 70, 'use("db")', "accent"], [1, 2, 110, "db.set votes/ben as Ben", "ink2"], [2, 2, 150, "check level and rules", "self"], [2, 1, 190, "ok, rev 42", "green"], [1, 0, 230, "used { value: null }", "green"], [2, 1, 280, "rows changed", "blue"], [1, 0, 320, "changed { at: 42 } to every copy", "blue"]];
+  <div><h2>Names other products use</h2><p class="muted">Pages made elsewhere call the same things by other names. Hosts MAY give them those names too, so they run unchanged. Screens of MCP tools send messages of their own: <a href="#mcp">MCP Apps</a>.</p>${tbl(["Name", "Same as"], [["<code>window.claude.use(name)</code>", "<code>relic.use(name)</code>, for pages made on claude.ai"], ["<code>window.openai.widgetState</code>, <code>setWidgetState</code>", "<code>state</code>, <code>setState</code>, for ChatGPT's figures"], ["<code>window.openai.sendFollowUpMessage</code>, <code>openExternal</code>", "<code>ask</code>, <code>open</code>"], ["<code>window.agentbook</code>", "The live-block members, as agentbook names them today"], ["<code>{ \"agentbook\": 1, … }</code>", "The message envelope, as agentbook sends it today"]])}<p class="small muted">Each alias is an interface, implemented anew. Open Relics isn't affiliated with Anthropic, OpenAI, Open Artifacts or New Relic, and includes none of their code.</p></div></div></section>`;
+const BRIDGE_SEQ = [[0, 1, 70, 'use("db")', "accent"], [1, 2, 110, "db.set votes/ben as Ben", "ink2"], [2, 2, 150, "check level and rules", "self"], [2, 1, 190, "ok, rev 42", "green"], [1, 0, 230, "used { value: null }", "green"], [2, 1, 280, "rows changed", "blue"], [1, 0, 320, "changed { at: 42 } to every copy", "blue"]];
+function seqSvg(lanes = ["Relic, in its frame", "Host page", "Host server"], msg = BRIDGE_SEQ, label = "Sequence of one call through the bridge") {
+  const X = [110, 420, 730];
   let s = lanes.map((l, k) => `<rect x="${X[k] - 95}" y="6" width="190" height="34" rx="8" class="${k ? "pp" : "ac o2"}" style="stroke:var(--sk)"/><text x="${X[k]}" y="28" text-anchor="middle" style="font:600 14px 'IBM Plex Sans';fill:var(--ink)">${l}</text><path d="M${X[k]} 42V350" style="stroke:var(--rule2);stroke-dasharray:4 5"/>`).join("");
   s += `<rect x="${X[0] - 70}" y="52" width="140" height="290" rx="6" style="fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:3 4"/><text x="${X[0]}" y="360" text-anchor="middle" class="txt" style="fill:var(--accent)">no network</text>`;
   for (const [a, b, y, t, c] of msg) {
@@ -1849,7 +1871,308 @@ function seqSvg() {
     const x1 = X[a], x2 = X[b], dir = x2 > x1 ? 1 : -1;
     s += `<path d="M${x1} ${y}H${x2 - dir * 4}" style="stroke:${col};stroke-width:2"/><path d="M${x2 - dir * 10} ${y - 5}L${x2 - dir * 2} ${y}L${x2 - dir * 10} ${y + 5}" style="fill:none;stroke:${col};stroke-width:2"/><text x="${(x1 + x2) / 2}" y="${y - 8}" text-anchor="middle" style="font:500 12.5px var(--mono);fill:var(--ink)">${t}</text>`;
   }
-  return `<svg viewBox="0 0 840 370" role="img" aria-label="Sequence of one call through the bridge">${s}</svg>`;
+  return `<svg viewBox="0 0 840 370" role="img" aria-label="${label}">${s}</svg>`;
+}
+
+/* ---------- MCP Apps ---------- */
+const MCP_SCREEN = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forecast</title>
+<style>
+  :root { color-scheme: light; --ink: #16202e; --soft: #5b6778; --line: #dde3ea; --card: #fff; --well: #f3f6fa; --sun: #eda01c; --rain: #3a78d8; }
+  :root[data-theme=dark] { color-scheme: dark; --ink: #eaf0f8; --soft: #9caabc; --line: #2c3848; --card: #131b27; --well: #1b2533; --rain: #7fabff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; font: 15px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--card); }
+  h1 { margin: 0 0 14px; font-size: 21px; }
+  #days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; min-height: 150px; }
+  #days div { background: var(--well); border-radius: 10px; padding: 10px 4px; text-align: center; font-variant-numeric: tabular-nums; }
+  #days svg { display: block; width: 34px; height: 34px; margin: 6px auto; }
+  #days b { font-size: 18px; }
+  #days small { display: block; color: var(--soft); font-size: 13px; }
+  #days .wet { color: var(--rain); }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button { font: inherit; min-height: 40px; padding: 0 14px; color: inherit; background: none; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+  button[aria-pressed=true] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+  #note { margin: 12px 0 0; color: var(--soft); font-size: 14px; }
+  #note:empty { display: none; }
+</style>
+</head>
+<body>
+<h1 id="city">Forecast</h1>
+<div id="days"></div>
+<nav id="cities"><button>Lisbon</button><button>Porto</button><button>Faro</button><button id="plan">Plan a picnic</button></nav>
+<p id="note" role="status"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+const waiting = new Map();
+let n = 0;
+const send = (m) => parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
+const request = (method, params) => new Promise((ok, no) => { waiting.set(++n, { ok, no }); send({ id: n, method, params }); });
+
+const SKY = {
+  sun: '<circle cx="17" cy="17" r="8" fill="var(--sun)"/>',
+  cloud: '<circle cx="22" cy="12" r="6" fill="var(--sun)"/><path d="M9 25a5 5 0 0 1 0-10 7 7 0 0 1 13 1 4.6 4.6 0 0 1 1 9z" fill="var(--soft)"/>',
+  rain: '<path d="M9 20a5 5 0 0 1 0-10 7 7 0 0 1 13 1 4.6 4.6 0 0 1 1 9z" fill="var(--soft)"/><path d="M11 24l-2 5m8-5l-2 5m8-5l-2 5" stroke="var(--rain)" stroke-width="2.4" stroke-linecap="round"/>',
+};
+function draw(result) {
+  $("note").textContent = result.isError ? result.content.map((c) => c.text).join(" ") : "";
+  const f = result.structuredContent;
+  if (!f) return;
+  $("city").textContent = f.city;
+  $("days").innerHTML = f.days.map((d) => \`<div>\${d.day}<svg viewBox="0 0 34 34" role="img" aria-label="\${d.sky}">\${SKY[d.sky] || ""}</svg><b>\${d.high}°</b><small>\${d.low}°</small><small class="\${d.rain >= 50 ? "wet" : ""}">\${d.rain}%</small></div>\`).join("");
+  for (const b of $("cities").children) if (b !== $("plan")) b.setAttribute("aria-pressed", b.textContent === f.city);
+}
+const dress = (context) => { if (context?.theme) document.documentElement.dataset.theme = context.theme; };
+
+addEventListener("message", ({ source, data }) => {
+  if (source !== parent || data?.jsonrpc !== "2.0") return;
+  const { id, method, params, result, error } = data;
+  if (method === "ui/notifications/tool-result") draw(params);
+  else if (method === "ui/notifications/host-context-changed") dress(params);
+  else if (method && id !== undefined) send({ id, result: {} }); // ping, ui/resource-teardown
+  else if (waiting.has(id)) {
+    const w = waiting.get(id);
+    waiting.delete(id);
+    if (error) w.no(error); else w.ok(result);
+  }
+});
+
+$("cities").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  try {
+    if (b === $("plan")) await request("ui/message", { role: "user", content: [{ type: "text", text: \`Plan a picnic in \${$("city").textContent} on the driest day.\` }] });
+    else draw(await request("tools/call", { name: "get_forecast", arguments: { city: b.textContent } }));
+  } catch (error) {
+    $("note").textContent = error.message;
+  }
+});
+
+request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "forecast", version: "1.0.0" }, appCapabilities: {} }).then((r) => {
+  dress(r.hostContext);
+  send({ method: "ui/notifications/initialized" });
+  const root = document.documentElement;
+  new ResizeObserver(() => send({ method: "ui/notifications/size-changed", params: { width: root.offsetWidth, height: root.offsetHeight } })).observe(root);
+});
+<\/script>
+</body>
+</html>
+`;
+const MCP_KEPT = `{
+  "spec": "2026-01-26",
+  "server": { "name": "weather", "version": "1.4.0" },
+  "uri": "ui://weather/forecast",
+  "tool": {
+    "name": "get_forecast",
+    "title": "Forecast",
+    "description": "Five days of weather for a city.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "city": { "type": "string" } },
+      "required": ["city"]
+    }
+  },
+  "arguments": { "city": "Lisbon" },
+  "result": {
+    "content": [{ "type": "text", "text": "Lisbon: dry on Saturday, 16°. Rain from Monday." }],
+    "structuredContent": {
+      "city": "Lisbon",
+      "days": [
+        { "day": "Sat", "sky": "sun", "high": 16, "low": 9, "rain": 5 },
+        { "day": "Sun", "sky": "cloud", "high": 15, "low": 10, "rain": 25 },
+        { "day": "Mon", "sky": "rain", "high": 14, "low": 11, "rain": 80 },
+        { "day": "Tue", "sky": "rain", "high": 13, "low": 9, "rain": 65 },
+        { "day": "Wed", "sky": "cloud", "high": 14, "low": 8, "rain": 30 }
+      ]
+    }
+  },
+  "at": "2026-12-21T17:20:00Z"
+}
+`;
+const MCP_TOOLS = `[
+  {
+    "name": "open_poll",
+    "description": "Show the lunch poll.",
+    "inputSchema": { "type": "object" },
+    "_meta": { "ui": { "resourceUri": "ui://relics/lunch-poll" } }
+  },
+  {
+    "name": "relic_use",
+    "description": "The poll's own calls.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "relic": { "type": "string" },
+        "op": { "type": "string" },
+        "args": { "type": "object" }
+      },
+      "required": ["relic", "op"]
+    },
+    "_meta": { "ui": { "visibility": ["app"] } }
+  }
+]`;
+const MCP_SHIM = `// ABILITIES: the bridge's own db, user, … over call(op, args)
+const waiting = new Map();
+let n = 0;
+const send = (m) => parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
+const request = (method, params) => new Promise((ok, no) => {
+  waiting.set(++n, { ok, no });
+  send({ id: n, method, params });
+});
+addEventListener("message", ({ source, data }) => {
+  if (source !== parent || data?.jsonrpc !== "2.0" || data.method) return;
+  const w = waiting.get(data.id);
+  waiting.delete(data.id);
+  if (w) data.error ? w.no(data.error) : w.ok(data.result);
+});
+
+const chat = request("ui/initialize", {
+  protocolVersion: "2026-01-26",
+  appInfo: { name: "lunch-poll", version: "1.0.0" },
+  appCapabilities: {},
+}).then((r) => {
+  send({ method: "ui/notifications/initialized" });
+  return r.hostCapabilities;
+});
+const call = async (op, args) => {
+  const { structuredContent: r } = await request("tools/call", {
+    name: "relic_use",
+    arguments: { relic: "lunch-poll", op, args },
+  });
+  if (r?.error) throw Object.assign(new Error(r.error.message), r.error);
+  return r?.value;
+};
+window.relic = {
+  async use(name) {
+    if (!(await chat).serverTools) return null;
+    const { granted } = (await call("use", { name })) || {};
+    return granted ? ABILITIES[name] : null;
+  },
+  ask: (text) => request("ui/message", {
+    role: "user",
+    content: [{ type: "text", text }],
+  }),
+  open: (url) => request("ui/open-link", { url }),
+};`;
+const MCP_SEQ = [[0, 1, 70, 'relic_use db.set', "accent"], [1, 2, 110, "tools/call, as Ben", "ink2"], [2, 2, 150, "check level and rules", "self"], [2, 1, 190, "{ value: null }", "green"], [1, 0, 230, "result", "green"], [0, 1, 290, "relic_use db.watch", "accent"], [1, 2, 320, "tools/call, as Ben", "ink2"]];
+const MCP_MAP = [
+  ["<code>{ \"relic\": 1, … }</code> over postMessage", "JSON-RPC 2.0 over postMessage, after <code>ui/initialize</code>"],
+  ["Theme on the frame's <code>&lt;html&gt;</code>", "<code>hostContext.theme</code>, then <code>ui/notifications/host-context-changed</code>"],
+  ["A live block's <code>data</code>, <code>on(fn)</code>", "<code>ui/notifications/tool-input</code>, <code>tool-result</code>"],
+  ["<code>ask(text)</code>: fills the message, and the person sends", "<code>ui/message</code>: the chat takes the message, and may ask the person first"],
+  ["<code>open(url)</code>", "<code>ui/open-link</code>"],
+  ["<code>connectors</code>, reserved", "<code>tools/call</code> on the server the screen came from"],
+  ["<code>db</code>, <code>user</code>, <code>self</code>, <code>assets</code>", null],
+  ["<code>changed</code>, when anyone writes", null],
+  [null, "<code>ui/update-model-context</code>: tells the model what the screen shows"],
+  [null, "<code>ui/request-display-mode</code>: inline, fullscreen or picture in picture"],
+];
+P.mcp = () => {
+  mounted.push(mountMcp);
+  return `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>MCP Apps ${DTAG}</h1><p class="lede">MCP Apps is the MCP extension that lets a tool show a screen of its own inside a chat, in Claude or ChatGPT. Here that screen becomes a relic that outlives the chat, and a relic opens in a chat as such a screen.</p><div class="facts"><span>Extension <code>io.modelcontextprotocol/ui</code></span><span>Version <b>2026-01-26</b></span><span>Optional for hosts</span></div></div><div class="th-art">${DRAW.mcp()}</div></div></section>
+  <section class="band"><div class="wrap"><h2>One screen, in a chat and kept</h2><p class="intro">The forecast below is a working MCP App in a sandboxed frame, and this page answers its messages. Press Porto or Plan a picnic in each place.</p>${mcpSim()}</div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>Keep a tool's screen</h2><p class="muted">The package is a <a href="#page">page</a> that brings its own player, so it opens in every host that opens pages.</p>
+  <div class="tree">forecast/
+├─ index.html      <span class="c">the player</span>
+├─ <span class="m">mcp-app.html</span>    <span class="c">the screen, as the server gave it</span>
+├─ <span class="m">mcp-app.json</span>    <span class="c">the call, and what it answered</span>
+└─ relic.json      <span class="c">title and icon</span></div>
+  <h3 style="margin-top:28px">mcp-app.json</h3>${tbl(["Field", "Is"], [["<code>spec</code>", "The MCP Apps version the screen speaks: \"2026-01-26\""], ["<code>server</code>", "{ name, version?, url? }, as the server named itself"], ["<code>uri</code>", "The screen's address there: <code>ui://weather/forecast</code>"], ["<code>tool</code>", "{ name, inputSchema, title?, description? }, from tools/list"], ["<code>arguments</code>", "What the tool was called with"], ["<code>result</code>", "What the tool answered: { content, structuredContent?, isError? }"], ["<code>ui</code>", "The screen's <code>_meta.ui</code> (csp, permissions), as a record"], ["<code>at</code>", "When the screen was kept"]])}</div>
+  <div><h2>Rules for keeping</h2>${rules([
+    "index.html MUST play the screen with no help from the host: it frames <code>mcp-app.html</code> and answers from <code>mcp-app.json</code>. A host MAY play the screen itself instead.",
+    "The player MUST wait for <code>ui/notifications/initialized</code>, then send <code>tool-input</code>, then <code>tool-result</code>.",
+    "A <code>tools/call</code> MUST get an answer with <code>isError: true</code> and text that gives the date the screen was kept. The player MUST leave <code>serverTools</code> out of its capabilities.",
+    "<code>ui/message</code> MUST go to <code>ask</code>, which fills a message for the person to send, and <code>ui/open-link</code> to <code>open</code>. A message's <code>content</code> comes as one block or as a list: a player MUST take both.",
+    "Any other request MUST get the error -32601.",
+    "Whoever opens the relic reads the arguments and the result. A host MUST say so before it keeps a screen, and SHOULD leave out the result's <code>_meta</code>, which holds what the server kept from the model.",
+    "A relic has no network. Files from the domains in <code>csp.resourceDomains</code> are taken in under <code>_web/</code> when the screen is kept. <code>connectDomains</code>, <code>frameDomains</code>, the camera and the microphone aren't given, and a host SHOULD NOT keep a screen that draws nothing without them.",
+  ])}<details><summary>The example's mcp-app.json</summary><pre style="margin-top:12px"><code>${esc(MCP_KEPT.trim())}</code></pre></details></div></div></section>
+  <section class="band"><div class="wrap"><h2>Show a relic in a chat</h2><p class="intro">The relic's host runs an MCP server: one tool shows the relic, and a second, hidden from the model, carries the bridge. MCP Apps has no message for a row someone else changed, so the relic asks.</p><div class="seq">${seqSvg(["Relic, in the chat", "Claude or ChatGPT", "The relic's server"], MCP_SEQ, "A vote made in a chat: the relic calls relic_use, the chat passes the call to the relic's server, and the server checks the rules")}</div></div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>Rules for showing</h2>${rules([
+    "The server MUST give the relic as one HTML document at a <code>ui://</code> address, with its files inlined. A type other than Page goes as its viewer with the package inside.",
+    "The tool that shows the relic MUST also answer in text, for a chat that draws no screens. That text goes to the model.",
+    "The document MUST start with a script that gives <code>window.relic</code> over MCP Apps messages, so the relic's own code runs unchanged.",
+    "<code>relic.use(name)</code> MUST be null when the chat's capabilities leave out <code>serverTools</code>, or the server has no <code>relic_use</code>.",
+    "<code>relic_use</code> takes { relic, op, args }, the bridge's operations, and answers in <code>structuredContent</code> with { value } or { error: { code, message } }. Its visibility MUST be <code>[\"app\"]</code>, so the model can't call it.",
+    "The server MUST check each call as the person signed in to the MCP connection, against their level and the relic's rules. A name or a level the page sends counts for nothing.",
+    "A relic with listeners SHOULD send <code>db.watch</code> every 5 seconds while it's on screen, and right after its own writes.",
+    "<code>ask</code> MUST follow a click: <code>ui/message</code> can put the text in the chat with no further step.",
+  ])}</div>
+  <div><h3>The two tools</h3><pre><code>${esc(MCP_TOOLS)}</code></pre><h3>The script the server adds</h3><pre style="max-height:430px;overflow-y:auto" tabindex="0"><code>${esc(MCP_SHIM)}</code></pre></div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>Message by message</h2>${tbl(["Open Relics", "MCP Apps"], MCP_MAP.map(([a, b]) => [a || '<span class="nil">nothing yet</span>', b || '<span class="nil">none: goes through relic_use</span>']), "matrix2")}</div>
+  <div><h2>Where this stands</h2><ul class="rules"><li>Outside 1.0, and its rules can change in any release.</li><li>The example, <code>examples/mcp-app</code>, opens in agentbook today as any page does. Its screen also runs in the extension's official host code, and its player runs a screen built with the official SDK (2.2.0).</li><li>No product has a button that keeps a screen from a chat yet, and none shows a relic in one, agentbook included.</li><li>MCP Apps is the MCP project's own specification. Open Relics copies none of its text or code.</li></ul></div></div></section>`;
+};
+function mcpSim() {
+  return `<div class="mc" id="mc"><div class="mc-l"><div class="mc-tabs" role="group" aria-label="Where the screen is"><button type="button" data-m="chat">In a chat</button><button type="button" data-m="kept">Kept as a relic</button></div><div class="mc-top"></div><div class="mc-f"></div><div class="mc-more"></div><div class="mc-box"></div></div><div class="mc-r"><ol class="mc-log" aria-label="Messages"></ol><pre><code></code></pre><div class="mc-eq" aria-live="polite"></div></div></div>`;
+}
+const MCP_CITY = { Porto: [["Sat", "rain", 13, 8, 70], ["Sun", "rain", 13, 9, 85], ["Mon", "rain", 12, 9, 90], ["Tue", "cloud", 13, 7, 40], ["Wed", "sun", 14, 6, 10]], Faro: [["Sat", "sun", 18, 10, 0], ["Sun", "sun", 18, 11, 5], ["Mon", "cloud", 17, 12, 35], ["Tue", "rain", 16, 11, 60], ["Wed", "sun", 17, 9, 10]] };
+const MCP_SAYS = {
+  "ui/initialize": ["The screen says hello", "Nothing to send: a relic's bridge is there from the start."],
+  "initialize result": ["Theme, size and what the host can do", "The theme is on the frame's <code>&lt;html&gt;</code>, and <code>use(name)</code> answers what there is."],
+  "ui/notifications/initialized": ["The screen is ready for data", "Nothing to send."],
+  "ui/notifications/tool-input": ["What the tool was called with", "Kept as <code>arguments</code>."],
+  "ui/notifications/tool-result": ["What the tool answered, and the screen draws", "Kept as <code>result</code>. In a live block, <code>relic.data</code>."],
+  "ui/notifications/size-changed": ["How tall the screen is", "The host fits a page's frame itself."],
+  "tools/call": ["A press on a city asks the server", "<code>connectors</code>, reserved: null until a later version."],
+  "ui/message": ["Words for the chat", "<code>relic.ask(text)</code>, which fills a message for the person to send."],
+};
+function mountMcp() {
+  const box = $("#mc"); if (!box) return;
+  const kept = JSON.parse(MCP_KEPT), dark = matchMedia("(prefers-color-scheme: dark)");
+  let mode = "chat", log = [], at = -1, frame;
+  const json = (m) => JSON.stringify(m, null, 1).replace(/\{\s+"day": ("\w+"),\s+"sky": ("\w+"),\s+"high": (\d+),\s+"low": (\d+),\s+"rain": (\d+)\s+\}/g, '{ "day": $1, "sky": $2, "high": $3, "low": $4, "rain": $5 }');
+  const pick = (k) => {
+    at = k; const m = log[k]; if (!m) return;
+    $$(".mc-log button", box).forEach((b, i) => { b.classList.toggle("on", i === k); b.setAttribute("aria-pressed", String(i === k)); });
+    $("pre code", box).textContent = json(m.msg); $("pre", box).scrollTop = 0;
+    const [what, here] = MCP_SAYS[m.key] || [m.key, ""];
+    $(".mc-eq", box).innerHTML = `<b>${m.what || what}.</b>${m.here || here}`;
+  };
+  const add = (dir, msg, key, x = {}) => {
+    log.push({ msg, key, ...x });
+    const li = document.createElement("li"); li.className = dir;
+    li.innerHTML = `<button type="button"><i>${dir === "out" ? "screen →" : mode === "chat" ? "← chat" : "← player"}</i>${esc(x.name || msg.method)}</button>`;
+    const k = log.length - 1; li.firstChild.addEventListener("click", () => pick(k));
+    const ol = $(".mc-log", box); ol.appendChild(li); ol.scrollTop = ol.scrollHeight;
+    if (!x.quiet) pick(k);
+  };
+  const say = (m, key, x) => { const msg = { jsonrpc: "2.0", ...m }; add("in", msg, key || m.method, x); frame.contentWindow.postMessage(msg, "*"); };
+  const forecast = (city) => city === "Lisbon" ? kept.result : { content: [{ type: "text", text: `Five days in ${city}.` }], structuredContent: { city, days: MCP_CITY[city].map(([day, sky, high, low, rain]) => ({ day, sky, high, low, rain })) } };
+  const ask = (text) => {
+    if (mode === "chat") { const d = document.createElement("div"); d.className = "mc-say"; d.textContent = text; const more = $(".mc-more", box); more.style.display = "flex"; more.style.flexDirection = "column"; more.replaceChildren(d); }
+    else { const b = $(".mc-box", box); b.textContent = text; b.classList.add("has"); }
+  };
+  const onMessage = ({ source, data }) => {
+    if (!frame || !frame.isConnected) return removeEventListener("message", onMessage);
+    if (source !== frame.contentWindow || !data || data.jsonrpc !== "2.0") return;
+    const { id, method, params = {} } = data;
+    if (method === "ui/notifications/size-changed") { if (params.height) frame.style.height = Math.min(900, Math.ceil(params.height)) + "px"; if (!log.some((m) => m.key === method)) add("out", data, method, { quiet: true }); return; }
+    add("out", data, method);
+    if (method === "ui/initialize") return say({ id, result: { protocolVersion: "2026-01-26", hostInfo: { name: mode === "chat" ? "A chat" : "Open Relics player", version: "1.0.0" }, hostCapabilities: mode === "chat" ? { serverTools: {}, openLinks: {}, message: { text: {} } } : { openLinks: {}, message: { text: {} } }, hostContext: { theme: document.documentElement.dataset.theme || (dark.matches ? "dark" : "light"), displayMode: "inline" } } }, "initialize result", { name: "result of ui/initialize" });
+    if (method === "ui/notifications/initialized") { say({ method: "ui/notifications/tool-input", params: { arguments: kept.arguments } }); return say({ method: "ui/notifications/tool-result", params: kept.result }); }
+    if (method === "ui/message") { ask([].concat(params.content).map((c) => c.text).join("\n")); return say({ id, result: {} }, method, { name: "result of ui/message", quiet: true, what: mode === "chat" ? "The chat took the message" : "The player filled the message box" }); }
+    if (method === "tools/call") {
+      const city = params.arguments && params.arguments.city;
+      if (mode === "kept") return say({ id, result: { isError: true, content: [{ type: "text", text: `Kept on Dec 21, 2026. ${params.name} answers only in the chat.` }] } }, method, { name: "result of tools/call", what: "No server here, so the player says when the screen was kept", here: "The saved forecast stays." });
+      return say({ id, result: forecast(MCP_CITY[city] ? city : "Lisbon") }, method, { name: "result of tools/call", what: `The server's answer for ${esc(city)}`, here: "<code>connectors</code>, reserved: null until a later version." });
+    }
+    if (id !== undefined) say({ id, error: { code: -32601, message: `${method} isn't answered here` } }, method, { name: "error" });
+  };
+  const start = (to) => {
+    mode = to; log = []; at = -1;
+    $$(".mc-tabs button", box).forEach((b) => { b.classList.toggle("on", b.dataset.m === mode); b.setAttribute("aria-pressed", String(b.dataset.m === mode)); });
+    $(".mc-log", box).replaceChildren(); $(".mc-more", box).replaceChildren(); $(".mc-more", box).style.display = "none";
+    $(".mc-top", box).innerHTML = mode === "chat" ? `<div class="mc-say" style="margin-left:auto;width:max-content">Weather in Lisbon this week?</div>` : `<div class="mc-t">⛅ Forecast for Lisbon</div>`;
+    const b = $(".mc-box", box); b.classList.remove("has"); b.textContent = mode === "chat" ? "Message" : "Ask for a change";
+    frame = document.createElement("iframe"); frame.setAttribute("sandbox", "allow-scripts"); frame.title = "Forecast"; frame.srcdoc = MCP_SCREEN;
+    $(".mc-f", box).replaceChildren(frame);
+  };
+  addEventListener("message", onMessage);
+  $$(".mc-tabs button", box).forEach((b) => b.addEventListener("click", () => start(b.dataset.m)));
+  start("chat");
 }
 
 P.impl = () => {
@@ -1865,12 +2188,12 @@ P.impl = () => {
 P.interop = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>Interop</h1><p class="lede">What comes in from other products and files today, through agentbook's importers, and what doesn't yet.</p></div><div class="th-art">${DRAW.whiteboard()}</div></div></section>
   <section class="band"><div class="wrap"><h2>In</h2>${tbl(["From", "Becomes", "Comes", "Doesn't come"], [["claude.ai Docs", '<a href="#doc">Doc</a>', "Tabs, pictures, charts, comments under the names of who made them", "Changes made there later: an import is a copy"], ["claude.ai web pages", '<a href="#page">Page</a>', "Files, fonts, the rows the importer can read; <code>use()</code> calls work as they did", "Other people's private rows"], ["claude.ai Design", '<a href="#canvas">Canvas</a>', "Whole, with its files and fonts; the .zip too", "Nothing kept apart"], ["claude.ai Slides", '<a href="#slides">Slides</a>', "Pictures, fonts, notes, steps, transitions", "Comments"], ["claude.ai Sheets", '<a href="#sheet">Sheet</a>', "Tabs, header rows, dropdowns, checkboxes, people, formats, formulas", "Charts, pivot tables, merged cells, comments"], ["claude.ai Whiteboards", '<a href="#whiteboard">Whiteboard</a>', "Pages, groups, stacking order, pictures, pen lines (textured brushes as plain ones)", "Comments. Stickers, embeds, timers and link cards are kept and drawn as named boxes"], ["claude.ai dashboards", '<a href="#dashboard">Dashboard</a>', "The page, filters, files, typed rows, each query's answer with its date", "Live calls to claude.ai's connectors"], ["ChatGPT pages", '<a href="#doc">Doc</a>', "Callouts, tables, formulas, pictures, live figures, prompts as ask blocks, comments, instructions as the guide, pages inside as docs inside", "Videos, sounds, PDFs and Office files stay linked"], ["ChatGPT sites", '<a href="#page">Page</a>', "Built files", "A server of its own: an agent rebuilds that where the code is"], ["ChatGPT slides", '<a href="#slides">Slides</a>', "Through PowerPoint: download the deck as .pptx there", "As for PowerPoint, below"], ["PowerPoint (.pptx)", '<a href="#slides">Slides</a>', "Text, pictures, shapes, lines, tables, charts, notes, hidden slides, links", "Animations, transitions, sound, video, SmartArt with no picture"], ["Excel (.xlsx), CSV", '<a href="#sheet">Sheet</a>', "Tabs, formulas, number formats, dates, dropdowns, checkboxes, widths, header rows, what's frozen", "Colours, fonts, merged cells, charts, pivot tables, comments, macros"], ["Open Artifacts whiteboards", '<a href="#whiteboard">Whiteboard</a>', "board meta and each element, as they are", "Nothing: the board format is the same"]], "matrix")}</div></section>
   <section class="band alt"><div class="wrap two"><div><h2>Out</h2>${tbl(["Type", "Goes out as"], [["Every type", "Its package, as a folder or a ZIP"], ["Sheet", "Excel (.xlsx) with its formulas; a CSV per tab"], ["Slides", "One HTML file that pages and presents with no network"], ["Doc", "Markdown, readable anywhere"]])}</div>
-  <div><h2>Not yet</h2>${rules(["Slides out as PowerPoint.", "Sheets and whiteboards from ChatGPT."])}</div></div></section>`;
+  <div><h2>Not yet</h2>${rules(["Slides out as PowerPoint.", "Sheets and whiteboards from ChatGPT.", "A tool's screen in from a chat, and a relic out into one: drafted in <a href=\"#mcp\">MCP Apps</a>."])}</div></div></section>`;
 
 P.license = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>License and governance</h1><p class="lede">The text, the schemas and the examples are under the MIT License, for any product, open or closed. The reference packages follow as they ship.</p></div><div class="th-art">${DRAW.marker()}</div></div></section>
   <section class="band"><div class="wrap two"><div><h2>MIT License</h2>${tbl(["You", "What"], [["Can", "Read, change, ship and sell it, in open or closed products"], ["Keep", "The LICENSE file, with a copy of the text, the schemas or the examples"], ["Don't need", "An account, a fee or a permission"], ["Get", "It as it is, with no warranty"]])}<p class="muted">The whole text is <code>LICENSE</code> in the repository. A product that only reads and writes relics copies none of this, and keeps nothing.</p></div>
-  <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test. Until then it's a draft, as Quiz and Motion are, and can change in any release.", "agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
-  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
+  <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test. Until then it's a draft, as Quiz, Motion and <a href=\"#mcp\">MCP Apps</a> are, and can change in any release.", "agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
+  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, and a screen kept from a chat"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
 
 /* ---------- routing ---------- */
 function route() {

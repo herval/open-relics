@@ -43,6 +43,12 @@ Two types that aren't part of 1.0. Their fields can change in any release, and n
 | Quiz | `quiz.json` | Questions and flashcards that the host asks and scores, with each viewer's answers as a row |
 | Motion | `motion.json` | Scenes (`scenes/<id>.svg` or `.html`) on one clock, with captions and audio, to play, scrub or export |
 
+### MCP Apps (draft)
+
+Also outside 1.0: how a screen that an MCP tool shows in a chat ([MCP Apps](https://github.com/modelcontextprotocol/ext-apps), 2026-01-26) is kept as a relic, and how a relic is shown in a chat.
+
+A kept screen is a page with two more files: `mcp-app.html`, the screen as the server gave it, and `mcp-app.json`, the tool call and its answer. Its `index.html` plays the screen, so it opens in any host that opens pages: [`examples/mcp-app/`](examples/mcp-app).
+
 ## Packages
 
 - A folder, or a ZIP of one named `.relic` or `.zip`. Paths are relative and `/`-separated: no `..`, no dotfiles, no `node_modules`.

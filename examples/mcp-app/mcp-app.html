@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forecast</title>
+<style>
+  :root { color-scheme: light; --ink: #16202e; --soft: #5b6778; --line: #dde3ea; --card: #fff; --well: #f3f6fa; --sun: #eda01c; --rain: #3a78d8; }
+  :root[data-theme=dark] { color-scheme: dark; --ink: #eaf0f8; --soft: #9caabc; --line: #2c3848; --card: #131b27; --well: #1b2533; --rain: #7fabff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; font: 15px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--card); }
+  h1 { margin: 0 0 14px; font-size: 21px; }
+  #days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; min-height: 150px; }
+  #days div { background: var(--well); border-radius: 10px; padding: 10px 4px; text-align: center; font-variant-numeric: tabular-nums; }
+  #days svg { display: block; width: 34px; height: 34px; margin: 6px auto; }
+  #days b { font-size: 18px; }
+  #days small { display: block; color: var(--soft); font-size: 13px; }
+  #days .wet { color: var(--rain); }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button { font: inherit; min-height: 40px; padding: 0 14px; color: inherit; background: none; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+  button[aria-pressed=true] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+  #note { margin: 12px 0 0; color: var(--soft); font-size: 14px; }
+  #note:empty { display: none; }
+</style>
+</head>
+<body>
+<h1 id="city">Forecast</h1>
+<div id="days"></div>
+<nav id="cities"><button>Lisbon</button><button>Porto</button><button>Faro</button><button id="plan">Plan a picnic</button></nav>
+<p id="note" role="status"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+const waiting = new Map();
+let n = 0;
+const send = (m) => parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
+const request = (method, params) => new Promise((ok, no) => { waiting.set(++n, { ok, no }); send({ id: n, method, params }); });
+
+const SKY = {
+  sun: '<circle cx="17" cy="17" r="8" fill="var(--sun)"/>',
+  cloud: '<circle cx="22" cy="12" r="6" fill="var(--sun)"/><path d="M9 25a5 5 0 0 1 0-10 7 7 0 0 1 13 1 4.6 4.6 0 0 1 1 9z" fill="var(--soft)"/>',
+  rain: '<path d="M9 20a5 5 0 0 1 0-10 7 7 0 0 1 13 1 4.6 4.6 0 0 1 1 9z" fill="var(--soft)"/><path d="M11 24l-2 5m8-5l-2 5m8-5l-2 5" stroke="var(--rain)" stroke-width="2.4" stroke-linecap="round"/>',
+};
+function draw(result) {
+  $("note").textContent = result.isError ? result.content.map((c) => c.text).join(" ") : "";
+  const f = result.structuredContent;
+  if (!f) return;
+  $("city").textContent = f.city;
+  $("days").innerHTML = f.days.map((d) => `<div>${d.day}<svg viewBox="0 0 34 34" role="img" aria-label="${d.sky}">${SKY[d.sky] || ""}</svg><b>${d.high}°</b><small>${d.low}°</small><small class="${d.rain >= 50 ? "wet" : ""}">${d.rain}%</small></div>`).join("");
+  for (const b of $("cities").children) if (b !== $("plan")) b.setAttribute("aria-pressed", b.textContent === f.city);
+}
+const dress = (context) => { if (context?.theme) document.documentElement.dataset.theme = context.theme; };
+
+addEventListener("message", ({ source, data }) => {
+  if (source !== parent || data?.jsonrpc !== "2.0") return;
+  const { id, method, params, result, error } = data;
+  if (method === "ui/notifications/tool-result") draw(params);
+  else if (method === "ui/notifications/host-context-changed") dress(params);
+  else if (method && id !== undefined) send({ id, result: {} }); // ping, ui/resource-teardown
+  else if (waiting.has(id)) {
+    const w = waiting.get(id);
+    waiting.delete(id);
+    if (error) w.no(error); else w.ok(result);
+  }
+});
+
+$("cities").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  try {
+    if (b === $("plan")) await request("ui/message", { role: "user", content: [{ type: "text", text: `Plan a picnic in ${$("city").textContent} on the driest day.` }] });
+    else draw(await request("tools/call", { name: "get_forecast", arguments: { city: b.textContent } }));
+  } catch (error) {
+    $("note").textContent = error.message;
+  }
+});
+
+request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "forecast", version: "1.0.0" }, appCapabilities: {} }).then((r) => {
+  dress(r.hostContext);
+  send({ method: "ui/notifications/initialized" });
+  const root = document.documentElement;
+  new ResizeObserver(() => send({ method: "ui/notifications/size-changed", params: { width: root.offsetWidth, height: root.offsetHeight } })).observe(root);
+});
+</script>
+</body>
+</html>

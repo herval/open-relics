@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quiz, Motion and MCP Apps</title>
+<meta name="claude:search" content="A demo of three drafts in the Open Relics spec. Take a short quiz with flashcards, scrub an animated explainer on a timeline, and step through the messages an MCP App sends between a tool's screen, the chat and the server, beside what Open Relics does for each. An interactive explainer with diagrams and tables, for people who build artifact viewers.">
 <style>
 @font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/IBMPlexSans.woff2) format("woff2")}
 @font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/IBMPlexMono-400.woff2) format("woff2")}
@@ -189,7 +190,7 @@ footer{padding:30px 0 50px;color:var(--ink3);font-size:13.5px}
 
 <section class="hero"><div class="wrap">
 <h1>Two new types, and one new language for the bridge</h1>
-<p>A quiz to take, an animation to scrub, and the messages a tool's screen sends inside Claude and ChatGPT. Quiz and Motion are drafts in the spec; MCP Apps isn’t in it.</p>
+<p>A quiz to take, an animation to scrub, and the messages a tool's screen sends inside Claude and ChatGPT. All three are drafts in the spec.</p>
 </div></section>
 
 <section class="band" id="quiz"><div class="wrap">
@@ -280,7 +281,7 @@ footer{padding:30px 0 50px;color:var(--ink3);font-size:13.5px}
 
 <section class="band" id="mcp"><div class="wrap">
 <h2>Speaking MCP Apps</h2>
-<p class="lede">MCP Apps is the official MCP extension, since January 2026, that lets a tool bring its own screen into Claude or ChatGPT. The screen is one HTML file at a <code>ui://</code> address, and talks to the chat in JSON-RPC messages. Speaking MCP Apps means the Open Relics bridge answers those messages too. Step through one weather tool:</p>
+<p class="lede">MCP Apps is the official MCP extension, since January 2026, that lets a tool bring its own screen into Claude or ChatGPT. The screen is one HTML file at a <code>ui://</code> address, and talks to the chat in JSON-RPC messages. A relic can answer those messages too, so a tool's screen outlives the chat. Step through one weather tool:</p>
 <div class="two">
   <div class="panel">
     <div class="diag" id="diag"></div>
@@ -293,8 +294,8 @@ footer{padding:30px 0 50px;color:var(--ink3);font-size:13.5px}
   </div>
 </div>
 <div class="pays">
-  <div class="panel pay"><span class="dir">MCP App → relic</span><h3>Keep a tool's screen</h3><p>Save the <code>ui://</code> HTML with its last tool result as a page or live block. The screen keeps working in any Open Relics host after the chat is gone.</p></div>
-  <div class="panel pay"><span class="dir">relic → MCP App</span><h3>Ship a relic into chats</h3><p>An MCP server serves a relic's page as a <code>ui://</code> resource, and the page runs inside Claude and ChatGPT unchanged.</p></div>
+  <div class="panel pay"><span class="dir">MCP App → relic</span><h3>Keep a tool's screen</h3><p>Save the <code>ui://</code> HTML, the call and the answer as a page with a player of its own. The screen opens in any Open Relics host after the chat is gone, with the data from the day it was kept.</p></div>
+  <div class="panel pay"><span class="dir">relic → MCP App</span><h3>Ship a relic into chats</h3><p>An MCP server serves a relic's page as a <code>ui://</code> resource, with a short script that gives the page <code>window.relic</code>. Rows are read and saved through a tool the model can't see.</p></div>
 </div>
 <div class="tblw"><table>
 <thead><tr><th>Open Relics bridge</th><th>MCP Apps</th></tr></thead>
@@ -515,7 +516,7 @@ const STEPS = [
     eq: "A live block's <code>relic.data</code>, and <code>on(fn)</code> for each new one." },
   { from: "page", to: "server", via: "host", label: "tools/call get_forecast", note: "A click asks for fresh data. The host calls the server for the page.",
     msg: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_forecast", arguments: { city: "Porto" } } },
-    eq: "<code>relic.use(\"connectors\")</code>: reserved, null until a later version." },
+    eq: "In a kept screen, an error with the date the screen was kept. Live calls wait for <code>relic.use(\"connectors\")</code>, which is reserved." },
   { from: "page", to: "host", label: "ui/message", note: "“Plan a picnic for Saturday” lands in the chat as the person's message.",
     msg: { jsonrpc: "2.0", id: 3, method: "ui/message", params: { role: "user", content: { type: "text", text: "Plan a picnic for Saturday" } } },
     eq: "<code>relic.ask(text)</code>, which fills the message and lets the person send it." }

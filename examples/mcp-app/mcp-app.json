@@ -1,0 +1,30 @@
+{
+  "spec": "2026-01-26",
+  "server": { "name": "weather", "version": "1.4.0" },
+  "uri": "ui://weather/forecast",
+  "tool": {
+    "name": "get_forecast",
+    "title": "Forecast",
+    "description": "Five days of weather for a city.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "city": { "type": "string" } },
+      "required": ["city"]
+    }
+  },
+  "arguments": { "city": "Lisbon" },
+  "result": {
+    "content": [{ "type": "text", "text": "Lisbon: dry on Saturday, 16°. Rain from Monday." }],
+    "structuredContent": {
+      "city": "Lisbon",
+      "days": [
+        { "day": "Sat", "sky": "sun", "high": 16, "low": 9, "rain": 5 },
+        { "day": "Sun", "sky": "cloud", "high": 15, "low": 10, "rain": 25 },
+        { "day": "Mon", "sky": "rain", "high": 14, "low": 11, "rain": 80 },
+        { "day": "Tue", "sky": "rain", "high": 13, "low": 9, "rain": 65 },
+        { "day": "Wed", "sky": "cloud", "high": 14, "low": 8, "rain": 30 }
+      ]
+    }
+  },
+  "at": "2026-12-21T17:20:00Z"
+}

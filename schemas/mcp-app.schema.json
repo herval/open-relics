@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mcp-app.schema.json",
+  "title": "mcp-app.json: the tool call behind a screen kept from a chat (draft)",
+  "description": "Draft, outside Open Relics 1.0. Beside a page's index.html (the player) and mcp-app.html (the screen, a ui:// resource of the MCP Apps extension, io.modelcontextprotocol/ui). Not a marker: the package is a page.",
+  "type": "object",
+  "required": ["spec", "uri", "tool", "result", "at"],
+  "properties": {
+    "spec": { "description": "The MCP Apps version the screen speaks.", "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "examples": ["2026-01-26"] },
+    "server": {
+      "description": "The MCP server the screen came from, as it named itself.",
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "version": { "type": "string", "maxLength": 100 },
+        "url": { "description": "Left out for a server only its owner can reach.", "type": "string", "format": "uri", "maxLength": 2000 }
+      }
+    },
+    "uri": { "description": "The screen's address on that server.", "type": "string", "pattern": "^ui://\\S+$", "maxLength": 2000 },
+    "tool": {
+      "description": "The tool as tools/list gave it; the screen gets it as hostContext.toolInfo.tool.",
+      "type": "object",
+      "required": ["name", "inputSchema"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "inputSchema": { "type": "object" }
+      }
+    },
+    "arguments": { "description": "What the tool was called with: ui/notifications/tool-input.", "type": "object" },
+    "result": {
+      "description": "What the tool answered, a CallToolResult: ui/notifications/tool-result.",
+      "type": "object",
+      "required": ["content"],
+      "properties": {
+        "content": { "type": "array", "items": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string" } } } },
+        "structuredContent": { "type": "object" },
+        "isError": { "type": "boolean" }
+      }
+    },
+    "ui": {
+      "description": "The resource's _meta.ui, as the server gave it: csp, permissions, prefersBorder. A record: a relic has no network, whatever csp names.",
+      "type": "object"
+    },
+    "at": { "description": "When it was kept.", "type": "string", "format": "date-time" }
+  }
+}
