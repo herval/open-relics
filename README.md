@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="spec/logo-dark.svg">
+  <img src="spec/logo.svg" alt="Open Relics" width="80" height="80" align="right">
+</picture>
+
 # Open Relics
 
 An open format for what AI agents and people make together: docs, pages, canvases, slides, sheets, whiteboards and dashboards. One package works in any host that implements the spec: a chat product, a workspace, an IDE, a phone app.
