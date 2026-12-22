@@ -4,7 +4,7 @@ import footnote from "markdown-it-footnote";
 import { asset, color, resolvePath } from "./files.js";
 import { contents, isTag, parseHtml, project, tags, type Tag } from "./html.js";
 import { attributes } from "./markdown-attrs.js";
-import { Live } from "./page.js";
+import { Live } from "./blocks.js";
 import type { Files, Host } from "./registry.js";
 
 // The footnote definitions reference the CommonJS copy of markdown-it's types.

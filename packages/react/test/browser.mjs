@@ -136,6 +136,7 @@ try {
     }
   }
   await hostTest(browser);
+  await chartTest(browser);
 } finally {
   await browser.close();
 }
@@ -241,4 +242,46 @@ async function hostTest(browser) {
   assert.deepEqual(unexpected, []);
   await page.close();
   console.log("Host callbacks, scope isolation and static preview passed");
+}
+
+async function chartTest(browser) {
+  const bundle = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      loader: "jsx",
+      contents: `
+        import { createRoot } from "react-dom/client";
+        import { Chart } from "@open-relics/react";
+        import "@open-relics/react/dashboard.css";
+        const data = { x: ["A", "B", "C"], times: [0, 1000, 2000], series: [{ name: "Load", values: [4, null, 6] }] };
+        const zoom = (a, b) => window.selection = [a, b];
+        createRoot(document.querySelector("main")).render(<Chart data={data} onZoom={zoom} />);
+      `,
+    },
+    bundle: true,
+    write: false,
+    outdir: "out",
+    jsx: "automatic",
+  });
+  const page = await browser.newPage({ offline: true });
+  page.setDefaultTimeout(4000);
+  await page.setContent("<main></main>");
+  for (const { path, text: content } of bundle.outputFiles) {
+    if (path.endsWith(".css")) await page.addStyleTag({ content });
+    else await page.addScriptTag({ content });
+  }
+  const first = page.getByRole("button", { name: "A, Load 4" });
+  const last = page.getByRole("button", { name: "C, Load 6" });
+  const tip = page.locator(".or-chart-tip");
+  await last.hover();
+  assert.match(await tip.innerText(), /6/);
+  await first.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.match(await tip.innerText(), /—/);
+  await page.keyboard.press("Escape");
+  await tip.waitFor({ state: "hidden" });
+  await last.dragTo(first);
+  assert.deepEqual(await page.evaluate(() => window.selection), [0, 2000]);
+  await page.close();
+  console.log("Chart hover, keyboard navigation and reverse drag to zoom passed");
 }

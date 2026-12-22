@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,6 +8,12 @@ import { Metric, Sparkline } from "@open-relics/react";
 const view = (props) => renderToStaticMarkup(createElement(Metric, props));
 const line = (values) => renderToStaticMarkup(createElement(Sparkline, { values }));
 
+test("the standalone stylesheet covers Metric and Sparkline without the other readers", () => {
+  const css = readFileSync(new URL(import.meta.resolve("@open-relics/react/metric.css")), "utf8");
+  assert.match(css, /\.or-metric\b/);
+  assert.match(css, /\.or-spark\b/);
+  assert.doesNotMatch(css, /@import|\.or-dashboard\b/);
+});
 test("a zero value and a zero change remain visible", () => {
   assert.match(view({ value: 0, change: 0 }), /class="or-figure">0<.*data-tone="neutral">0</);
 });

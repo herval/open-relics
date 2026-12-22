@@ -1,10 +1,28 @@
 # @open-relics/react
 
-Render Open Relics 1.0 packages in a React 19 app. The library ships ESM, TypeScript declarations and one stylesheet. React and React DOM come from the app. The package is unpublished.
+Render Open Relics 1.0 packages in a React 19 app. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
 
-## Try the readers
+## Install
 
-Run these commands from the repository root.
+For a published version, run this command in your app.
+
+```sh
+npm install @open-relics/react
+```
+
+For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.1.0.tgz` with the generated file.
+
+Import one stylesheet for the views you use.
+
+| Views | CSS import |
+| --- | --- |
+| All artifact types | `@open-relics/react/styles.css` |
+| Dashboard widgets and metrics | `@open-relics/react/dashboard.css` |
+| Metric and Sparkline | `@open-relics/react/metric.css` |
+
+## Try the readers from source
+
+The examples and demo live in the repository. Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -16,8 +34,6 @@ npm run demo
 Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
 
 Run `npm run test:browser --workspace @open-relics/react` to exercise all nine views offline. The tests use an installed Chrome. Set `CHROME_PATH` to select another Chromium executable.
-
-To try the built package in another app, run `npm pack --workspace @open-relics/react` from the root, then run `npm install /path/to/open-relics-react-0.0.0.tgz` in the app.
 
 ## Render a package
 
@@ -75,7 +91,51 @@ const files = {
 }
 ```
 
-For a single panel, import `Metric`, `Sparkline`, `BarChart` or `Table`. For a known grid, render `<Dashboard model={readGrid(text)} />`. The stylesheet accepts `--or-accent`, `--or-text`, `--or-muted`, `--or-card` and `--or-border` on an ancestor.
+Use `<RelicView files={files} />` for an archive, or `<Dashboard model={readGrid(text)} />` when you already have a grid manifest. For a single panel, `<DashboardPanel panel={panel} />` uses its saved data. Pass `data={answer}` when your app has fetched an answer. Panel titles and menus belong to the surrounding card.
+
+## Reuse the widgets in an existing app
+
+Each widget below is a named export. Import `@open-relics/react/dashboard.css` once for a dashboard, or `@open-relics/react/styles.css` when the app also renders complete files. An app using only `Metric` and `Sparkline` can import `@open-relics/react/metric.css`.
+
+| Panel | Components | Integration |
+| --- | --- | --- |
+| Metric | `MetricPanel`, `Metric`, `Sparkline`, `StatusBadge` | Pass display data to `MetricPanel` or explicit props to `Metric`. A null sample leaves a gap. |
+| Chart | `Chart`, `BarChart` | Line, grouped bar, stacked bar and scatter. Give `Chart` increasing millisecond timestamps in `data.times` and an `onZoom(from, to)` callback for drag selection. |
+| Table | `Table` | Object or array rows, meters and statuses. For host sorting, pass already ordered rows and `manualSort={{ by, onSort }}`. Index `bars` by column and supply percentages in input row order. |
+| List | `List` | Pass `onAction` to enable approvals. |
+| Options | `Options` | Pass `onAction` to enable picks and `imageUrl` to resolve approved images. |
+| Tasks | `Tasks`, `TaskList` | Render a read-only snapshot with `Tasks`. Pass `items` and `renderItem` to `TaskList` for native task rows. |
+| Note and doc | `TextBlock`, `Markdown` | Wrap the app's own content in `TextBlock`, optionally with `collapseAfterRem`. `DashboardPanel` uses Open Relics Markdown. |
+| Link | `LinkCard` | External links are inert until the host supplies `openLink` or a trusted `linkHref` resolver. |
+| Diagram | `Diagram` | Pass nodes and edges, optional host geometry in `layout`, or a Mermaid source and `host.renderBlock`. |
+| HTML | `HtmlPanel` | Executable content requires a host-owned frame through `host.renderFrame`. |
+| Filter | `Filter` | Pass the active value, choices and `onChange`. Supplying `all` adds a button that selects null. |
+
+A host that owns the cards can compose the grid with `DashboardGrid`. The first panel in a stack determines placement and width. Use `className` and `stackClassName` to keep existing grid styles, or `groupPanels` for just the grouping logic.
+
+```tsx
+import type { CSSProperties } from "react"
+import { DashboardGrid, DashboardPanel, List, Options, type Panel, type WidgetAction } from "@open-relics/react"
+
+export function Report({ panels, decide }: { panels: Panel[], decide?: (panelId: string) => WidgetAction }) {
+  return (
+    <div className="or-dashboard">
+      <DashboardGrid panels={panels} renderPanel={(panel, _stacked, span) => (
+        <section className="or-panel" data-type={panel.type} style={{ "--span": span } as CSSProperties}>
+          {panel.title && <h3>{panel.title}</h3>}
+          {panel.type === "list" ? <List data={panel.data ?? {}} onAction={decide?.(panel.id)} />
+            : panel.type === "options" ? <Options data={panel.data ?? {}} onAction={decide?.(panel.id)} />
+            : <DashboardPanel panel={panel} />}
+        </section>
+      )} />
+    </div>
+  )
+}
+```
+
+The optional `onAction(action, index, label)` callback receives `ok`, `no`, `pick` or `unpick` for the original item index. Bind the panel ID in a closure when several panels accept actions. The host verifies access, saves the decision and supplies refreshed data. Controls stay disabled while the callback is pending. Only supply URL resolvers for origins and schemes the app allows.
+
+Theme an ancestor with `--or-accent`, `--or-text`, `--or-muted`, `--or-card`, `--or-border`, `--or-positive`, `--or-negative`, `--or-warning`, `--or-action` and `--or-on-action`. Named widget imports let bundlers omit the HTML and Markdown parsers when the app provides its own content.
 
 ## Connect an app
 

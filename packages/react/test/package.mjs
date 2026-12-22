@@ -1,0 +1,117 @@
+// Pack once, then compile, render and bundle from a clean app outside this workspace.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const app = mkdtempSync(join(tmpdir(), "open-relics-consumer-"));
+const name = "@open-relics/react";
+const read = (path) => JSON.parse(readFileSync(path, "utf8"));
+const manifest = read(join(root, "packages/react/package.json"));
+const lock = read(join(root, "package-lock.json")).packages;
+const run = (cwd, ...args) =>
+  execFileSync(process.execPath, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+
+try {
+  const npm = process.env.npm_execpath;
+  assert.ok(npm, "Run npm run test:package from the repository root");
+  const [pack] = JSON.parse(run(root, npm, "pack", "--workspace", name, "--json", "--pack-destination", app));
+  assert.equal(pack.name, name);
+  assert.equal(pack.version, lock["packages/react"].version);
+  assert.equal(manifest.publishConfig.access, "public");
+  assert.equal(manifest.publishConfig.registry, "https://registry.npmjs.org/");
+  assert.deepEqual(pack.bundled, []);
+  for (const { path } of pack.files) {
+    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|src\/([\w-]+\.css|styles\.d\.ts))$/);
+  }
+
+  const deps = manifest.devDependencies;
+  const consumer = {
+    private: true,
+    type: "module",
+    dependencies: {
+      [name]: "file:./" + pack.filename,
+      react: deps.react,
+      "react-dom": deps["react-dom"],
+      "@types/react": lock["node_modules/@types/react"].version,
+      "@types/react-dom": lock["node_modules/@types/react-dom"].version,
+    },
+  };
+  writeFileSync(join(app, "package.json"), JSON.stringify(consumer));
+  run(app, npm, "install", "--ignore-scripts", "--no-fund", "--no-audit", "--prefer-offline");
+  const installed = join(app, "node_modules", name);
+  assert.equal(read(join(installed, "package.json")).version, pack.version);
+  assert.deepEqual(readFileSync(join(installed, "dist/LICENSE")), readFileSync(join(root, "LICENSE")));
+
+  const entries = {
+    styles: `import { RelicView, type Files, type Host } from "@open-relics/react"
+      export const View = (files: Files, host?: Host) => <RelicView files={files} host={host} />`,
+    dashboard: `import { Dashboard, readGrid } from "@open-relics/react"
+      export const Grid = (text: string) => <Dashboard model={readGrid(text)} />`,
+    widgets: `import { Chart, DashboardGrid, Diagram, Filter, HtmlPanel, LinkCard, List, MetricPanel, Options,
+      Table, TaskList, Tasks, TextBlock, type Panel, type WidgetAction } from "@open-relics/react"
+      const act: WidgetAction = async (what, index, label) => Boolean(what && index >= 0 && label)
+      export function Widgets({ panels }: { panels: Panel[] }) {
+        return <DashboardGrid panels={panels} renderPanel={panel => {
+          const data = panel.data ?? {}
+          switch (panel.type) {
+            case "metric": return <MetricPanel data={data} />
+            case "chart": return <Chart data={data} onZoom={(from, to) => console.log(to - from)} />
+            case "table": return <Table data={data} manualSort={{ by: null, onSort: console.log }} />
+            case "diagram": return <Diagram data={data} />
+            case "filter": return <Filter label={panel.id} values={["web"]} onChange={console.log} />
+            case "list": return <List data={data} onAction={act} />
+            case "options": return <Options data={data} onAction={act} />
+            case "link": return <LinkCard data={data} />
+            case "html": return <HtmlPanel panel={panel} data={data} host={{ renderFrame: f => f.title }} />
+            case "tasks": return <Tasks data={data} />
+            default: return <TextBlock><TaskList items={[1]} renderItem={i => <li key={i}>{i}</li>} /></TextBlock>
+          }
+        }} />
+      }`,
+    metric: `import { Metric } from "@open-relics/react"
+      export const Orders = () => <Metric value={0} series={[1, null, 0]} />`,
+  };
+  for (const [style, code] of Object.entries(entries)) {
+    writeFileSync(join(app, style + ".tsx"), `import "@open-relics/react/${style === "widgets" ? "dashboard" : style}.css"\n` + code);
+  }
+  writeFileSync(join(app, "server.tsx"), `
+    import { renderToStaticMarkup } from "react-dom/server"
+    import { Metric, RelicView, officialReaders } from "@open-relics/react"
+    const html = renderToStaticMarkup(<><Metric value={42} /><RelicView files={{"doc.md": "# Delivered"}} /></>)
+    if (officialReaders.length !== 7 || !html.includes("Delivered") || !html.includes("42")) throw Error(html)
+  `);
+  const entryPoints = Object.keys(entries).map((s) => s + ".tsx");
+  const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
+  const compile = [tsc, "--module", "nodenext", "--target", "es2022", "--jsx", "react-jsx", "--strict",
+    "--noUncheckedSideEffectImports", "--outDir", "out", ...entryPoints, "server.tsx"];
+  execFileSync(process.execPath, compile, { cwd: app, stdio: "inherit" });
+  run(app, "out/server.js");
+
+  const result = await build({
+    absWorkingDir: app, entryPoints, bundle: true, jsx: "automatic", format: "esm", platform: "browser",
+    minify: true, outdir: "build", write: false, metafile: true,
+  });
+  for (const [entry, selector] of [["styles", ".or-reader"], ["dashboard", ".or-dashboard"], ["widgets", ".or-options-grid"], ["metric", ".or-metric"]]) {
+    const css = result.outputFiles.find((f) => basename(f.path) === entry + ".css");
+    assert.ok(css?.text.includes(selector), `Missing ${selector} in ${entry}.css`);
+  }
+
+  // Rendering individual widgets must not pull in the file readers or their parsers.
+  for (const entry of ["metric", "widgets"]) {
+    const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
+    for (const [file, input] of Object.entries(inputs)) {
+      if (input.bytesInOutput) assert.doesNotMatch(file, /node_modules\/(css-tree|htmlparser2|markdown-it|mdn-data)\//);
+    }
+  }
+  copyFileSync(join(app, pack.filename), join(root, pack.filename));
+  console.log(`Verified ${pack.id} in a clean React ${deps.react} app (TypeScript, server rendering, JS and CSS bundles).`);
+  console.log(`${pack.filename}  ${pack.size} bytes  ${pack.integrity}`);
+} finally {
+  rmSync(app, { recursive: true, force: true });
+}

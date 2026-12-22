@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { record } from "./data.js";
 import { jsonObject, natural, text } from "./files.js";
 import { contents, inner, isTag, parseHtml, project, Shadow, tags, type Tag } from "./html.js";
-import { Live } from "./page.js";
+import { Live } from "./blocks.js";
 import { defineReader, type Files, type Host } from "./registry.js";
 import { cssAsset } from "./style.js";
 import { Fit } from "./viewport.js";
