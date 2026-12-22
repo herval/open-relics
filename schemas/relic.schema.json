@@ -38,6 +38,18 @@
         "version": { "type": ["string", "integer"] },
         "at": { "type": "string", "format": "date-time" }
       }
+    },
+    "design": {
+      "description": "Draft, not part of 1.0: the design system this relic follows. The relic carries what it uses of the system in a folder of its own and draws from that alone, so it looks the same where the system can't be reached.",
+      "type": "object",
+      "required": ["files"],
+      "properties": {
+        "files": { "description": "The folder with its copy: tokens.css, and what else the relic uses of tokens.json, README.md, components/ and fonts/.", "type": "string", "pattern": "^ds/[A-Za-z0-9_-]{1,64}$", "examples": ["ds/harbor"] },
+        "title": { "description": "The system's name when it was copied.", "type": "string", "maxLength": 120 },
+        "url": { "description": "Where the system is.", "type": "string", "format": "uri", "maxLength": 2000 },
+        "version": { "description": "Its version there, when it was copied.", "type": ["string", "integer"] },
+        "at": { "description": "When it was copied.", "type": "string", "format": "date-time" }
+      }
     }
   },
   "$defs": {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Validates Open Relics packages: the marker file against its schema, the manifest, rows.json, comments.json,
 // and what a schema alone can't say (the files a marker names are there, a deck's slides are one <section> each, a
-// query's $names have rules, the package's paths and size).
+// query's $names have rules, a design system's tokens.css says what its tokens.json does, the package's paths and size).
 //
 //   node scripts/validate.mjs                 every folder under examples/
 //   node scripts/validate.mjs path/to/pkg …   those packages
@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cssSays, tokensCss } from "./tokens-css.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -50,7 +51,9 @@ const MARKERS = [
   // Drafts, after the six of 1.0.
   ["quiz.json", "quiz"],
   ["motion.json", "motion"],
+  ["design-system.json", "design-system"],
 ];
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const FILES_MAX = 512;
 const BYTES_MAX = 48 * 1024 * 1024;
 
@@ -95,7 +98,35 @@ function validate(dir) {
   if (bytes > BYTES_MAX) problems.push(`${bytes} bytes: 48 MB at most`);
 
   const type = MARKERS.find(([m]) => has(m))?.[1] ?? "page";
-  for (const m of ["relic.json", "agentbook.json"]) if (has(m)) against(m, "relic.schema.json");
+  let manifest;
+  for (const m of ["relic.json", "agentbook.json"]) if (has(m)) manifest ??= against(m, "relic.schema.json");
+
+  // Draft: a design system's tokens, at the package's top or in the copy a relic follows. tokens.css says what tokens.json does.
+  const tokensIn = (at, title) => {
+    const from = (p) => `${at}${p}`;
+    const fromTheWeb = (css) => /@import\b|url\(\s*["']?\s*(https?:)?\/\//i.test(css);
+    if (has(from("tokens.css")) && fromTheWeb(text(from("tokens.css")))) problems.push(`${from("tokens.css")} loads from the web: take those files in`);
+    if (!has(from("tokens.json"))) return;
+    const before = problems.length, tokens = against(from("tokens.json"), "tokens.schema.json");
+    if (!tokens || problems.length > before) return;
+    const { css, problems: wrong } = tokensCss(tokens, title);
+    for (const w of wrong) problems.push(`${from("tokens.json")}: ${w}`);
+    for (const f of tokens.type?.fonts || []) if (!has(from(f.file))) problems.push(`${from("tokens.json")} names the font ${f.file}, which isn't in the package`);
+    if (!has(from("tokens.css"))) return problems.push(`${from("tokens.json")} has no tokens.css beside it: node scripts/tokens-css.mjs writes one`);
+    const said = cssSays(text(from("tokens.css"))), due = cssSays(css);
+    const off = Object.keys(due).filter((k) => said[k] !== due[k]);
+    for (const k of off.slice(0, 5)) problems.push(`${from("tokens.css")} ${said[k] === undefined ? `lacks ${k}` : `says ${k} is ${said[k]}`}; tokens.json says ${due[k]}`);
+    if (off.length > 5) problems.push(`${from("tokens.css")}: ${off.length - 5} more differ from tokens.json`);
+  };
+  if (typeof manifest?.design?.files === "string" && /^ds\/[A-Za-z0-9_-]{1,64}$/.test(manifest.design.files)) {
+    const at = manifest.design.files;
+    if (type === "design-system") problems.push("relic.json's design is for a relic that follows a design system, and this is one");
+    if (!files.some((f) => f.startsWith(`${at}/`))) problems.push(`relic.json's design names ${at}, which isn't in the package`);
+    else {
+      if (!has(`${at}/tokens.css`)) problems.push(`relic.json's design names ${at}, with no ${at}/tokens.css`);
+      tokensIn(`${at}/`, manifest.design.title);
+    }
+  }
   if (has("comments.json")) against("comments.json", "comments.schema.json");
 
   if (type === "page") {
@@ -248,6 +279,33 @@ function validate(dir) {
     if (m?.poster > m?.duration) problems.push(`motion.json: poster is past the duration of ${m.duration} s`);
     for (const k of ["captions", "audio"]) if (m?.[k] && !has(m[k])) problems.push(`motion.json names ${m[k]}, which isn't in the package`);
     if (m?.captions && has(m.captions) && !/^\uFEFF?WEBVTT/.test(text(m.captions))) problems.push(`${m.captions} starts with the line WEBVTT`);
+  }
+
+  if (type === "design-system") {
+    const d = against("design-system.json", "design-system.schema.json");
+    if (!has("tokens.json") && !has("README.md")) problems.push("a design system has a tokens.json, a README.md or both");
+    tokensIn("", d?.title);
+    const made = [...new Set(files.map((p) => /^components\/([^/]+)\/(?:preview\.html|README\.md)$/.exec(p)?.[1]).filter(Boolean))];
+    for (const c of made) if (check("design-system.schema.json#/$defs/component", c).length) problems.push(`components/${c}: a component's name starts with a letter, then letters, digits and _`);
+    for (const c of d?.components || []) if (!made.includes(c)) problems.push(`design-system.json names the component ${c}, with no components/${c}/preview.html or README.md`);
+    for (const c of made.filter((c) => has(`components/${c}/preview.html`))) {
+      const p = `components/${c}/preview.html`, html = text(p);
+      if (/<(?:script|img|iframe|source|video|audio)\b[^>]*\ssrc=["']?(?:https?:)?\/\/|<link\b[^>]*\shref=["']?(?:https?:)?\/\/|url\(\s*["']?(?:https?:)?\/\//i.test(html)) problems.push(`${p} loads from the web: take those files in`);
+      for (const [, to] of html.matchAll(/<(?:link|script|img)\b[^>]*\s(?:href|src)=["']([^"'#?]+)/gi)) {
+        if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(to)) continue;
+        const file = join(dirname(p), decodeURIComponent(to)).split("\\").join("/");
+        if (!has(file)) problems.push(`${p} loads ${file}, which isn't in the package`);
+      }
+    }
+    for (const l of d?.libraries || []) if (l.file && !has(l.file)) problems.push(`design-system.json: the library ${l.name} is ${l.file}, which isn't in the package`);
+    const folders = new Set(files.map((p) => /^assets\/([^/]+)\/./.exec(p)?.[1]).filter(Boolean));
+    for (const [g, group] of Object.entries(d?.assetGroups || {})) {
+      const uploads = Object.values(isObj(group?.files) ? group.files : {});
+      for (const f of uploads) if (typeof f?.blob === "string" && !files.some((p) => p.startsWith(`_blob/${f.blob}.`) || p === `_blob/${f.blob}`)) problems.push(`design-system.json: ${g}'s ${f.name} is the upload ${f.blob}, which isn't in the package`);
+      if (uploads.length) folders.add(g);
+      for (const name of group?.order || []) if (!has(`assets/${g}/${name}`) && !uploads.some((f) => f?.name === name)) problems.push(`design-system.json's order for ${g} names ${name}, which isn't in assets/${g}/`);
+    }
+    for (const g of d?.groups || []) if (!folders.has(g)) problems.push(`design-system.json names the group ${g}, with nothing in assets/${g}/`);
   }
 
   return { type, files: files.length, problems };

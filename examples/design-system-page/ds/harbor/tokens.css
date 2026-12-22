@@ -1,0 +1,38 @@
+/* Harbor — generated from tokens.json */
+:root, [data-theme="light"] {
+  --deck: #e8efe9;
+  --panel: #ffffff;
+  --ink: #0f2a2e;
+  --ink-quiet: #48615f;
+  --rope: #c2cfc7;
+  --buoy: #ffb81c;
+  --on-buoy: #0f2a2e;
+  --late: #a8321a;
+  --focus: var(--ink);
+  --shadow-afloat: 0 2px 0 #c2cfc7;
+}
+[data-theme="dark"] {
+  --deck: #0c1a1c;
+  --panel: #152a2d;
+  --ink: #e6f0ec;
+  --ink-quiet: #9db5af;
+  --rope: #2f4a4c;
+  --late: #ff9b80;
+  --focus: var(--ink);
+  --shadow-afloat: 0 2px 0 #07100f;
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-4: 16px;
+  --space-8: 32px;
+  --radius-control: 10px;
+  --radius-panel: 18px;
+  --font-sans: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  --font-board: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.title { font-family: var(--font-sans); font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -0.01em; }
+.heading { font-family: var(--font-sans); font-size: 20px; line-height: 28px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.label { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; }
+.time { font-family: var(--font-board); font-size: 26px; line-height: 32px; font-weight: 500; }

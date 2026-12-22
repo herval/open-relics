@@ -36,12 +36,15 @@ A package's type is its first marker file, in this order.
 
 ### Drafts
 
-Two types that aren't part of 1.0. Their fields can change in any release, and no host opens them yet, agentbook included. A 1.0 reader opens their `index.html` as a page.
+Three types that aren't part of 1.0. Their fields can change in any release, and no host opens them yet, agentbook included. A 1.0 reader opens their `index.html` as a page.
 
 | Type | Marker | What it holds |
 | --- | --- | --- |
 | Quiz | `quiz.json` | Questions and flashcards that the host asks and scores, with each viewer's answers as a row |
 | Motion | `motion.json` | Scenes (`scenes/<id>.svg` or `.html`) on one clock, with captions and audio, to play, scrub or export |
+| Design system | `design-system.json` | A brand's colors for each theme, type, spacing and radius (`tokens.json`, and the same as `tokens.css`), how it's used (`README.md`), components with previews, fonts and logos |
+
+A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its `tokens.json`.
 
 ### MCP Apps (draft)
 

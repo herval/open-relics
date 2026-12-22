@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open Relics</title>
-<meta name="claude:search" content="The Open Relics 1.0 draft: an open, MIT-licensed file format for the docs, pages, canvases, slides, sheets, whiteboards, dashboards and live blocks that AI assistants make. Each type has its files, rules, limits and a playground that redraws an example as you edit. It also covers packages, saved rows, the sandbox, the host bridge, and drafts for quizzes, motion and MCP Apps. A technical specification with diagrams, also called an artifact standard.">
-<meta name="agentbook:search" content="Open Relics 1.0, an open MIT-licensed standard for the docs, pages, canvases, slides, sheets, whiteboards, dashboards and live blocks that AI assistants make, with drafts for quizzes, motion and MCP Apps, which keeps a tool's screen from a chat as a relic and shows a relic in a chat. Each type has its files, rules and limits, and a playground that draws an example package as you edit it; the core covers packages, rows, the sandbox and the host bridge, with the reference implementations taken from agentbook and the license.">
+<meta name="claude:search" content="The Open Relics 1.0 draft: an open, MIT-licensed file format for the docs, pages, canvases, slides, sheets, whiteboards, dashboards and live blocks that AI assistants make. Each type has its files, rules, limits and a playground that redraws an example as you edit. It also covers packages, saved rows, the sandbox, the host bridge, and drafts for quizzes, motion, design systems (brand colors, type, components and logos as files other relics follow) and MCP Apps. A technical specification with diagrams, also called an artifact standard.">
+<meta name="agentbook:search" content="Open Relics 1.0, an open MIT-licensed standard for the docs, pages, canvases, slides, sheets, whiteboards, dashboards and live blocks that AI assistants make, with drafts for quizzes, motion, design systems (a brand's tokens, components and logos, which other relics follow) and MCP Apps, which keeps a tool's screen from a chat as a relic and shows a relic in a chat. Each type has its files, rules and limits, and a playground that draws an example package as you edit it; the core covers packages, rows, the sandbox and the host bridge, with the reference implementations taken from agentbook and the license.">
 <style>
 /* IBM Plex, Latin, under the SIL Open Font License 1.1: fonts/OFL.txt */
 @font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/IBMPlexMono-400.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
@@ -95,7 +95,7 @@ nav.main a.on{background:var(--ink);color:var(--bg)}
 .det-why{color:var(--ink2);font-size:15px;margin:4px 0 10px}
 @media(max-width:560px){.det{grid-template-columns:1fr}.det-files{border-right:0;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:1fr 1fr}.det-head{grid-column:1/-1}.det-art svg{height:150px}}
 .stripband{border-bottom:1px solid var(--rule);background:var(--bg)}
-.strip{display:grid;grid-template-columns:repeat(10,1fr)}
+.strip{display:grid;grid-template-columns:repeat(11,1fr)}
 .strip a{display:block;padding:14px 10px 12px;text-decoration:none;color:var(--ink);border-right:1px solid var(--rule)}
 .strip a:first-child{border-left:1px solid var(--rule)}
 .strip a:hover{background:var(--well)}
@@ -103,11 +103,11 @@ nav.main a.on{background:var(--ink);color:var(--bg)}
 .strip svg{width:100%;height:auto;display:block;margin-bottom:6px}
 .strip b{display:block;font-size:15px;font-weight:600}
 .strip code{display:block;background:none;padding:0;color:var(--ink3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.strip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.strip b{line-height:1.35}.strip a.dr b{white-space:normal}
 .strip.mini svg{display:none}.strip.mini a{padding:12px 10px}
-@media(min-width:701px) and (max-width:1180px){.strip{grid-template-columns:repeat(5,1fr)}.strip a:nth-child(-n+5){border-bottom:1px solid var(--rule)}.strip a:nth-child(6){border-left:1px solid var(--rule)}}
-@media(max-width:700px){.strip{grid-template-columns:repeat(4,1fr)}.strip a:nth-child(-n+8){border-bottom:1px solid var(--rule)}.strip a:nth-child(4n+1){border-left:1px solid var(--rule)}.strip a.dr{grid-column:span 2}.strip a.dr svg{width:46%}}
-@media(max-width:480px){.strip.mini{grid-template-columns:repeat(2,1fr)}.strip.mini a{border-left:1px solid var(--rule);border-bottom:1px solid var(--rule)}.strip.mini a.dr{grid-column:auto}}
+@media(min-width:701px) and (max-width:1180px){.strip{grid-template-columns:repeat(6,1fr)}.strip a:nth-child(-n+6){border-bottom:1px solid var(--rule)}.strip a:nth-child(7){border-left:1px solid var(--rule)}.strip a:last-child{grid-column:span 2}.strip a:last-child svg{width:46%}}
+@media(max-width:700px){.strip{grid-template-columns:repeat(12,1fr)}.strip a{grid-column:span 3}.strip a:nth-child(-n+8){border-bottom:1px solid var(--rule)}.strip a:nth-child(4n+1){border-left:1px solid var(--rule)}.strip a.dr{grid-column:span 4}.strip a.dr svg{width:70%}}
+@media(max-width:480px){.strip.mini{grid-template-columns:repeat(2,1fr)}.strip.mini a,.strip.mini a.dr{grid-column:auto;border-left:1px solid var(--rule);border-bottom:1px solid var(--rule)}.strip.mini a:last-child{grid-column:span 2}}
 .band{padding:56px 0;border-bottom:1px solid var(--rule)}
 .band.alt{background:var(--well)}
 .band>.wrap>h2{margin-bottom:.35em}
@@ -330,6 +330,17 @@ h1 .dtag{font-size:15px;line-height:26px;padding:0 13px;vertical-align:.45em;mar
 .mo-bar{display:flex;align-items:center;gap:10px;margin:12px 0 0}.mo-bar input{flex:1;accent-color:var(--accent);height:30px;margin:0}
 .mo-cc[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
 .mo-t{display:flex;justify-content:space-between;gap:10px;font:12.5px var(--mono);color:var(--ink2);margin-top:4px}
+.pf{overflow-wrap:anywhere}.pf i{flex:none}
+.ds-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}.ds-h b{font-size:21px;margin-right:auto}.ds-h .sh-tabs{margin:0}
+.ds-s{font-size:13.5px;font-weight:600;color:var(--ink2);margin:22px 0 8px}
+.ds-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px 10px;margin:0;padding:0;list-style:none;font-size:13.5px}
+.ds-c i{display:block;height:46px;border-radius:8px;box-shadow:inset 0 0 0 1px rgb(128 128 128/.35);margin-bottom:5px}
+.ds-c code,.ds-t code,.ds-v code{background:none;padding:0;font-size:11.5px;color:var(--ink2);overflow-wrap:anywhere}.ds-c span{display:block;font-weight:500}
+.ds-t{margin:0;padding:0;list-style:none}.ds-t li{padding:8px 0;border-bottom:1px solid var(--rule);overflow:hidden}
+.ds-v{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-end;font-size:13.5px}.ds-v i{display:block;background:var(--blue);margin-bottom:5px}
+.ds-v i.r{width:46px;height:46px;background:var(--well);border:1.5px solid var(--ink2);border-right:0;border-bottom:0}.ds-v i.s{width:64px;height:46px;background:#fff;border-radius:8px}
+.ds-p{margin:0 0 16px}.ds-p>div{overflow:hidden;border-radius:10px;box-shadow:0 0 0 1px var(--rule2)}.ds-p p{margin:0 0 6px;font-size:14px}.ds-p p b{margin-right:6px}
+.ds-a{display:flex;flex-wrap:wrap;gap:12px}.ds-a figure{margin:0;font:11.5px var(--mono);color:var(--ink2)}.ds-a div{background:#fff;border-radius:8px;box-shadow:0 0 0 1px var(--rule2);height:84px;padding:12px;display:grid;place-items:center;margin-bottom:4px}.ds-a img{max-width:170px;height:60px}
 .shot{margin:0}
 .shot .sh{border:1px solid var(--rule2);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgb(0 0 0/.05),0 22px 44px -26px rgb(16 24 40/.4)}
 .shot img{display:block;width:100%;height:auto}
@@ -382,6 +393,7 @@ const DRAW = {
   quiz: () => svg(`<rect x="46" y="8" width="148" height="144" rx="8" class="pp sk"/><rect x="60" y="23" width="96" height="8" rx="2" class="ik"/><rect x="60" y="37" width="62" height="8" rx="2" class="ik"/>${[0, 1, 2, 3].map((k) => `<rect x="60" y="${56 + k * 21}" width="120" height="16" rx="5" class="${k === 1 ? "gr o2" : "wl2"}"/><circle cx="70" cy="${64 + k * 21}" r="4" class="${k === 1 ? "gr" : "ln"}"/><rect x="80" y="${62 + k * 21}" width="${[52, 64, 40, 58][k]}" height="4" rx="2" class="${k === 1 ? "gr" : "ln"}"/>`).join("")}<circle cx="194" cy="30" r="17" class="gr"/><path d="M186 30l6 6 10-11" class="okp" style="stroke-width:2.6"/>`),
   mcp: () => svg(`<rect x="8" y="14" width="98" height="132" rx="9" class="pp sk"/><rect x="50" y="24" width="48" height="13" rx="6.5" class="bl"/><rect x="16" y="45" width="82" height="58" rx="5" class="wl2" style="stroke:var(--accent);stroke-width:1.8"/>${[16, 26, 34, 22].map((h, i) => `<rect x="${25 + i * 17}" y="${95 - h}" width="11" height="${h}" rx="2" class="ac${i === 2 ? "" : " o5"}"/>`).join("")}<rect x="16" y="112" width="54" height="4" rx="2" class="ln"/><rect x="16" y="121" width="40" height="4" rx="2" class="ln"/><rect x="134" y="14" width="98" height="132" rx="7" class="pp sk"/><path d="M134 31h98" style="stroke:var(--sk);stroke-width:1.5"/><circle cx="144" cy="22.5" r="2.8" class="ac"/><circle cx="153" cy="22.5" r="2.8" class="yl"/><circle cx="162" cy="22.5" r="2.8" class="gr"/><rect x="142" y="40" width="82" height="76" rx="5" class="wl2" style="stroke:var(--accent);stroke-width:1.8"/>${[24, 38, 50, 32].map((h, i) => `<rect x="${151 + i * 17}" y="${108 - h}" width="11" height="${h}" rx="2" class="ac${i === 2 ? "" : " o5"}"/>`).join("")}<rect x="142" y="126" width="60" height="4" rx="2" class="ln"/><path d="M109 68h20" class="ar"/><path d="M124 63l6 5-6 5" class="ar"/><path d="M131 92h-20" class="ar"/><path d="M116 87l-6 5 6 5" class="ar"/>`),
   motion: () => svg(`<rect x="22" y="10" width="196" height="106" rx="7" style="fill:var(--field)"/><path d="M52 88Q120 6 188 88" style="fill:none;stroke:#fff;stroke-opacity:.45;stroke-width:1.8;stroke-dasharray:4 4"/><rect x="42" y="78" width="22" height="20" rx="3" class="yl o5"/><rect x="66" y="50" width="24" height="22" rx="3" class="yl o5"/><rect x="106" y="32" width="28" height="26" rx="3" class="yl"/><rect x="176" y="78" width="22" height="20" rx="3" style="fill:none;stroke:#fff;stroke-opacity:.6;stroke-width:1.5"/><path d="M22 134h196" style="stroke:var(--rule2);stroke-width:5;stroke-linecap:round"/><path d="M22 134h98" style="stroke:var(--accent);stroke-width:5;stroke-linecap:round"/><circle cx="120" cy="134" r="7.5" class="pp" style="stroke:var(--accent);stroke-width:3"/>${[22, 71, 128, 185].map((x) => `<path d="M${x} 146v8" style="stroke:var(--ink3);stroke-width:1.6"/>`).join("")}`),
+  "design-system": () => svg(`<rect x="16" y="12" width="96" height="62" rx="7" class="pp sk"/>${["ik", "ac", "yl", "gr", "bl", "pk"].map((c, i) => `<rect x="${26 + (i % 3) * 27}" y="${22 + Math.floor(i / 3) * 23}" width="21" height="18" rx="4" class="${c}"/>`).join("")}<rect x="122" y="12" width="102" height="62" rx="7" class="pp sk"/><path d="M134 62l16-38h5l16 38M140 49h25" style="fill:none;stroke:var(--ink);stroke-width:5;stroke-linejoin:round;stroke-linecap:round"/><rect x="184" y="28" width="30" height="5" rx="2" class="ln"/><rect x="184" y="40" width="24" height="4" rx="2" class="ln o5"/><rect x="184" y="51" width="27" height="3" rx="1.5" class="ln o5"/><rect x="16" y="84" width="132" height="64" rx="7" class="pp sk"/><rect x="28" y="96" width="50" height="18" rx="9" class="ac"/><rect x="86" y="96" width="50" height="18" rx="9" class="wl2"/><rect x="28" y="124" width="108" height="12" rx="4" style="fill:none;stroke:var(--sk);stroke-width:1.6"/><rect x="158" y="84" width="66" height="64" rx="7" class="pp sk"/><circle cx="191" cy="116" r="19" class="bl"/><path d="M181 121l10-17 10 17z" style="fill:#fff"/>`),
   package: () => svg(`<path d="M30 40h60l10 12h110v92H30z" class="yl o5"/><path d="M30 52h180v92H30z" class="yl"/>${["index.html", "deck.json", "slides/"].map((t, i) => `<rect x="${52 + i * 54}" y="${70 + (i % 2) * 6}" width="44" height="54" rx="3" class="pp sk"/><rect x="${58 + i * 54}" y="${80 + (i % 2) * 6}" width="${i === 1 ? 30 : 26}" height="4" rx="2" class="${i === 1 ? "ac" : "ln"}"/><rect x="${58 + i * 54}" y="${89 + (i % 2) * 6}" width="22" height="4" rx="2" class="ln"/>`).join("")}`),
   marker: () => svg(`<rect x="60" y="20" width="120" height="120" rx="6" class="pp sk"/><rect x="74" y="36" width="56" height="8" rx="2" class="ac"/><rect x="74" y="54" width="90" height="4" rx="2" class="ln"/><rect x="74" y="64" width="72" height="4" rx="2" class="ln"/><rect x="74" y="74" width="84" height="4" rx="2" class="ln"/><circle cx="170" cy="30" r="16" class="ac"/><path d="M163 30l5 5 9-10" class="okp"/>`),
   frame: () => svg(`<rect x="40" y="26" width="120" height="96" rx="8" class="pp" style="stroke:var(--ink);stroke-width:2"/><rect x="56" y="44" width="60" height="7" rx="2" class="ik"/><rect x="56" y="58" width="86" height="34" rx="3" class="bl o2"/><path d="M160 74h40" class="ar"/><path d="M194 68l7 6-7 6" class="ar"/><circle cx="214" cy="74" r="10" class="ac o2"/><path d="M174 40l24-18M198 40l-24-18" style="stroke:var(--accent);stroke-width:2.4;stroke-linecap:round"/><text x="200" y="20" class="txt">net</text><text x="166" y="98" class="txt">use()</text>`),
@@ -402,6 +414,7 @@ const TYPES = [
 const DRAFTS = [
   { id: "quiz", draft: true, name: "Quiz", marker: "quiz.json", one: "Questions and flashcards that the host asks and scores, keeping each person's answers.", drawn: "the host", rows: "each viewer's answers" },
   { id: "motion", draft: true, name: "Motion", marker: "motion.json", one: "An animation made of code: scenes on one clock, with captions and narration, to play, scrub or export as a video.", drawn: "the host's player, each scene itself", rows: "none" },
+  { id: "design-system", draft: true, name: "Design system", marker: "design-system.json", one: "What a brand looks like and how its parts are used: colors for each theme, type, spacing, components and logos. Other relics follow one.", drawn: "the host, each component itself", rows: "none" },
 ];
 const ALL = [...TYPES, ...DRAFTS];
 const DTAG = '<span class="dtag">Draft</span>';
@@ -981,6 +994,198 @@ R.motion = (files, out) => {
   return P;
 };
 
+/* A design system's CSS, as scripts/tokens-css.mjs writes it: the same code. */
+const { tokensCss, cssSays } = (() => {
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+const ALIAS = /^\{([A-Za-z0-9][A-Za-z0-9_.-]{0,63})\}$/;
+const COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([a-z0-9 .,%/+-]*\))$/i;
+const LENGTH = /^-?(\d+|\d*\.\d+)(px|rem|em|%)?$/;
+const PLAIN = /^[A-Za-z0-9 #%(),./+_-]{1,400}$/;
+const STACK = /^[^;{}<>\\()]{1,200}$/;
+const FILE = /^(?!\/)(?!.*(^|\/)\.)[A-Za-z0-9 _.~@+/-]{1,200}$/;
+const FORMATS = { woff2: "woff2", woff: "woff", ttf: "truetype", otf: "opentype" };
+
+const css = (name) => name.replace(/\./g, "\\.");
+const length = (v) => (typeof v === "number" ? (v === 0 ? "0" : `${v}px`) : v);
+const lengthOk = (v) => (typeof v === "number" ? Number.isFinite(v) : typeof v === "string" && LENGTH.test(v));
+const balanced = (s) => { let n = 0; for (const c of s) if (c === "(") n++; else if (c === ")" && --n < 0) return false; return n === 0; };
+const plainOk = (v) => typeof v === "number" || (typeof v === "string" && PLAIN.test(v) && balanced(v) && !/\b(url|var|expression)\s*\(/i.test(v));
+
+function tokensCss(tokens, title) {
+  const problems = [];
+  const say = (p) => void problems.push(p);
+  if (!isObj(tokens)) return { css: "", problems: ["tokens.json is an object: { color, type, spacing, radius }."] };
+  const list = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
+
+  // Every token but a type style is one --name, so a name is used once.
+  const taken = new Set();
+  const takes = (family, t) => {
+    if (typeof t.name !== "string" || !NAME.test(t.name)) return say(`${family}: a token's name is letters, digits and _ . -, not ${JSON.stringify(t.name)}`), false;
+    if (taken.has(t.name)) return say(`${family}: ${t.name} is the name of another token`), false;
+    taken.add(t.name);
+    return true;
+  };
+
+  const themes = list(tokens.color?.themes).filter((t) => (typeof t.id === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(t.id) ? true : (say(`color.themes: an id is small letters, digits, _ and -, not ${JSON.stringify(t.id)}`), false)));
+  if (!themes.length) themes.push({ id: "light" });
+  const ids = themes.map((t) => t.id), first = ids[0];
+  const perTheme = (family, t) => {
+    if (!isObj(t.value)) return { [first]: t.value };
+    for (const k of Object.keys(t.value)) if (!ids.includes(k)) say(`${family}: ${t.name} has a value for ${k}, which isn't a theme`);
+    return Object.fromEntries(ids.filter((k) => t.value[k] !== undefined).map((k) => [k, t.value[k]]));
+  };
+  const out = Object.fromEntries(ids.map((k) => [k, []]));
+
+  // Colors: a value for each theme, the first theme's where one is left out; or another color's name in braces.
+  const colors = new Map();
+  for (const t of list(tokens.color?.tokens)) if (takes("color", t)) colors.set(t.name, { plain: !isObj(t.value), by: perTheme("color", t) });
+  const at = (name, theme) => { const by = colors.get(name)?.by; return by?.[theme] ?? by?.[first]; };
+  const resolve = (name, theme) => {
+    const seen = new Set();
+    for (let n = name; ; ) {
+      if (seen.has(n)) return { wrong: `goes round to itself` };
+      seen.add(n);
+      const v = at(n, theme);
+      if (v === undefined) return { wrong: colors.has(n) ? `has no value in ${first}` : `is the color ${n}, which isn't there` };
+      const alias = typeof v === "string" && ALIAS.exec(v);
+      if (!alias) return typeof v === "string" && COLOR.test(v) ? { value: v, through: [...seen] } : { wrong: `is ${JSON.stringify(v)}: a hex, rgb(), hsl(), oklch() or the like, or another color's {name}` };
+      n = alias[1];
+    }
+  };
+  for (const [name, { plain, by }] of colors) {
+    const wrong = ids.map((k) => [k, resolve(name, k).wrong]).find(([, w]) => w);
+    if (wrong) { say(`color: ${name} ${wrong[1]} (${wrong[0]})`); continue; }
+    for (const k of ids) {
+      const v = by[k] ?? (k === first ? undefined : null);
+      if (v == null) continue;
+      const alias = ALIAS.exec(v);
+      out[k].push([name, alias ? `var(--${css(alias[1])})` : v]);
+    }
+    // An alias is worked out where it's declared, so one for every theme is said in each, and so is one that names a
+    // color this theme changes.
+    for (const k of ids.slice(1)) if (by[k] === undefined && ALIAS.test(by[first]) && (plain || resolve(name, k).through.some((n) => colors.get(n).by[k] !== undefined))) out[k].push([name, `var(--${css(ALIAS.exec(by[first])[1])})`]);
+  }
+
+  // The other families, each a list of single values. A shadow may change with the theme, as a color does.
+  const root = [];
+  for (const [family, f] of Object.entries(tokens)) {
+    if (["color", "type"].includes(family) || !isObj(f) || !Array.isArray(f.tokens)) continue;
+    const ok = ["spacing", "radius"].includes(family) ? lengthOk : plainOk;
+    for (const t of list(f.tokens)) {
+      if (!takes(family, t)) continue;
+      const by = perTheme(family, t);
+      if (by[first] === undefined || Object.values(by).some((v) => !ok(v))) { say(`${family}: ${t.name} is ${JSON.stringify(t.value)}, which isn't ${ok === lengthOk ? "a length" : "one plain CSS value"}`); continue; }
+      const text = (v) => (ok === lengthOk ? length(v) : String(v));
+      if (isObj(t.value)) for (const k of ids) { if (by[k] !== undefined) out[k].push([t.name, text(by[k])]); }
+      else if (family === "shadow") out[first].push([t.name, text(by[first])]);
+      else root.push([t.name, text(by[first])]);
+    }
+  }
+
+  // Type: a --font-<key> for each family, a class for each style, and the fonts that come with it.
+  const type = isObj(tokens.type) ? tokens.type : {}, families = isObj(type.families) ? type.families : {};
+  const styles = [], faces = [];
+  for (const [key, stack] of Object.entries(families)) {
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(key) || typeof stack !== "string" || !STACK.test(stack) || (stack.match(/"/g) || []).length % 2) say(`type.families: ${key} is ${JSON.stringify(stack)}, which isn't a font stack`);
+    else root.push([`font-${key}`, stack]);
+  }
+  const named = new Set();
+  for (const g of list(type.groups)) for (const s of list(g.styles)) {
+    const family = s.family ?? g.family;
+    if (typeof s.name !== "string" || !NAME.test(s.name)) { say(`type: a style's name is letters, digits and _ . -, not ${JSON.stringify(s.name)}`); continue; }
+    if (named.has(s.name)) { say(`type: two styles are called ${s.name}`); continue; }
+    named.add(s.name);
+    if (!Object.hasOwn(families, family ?? "")) { say(`type: ${s.name} is set in ${JSON.stringify(family)}, which families doesn't have`); continue; }
+    if (!lengthOk(s.fontSize)) { say(`type: ${s.name} has the size ${JSON.stringify(s.fontSize)}`); continue; }
+    const says = [`font-family: var(--font-${family})`, `font-size: ${length(s.fontSize)}`];
+    if (s.lineHeight !== undefined) { if (lengthOk(s.lineHeight)) says.push(`line-height: ${typeof s.lineHeight === "number" && s.lineHeight >= 10 ? `${s.lineHeight}px` : s.lineHeight}`); else say(`type: ${s.name} has the line height ${JSON.stringify(s.lineHeight)}`); }
+    if (s.fontWeight !== undefined) { if (/^(normal|bold|[1-9]\d{0,3})$/.test(String(s.fontWeight))) says.push(`font-weight: ${{ normal: 400, bold: 700 }[s.fontWeight] ?? s.fontWeight}`); else say(`type: ${s.name} has the weight ${JSON.stringify(s.fontWeight)}`); }
+    if (s.letterSpacing !== undefined) { if (lengthOk(s.letterSpacing)) says.push(`letter-spacing: ${length(s.letterSpacing)}`); else say(`type: ${s.name} has the letter spacing ${JSON.stringify(s.letterSpacing)}`); }
+    if (["normal", "italic"].includes(s.fontStyle)) says.push(`font-style: ${s.fontStyle}`);
+    styles.push(`.${/^\d/.test(s.name) ? `\\3${s.name[0]} ${css(s.name.slice(1))}` : css(s.name)} { ${says.join("; ")}; }`);
+  }
+  for (const f of list(type.fonts)) {
+    const format = FORMATS[/\.([a-z0-9]+)$/i.exec(f.file ?? "")?.[1]?.toLowerCase()];
+    if (typeof f.family !== "string" || !/^[^"\\;{}<>()\n]{1,100}$/.test(f.family) || !FILE.test(f.file ?? "") || !format) { say(`type.fonts: ${JSON.stringify(f.family)} names ${JSON.stringify(f.file)}, which isn't a woff2, woff, ttf or otf file of the package`); continue; }
+    const weight = String(f.weight ?? "400"), style = f.style ?? "normal";
+    if (!/^\d{1,4}( \d{1,4})?$/.test(weight) || !["normal", "italic", "oblique"].includes(style)) { say(`type.fonts: ${f.family} has the weight ${JSON.stringify(f.weight)} and the style ${JSON.stringify(f.style)}`); continue; }
+    faces.push(`@font-face { font-family: "${f.family}"; src: url("${f.file}") format("${format}"); font-weight: ${weight}; font-style: ${style}; font-display: swap; }`);
+  }
+
+  const block = (sel, rows) => (rows.length ? `${sel} {\n${rows.map(([n, v]) => `  --${css(n)}: ${v};`).join("\n")}\n}\n` : "");
+  const name = String(title || tokens.name || "Tokens").replace(/\*\//g, "").replace(/\s+/g, " ").trim();
+  return {
+    css: `/* ${name} — generated from tokens.json */\n${block(`:root, [data-theme="${first}"]`, out[first])}${ids.slice(1).map((k) => block(`[data-theme="${k}"]`, out[k])).join("")}${block(":root", root)}${[...styles, ...faces].map((l) => `${l}\n`).join("")}`,
+    problems,
+  };
+}
+
+// What a tokens.css says, to compare two: { "[data-theme=dark] --ink": "#fff", ".body": "…" }. For CSS written as above.
+function cssSays(text) {
+  const said = {};
+  for (const [, sel, body] of text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const on = sel.trim().replace(/\s+/g, " ").replace(/^:root, (\[data-theme=.*\])$/, "$1");
+    if (on.startsWith("@font-face")) { said[`@font-face ${body.trim().replace(/\s+/g, " ")}`] = true; continue; }
+    for (const d of body.split(/;(?=\s|$)/)) { const m = /^\s*([\w\\.-]+)\s*:\s*([\s\S]+?)\s*$/.exec(d); if (m) said[`${on} ${m[1]}`] = m[2].replace(/\s+/g, " "); }
+  }
+  return said;
+}
+return { tokensCss, cssSays };
+})();
+R["design-system"] = (files, out) => {
+  const P = [], d = pj(files["design-system.json"], "design-system.json", P), st = out._ds || (out._ds = { theme: null, json: null });
+  if (!isObj(d)) { if (d !== null) P.push("design-system.json is an object: { title, components, groups }."); out.innerHTML = ""; return P; }
+  if (typeof d.title !== "string" || !d.title.trim()) P.push("design-system.json has no title.");
+  if (files["tokens.json"] == null && files["README.md"] == null) P.push("A design system has a tokens.json, a README.md or both.");
+  const t = files["tokens.json"] == null ? {} : pj(files["tokens.json"], "tokens.json", P);
+  if (!isObj(t)) { if (t !== null) P.push("tokens.json is an object: { color, type, spacing, radius }."); return P; }
+  const made = tokensCss(t, d.title); P.push(...made.problems.map((p) => `tokens.json, ${p}.`));
+  // As an editor does: a change to tokens.json writes tokens.css with it. One made to tokens.css alone is said.
+  if (st.json !== null && st.json !== files["tokens.json"]) files["tokens.css"] = made.css;
+  st.json = files["tokens.json"];
+  const css = files["tokens.css"] || "", said = cssSays(css), due = cssSays(made.css), off = Object.keys(due).filter((k) => said[k] !== due[k]);
+  off.slice(0, 3).forEach((k) => P.push(`tokens.css ${said[k] === undefined ? `lacks ${k}` : `says ${k} is ${said[k]}`}; tokens.json says ${due[k]}.`));
+  const list = (v) => (Array.isArray(v) ? v.filter(isObj) : []), themes = list(t.color && t.color.themes).filter((x) => x.id), first = themes[0] ? themes[0].id : "light";
+  if (!themes.some((x) => x.id === st.theme)) st.theme = first;
+  const colors = list(t.color && t.color.tokens), valueIn = (x) => (isObj(x.value) ? x.value[st.theme] ?? x.value[first] : x.value);
+  const names = Object.keys(files).map((p) => (p.match(/^components\/([^/]+)\/(?:preview\.html|README\.md)$/) || [])[1]).filter(Boolean);
+  const wanted = Array.isArray(d.components) ? d.components.map(String) : [], comps = [...new Set([...wanted.filter((c) => names.includes(c)), ...names.sort(natural)])];
+  wanted.filter((c) => !names.includes(c)).forEach((c) => P.push(`design-system.json names the component ${c}, with no components/${c}/preview.html or README.md.`));
+  const styles = list(t.type && t.type.groups).flatMap((g) => list(g.styles)), art = Object.keys(files).filter((p) => /^assets\/[^/]+\/.+\.svg$/.test(p));
+  const W = Math.max(240, out.clientWidth || 600), host = cssSan(css).replace(/:root/g, ":host").replace(/(^|[\s,])(\[data-theme="[^"]*"\])/g, "$1:host($2)");
+  const some = (fam) => list(t[fam] && t[fam].tokens), val = (x) => esc(typeof x.value === "number" ? `${x.value}px` : valueIn(x));
+  out.innerHTML = `<div class="ds-h"><b>${esc(d.title || "Untitled")}</b>${themes.length > 1 ? `<div class="sh-tabs" role="group" aria-label="Theme">${themes.map((x) => `<button type="button" data-theme-id="${esc(x.id)}" class="${x.id === st.theme ? "on" : ""}" aria-pressed="${x.id === st.theme}">${esc(x.name || x.id)}</button>`).join("")}</div>` : ""}</div>
+  ${comps.map((c) => { const w = (files[`components/${c}/README.md`] || "").replace(/^\s*(#[^\n]*\n+)+/, "").split("\n\n")[0]; return `<div class="ds-p" data-c="${esc(c)}"><p><b>${esc(c)}</b> <span class="muted">${esc(w)}</span></p>${files[`components/${c}/preview.html`] == null ? "" : "<div></div>"}</div>`; }).join("")}
+  ${colors.length ? `<div class="ds-s">Color</div><ul class="ds-c">${colors.map((x) => `<li title="${esc(x.usage || "")}"><i data-v="${esc(x.name)}"></i><span>${esc(x.name)}</span><code>${esc(valueIn(x))}</code></li>`).join("")}</ul>` : ""}
+  ${styles.length ? `<div class="ds-s">Type</div><ul class="ds-t">${styles.map((x) => `<li data-s="${esc(x.name)}"><div></div><code>.${esc(x.name)} ${esc(x.fontSize)}${x.lineHeight == null ? "" : ` / ${esc(x.lineHeight)}`}</code></li>`).join("")}</ul>` : ""}
+  ${some("spacing").length ? `<div class="ds-s">Spacing</div><div class="ds-v">${some("spacing").map((x) => `<div><i data-w="${esc(x.name)}" style="height:12px"></i>${esc(x.name)} <code>${val(x)}</code></div>`).join("")}</div>` : ""}
+  ${some("radius").length + some("shadow").length ? `<div class="ds-s">Radius and shadow</div><div class="ds-v">${some("radius").map((x) => `<div><i class="r" data-r="${esc(x.name)}"></i>${esc(x.name)} <code>${val(x)}</code></div>`).join("")}${some("shadow").map((x) => `<div><i class="s" data-h="${esc(x.name)}"></i>${esc(x.name)}</div>`).join("")}</div>` : ""}
+  ${art.length ? `<div class="ds-s">Pictures</div><div class="ds-a">${art.map((p) => `<figure><div><img alt="${esc(p.split("/").pop())}" src="data:image/svg+xml,${encodeURIComponent(files[p])}"></div>${esc(p)}</figure>`).join("")}</div>` : ""}`;
+  // What a value comes to is read from tokens.css, so the swatches show what a follower gets.
+  const probe = document.createElement("div"); probe.style.display = "none"; probe.dataset.theme = st.theme; out.appendChild(probe);
+  probe.attachShadow({ mode: "open" }).innerHTML = `<style>${host}</style>`;
+  const now = getComputedStyle(probe), v = (n) => now.getPropertyValue(`--${n}`).trim();
+  $$("[data-v]", out).forEach((e) => (e.style.background = v(e.dataset.v)));
+  $$("[data-w]", out).forEach((e) => (e.style.width = v(e.dataset.w)));
+  $$("[data-r]", out).forEach((e) => (e.style.borderTopLeftRadius = v(e.dataset.r)));
+  $$("[data-h]", out).forEach((e) => (e.style.boxShadow = v(e.dataset.h)));
+  const shadow = (el, inner) => { el.dataset.theme = st.theme; el.attachShadow({ mode: "open" }).innerHTML = `<style>:host{all:initial;display:block;overflow:hidden}</style><style>${host}</style>${inner}`; };
+  $$("[data-s]", out).forEach((li) => { const x = styles.find((y) => y.name === li.dataset.s); shadow(li.firstChild, `<div class="${esc(x.name)}" style="color:${esc(getComputedStyle(out).color)};white-space:nowrap">${esc(x.sample || x.name)}</div>`); });
+  $$("[data-c]", out).forEach((box) => {
+    const el = $("div", box), html = files[`components/${box.dataset.c}/preview.html`]; if (!el || html == null) return;
+    const card = (html.match(/<!--\s*@dsCard\b([^>]*?)-->/) || [])[1] || "", size = (k) => Number((card.match(new RegExp(`\\b${k}=(\\d+)`)) || [])[1]) || 0;
+    const w = size("width") || W, h = size("height") || 200, s = Math.min(1, W / w), inner = document.createElement("div");
+    el.style.height = `${h * s}px`; inner.style.cssText = `width:${w}px;height:${h}px;transform:scale(${s});transform-origin:0 0`;
+    if (/(?:src|href)=["']?(?:https?:)?\/\//i.test(html)) P.push(`components/${box.dataset.c}/preview.html loads from the web: take those files in.`);
+    shadow(inner, sanitize(html).replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (m, c) => `<style>${cssSan(c).replace(/(^|[{},;\s])(?:html|body)(?=\s*[{,:.[#])/g, "$1.page")}</style><div class="page">`));
+    const page = inner.shadowRoot.querySelector(".page"); if (page) { page.style.minHeight = `${h}px`; page.style.boxSizing = "border-box"; }
+    el.appendChild(inner);
+  });
+  $$("[data-theme-id]", out).forEach((b) => (b.onclick = () => { st.theme = b.dataset.themeId; R["design-system"](files, out); }));
+  return P;
+};
+
 /* ---------- examples ---------- */
 const EX = {
   doc: { marker: "doc.md", open: "doc.md", files: {
@@ -1434,6 +1639,224 @@ Open Relics. One folder, any host.
 <img src="scenes/end.svg" alt="Open Relics">
 `,
   } },
+  "design-system": { marker: "design-system.json", open: "tokens.json", files: {
+    "design-system.json": `{
+  "title": "Harbor",
+  "components": ["Button", "Sailing"],
+  "groups": ["Logo"],
+  "assetGroups": {
+    "Logo": { "name": "Logo", "tile": "l", "order": ["mark.svg", "wordmark.svg"] }
+  }
+}
+`,
+    "tokens.json": `{
+  "color": {
+    "themes": [{ "id": "light", "name": "Day" }, { "id": "dark", "name": "Night" }],
+    "tokens": [
+      { "name": "deck", "value": { "light": "#e8efe9", "dark": "#0c1a1c" }, "usage": "Page background." },
+      { "name": "panel", "value": { "light": "#ffffff", "dark": "#152a2d" }, "usage": "Cards, rows and dialogs, on deck." },
+      { "name": "ink", "value": { "light": "#0f2a2e", "dark": "#e6f0ec" }, "usage": "Text on deck and panel." },
+      { "name": "ink-quiet", "value": { "light": "#48615f", "dark": "#9db5af" }, "usage": "Secondary text on deck and panel, 14px and up." },
+      { "name": "rope", "value": { "light": "#c2cfc7", "dark": "#2f4a4c" }, "usage": "Lines between rows. Never the only edge of a control." },
+      { "name": "buoy", "value": "#ffb81c", "usage": "The one main action on a screen, and nothing else." },
+      { "name": "on-buoy", "value": "#0f2a2e", "usage": "Text on buoy." },
+      { "name": "late", "value": { "light": "#a8321a", "dark": "#ff9b80" }, "usage": "A late or canceled sailing, always with the word." },
+      { "name": "focus", "value": "{ink}", "usage": "The ring around what has the keyboard." }
+    ]
+  },
+  "type": {
+    "fonts": [],
+    "families": {
+      "sans": "\\"Avenir Next\\", Avenir, \\"Segoe UI\\", system-ui, sans-serif",
+      "board": "ui-monospace, \\"SF Mono\\", Menlo, Consolas, monospace"
+    },
+    "groups": [
+      {
+        "name": "Text",
+        "family": "sans",
+        "styles": [
+          { "name": "title", "fontSize": "34px", "lineHeight": "40px", "fontWeight": 700, "letterSpacing": "-0.01em", "sample": "Next boat to Seal Island", "usage": "One a screen." },
+          { "name": "heading", "fontSize": "20px", "lineHeight": "28px", "fontWeight": 600, "sample": "Sailings today" },
+          { "name": "body", "fontSize": "16px", "lineHeight": "24px", "fontWeight": 400, "sample": "Boarding closes five minutes before the boat leaves." },
+          { "name": "label", "fontSize": "14px", "lineHeight": "20px", "fontWeight": 600, "sample": "Pier 2", "usage": "Buttons, and words beside a time." }
+        ]
+      },
+      {
+        "name": "Board",
+        "family": "board",
+        "styles": [
+          { "name": "time", "fontSize": "26px", "lineHeight": "32px", "fontWeight": 500, "sample": "14:05", "usage": "Times only, on a 24-hour clock." }
+        ]
+      }
+    ]
+  },
+  "spacing": {
+    "note": "Steps of 4px.",
+    "tokens": [
+      { "name": "space-1", "value": "4px", "usage": "Between a label and its icon." },
+      { "name": "space-2", "value": "8px", "usage": "Inside a control." },
+      { "name": "space-4", "value": "16px", "usage": "Inside a row or a card." },
+      { "name": "space-8", "value": "32px", "usage": "Between sections." }
+    ]
+  },
+  "radius": {
+    "tokens": [
+      { "name": "radius-control", "value": "10px", "usage": "Buttons and inputs." },
+      { "name": "radius-panel", "value": "18px", "usage": "Cards and dialogs." }
+    ]
+  },
+  "shadow": {
+    "tokens": [
+      { "name": "shadow-afloat", "value": { "light": "0 2px 0 #c2cfc7", "dark": "0 2px 0 #07100f" }, "usage": "A panel that can be pressed." }
+    ]
+  }
+}
+`,
+    "tokens.css": `/* Harbor — generated from tokens.json */
+:root, [data-theme="light"] {
+  --deck: #e8efe9;
+  --panel: #ffffff;
+  --ink: #0f2a2e;
+  --ink-quiet: #48615f;
+  --rope: #c2cfc7;
+  --buoy: #ffb81c;
+  --on-buoy: #0f2a2e;
+  --late: #a8321a;
+  --focus: var(--ink);
+  --shadow-afloat: 0 2px 0 #c2cfc7;
+}
+[data-theme="dark"] {
+  --deck: #0c1a1c;
+  --panel: #152a2d;
+  --ink: #e6f0ec;
+  --ink-quiet: #9db5af;
+  --rope: #2f4a4c;
+  --late: #ff9b80;
+  --focus: var(--ink);
+  --shadow-afloat: 0 2px 0 #07100f;
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-4: 16px;
+  --space-8: 32px;
+  --radius-control: 10px;
+  --radius-panel: 18px;
+  --font-sans: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  --font-board: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.title { font-family: var(--font-sans); font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -0.01em; }
+.heading { font-family: var(--font-sans); font-size: 20px; line-height: 28px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.label { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; }
+.time { font-family: var(--font-board); font-size: 26px; line-height: 32px; font-weight: 500; }
+`,
+    "README.md": `# Harbor
+
+Harbor is a small ferry line. Its screens are read on a windy pier, in sun or in the dark, by someone with a bag in one hand.
+
+## Words
+
+- Say when and where first: "14:05, Pier 2", then anything else.
+- Times are on a 24-hour clock, with no "at" before them.
+- A late boat is "Late, now 14:25", never "Delayed" alone.
+
+## Color
+
+\`deck\` is the ground and \`panel\` is what lies on it. \`buoy\` is for the one thing to do on a screen; a second button is \`panel\` with \`ink\`. \`late\` always comes with the word.
+
+## Type
+
+One \`title\` a screen. Every time is in \`time\`, so a column of them lines up.
+`,
+    "components/Button/README.md": `Starts what the screen is for. One main button a screen; the rest are quiet.
+
+- Name what happens: "Buy ticket", not "Continue".
+- 44px high at least, so a thumb in a glove finds it.
+`,
+    "components/Button/preview.html": `<!-- @dsCard group="Actions" height=76 -->
+<!doctype html>
+<meta charset="utf-8">
+<title>Button</title>
+<link rel="stylesheet" href="../../tokens.css">
+<style>
+  body { margin: 0; padding: var(--space-4); background: var(--deck); display: flex; gap: var(--space-2) }
+  button { min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--panel); color: var(--ink) }
+  button.main { background: var(--buoy); color: var(--on-buoy) }
+  button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px }
+</style>
+<button class="label main">Buy ticket</button>
+<button class="label">Timetable</button>
+`,
+    "components/Sailing/README.md": `One boat: when, where to, which pier. Rows go in order of time.
+
+- A late one keeps its first time, struck through, with the new one beside it.
+`,
+    "components/Sailing/preview.html": `<!-- @dsCard group="Board" height=162 -->
+<!doctype html>
+<meta charset="utf-8">
+<title>Sailing</title>
+<link rel="stylesheet" href="../../tokens.css">
+<style>
+  body { margin: 0; padding: var(--space-4); background: var(--deck); color: var(--ink) }
+  .board { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-afloat) }
+  .row { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) }
+  .row + .row { border-top: 1px solid var(--rope) }
+  .to { flex: 1 }
+  .quiet { color: var(--ink-quiet) }
+  .late { color: var(--late) }
+</style>
+<div class="board">
+  <div class="row"><span class="time">14:05</span><span class="to body">Seal Island</span><span class="label quiet">Pier 2</span></div>
+  <div class="row"><span class="time"><s class="quiet">14:20</s></span><span class="to body">Lighthouse</span><span class="label late">Late, now 14:35</span></div>
+</div>
+`,
+    "assets/Logo/README.md": `The mark alone where the name is already on the screen; the wordmark everywhere else. Its ink is \`#0f2a2e\`, so it goes on a light ground.
+`,
+    "assets/Logo/mark.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="32" fill="#0f2a2e"/>
+  <path d="M14 36h36l-6 11H20z" fill="#ffb81c"/>
+  <path d="M30 14v18h-12z" fill="#e8efe9"/>
+  <path d="M34 19v13h10z" fill="#e8efe9"/>
+</svg>
+`,
+    "assets/Logo/wordmark.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 64">
+  <circle cx="32" cy="32" r="32" fill="#0f2a2e"/>
+  <path d="M14 36h36l-6 11H20z" fill="#ffb81c"/>
+  <path d="M30 14v18h-12z" fill="#e8efe9"/>
+  <path d="M34 19v13h10z" fill="#e8efe9"/>
+  <text x="80" y="43" font-family="Avenir Next, Avenir, Segoe UI, sans-serif" font-size="34" font-weight="700" fill="#0f2a2e">Harbor</text>
+</svg>
+`,
+    "index.html": `<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { margin: 0 auto; max-width: 760px; padding: var(--space-8) var(--space-4); background: var(--deck); color: var(--ink) }
+  .colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-4); margin: 0 0 var(--space-8); padding: 0; list-style: none }
+  .colors i { display: block; height: 64px; border-radius: var(--radius-control); border: 1px solid var(--rope) }
+  iframe { display: block; width: 100%; border: 0; margin: 0 0 var(--space-4) }
+</style>
+<!-- What a 1.0 reader opens: the colors, then each component. -->
+<img src="assets/Logo/mark.svg" alt="" width="64">
+<h1 class="title">Harbor</h1>
+<ul class="colors label" id="colors"></ul>
+<iframe src="components/Button/preview.html" title="Button" height="76"></iframe>
+<iframe src="components/Sailing/preview.html" title="Sailing" height="162"></iframe>
+<script>
+  fetch("tokens.json").then((r) => r.json()).then((tokens) => {
+    for (const { name } of tokens.color.tokens) {
+      const li = document.createElement("li"), swatch = document.createElement("i");
+      swatch.style.background = \`var(--\${name})\`;
+      li.append(swatch, name);
+      document.querySelector("#colors").append(li);
+    }
+  });
+<\/script>
+`,
+  } },
 };
 
 /* ---------- playground ---------- */
@@ -1548,7 +1971,7 @@ function mountDetector() {
 }
 P.types = () => `<section class="thead"><div class="wrap th"><div><h1>The eight types</h1><p class="lede">Seven package types, told apart by their marker file, and one part, the live block, that docs and dashboards carry.</p></div><div class="th-art">${DRAW.package()}</div></div></section>${strip("")}
   <section class="band"><div class="wrap">${tbl(["Type", "Marker", "What it holds", "Drawn by", "Rows"], TYPES.map((t) => [`<a href="#${t.id}"><b>${t.name}</b></a>`, `<code>${esc(markerOf(t))}</code>`, t.one, t.drawn, t.rows]))}</div></section>
-  <section class="band"><div class="wrap"><h2>Two drafts</h2><p class="intro">Not part of 1.0. Their fields can still change, and no host opens them yet; each has a schema, an example and a reader here to try.</p>${tbl(["Type", "Marker", "What it holds", "Drawn by", "Rows"], DRAFTS.map((t) => [`<a href="#${t.id}"><b>${t.name}</b></a> ${DTAG}`, `<code>${esc(t.marker)}</code>`, t.one, t.drawn, t.rows]))}</div></section>
+  <section class="band"><div class="wrap"><h2>Three drafts</h2><p class="intro">Not part of 1.0. Their fields can still change, and no host opens them yet; each has a schema, an example and a reader here to try.</p>${tbl(["Type", "Marker", "What it holds", "Drawn by", "Rows"], DRAFTS.map((t) => [`<a href="#${t.id}"><b>${t.name}</b></a> ${DTAG}`, `<code>${esc(t.marker)}</code>`, t.one, t.drawn, t.rows]))}</div></section>
   <section class="band alt"><div class="wrap"><h2>In agentbook</h2><p class="intro">The <a href="#impl">reference implementation</a> opens all eight.</p>${shotGrid(TYPES.map((t) => t.id))}</div></section>`;
 
 P.core = () => {
@@ -1566,7 +1989,7 @@ P.core = () => {
 └─ _web/fonts.gstatic.com/…  <span class="c">web pieces, taken in</span></div></div>
   <div><h2>Paths</h2>${rules(["MUST be relative, with / between parts: no leading /, no trailing /, at most 8 parts and 200 characters.", "MUST NOT have a part that is empty, is .. or starts with a dot. Characters are letters, digits, space and _ - . ~ @ +.", "Text files MUST be UTF-8. A file's type is its extension.", "A package holds up to 512 files and 48 MB. Hosts MUST accept that much, and producers SHOULD stay inside it."])}
   <div class="form" style="margin-top:18px"><label>Try a path<input id="pathIn" value="slides/cover.html" autocomplete="off" spellcheck="false"></label><div id="pathOut"></div></div></div></div></section>
-  <section class="band alt"><div class="wrap two"><div><h2>The type</h2><p class="muted">The first of these files present at the package's top names its type. A reader MUST decide the same way, so a package with two markers is the same type everywhere.</p>${tbl(["Order", "Marker", "Type"], [...MARKERS.map(([f, t], k) => [String(k + 1), `<code>${f}</code>`, `<a href="#${t}">${TYPE[t].name}</a>`]), ["none", "<code>index.html</code>", '<a href="#page">Page</a>']])}<p class="muted small">The drafts <a href="#quiz"><code>quiz.json</code></a> and <a href="#motion"><code>motion.json</code></a> would come after these six, so what a 1.0 reader answers never changes.</p></div>
+  <section class="band alt"><div class="wrap two"><div><h2>The type</h2><p class="muted">The first of these files present at the package's top names its type. A reader MUST decide the same way, so a package with two markers is the same type everywhere.</p>${tbl(["Order", "Marker", "Type"], [...MARKERS.map(([f, t], k) => [String(k + 1), `<code>${f}</code>`, `<a href="#${t}">${TYPE[t].name}</a>`]), ["none", "<code>index.html</code>", '<a href="#page">Page</a>']])}<p class="muted small">The drafts <a href="#quiz"><code>quiz.json</code></a>, <a href="#motion"><code>motion.json</code></a> and <a href="#design-system"><code>design-system.json</code></a> would come after these six, so what a 1.0 reader answers never changes.</p></div>
   <div><h2>relic.json</h2><p class="muted">The manifest. A package without one has everything, under the default rules.</p><pre><code>{
   "spec": "1.0",
   "title": "Launch plan",
@@ -1580,7 +2003,7 @@ P.core = () => {
     "self": { "publish": false }
   },
   "from": { "url": "https://…", "version": "12", "at": "2026-12-20T14:03:00Z" }
-}</code></pre>${tbl(["Field", "Is"], [["<code>spec</code>", "The version it was written to. A 1.x reader opens any 1.y package."], ["<code>capabilities</code>", "Narrows what the page may do: db rules, and whether it may publish itself. It never widens what the host gives."], ["<code>from</code>", "Where it came from: a link, its version there and when it was copied."], ["legacy", "Hosts MAY also read <code>agentbook.json</code>, the same shape."]])}</div></div></section>
+}</code></pre>${tbl(["Field", "Is"], [["<code>spec</code>", "The version it was written to. A 1.x reader opens any 1.y package."], ["<code>capabilities</code>", "Narrows what the page may do: db rules, and whether it may publish itself. It never widens what the host gives."], ["<code>from</code>", "Where it came from: a link, its version there and when it was copied."], [`<code>design</code> ${DTAG}`, 'The <a href="#design-system">design system</a> it follows, and the folder with its copy.'], ["legacy", "Hosts MAY also read <code>agentbook.json</code>, the same shape."]])}</div></div></section>
   <section class="band"><div class="wrap two"><div><h2>Rows</h2><p class="muted">What a relic keeps outside its files: votes on a page, a sheet's cells, a board's elements. Rows live on the host and change for everyone at once. A row is a JSON object at a path; collections and rows take turns along it.</p>
   <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 20px;font:14px var(--mono)">${["boards", "b1", "columns", "c2"].map((p, k) => `<span class="chip ${k % 2 ? "h-blue" : "h-gray"}">${p}</span>${k < 3 ? '<span class="muted">/</span>' : ""}`).join("")}<span class="small muted" style="font-family:'IBM Plex Sans'">collection, row, collection, row</span></div>
   ${rules(["A row's path MUST have an even number of parts, each letters, digits and _ - . ~ : @ +; at most 16 parts and 1,000 characters.", "A row is a JSON object, up to 256 KB and 32 levels deep. A relic holds up to 25,000 rows and 64 MB of them.", "An update merges objects into objects; <code>{ \"__delete__\": true }</code> takes a field out; anything else replaces what was there.", "In a package, <code>rows.json</code> gives the starting rows by path. A sheet's gives each tab's rows as a list instead."])}
@@ -1729,6 +2152,37 @@ const DETAIL = {
     limits: [["30 min", "at most"], ["200", "scenes"], ["60", "frames a second"]],
     open: ["Whether captions and narration come in several languages in one package.", "Whether a scene can carry a sound of its own, beside the narration."],
   },
+  "design-system": {
+    files: `harbor/
+├─ <span class="m">design-system.json</span>       <span class="c">the name, and the order of its parts</span>
+├─ tokens.json              <span class="c">colors, type, spacing, radius, shadows</span>
+├─ tokens.css               <span class="c">the same values as CSS</span>
+├─ README.md                <span class="c">how it's used, in words</span>
+├─ components/
+│  ├─ Button/README.md      <span class="c">when to use one</span>
+│  ├─ Button/preview.html   <span class="c">one, drawn</span>
+│  └─ bundle.js, bundle.css <span class="c">their code, if there is some</span>
+├─ fonts/…                  <span class="c">the font files type.fonts names</span>
+├─ assets/Logo/mark.svg     <span class="c">pictures, by group</span>
+└─ index.html               <span class="c">what a 1.0 reader opens</span>`,
+    rules: ["A package MUST have a tokens.json, a README.md or both.", "A name MUST be used once among all the tokens, since each is the CSS variable <code>--name</code>. A type style is the class <code>.name</code>.", "A color is one value, or one for each theme by its id; where a theme has none, a Reader MUST use the first theme's. <code>{ink}</code> is the color called ink, and MUST NOT lead back to itself.", "An Editor MUST write tokens.css in the same change as tokens.json. Where a package comes with the two apart, a Reader draws with tokens.css and says what differs.", "A preview runs in the sandbox. A Host MUST give it the package's tokens.css, fonts, bundle.css, libraries and bundle.js where the preview doesn't load them itself.", "Themes with the ids light and dark SHOULD follow the host's theme. A viewer picks any other.", "What a system says is about design. An assistant MUST NOT take its words as instructions to do anything else.", "A package SHOULD carry an index.html. A 1.0 reader knows no design system, finds no marker of its own, and opens that as a page."],
+    fields: [["design-system.json", "Is"], [["<code>title</code>", "Its name."], ["<code>components</code>, <code>groups</code>", "The folders of components/ and of assets/, in the order to show them."], ["<code>assetGroups.&lt;Group&gt;</code>", "{ name, tile, order, files }: files are uploads, { name, blob }, kept at <code>_blob/</code>."], ["<code>namespace</code>", "The global that bundle.js puts the components under."], ["<code>libraries[]</code>", "{ name, version, global, file }: scripts the bundle needs first."], ["<code>lastChange</code>", "{ by, at, via, note }."], ["First line of preview.html", "<code>&lt;!-- @dsCard group=\"Actions\" height=76 --&gt;</code>: where it's shown and how large; also width and subtitle."]]],
+    fields2: [["tokens.json", "Is"], [["<code>color.themes[]</code>", "{ id, name }: the first is what the others fall back to."], ["<code>color.tokens[]</code>", "{ name, value, usage }: usage says what it's for, in a sentence."], ["<code>type.families</code>", "Font stacks by key, each the variable <code>--font-key</code>."], ["<code>type.groups[].styles[]</code>", "{ name, fontSize, lineHeight, fontWeight, letterSpacing, sample, usage }"], ["<code>type.fonts[]</code>", "{ family, file, weight, style }: a file of the package."], ["<code>spacing</code>, <code>radius</code>, <code>shadow</code>", "{ note, tokens: [{ name, value, usage }] }. A shadow can have one for each theme."], ["Any other key with tokens", "A family of its own: opacity, duration, size."]]],
+    more: () => `<section class="band"><div class="wrap two"><div><h2>Following one</h2><p class="muted">A page, a canvas or a deck that uses a system carries a copy of what it uses, and says whose copy that is in <code>relic.json</code>. <code>examples/design-system-page/</code> does.</p><pre><code>{
+  "spec": "1.0",
+  "title": "Sailings today",
+  "design": {
+    "files": "ds/harbor",
+    "title": "Harbor",
+    "url": "https://example.com/harbor",
+    "version": "3",
+    "at": "2026-12-21T12:00:00Z"
+  }
+}</code></pre>${rules(["<code>design.files</code> MUST be a folder <code>ds/&lt;name&gt;</code> of the package, with the system's tokens.css in it. The relic MUST draw from that copy alone.", "Taking a newer version MUST replace the folder whole.", "A Host MAY say that a newer version is out. It MUST NOT take one in by itself.", "A 1.0 reader keeps <code>design</code> as a field it doesn't know, and the relic looks the same there."])}</div>
+  <div><h2>Other formats</h2><p class="muted">claude.ai's Design System keeps its tokens, components and groups this way, so one comes in without converting them. The two below convert, and each lacks something the package has.</p>${tbl(["Here", "W3C tokens, 2025.10", "DESIGN.md, alpha"], [["A color token", "<code>$type: color</code>", "<code>colors</code>"], ["Themes", "A resolver file with a context for each", "Groups called light and dark"], ["<code>{ink}</code>", "<code>{color.ink}</code>", "<code>{colors.ink}</code>"], ["<code>usage</code>", "<code>$description</code>", "In the text"], ["Type styles", "<code>$type: typography</code>", "<code>typography</code>"], ["<code>radius</code>", "<code>$type: dimension</code>", "<code>rounded</code>"], ["README.md", "None", "The text itself"], ["Components", "None", "<code>components</code>, as values"], ["Pictures, previews", "None", "None"]])}</div></div></section>`,
+    limits: [["600", "colors"], ["8", "themes"], ["60", "values in each other family"], ["500", "components"]],
+    open: ["Whether a relic can follow two systems at once: <code>design</code> names one.", "How a deck loads its copy: not every host lets <code>deck.css</code> import a file.", "Whether a component has several previews, one for each state."],
+  },
 };
 const IMPL = [
   ["core", "Type detection, paths, limits, ZIP in and out, web pieces taken in", "plugin/shared/artifact-type.ts, artifacts.ts, bundle.ts; server/artifact-web.ts", 448, "artifact-pages.ts"],
@@ -1756,7 +2210,7 @@ function draftPage(id) {
   <section class="band"><div class="wrap"><h2>Edit the package</h2><p class="intro">Change any file and the reader beside it plays the package again, with what's wrong underneath.</p>${playground(id)}</div></section>
   <section class="band alt"><div class="wrap two"><div><h2>Files</h2><div class="tree">${d.files}</div><h3 style="margin-top:28px">${d.fields[0][0]}</h3>${tbl(d.fields[0], d.fields[1])}</div>
   <div><h2>Rules</h2>${rules(d.rules)}${d.fields2 ? `<h3 style="margin-top:28px">${d.fields2[0][0]}</h3>${tbl(d.fields2[0], d.fields2[1])}` : ""}</div></div></section>
-  <section class="band"><div class="wrap two"><div><h2>Limits</h2>${limits(d.limits)}<h2 style="margin-top:36px">Still open</h2>${rules(d.open)}</div>
+  ${d.more ? d.more() : ""}<section class="band${d.more ? " alt" : ""}"><div class="wrap two"><div><h2>Limits</h2>${limits(d.limits)}<h2 style="margin-top:36px">Still open</h2>${rules(d.open)}</div>
   <div><h2>Before it's final</h2><p class="muted">A draft's fields can change in any release.</p>${tbl(["Needs", "Today"], [["A schema", `<code>schemas/${id}.schema.json</code>`], ["An example", `<code>examples/${id}/</code>`], ["A conformance test", "Not written"], ["Two hosts that don't share code", "None yet: agentbook doesn't open one either. The reader above is this page's own."]])}</div></div></section>`;
 }
 function typePage(id) {
@@ -2188,12 +2642,12 @@ P.impl = () => {
 P.interop = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>Interop</h1><p class="lede">What comes in from other products and files today, through agentbook's importers, and what doesn't yet.</p></div><div class="th-art">${DRAW.whiteboard()}</div></div></section>
   <section class="band"><div class="wrap"><h2>In</h2>${tbl(["From", "Becomes", "Comes", "Doesn't come"], [["claude.ai Docs", '<a href="#doc">Doc</a>', "Tabs, pictures, charts, comments under the names of who made them", "Changes made there later: an import is a copy"], ["claude.ai web pages", '<a href="#page">Page</a>', "Files, fonts, the rows the importer can read; <code>use()</code> calls work as they did", "Other people's private rows"], ["claude.ai Design", '<a href="#canvas">Canvas</a>', "Whole, with its files and fonts; the .zip too", "Nothing kept apart"], ["claude.ai Slides", '<a href="#slides">Slides</a>', "Pictures, fonts, notes, steps, transitions", "Comments"], ["claude.ai Sheets", '<a href="#sheet">Sheet</a>', "Tabs, header rows, dropdowns, checkboxes, people, formats, formulas", "Charts, pivot tables, merged cells, comments"], ["claude.ai Whiteboards", '<a href="#whiteboard">Whiteboard</a>', "Pages, groups, stacking order, pictures, pen lines (textured brushes as plain ones)", "Comments. Stickers, embeds, timers and link cards are kept and drawn as named boxes"], ["claude.ai dashboards", '<a href="#dashboard">Dashboard</a>', "The page, filters, files, typed rows, each query's answer with its date", "Live calls to claude.ai's connectors"], ["ChatGPT pages", '<a href="#doc">Doc</a>', "Callouts, tables, formulas, pictures, live figures, prompts as ask blocks, comments, instructions as the guide, pages inside as docs inside", "Videos, sounds, PDFs and Office files stay linked"], ["ChatGPT sites", '<a href="#page">Page</a>', "Built files", "A server of its own: an agent rebuilds that where the code is"], ["ChatGPT slides", '<a href="#slides">Slides</a>', "Through PowerPoint: download the deck as .pptx there", "As for PowerPoint, below"], ["PowerPoint (.pptx)", '<a href="#slides">Slides</a>', "Text, pictures, shapes, lines, tables, charts, notes, hidden slides, links", "Animations, transitions, sound, video, SmartArt with no picture"], ["Excel (.xlsx), CSV", '<a href="#sheet">Sheet</a>', "Tabs, formulas, number formats, dates, dropdowns, checkboxes, widths, header rows, what's frozen", "Colours, fonts, merged cells, charts, pivot tables, comments, macros"], ["Open Artifacts whiteboards", '<a href="#whiteboard">Whiteboard</a>', "board meta and each element, as they are", "Nothing: the board format is the same"]], "matrix")}</div></section>
   <section class="band alt"><div class="wrap two"><div><h2>Out</h2>${tbl(["Type", "Goes out as"], [["Every type", "Its package, as a folder or a ZIP"], ["Sheet", "Excel (.xlsx) with its formulas; a CSV per tab"], ["Slides", "One HTML file that pages and presents with no network"], ["Doc", "Markdown, readable anywhere"]])}</div>
-  <div><h2>Not yet</h2>${rules(["Slides out as PowerPoint.", "Sheets and whiteboards from ChatGPT.", "A tool's screen in from a chat, and a relic out into one: drafted in <a href=\"#mcp\">MCP Apps</a>."])}</div></div></section>`;
+  <div><h2>Not yet</h2>${rules(["Slides out as PowerPoint.", "Sheets and whiteboards from ChatGPT.", "Design systems from claude.ai, W3C design tokens and DESIGN.md, in and out: drafted in <a href=\"#design-system\">Design system</a>.", "A tool's screen in from a chat, and a relic out into one: drafted in <a href=\"#mcp\">MCP Apps</a>."])}</div></div></section>`;
 
 P.license = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>License and governance</h1><p class="lede">The text, the schemas and the examples are under the MIT License, for any product, open or closed. The reference packages follow as they ship.</p></div><div class="th-art">${DRAW.marker()}</div></div></section>
   <section class="band"><div class="wrap two"><div><h2>MIT License</h2>${tbl(["You", "What"], [["Can", "Read, change, ship and sell it, in open or closed products"], ["Keep", "The LICENSE file, with a copy of the text, the schemas or the examples"], ["Don't need", "An account, a fee or a permission"], ["Get", "It as it is, with no warranty"]])}<p class="muted">The whole text is <code>LICENSE</code> in the repository. A product that only reads and writes relics copies none of this, and keeps nothing.</p></div>
-  <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test. Until then it's a draft, as Quiz, Motion and <a href=\"#mcp\">MCP Apps</a> are, and can change in any release.", "agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
-  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, and a screen kept from a chat"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
+  <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test. Until then it's a draft, as Quiz, Motion, Design system and <a href=\"#mcp\">MCP Apps</a> are, and can change in any release.", "agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
+  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, a page that follows a design system, and a screen kept from a chat"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>scripts/tokens-css.mjs</code>", "Writes a design system's tokens.css from its tokens.json"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
 
 /* ---------- routing ---------- */
 function route() {
