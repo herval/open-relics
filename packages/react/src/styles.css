@@ -1,4 +1,8 @@
 @import "./metric.css";
+@import "./readers.css";
+@import "./documents.css";
+@import "./widgets.css";
+.or-reader,
 .or-dashboard,
 .or-quiz,
 .or-chart,
@@ -11,6 +15,7 @@
   font: inherit;
   container-type: inline-size;
 }
+.or-reader *,
 .or-dashboard *,
 .or-quiz *,
 .or-chart *,

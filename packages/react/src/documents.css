@@ -1,0 +1,217 @@
+.or-doc {
+  overflow-wrap: anywhere;
+}
+.or-doc article {
+  max-width: 690px;
+  margin: auto;
+  line-height: 1.7;
+}
+.or-doc[data-width="wide"] article {
+  max-width: 930px;
+}
+.or-doc[data-width="full"] article {
+  max-width: none;
+}
+.or-doc[data-font="serif"] article {
+  font-family: Georgia, serif;
+}
+.or-doc[data-font="mono"] article {
+  font-family: ui-monospace, monospace;
+}
+.or-doc article > :first-child {
+  margin-top: 0;
+}
+.or-doc article :is(h1, h2, h3, h4) {
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  margin: 1.2em 0 0.5em;
+}
+.or-doc article h1 {
+  font-size: clamp(27px, 5cqw, 38px);
+}
+.or-doc article h2 {
+  font-size: 1.45em;
+}
+.or-doc article nav {
+  display: grid;
+  gap: 4px;
+}
+.or-doc article img,
+.or-doc article video,
+.or-doc article iframe,
+.or-prose img {
+  max-width: 100%;
+  height: auto;
+}
+.or-doc article blockquote {
+  border-left: 3px solid var(--rule);
+  padding: 5px 18px;
+  margin: 1.2em 0;
+}
+.or-doc article blockquote p {
+  margin: 0;
+}
+.or-doc article blockquote.or-callout,
+.or-ask {
+  padding: 16px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  border-radius: 10px;
+  border: none;
+}
+.or-doc .or-toggle {
+  list-style: none;
+}
+.or-doc .or-toggle summary {
+  cursor: pointer;
+}
+.or-doc .or-toggle summary p {
+  display: inline;
+}
+.or-ask {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.or-chip {
+  display: inline-block;
+  color: #233538;
+  background: #e7eff1;
+  border-radius: 6px;
+  font:
+    550 0.87em/1.45 system-ui,
+    sans-serif;
+  padding: 2px 7px;
+}
+.or-chip + .or-chip {
+  margin-inline-start: 4px;
+}
+:is(.or-reader, .or-panel) :is(a, .or-text-link) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.or-reader .or-text-link {
+  font: inherit;
+  background: transparent;
+  padding: 0;
+  border: 0;
+}
+:is(.or-doc article, .or-prose) table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+  max-width: 100%;
+  margin: 1em 0;
+}
+:is(.or-doc article, .or-prose) :is(td, th) {
+  border: 1px solid var(--rule);
+  text-align: left;
+  padding: 8px 12px;
+  min-width: 80px;
+}
+:is(.or-doc article, .or-prose) th,
+.or-doc article code {
+  background: color-mix(in srgb, var(--accent) 5%, var(--paper));
+}
+:is(.or-doc article, .or-prose, .or-panel) pre {
+  max-width: 100%;
+  overflow: auto;
+  background: color-mix(in srgb, var(--accent) 5%, var(--paper));
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 0.9em;
+  line-height: 1.6;
+}
+.or-doc article pre code {
+  background: none;
+}
+.or-doc article input,
+.or-sheet input,
+.or-list input {
+  accent-color: var(--accent);
+}
+.or-sheet-scroll {
+  width: fit-content;
+  max-width: 100%;
+  overflow: auto;
+  max-height: 64vh;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  background: var(--paper);
+}
+.or-sheet-scroll table {
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.88em;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.or-sheet-scroll :is(th, td) {
+  height: 36px;
+  border-inline-end: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 0;
+}
+.or-sheet-scroll tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.or-sheet-scroll tr > :last-child {
+  border-inline-end: 0;
+}
+.or-sheet-scroll thead th,
+.or-sheet-scroll tbody th:first-child {
+  font-size: 0.9em;
+  color: var(--soft);
+  font-weight: 500;
+  text-align: center;
+  background: color-mix(in srgb, var(--accent) 6%, var(--paper));
+}
+.or-sheet-scroll tbody th {
+  text-align: left;
+}
+.or-sheet-scroll td[data-number="true"] {
+  text-align: end;
+}
+.or-sheet-scroll [data-selected="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.or-cell {
+  height: 35px;
+  line-height: 35px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 10px;
+  cursor: cell;
+}
+.or-cell input {
+  vertical-align: middle;
+}
+.or-cell .or-fx {
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  font-weight: 650;
+  color: var(--accent);
+}
+.or-cell .or-error {
+  color: var(--or-negative, #b32928);
+}
+.or-formula {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+  font:
+    14px/1.4 ui-monospace,
+    monospace;
+}
+.or-sheet-scroll + .or-tools {
+  margin-top: 12px;
+}

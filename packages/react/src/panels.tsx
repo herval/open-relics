@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { field, record, scalar, type Panel } from "./data.js";
 import { Metric } from "./metric.js";
-import type { PanelData } from "./registry.js";
+import type { PanelData, Files, Host } from "./registry.js";
+import { Plot, threshold } from "./plot.js";
+import { Widget } from "./widgets.js";
 
 const numbers = (list: unknown) =>
   Array.isArray(list) ? list.map((v) => (typeof v === "number" && Number.isFinite(v) ? v : null)) : [];
@@ -30,7 +32,7 @@ function tone(change: unknown, good: unknown) {
   return amount > 0 === (good === "up") ? "positive" : "negative";
 }
 
-export function BarChart({ data }: { data: PanelData }) {
+export function BarChart({ data, panel }: { data: PanelData; panel?: Panel }) {
   const [hover, setHover] = useState<number | null>(null);
   const series = Array.isArray(data.series)
     ? data.series.filter(record).map((s) => ({
@@ -41,6 +43,13 @@ export function BarChart({ data }: { data: PanelData }) {
   const labels = Array.isArray(data.x) ? data.x : [];
   const values = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
   if (!values.length || !labels.length) return <p>No chart data.</p>;
+  const target =
+    record(data.target) && typeof data.target.value === "number" && Number.isFinite(data.target.value)
+      ? data.target.value
+      : undefined;
+  if (target !== undefined) values.push(target);
+  const markers = Array.isArray(data.markers) ? data.markers.filter(record) : [];
+  const labelWidth = Math.max(4, ...labels.map((v) => (scalar(v) ? Math.min(15, String(v).length + 1) : 0)));
   const low = Math.min(0, ...values);
   const high = Math.max(0, ...values);
   const span = high - low || 1;
@@ -57,51 +66,64 @@ export function BarChart({ data }: { data: PanelData }) {
           </span>
         ))}
       </div>
-      <div className="or-plot">
-        {ticks.map((n) => (
-          <div key={n} className="or-guide" style={{ bottom: ((n - low) / span) * 100 + "%" }}>
-            <span>{n}</span>
-          </div>
-        ))}
-        {labels.map((x, i) => {
-          const name = scalar(x) ? x : "";
-          const display = series.map((s) => (s.values[i] == null ? "—" : String(s.values[i]) + unit));
-          const spoken = series.map((s, j) => s.name + " " + display[j]).join(", ");
-          return (
-            <button
-              type="button"
-              className="or-bars"
-              key={i}
-              aria-label={name + ", " + spoken}
-              onPointerEnter={() => setHover(i)}
-              onPointerLeave={() => setHover(null)}
-              onFocus={() => setHover(i)}
-              onBlur={() => setHover(null)}
-              onClick={() => setHover(i)}
-            >
-              {series.map((s, j) => {
-                const percent = ((s.values[i] ?? 0) / span) * 100;
-                return (
-                  <i
-                    key={j}
-                    data-series={j}
-                    style={{ height: Math.abs(percent) + "%", bottom: zero + Math.min(0, percent) + "%" }}
-                  />
-                );
-              })}
-              <span className="or-day">{name}</span>
-              {hover === i && (
-                <span aria-hidden="true" className="or-tooltip">
-                  {series.map((s, j) => (
-                    <span key={j}>
-                      {s.name} <b>{display[j]}</b>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="or-bars-scroll">
+        <div className="or-plot" style={{ minWidth: labelWidth * labels.length + "ch" }}>
+          {ticks.map((n) => (
+            <div key={n} className="or-guide" style={{ bottom: ((n - low) / span) * 100 + "%" }}>
+              <span>{n}</span>
+            </div>
+          ))}
+          {target !== undefined && (
+            <div className="or-target" style={{ bottom: ((target - low) / span) * 100 + "%" }}>
+              <span>
+                {record(data.target) && scalar(data.target.label) && data.target.label} {target}
+                {unit}
+              </span>
+            </div>
+          )}
+          {labels.map((x, i) => {
+            const name = scalar(x) ? x : "";
+            const marker = markers.find((m) => String(m.x) === String(name));
+            const display = series.map((s) => (s.values[i] == null ? "—" : String(s.values[i]) + unit));
+            const spoken = series.map((s, j) => s.name + " " + display[j]).join(", ");
+            return (
+              <button
+                type="button"
+                className="or-bars"
+                key={i}
+                aria-label={name + ", " + spoken}
+                onPointerEnter={() => setHover(i)}
+                onPointerLeave={() => setHover(null)}
+                onFocus={() => setHover(i)}
+                onBlur={() => setHover(null)}
+                onClick={() => setHover(i)}
+              >
+                {series.map((s, j) => {
+                  const percent = ((s.values[i] ?? 0) / span) * 100;
+                  return (
+                    <i
+                      key={j}
+                      data-series={j}
+                      data-status={panel && threshold(panel, data, s.values[i])}
+                      style={{ height: Math.abs(percent) + "%", bottom: zero + Math.min(0, percent) + "%" }}
+                    />
+                  );
+                })}
+                <span className="or-day">{name}</span>
+                {marker && <span className="or-marker">{scalar(marker.label) ? marker.label : "•"}</span>}
+                {hover === i && (
+                  <span aria-hidden="true" className="or-tooltip">
+                    {series.map((s, j) => (
+                      <span key={j}>
+                        {s.name} <b>{display[j]}</b>
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -180,7 +202,8 @@ export function Table({ data }: { data: PanelData }) {
   );
 }
 
-export function PanelBody({ panel, data }: { panel: Panel; data: PanelData }) {
+export function PanelBody({ panel, data, files, host }: { panel: Panel; data: PanelData; files: Files; host?: Host }) {
+  const status = data.status ?? threshold(panel, data, data.value);
   switch (panel.type) {
     case "metric":
       return (
@@ -190,15 +213,15 @@ export function PanelBody({ panel, data }: { panel: Panel; data: PanelData }) {
           change={scalar(data.change) ? data.change : undefined}
           tone={tone(data.change, data.good)}
           comparison={scalar(data.vs) ? data.vs : undefined}
-          extra={data.status ? <Status value={data.status} /> : undefined}
+          extra={status ? <Status value={status} /> : undefined}
           series={numbers(data.series)}
         />
       );
     case "chart":
-      if ((data.kind ?? panel.shape?.kind) === "bar") return <BarChart data={data} />;
-      break;
+      if ((data.kind ?? panel.shape?.kind) === "bar") return <BarChart data={data} panel={panel} />;
+      return <Plot panel={panel} data={data} />;
     case "table":
       return <Table data={data} />;
   }
-  return <p>Unsupported panel · {panel.type}</p>;
+  return <Widget panel={panel} data={data} files={files} host={host} />;
 }

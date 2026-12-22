@@ -24,6 +24,9 @@ export type Panel = {
   dataset?: string;
   shape?: PanelData;
   query?: PanelData;
+  stack?: string | null;
+  markers?: PanelData;
+  thresholds?: { warn?: number; bad?: number };
 };
 export type Grid = {
   layout?: "grid";
@@ -35,7 +38,27 @@ export type Grid = {
 
 // These checks complement schema validation, notably for references between panels and datasets.
 export function readGrid(text: string): Grid {
-  const model = JSON.parse(text);
+  return grid(JSON.parse(text));
+}
+export type HtmlDashboard = {
+  layout?: "html";
+  datasets: Record<string, unknown>;
+  params?: Params;
+  title?: string;
+  panels?: never;
+};
+export function readDashboard(source: string): Grid | HtmlDashboard {
+  const raw: unknown = JSON.parse(source);
+  if (
+    record(raw) &&
+    record(raw.datasets) &&
+    (raw.layout === "html" || (raw.layout === undefined && raw.panels === undefined))
+  ) {
+    return raw as HtmlDashboard;
+  }
+  return grid(raw);
+}
+function grid(model: unknown): Grid {
   if (
     !record(model) ||
     (model.layout !== undefined && model.layout !== "grid") ||

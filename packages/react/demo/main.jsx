@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { RelicView, dashboard, quiz } from "@open-relics/react";
+import { RelicView, officialReaders, quiz } from "@open-relics/react";
 import "@open-relics/react/styles.css";
-import grid from "../../../examples/dashboard-grid/dashboard.json";
-import study from "../../../examples/quiz/quiz.json";
+import { demoFrame, examples } from "./frames.jsx";
 
-const readers = [dashboard, quiz];
-const files = { dashboard: { "dashboard.json": JSON.stringify(grid) }, quiz: { "quiz.json": JSON.stringify(study) } };
+const readers = [...officialReaders, quiz];
+const titles = {
+  "dashboard-grid": ["Dashboard", "API health"],
+  "dashboard-html": ["HTML dashboard", ""],
+  canvas: ["Canvas", "Checkout redesign"],
+  slides: ["Slides", "Q3 plan"],
+  sheet: ["Sheet", "Project budget"],
+  whiteboard: ["Whiteboard", "Checkout flow"],
+  doc: ["Doc", ""],
+  page: ["Page", ""],
+  quiz: ["Quiz", "Open Relics in five questions"],
+};
 const rows = new Map();
 const byService = {
   api: [19, 28, 21, 32, 16, 7],
@@ -30,23 +39,34 @@ const host = {
 };
 
 function Demo() {
-  const [active, select] = useState("dashboard");
+  const [active, select] = useState("dashboard-grid");
+  const [draft, setDraft] = useState("");
+  const frame = active === "page" || active === "dashboard-html";
+  const [, title] = titles[active];
   return (
     <>
       <header>
         <strong>Open Relics</strong>
         <nav aria-label="Examples">
-          <button aria-pressed={active === "dashboard"} onClick={() => select("dashboard")}>
-            Dashboard
-          </button>
-          <button aria-pressed={active === "quiz"} onClick={() => select("quiz")}>
-            Quiz
-          </button>
+          {Object.entries(titles).map(([name, [label]]) => (
+            <button key={name} aria-pressed={active === name} onClick={() => select(name)}>
+              {label}
+            </button>
+          ))}
         </nav>
       </header>
-      <h1>{active === "dashboard" ? grid.title : study.title}</h1>
-      <RelicView files={files[active]} readers={readers} host={host} />
-      <footer>{active === "dashboard" ? "Sample data" : "Draft format · Progress clears on reload"}</footer>
+      {title && <h1>{title}</h1>}
+      <div className="example" data-example={active}>
+        <RelicView
+          files={examples[active]}
+          readers={readers}
+          host={{ ...host, scope: active, renderFrame: frame ? demoFrame : undefined, draftMessage: setDraft }}
+        />
+        {active === "doc" && draft && (
+          <textarea aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        )}
+      </div>
+      <footer>{active === "quiz" ? "Draft format · Progress clears on reload" : "Sample data"}</footer>
     </>
   );
 }

@@ -1,0 +1,178 @@
+import { createElement, Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { DomUtils, parseDocument } from "htmlparser2";
+import { asset, Link, resolvePath } from "./files.js";
+import type { Files, Host } from "./registry.js";
+import { safeCss } from "./style.js";
+
+export type Node = ReturnType<typeof parseDocument>["children"][number];
+export type Tag = Extract<Node, { attribs: Record<string, string> }>;
+export const isTag = (node: Node): node is Tag => "attribs" in node;
+export const parseHtml = (html: string) => parseDocument(html).children;
+export const contents = (tag: Tag) => DomUtils.textContent(tag);
+export const inner = (tag: Tag) => DomUtils.getInnerHTML(tag);
+export function tags(nodes: Node[], match: (tag: Tag) => boolean) {
+  return DomUtils.findAll(match, nodes);
+}
+
+const common = new Set(
+  "article section main header footer nav div span h1 h2 h3 h4 h5 h6 p b i em strong del s u mark small sub sup br hr wbr pre code kbd samp blockquote time abbr dl dt dd ol ul li table thead tbody tfoot tr th td colgroup col caption details summary figure figcaption address aside bdi bdo q cite".split(
+    " ",
+  ),
+);
+const dropped = new Set([
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "noscript",
+  "template",
+  "head",
+  "base",
+  "meta",
+  "title",
+  "form",
+  "audio",
+  "video",
+  "textarea",
+  "select",
+  "link",
+  "style",
+]);
+const vectors = new Set("svg g path circle ellipse rect line polyline polygon text tspan".split(" "));
+const svgProps = new Set(
+  "x y width height r rx ry cx cy x1 y1 x2 y2 points d fill stroke opacity transform".split(" "),
+);
+
+type HtmlOptions = {
+  files: Files;
+  host?: Host;
+  from?: string;
+  navigate?: (path: string) => void;
+  markdown?: boolean;
+  css?: string;
+  transform?: (tag: Tag, children: ReactNode, props: Record<string, unknown>) => ReactNode | undefined;
+};
+
+// Parse inert data, then construct React elements from a positive list. No
+// package-supplied event handlers, action URLs, raw HTML or executable tags.
+export function project(nodes: Node[], options: HtmlOptions) {
+  const { host, files, navigate, from, markdown } = options;
+  let styles = "";
+  let serial = 0;
+  if (!markdown) {
+    styles = safeCss(options.css ?? "", options);
+    for (const tag of tags(nodes, (t) => t.name === "style" || t.name === "link")) {
+      if (tag.name === "style") styles += safeCss(contents(tag), options);
+      else if (tag.attribs.rel === "stylesheet") {
+        const path = resolvePath(tag.attribs.href ?? "", from);
+        if (path && Object.hasOwn(files, path)) styles += safeCss(files[path], { ...options, from: path });
+      }
+    }
+  }
+  function render(node: Node, depth: number, inSvg = false): ReactNode {
+    if (depth > 100) return null;
+    if (node.type === "text") return node.data;
+    if (!isTag(node)) return null;
+    const { name, attribs: a } = node;
+    if (dropped.has(name)) return null;
+    const svg = !markdown && (inSvg || name === "svg");
+    const props: Record<string, unknown> = {};
+    if (!markdown) {
+      if (a.class) props.className = a.class;
+      if (a.id) props.id = a.id;
+      if (a.style) {
+        const rules = safeCss(a.style, options, true);
+        if (rules) {
+          const id = String(serial++);
+          props["data-or-node"] = id;
+          styles += '[data-or-node="' + id + '"]{' + rules + "}";
+        }
+      }
+    }
+    if (a.title) props.title = a.title;
+    if (a.alt) props.alt = a.alt;
+    if (a["aria-label"]) props["aria-label"] = a["aria-label"];
+    if (a.dir && ["ltr", "rtl", "auto"].includes(a.dir)) props.dir = a.dir;
+    if (name === "ol" && /^-?\d+$/.test(a.start)) props.start = Number(a.start);
+    if (name === "td" || name === "th") {
+      if (/^\d{1,3}$/.test(a.colspan)) props.colSpan = Number(a.colspan);
+      if (/^\d{1,3}$/.test(a.rowspan)) props.rowSpan = Number(a.rowspan);
+    }
+    const children = node.children.map((child, i) => <Fragment key={i}>{render(child, depth + 1, svg)}</Fragment>);
+    const replacement = options.transform?.(node, children, props);
+    if (replacement !== undefined) return replacement;
+    if (name === "body")
+      return (
+        <div {...props} className={"or-body " + (a.class ?? "")}>
+          {children}
+        </div>
+      );
+    if (svg) {
+      if (!vectors.has(name)) return null;
+      for (const [key, value] of Object.entries(a)) {
+        if (svgProps.has(key) && /^[A-Za-z0-9 #.,%+\-()]+$/.test(value) && !/url\s*\(/i.test(value)) props[key] = value;
+      }
+      if (a.viewbox) props.viewBox = a.viewbox;
+      if (a["stroke-width"]) props.strokeWidth = Number(a["stroke-width"]) || 1;
+      return createElement(name, props, children);
+    }
+    if (name === "img") {
+      const src = asset(a.src ?? "", files, host, from);
+      if (!src) return <span>{a.alt}</span>;
+      return <img {...props} src={src} alt={a.alt ?? ""} />;
+    }
+    if (name === "a")
+      return (
+        <Link href={a.href ?? ""} navigate={navigate} from={from} files={files} host={host}>
+          {children}
+        </Link>
+      );
+    if (name === "button" && !markdown)
+      return (
+        <button type="button" disabled {...props}>
+          {children}
+        </button>
+      );
+    if (name === "input" && !markdown) return <input disabled placeholder={a.placeholder} aria-label={a.placeholder} />;
+    if (common.has(name))
+      return createElement(name, props, ["br", "hr", "wbr", "col"].includes(name) ? undefined : children);
+    return children;
+  }
+  const body = nodes.map((node, i) => <Fragment key={i}>{render(node, 0)}</Fragment>);
+  return { body, styles };
+}
+
+const subscribe = () => () => {};
+export function Shadow({ children, css }: { children: ReactNode; css: string }) {
+  // Keep SSR markup available for indexing, but mount interactive children only
+  // once in the browser, after the shadow root exists.
+  const server = useSyncExternalStore(
+    subscribe,
+    () => false,
+    () => true,
+  );
+  const ref = useRef<HTMLDivElement>(null);
+  const [root, setRoot] = useState<ShadowRoot | null>(null);
+  useEffect(() => {
+    const element = ref.current!;
+    setRoot(element.shadowRoot ?? element.attachShadow({ mode: "open" }));
+  }, []);
+  return (
+    <div className="or-shadow" ref={ref}>
+      {root ? (
+        createPortal(
+          <>
+            <style>
+              {":host{display:block;contain:layout paint} img,video{max-width:100%} *{box-sizing:border-box}" + css}
+            </style>
+            {children}
+          </>,
+          root,
+        )
+      ) : server ? (
+        <div hidden>{children}</div>
+      ) : null}
+    </div>
+  );
+}

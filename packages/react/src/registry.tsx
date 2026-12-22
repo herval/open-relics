@@ -6,9 +6,18 @@ export type Files = Readonly<Record<string, string>>;
 export type Param = string | number | boolean | null | readonly (string | number | boolean)[];
 export type Params = Readonly<Record<string, Param>>;
 export type PanelData = Readonly<Record<string, unknown>>;
+export type Rows = Readonly<Record<string, unknown>>;
+export type Frame = { files: Files; title: string } & (
+  | { kind: "page" | "dashboard"; path: "index.html" }
+  | { kind: "canvas"; path: string; navigate: (path: string) => void }
+  | { kind: "embed"; html: string; path: string }
+  | { kind: "live"; path: string; html: string; css?: string; js?: string; data?: unknown; height?: number }
+);
 
 export interface QueryRequest {
   datasetIds: readonly string[];
+  /** Inline and marker queries are resolved by panel ID by the host. */
+  panelIds?: readonly string[];
   params: Params;
   signal: AbortSignal;
 }
@@ -23,6 +32,19 @@ export interface Host {
   writeRow?: (path: string, row: unknown) => void;
   /** Only the host can opt in to rendering HTML, in its own sandbox. */
   renderPage?: (files: Files) => ReactNode;
+  /** Authoritative, viewer-filtered snapshot. An empty object means no rows. */
+  rows?: Rows;
+  /** A URL for one authorized package asset, typically a blob URL. */
+  assetUrl?: (path: string) => string | undefined;
+  /** Return undefined for the static fallback, or null to suppress a frame. */
+  renderFrame?: (frame: Frame) => ReactNode;
+  /** Opening a link or drafting a question always requires a user gesture. */
+  openLink?: (url: string) => void;
+  draftMessage?: (text: string) => void;
+  renderBlock?: (kind: "math" | "mermaid" | "inlineMath", source: string) => ReactNode;
+  /** Optional address-bar integration for a grid's current filters. */
+  params?: Params;
+  onParamsChange?: (params: Params) => void;
 }
 
 export interface Reader {
@@ -66,15 +88,17 @@ const stable = ["canvas.json", "deck.json", "sheet.json", "board.json", "dashboa
 export function selectMarker(files: Files, readers: readonly Reader[]) {
   const has = (name: string) => Object.hasOwn(files, name);
   return (
-    stable.find(has) ?? readers.find((r) => has(r.marker))?.marker ?? (has("index.html") ? "index.html" : undefined)
+    stable.find(has) ??
+    readers.find((r) => r.marker !== "index.html" && has(r.marker))?.marker ??
+    (has("index.html") ? "index.html" : undefined)
   );
 }
 
-export function RelicView({ files, readers, host }: { files: Files; readers: readonly Reader[]; host?: Host }) {
+export function RegisteredView({ files, readers, host }: { files: Files; readers: readonly Reader[]; host?: Host }) {
   const marker = selectMarker(files, readers);
-  if (marker === "index.html" && host?.renderPage)
-    return <Fragment key={host.scope}>{host.renderPage(files)}</Fragment>;
   const reader = readers.find((r) => r.marker === marker);
+  if (!reader && marker === "index.html" && host?.renderPage)
+    return <Fragment key={host.scope}>{host.renderPage(files)}</Fragment>;
   if (!reader) return <p role="status">{marker ? "No reader for " + marker + "." : "No supported marker file."}</p>;
   const View = reader.Component;
   return <View key={host?.scope} files={files} host={host} />;

@@ -1,7 +1,7 @@
 {
   "name": "@open-relics/react",
   "version": "0.0.0",
-  "description": "React views for Open Relics dashboard grids and opt-in draft quizzes.",
+  "description": "React readers for all seven Open Relics 1.0 types and opt-in draft quizzes.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,8 +11,7 @@
   "type": "module",
   "files": [
     "dist",
-    "src/styles.css",
-    "src/metric.css",
+    "src/*.css",
     "src/styles.d.ts"
   ],
   "exports": {
@@ -29,11 +28,17 @@
     "**/*.css"
   ],
   "peerDependencies": {
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@types/css-tree": "^2.3.11",
+    "@types/markdown-it": "^14.2.0",
+    "@types/markdown-it-footnote": "^3.0.4",
     "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "playwright-core": "1.58.2",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "typescript": "^5.9.3"
@@ -41,7 +46,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('../../LICENSE','dist/LICENSE')\"",
     "prepack": "npm run build",
-    "demo": "npm run build && esbuild demo/main.jsx --bundle --outdir=demo/build --minify --jsx=automatic",
+    "demo": "npm run build && node demo/build.mjs",
+    "test:browser": "npm run demo && node test/browser.mjs",
     "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "css-tree": "^3.2.1",
+    "htmlparser2": "10.0.0",
+    "markdown-it": "^14.3.4",
+    "markdown-it-footnote": "^4.1.0"
   }
 }
