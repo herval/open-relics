@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Validates Open Relics packages: the marker file against its schema, the manifest, rows.json, comments.json,
 // and what a schema alone can't say (the files a marker names are there, a deck's slides are one <section> each, a
-// query's $names have rules, a design system's tokens.css says what its tokens do, the package's paths and size).
+// query's $names have rules, a design system's tokens.css says what its tokens do and its AGENTS.md what it has, the package's paths and size).
 //
 //   node scripts/validate.mjs                 every folder under examples/
 //   node scripts/validate.mjs path/to/pkg …   those packages
@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { agentsMdOf, isWritten } from "./agents-md.mjs";
 import { cssSays, tokensCss } from "./tokens-css.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -101,6 +102,13 @@ function validate(dir) {
   let manifest;
   for (const m of ["relic.json", "agentbook.json"]) if (has(m)) manifest ??= against(m, "relic.schema.json");
 
+  // Draft: AGENTS.md, for a design system and for what follows one. One that a script wrote says what the package has now.
+  const agentsIn = () => {
+    if (!has("AGENTS.md") || problems.length) return;
+    const due = agentsMdOf(files, (p) => (has(p) ? json(p) : undefined)), at = manifest?.design?.files;
+    if (isWritten(text("AGENTS.md"))) { if (due !== null && text("AGENTS.md") !== due) problems.push("AGENTS.md is out of step with the package: node scripts/agents-md.mjs writes it again"); }
+    else if (type !== "design-system" && at && !text("AGENTS.md").includes(at)) problems.push(`AGENTS.md doesn't name ${at}, which the package follows`);
+  };
   // Draft: a design system's tokens, at the package's top or in the copy a relic follows. tokens.css says what they do.
   const tokensIn = (at, marker) => {
     const from = (p) => `${at}${p}`, css = from("tokens.css");
@@ -312,6 +320,7 @@ function validate(dir) {
     for (const g of d?.groups || []) if (!folders.has(g)) problems.push(`design-system.json names the group ${g}, with nothing in assets/${g}/`);
   }
 
+  agentsIn();
   return { type, files: files.length, problems };
 }
 

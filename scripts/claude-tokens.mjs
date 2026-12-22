@@ -2,8 +2,8 @@
 // The tokens of a claude.ai Design System (its tokens.json) as the W3C format's files, for the Design system draft.
 //
 //   node scripts/claude-tokens.mjs path/to/system     reads tokens.json; writes design.tokens.json, design.resolver.json
-//                                                     where there are two themes or more, and tokens.css; and puts the
-//                                                     fonts in design-system.json
+//                                                     where there are two themes or more, tokens.css and AGENTS.md;
+//                                                     and puts the fonts in design-system.json
 //
 // Every name in CSS stays as claude.ai writes it (--ink, .title), so its previews draw as they did.
 // fromClaude(tokens) gives { tokens, resolver, fonts, left }: left names what the format has no way to say.
@@ -11,6 +11,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { writeAgentsMd } from "./agents-md.mjs";
 import { tokensCss } from "./tokens-css.mjs";
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -110,5 +111,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (resolver) write("design.resolver.json", resolver);
   if (marker.title && fonts.length) write("design-system.json", { ...marker, fonts });
   write("tokens.css", css);
+  if (writeAgentsMd(dir)?.kept) console.error("AGENTS.md was written by hand, so it stays");
   for (const l of [...left, ...problems]) console.error(l);
 }

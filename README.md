@@ -46,6 +46,8 @@ Three types that aren't part of 1.0. Their fields can change in any release, and
 
 A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
 
+Codex and other coding agents read an [`AGENTS.md`](https://agents.md) by themselves, so a system carries one that points at its rules, values and components, and a relic that follows a system has one that points at its copy. `node scripts/agents-md.mjs path/to/package` writes either.
+
 ### MCP Apps (draft)
 
 Also outside 1.0: how a screen that an MCP tool shows in a chat ([MCP Apps](https://github.com/modelcontextprotocol/ext-apps), 2026-01-26) is kept as a relic, and how a relic is shown in a chat.
