@@ -1,0 +1,223 @@
+@import "./metric.css";
+@import "./widgets.css";
+@import "./chart.css";
+.or-reader,
+.or-dashboard,
+.or-quiz,
+.or-chart,
+.or-scroll {
+  --accent: var(--or-accent, #146657);
+  --soft: var(--or-muted, #596764);
+  --rule: var(--or-border, #d8ddd9);
+  --paper: var(--or-card, #fff);
+  color: var(--or-text, #1f302e);
+  font: inherit;
+  container-type: inline-size;
+}
+.or-reader *,
+.or-dashboard *,
+.or-quiz *,
+.or-chart *,
+.or-scroll * {
+  box-sizing: border-box;
+}
+.or-dashboard :is(h3, p),
+.or-quiz :is(h3, p) {
+  margin: 0;
+}
+:where(.or-dashboard, .or-quiz, .or-chart, .or-scroll) button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+:is(.or-dashboard, .or-quiz, .or-chart, .or-scroll) :is(button, input):focus-visible {
+  outline: 3px solid #3579c9;
+  outline-offset: 2px;
+}
+.or-filter,
+.or-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.or-filter {
+  --accent: var(--or-accent, #146657);
+  --paper: var(--or-card, #fff);
+  --rule: var(--or-border, #d8ddd9);
+  margin-bottom: 16px;
+}
+.or-filter button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  font-size: 0.87em;
+  font-weight: 560;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 8px 15px;
+  border-radius: 99px;
+  min-height: 38px;
+}
+.or-filter [aria-pressed="true"],
+.or-quiz .or-next {
+  background: var(--or-action, var(--accent));
+  color: var(--or-on-action, white);
+  border-color: transparent;
+}
+.or-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+}
+.or-panel,
+.or-quiz {
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  min-width: 0;
+  background: var(--paper);
+  padding: 20px 22px;
+  box-shadow: 0 2px 3px #14292504;
+  overflow-wrap: anywhere;
+}
+.or-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--or-negative, #913807);
+}
+.or-state button {
+  font-weight: 650;
+  text-decoration: underline;
+}
+.or-panel {
+  grid-column: span var(--span);
+}
+.or-panel h3 + :is(.or-state, p) {
+  margin-top: 10px;
+}
+.or-panel h3 {
+  font-size: 1em;
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.or-panel .or-figure {
+  margin: 0.16em 0 0.04em;
+}
+.or-panel .or-spark {
+  color: var(--accent);
+  height: 2.05em;
+  margin-top: 0.8em;
+}
+.or-chart {
+  font-size: 0.8em;
+}
+.or-panel h3 + .or-chart {
+  margin-top: 10px;
+}
+.or-scroll {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+.or-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.or-scroll th,
+.or-scroll td {
+  padding: 9px 0;
+  text-align: start;
+  overflow-wrap: break-word;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 68%, transparent);
+}
+.or-scroll th, .or-scroll td { max-width: max(16em, 45cqi); }
+.or-scroll :is(th, td)[data-numeric] { text-align: end; font-variant-numeric: tabular-nums; }
+.or-scroll td[data-bar] {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent) var(--or-bar), transparent var(--or-bar));
+}
+.or-scroll :is(td, th):not(:last-child) { padding-inline-end: 12px; }
+.or-scroll meter { max-width: 80px; accent-color: var(--accent); }
+.or-scroll tr:last-child td {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.or-scroll th {
+  font-weight: 550;
+  color: var(--soft);
+  font-size: 0.93em;
+  padding: 0;
+}
+.or-scroll th button {
+  min-height: 38px;
+  overflow-wrap: inherit;
+  text-align: inherit;
+  width: 100%;
+}
+.or-scroll th span {
+  margin-left: 3px;
+  color: var(--accent);
+}
+.or-scroll tbody tr:hover {
+  background: #24786608;
+}
+@container (max-width:590px) {
+  .or-grid {
+    gap: 8px;
+  }
+  .or-panel {
+    grid-column: span 12;
+    padding: 15px;
+  }
+  .or-panel[data-type="metric"] {
+    --or-number-size: 1.8em;
+  }
+  .or-panel[data-type="metric"]:has(+ [data-type="metric"]),
+  .or-panel[data-type="metric"] + [data-type="metric"] {
+    grid-column: span 6;
+  }
+  .or-panel .or-spark {
+    height: 22px;
+  }
+  .or-chart {
+    font-size: 0.77em;
+  }
+  .or-dashboard .or-filter {
+    gap: 5px;
+    margin-bottom: 11px;
+  }
+  .or-dashboard .or-filter button {
+    flex: 1 0 auto;
+    padding: 7px 9px;
+    font-size: 0.84em;
+    min-height: 36px;
+  }
+  .or-panel h3 {
+    font-size: 1em;
+  }
+  .or-scroll table {
+    font-size: 0.82em;
+  }
+  .or-scroll th span {
+    margin-left: 1px;
+  }
+}
+@container (max-width:315px) {
+  .or-panel[data-type="metric"] {
+    --or-number-size: 1.6em;
+  }
+  .or-dashboard .or-filter button {
+    font-size: 0.8em;
+    padding: 6px;
+  }
+  .or-scroll table {
+    font-size: 0.74em;
+  }
+}

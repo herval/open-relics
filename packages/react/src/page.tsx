@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { parseHtml, project, Shadow } from "./html.js";
-import { defineReader, type Files, type Host, type Frame } from "./registry.js";
+import { defineReader, type Files, type Host } from "./registry.js";
 
 export function StaticHtml({
   files,
@@ -45,12 +45,6 @@ export function Page({ files, host, kind = "page" }: { files: Files; host?: Host
       />
     </section>
   );
-}
-
-export function Live({ frame, host }: { frame: Extract<Frame, { kind: "live" | "embed" }>; host?: Host }) {
-  const output = host?.renderFrame?.(frame);
-  if (output === undefined) return <span role="status">Live block unavailable.</span>;
-  return <>{output}</>;
 }
 
 export const page = defineReader({ marker: "index.html", read: (html) => html, View: Page });

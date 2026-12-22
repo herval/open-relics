@@ -5,7 +5,8 @@ import { defineReader, type Files, type Host, type PanelData, type Params } from
 import { Page } from "./page.js";
 import { savedCall, Snapshot } from "./snapshot.js";
 
-const spans = { quarter: 3, third: 4, half: 6, "two-thirds": 8, full: 12 };
+import { DashboardGrid, Filter } from "./layout.js";
+
 const supported = (panel: Panel) =>
   ["chart", "table", "metric", "list", "tasks", "note", "doc", "link", "options", "diagram", "html"].includes(
     panel.type,
@@ -44,7 +45,7 @@ function useReports(model: Grid, params: Params, query: Host["query"]) {
   return { current: result?.request === request ? result : undefined, retry: () => setRetry((n) => n + 1) };
 }
 
-function Filter({
+function GridFilter({
   panel,
   model,
   params,
@@ -63,37 +64,17 @@ function Filter({
     .filter(record);
   const allowed = values.filter((v) => rules.every((r) => !Array.isArray(r.enum) || r.enum.includes(v)));
   const all = data?.kind !== "time" && rules.every((r) => Array.isArray(r.enum) && r.enum.includes(null));
-  const choices = all ? [null, ...allowed] : allowed;
+  const value = params[panel.id];
   return (
-    <div className="or-filter" role="group" aria-label={panel.title || panel.id}>
-      {choices.map((v, i) => (
-        <button type="button" key={i} aria-pressed={(params[panel.id] ?? null) === v} onClick={() => pick(v)}>
-          {v ?? (typeof data?.all === "string" ? data.all : "All")}
-        </button>
-      ))}
-    </div>
+    <Filter label={panel.title || panel.id} values={allowed}
+      value={typeof value === "string" ? value : null}
+      all={all ? (typeof data?.all === "string" ? data.all : "All") : undefined} onChange={pick} />
   );
 }
 
 export function Dashboard({ model, host, files = {} }: { model: Grid | HtmlDashboard; host?: Host; files?: Files }) {
   if (model.layout === "html" || !model.panels) return <Page files={files} host={host} kind="dashboard" />;
   return <GridView model={model} files={files} host={host} />;
-}
-
-function cells(panels: Panel[]) {
-  const groups = new Map<string, Panel[]>();
-  const cells: Panel[][] = [];
-  for (const panel of panels) {
-    if (panel.type === "filter") continue;
-    const group = panel.stack && groups.get(panel.stack);
-    if (group) group.push(panel);
-    else {
-      const list = [panel];
-      cells.push(list);
-      if (panel.stack) groups.set(panel.stack, list);
-    }
-  }
-  return cells;
 }
 
 function GridView({ model, host, files }: { model: Grid; host?: Host; files: Files }) {
@@ -136,7 +117,7 @@ function GridView({ model, host, files }: { model: Grid; host?: Host; files: Fil
       {model.panels
         .filter((p) => p.type === "filter")
         .map((p) => (
-          <Filter
+          <GridFilter
             key={p.id}
             panel={p}
             model={model}
@@ -147,27 +128,15 @@ function GridView({ model, host, files }: { model: Grid; host?: Host; files: Fil
             }}
           />
         ))}
-      <div className="or-grid">
-        {cells(model.panels).map((group) => {
-          const first = group[0];
-          const style = {
-            "--span": spans[first.width ?? (first.type === "metric" ? "quarter" : "half")],
-          } as CSSProperties;
-          const children = group.map((p) => (
-            <section className="or-panel" key={p.id} data-type={p.type} style={style}>
-              {p.title && <h3>{p.title}</h3>}
-              {body(p)}
-            </section>
-          ));
-          return group.length === 1 ? (
-            children
-          ) : (
-            <div key={first.id} className="or-stack" style={style}>
-              {children}
-            </div>
-          );
-        })}
-      </div>
+      <DashboardGrid
+        panels={model.panels.filter((p) => p.type !== "filter")}
+        renderPanel={(p, _stacked, span) => (
+          <section className="or-panel" data-type={p.type} style={{ "--span": span } as CSSProperties}>
+            {p.title && <h3>{p.title}</h3>}
+            {body(p)}
+          </section>
+        )}
+      />
     </div>
   );
 }

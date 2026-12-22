@@ -14,7 +14,15 @@ export { readDashboard, readGrid, savedData } from "./data.js";
 export type { Grid, HtmlDashboard, Panel } from "./data.js";
 export { Metric, Sparkline } from "./metric.js";
 export type { MetricProps } from "./metric.js";
-export { BarChart, Table } from "./panels.js";
+export { Chart, BarChart, type ChartProps } from "./chart.js";
+export { Table, type TableProps, type TableSort } from "./table.js";
+export { StatusBadge } from "./status.js";
+export { Diagram, type DiagramProps, type DiagramLayout } from "./diagram.js";
+export { MetricPanel, PanelBody as DashboardPanel, type DashboardPanelProps } from "./panels.js";
+export { DashboardGrid, Filter, groupPanels, type DashboardGridProps, type FilterProps } from "./layout.js";
+export { TextBlock, HtmlPanel, type TextBlockProps, type HtmlPanelProps } from "./blocks.js";
+export { LinkCard, List, Options, Tasks, TaskList, type ListProps, type OptionsProps,
+  type TaskListProps, type WidgetAction } from "./items.js";
 export { dashboard, Dashboard } from "./dashboard.js";
 export { quiz, Quiz } from "./quiz.js";
 export { grade, isRight, questions, readQuiz } from "./study.js";

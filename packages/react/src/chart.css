@@ -1,0 +1,117 @@
+.or-chart .or-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5em 1.2em;
+  margin: 0.25em 0;
+  color: var(--or-muted, #596764);
+  font-weight: 520;
+  overflow-wrap: anywhere;
+}
+.or-chart .or-legend i {
+  display: inline-block;
+  width: 1.1em;
+  border-top: 3px solid;
+  margin-inline-end: 0.42em;
+  vertical-align: middle;
+}
+.or-chart .or-legend [data-before] {
+  border-top-style: dashed;
+  opacity: 0.75;
+}
+.or-chart-area {
+  position: relative;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.or-chart-area[data-zoom] {
+  touch-action: pan-y;
+}
+.or-chart .or-plot-svg {
+  width: 100%;
+  display: block;
+}
+.or-plot-svg text {
+  fill: var(--or-muted, #596764);
+  font-size: 12px;
+}
+.or-plot-svg .or-chart-end {
+  fill: currentColor;
+  font-weight: 620;
+}
+.or-chart-grid {
+  stroke: var(--or-border, #d8ddd9);
+}
+.or-chart-mark,
+.or-chart-target {
+  color: var(--or-muted, #596764);
+}
+.or-chart-target[data-tone="warn"] {
+  color: var(--or-warning, #b87622);
+}
+.or-chart-target[data-tone="bad"] {
+  color: var(--or-negative, #b32928);
+}
+.or-chart-target path,
+.or-chart-mark path {
+  stroke: currentColor;
+  stroke-dasharray: 4 4;
+}
+.or-chart-mark text,
+.or-chart-target text {
+  fill: currentColor;
+  paint-order: stroke;
+  stroke: var(--or-card, #fff);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.or-chart .or-chart-nav button {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  cursor: crosshair;
+}
+.or-chart .or-chart-nav button:focus-visible {
+  outline: 2px solid var(--or-accent, #146657);
+  outline-offset: 1px;
+}
+.or-chart-tip {
+  position: absolute;
+  top: 0.5em;
+  display: grid;
+  gap: 0.25em;
+  z-index: 2;
+  width: max-content;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 0.7em 0.85em;
+  border: 1px solid var(--or-border, #d8ddd9);
+  border-radius: 0.65em;
+  background: var(--or-card, #fff);
+  color: var(--or-text, #1f302e);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 12px #1228261c;
+}
+.or-chart-tip span {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.or-chart-tip i {
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 0.2em;
+  flex-shrink: 0;
+}
+.or-chart-tip strong {
+  margin-inline-start: auto;
+  padding-inline-start: 0.5em;
+}
