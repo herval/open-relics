@@ -44,7 +44,7 @@
       "type": "object",
       "required": ["files"],
       "properties": {
-        "files": { "description": "The folder with its copy: tokens.css, and what else the relic uses of tokens.json, README.md, components/ and fonts/.", "type": "string", "pattern": "^ds/[A-Za-z0-9_-]{1,64}$", "examples": ["ds/harbor"] },
+        "files": { "description": "The folder with its copy: tokens.css, and what else the relic uses of design.tokens.json, design.resolver.json, README.md, components/ and fonts/.", "type": "string", "pattern": "^ds/[A-Za-z0-9_-]{1,64}$", "examples": ["ds/harbor"] },
         "title": { "description": "The system's name when it was copied.", "type": "string", "maxLength": 120 },
         "url": { "description": "Where the system is.", "type": "string", "format": "uri", "maxLength": 2000 },
         "version": { "description": "Its version there, when it was copied.", "type": ["string", "integer"] },

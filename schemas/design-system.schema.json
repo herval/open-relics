@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "design-system.schema.json",
   "title": "design-system.json — Design system (draft)",
-  "description": "Marks a package as a design system: what a brand looks like and how its parts are used, to browse and to build on. A draft: not part of 1.0, and its fields can change in any release. The marker names the system and puts its parts in order; the values are in tokens.json, the words in README.md, each component in components/<Name>/, and pictures in assets/<Group>/. Fields it doesn't list, such as those claude.ai writes (v, layout, sections, blobs, docs), are kept. A package should carry an index.html, which a 1.0 reader opens as a page.",
+  "description": "Marks a package as a design system: what a brand looks like and how its parts are used, to browse and to build on. A draft: not part of 1.0, and its fields can change in any release. The marker names the system and puts its parts in order; the values are in design.tokens.json (and design.resolver.json, where there are themes), in the W3C Design Tokens Community Group's format 2025.10; the words in README.md, each component in components/<Name>/, and pictures in assets/<Group>/. Fields it doesn't list, such as those claude.ai writes (v, layout, sections, blobs, docs), are kept. A package should carry an index.html, which a 1.0 reader opens as a page.",
   "type": "object",
   "properties": {
     "title": { "description": "The system's name.", "type": "string", "minLength": 1, "maxLength": 120 },
@@ -31,6 +31,21 @@
               }
             }
           }
+        }
+      }
+    },
+    "fonts": {
+      "description": "The font files the package carries, which the token format has no place for.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": ["family", "file"],
+        "properties": {
+          "family": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^\"\\\\;{}<>()\\n]+$" },
+          "file": { "description": "A woff2, woff, ttf or otf file: fonts/Harbor-Regular.woff2.", "type": "string", "maxLength": 200, "pattern": "\\.([wW][oO][fF][fF]2?|[tToO][tT][fF])$" },
+          "weight": { "description": "One weight, or the two ends of a variable font's: \"300 800\".", "type": ["string", "integer"], "pattern": "^\\d{1,4}( \\d{1,4})?$" },
+          "style": { "enum": ["normal", "italic", "oblique"] }
         }
       }
     },

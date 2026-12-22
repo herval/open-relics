@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Validates Open Relics packages: the marker file against its schema, the manifest, rows.json, comments.json,
 // and what a schema alone can't say (the files a marker names are there, a deck's slides are one <section> each, a
-// query's $names have rules, a design system's tokens.css says what its tokens.json does, the package's paths and size).
+// query's $names have rules, a design system's tokens.css says what its tokens do, the package's paths and size).
 //
 //   node scripts/validate.mjs                 every folder under examples/
 //   node scripts/validate.mjs path/to/pkg …   those packages
@@ -101,22 +101,25 @@ function validate(dir) {
   let manifest;
   for (const m of ["relic.json", "agentbook.json"]) if (has(m)) manifest ??= against(m, "relic.schema.json");
 
-  // Draft: a design system's tokens, at the package's top or in the copy a relic follows. tokens.css says what tokens.json does.
-  const tokensIn = (at, title) => {
-    const from = (p) => `${at}${p}`;
-    const fromTheWeb = (css) => /@import\b|url\(\s*["']?\s*(https?:)?\/\//i.test(css);
-    if (has(from("tokens.css")) && fromTheWeb(text(from("tokens.css")))) problems.push(`${from("tokens.css")} loads from the web: take those files in`);
-    if (!has(from("tokens.json"))) return;
-    const before = problems.length, tokens = against(from("tokens.json"), "tokens.schema.json");
-    if (!tokens || problems.length > before) return;
-    const { css, problems: wrong } = tokensCss(tokens, title);
-    for (const w of wrong) problems.push(`${from("tokens.json")}: ${w}`);
-    for (const f of tokens.type?.fonts || []) if (!has(from(f.file))) problems.push(`${from("tokens.json")} names the font ${f.file}, which isn't in the package`);
-    if (!has(from("tokens.css"))) return problems.push(`${from("tokens.json")} has no tokens.css beside it: node scripts/tokens-css.mjs writes one`);
-    const said = cssSays(text(from("tokens.css"))), due = cssSays(css);
-    const off = Object.keys(due).filter((k) => said[k] !== due[k]);
-    for (const k of off.slice(0, 5)) problems.push(`${from("tokens.css")} ${said[k] === undefined ? `lacks ${k}` : `says ${k} is ${said[k]}`}; tokens.json says ${due[k]}`);
-    if (off.length > 5) problems.push(`${from("tokens.css")}: ${off.length - 5} more differ from tokens.json`);
+  // Draft: a design system's tokens, at the package's top or in the copy a relic follows. tokens.css says what they do.
+  const tokensIn = (at, marker) => {
+    const from = (p) => `${at}${p}`, css = from("tokens.css");
+    if (has(css) && /@import\b|url\(\s*["']?\s*(https?:)?\/\//i.test(text(css))) problems.push(`${css} loads from the web: take those files in`);
+    for (const f of marker?.fonts || []) if (typeof f?.file === "string" && !has(from(f.file))) problems.push(`design-system.json names the font ${f.file}, which isn't in the package`);
+    if (!has(from("design.tokens.json"))) {
+      if (has(from("design.resolver.json"))) problems.push(`${from("design.resolver.json")} has no design.tokens.json beside it`);
+      return;
+    }
+    const before = problems.length, tokens = json(from("design.tokens.json")), resolver = has(from("design.resolver.json")) ? json(from("design.resolver.json")) : null;
+    if (problems.length > before) return;
+    const made = tokensCss({ tokens, resolver, read: (p) => (has(from(p)) ? json(from(p)) : undefined), fonts: marker?.fonts });
+    for (const w of made.problems) problems.push(`${at}${w}`);
+    if (made.problems.length) return;
+    if (!has(css)) return problems.push(`${from("design.tokens.json")} has no tokens.css beside it: node scripts/tokens-css.mjs writes one`);
+    const said = cssSays(text(css)), due = cssSays(made.css);
+    const off = Object.keys(due).filter((k) => said[k] !== due[k] && !(at && k.startsWith("@font-face")));
+    for (const k of off.slice(0, 5)) problems.push(`${css} ${said[k] === undefined ? `lacks ${k}` : `says ${k} is ${said[k]}`}; the tokens say ${due[k]}`);
+    if (off.length > 5) problems.push(`${css}: ${off.length - 5} more differ from the tokens`);
   };
   if (typeof manifest?.design?.files === "string" && /^ds\/[A-Za-z0-9_-]{1,64}$/.test(manifest.design.files)) {
     const at = manifest.design.files;
@@ -124,7 +127,7 @@ function validate(dir) {
     if (!files.some((f) => f.startsWith(`${at}/`))) problems.push(`relic.json's design names ${at}, which isn't in the package`);
     else {
       if (!has(`${at}/tokens.css`)) problems.push(`relic.json's design names ${at}, with no ${at}/tokens.css`);
-      tokensIn(`${at}/`, manifest.design.title);
+      tokensIn(`${at}/`);
     }
   }
   if (has("comments.json")) against("comments.json", "comments.schema.json");
@@ -283,8 +286,9 @@ function validate(dir) {
 
   if (type === "design-system") {
     const d = against("design-system.json", "design-system.schema.json");
-    if (!has("tokens.json") && !has("README.md")) problems.push("a design system has a tokens.json, a README.md or both");
-    tokensIn("", d?.title);
+    if (!has("design.tokens.json") && !has("README.md")) problems.push("a design system has a design.tokens.json, a README.md or both");
+    if (!has("design.tokens.json") && has("tokens.json")) problems.push("tokens.json is claude.ai's own layout: node scripts/claude-tokens.mjs writes design.tokens.json from it");
+    tokensIn("", d);
     const made = [...new Set(files.map((p) => /^components\/([^/]+)\/(?:preview\.html|README\.md)$/.exec(p)?.[1]).filter(Boolean))];
     for (const c of made) if (check("design-system.schema.json#/$defs/component", c).length) problems.push(`components/${c}: a component's name starts with a letter, then letters, digits and _`);
     for (const c of d?.components || []) if (!made.includes(c)) problems.push(`design-system.json names the component ${c}, with no components/${c}/preview.html or README.md`);

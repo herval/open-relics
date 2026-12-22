@@ -997,135 +997,230 @@ R.motion = (files, out) => {
 /* A design system's CSS, as scripts/tokens-css.mjs writes it: the same code. */
 const { tokensCss, cssSays } = (() => {
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
-const ALIAS = /^\{([A-Za-z0-9][A-Za-z0-9_.-]{0,63})\}$/;
-const COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([a-z0-9 .,%/+-]*\))$/i;
-const LENGTH = /^-?(\d+|\d*\.\d+)(px|rem|em|%)?$/;
-const PLAIN = /^[A-Za-z0-9 #%(),./+_-]{1,400}$/;
-const STACK = /^[^;{}<>\\()]{1,200}$/;
-const FILE = /^(?!\/)(?!.*(^|\/)\.)[A-Za-z0-9 _.~@+/-]{1,200}$/;
+const OURS = "open-relics"; // our key in $extensions
+const WEIGHTS = { thin: 100, hairline: 100, "extra-light": 200, "ultra-light": 200, light: 300, normal: 400, regular: 400, book: 400, medium: 500, "semi-bold": 600, "demi-bold": 600, bold: 700, "extra-bold": 800, "ultra-bold": 800, black: 900, heavy: 900, "extra-black": 950, "ultra-black": 950 };
+const LINES = ["solid", "dashed", "dotted", "double", "groove", "ridge", "outset", "inset"];
+const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|math|emoji|system-ui|ui-(serif|sans-serif|monospace|rounded)|-apple-system|BlinkMacSystemFont)$/;
 const FORMATS = { woff2: "woff2", woff: "woff", ttf: "truetype", otf: "opentype" };
+// Each color space: how CSS writes it, and the largest and smallest each component can be.
+const unit = [[0, 1], [0, 1], [0, 1]], xyz = [[-9, 9], [-9, 9], [-9, 9]], hue = [0, 360], cent = [0, 100];
+const SPACES = {
+  srgb: ["color", unit], "srgb-linear": ["color", unit], "display-p3": ["color", unit], "a98-rgb": ["color", unit], "prophoto-rgb": ["color", unit], rec2020: ["color", unit], "xyz-d65": ["color", xyz], "xyz-d50": ["color", xyz],
+  hsl: ["hsl", [hue, cent, cent], ["", "%", "%"]], hwb: ["hwb", [hue, cent, cent], ["", "%", "%"]],
+  lab: ["lab", [cent, [-160, 160], [-160, 160]]], lch: ["lch", [cent, [0, 230], hue]],
+  oklab: ["oklab", [[0, 1], [-0.5, 0.5], [-0.5, 0.5]]], oklch: ["oklch", [[0, 1], [0, 0.5], hue]],
+};
+const trim = (n) => String(Math.round(n * 1e5) / 1e5);
+const merge = (a, b) => {
+  if (!isObj(a) || !isObj(b) || "$value" in b || "$value" in a || "$ref" in b) return b;
+  const out = { ...a };
+  for (const k of Object.keys(b)) out[k] = Object.hasOwn(a, k) ? (k.startsWith("$") ? b[k] : merge(a[k], b[k])) : b[k];
+  return out;
+};
+const pointer = (root, ref) => ref.replace(/^#?\/?/, "").split("/").filter(Boolean).map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~")).reduce((at, k) => (at !== null && typeof at === "object" && Object.hasOwn(at, k) ? at[k] : undefined), root);
 
+// The tokens under each theme: the resolver's sets and modifiers put together in its order.
+function layers(tokens, resolver, read, say) {
+  if (!resolver) return { themes: ["light"], trees: { light: tokens } };
+  if (resolver.version !== "2025.10") say(`design.resolver.json: version is "2025.10", not ${JSON.stringify(resolver.version)}`);
+  const order = [];
+  for (const item of Array.isArray(resolver.resolutionOrder) ? resolver.resolutionOrder : []) {
+    const m = isObj(item) && typeof item.$ref === "string" && /^#\/(sets|modifiers)\/(.+)$/.exec(item.$ref);
+    const found = m ? pointer(resolver, item.$ref) : item;
+    if (!isObj(found) || (!m && !["set", "modifier"].includes(item.type))) { say(`design.resolver.json: resolutionOrder has ${JSON.stringify(item).slice(0, 80)}, which is no set and no modifier`); continue; }
+    order.push({ ...found, name: m ? m[2].replace(/~1/g, "/").replace(/~0/g, "~") : item.name, set: m ? m[1] === "sets" : item.type === "set" });
+  }
+  if (!order.length) say("design.resolver.json: resolutionOrder names no set");
+  const contexts = (mod) => (isObj(mod.contexts) ? Object.keys(mod.contexts) : []);
+  const usual = (mod) => {
+    const has = contexts(mod);
+    if (!has.length) say(`design.resolver.json: the modifier ${mod.name} has no contexts`);
+    else if (mod.default !== undefined && !has.includes(mod.default)) say(`design.resolver.json: ${mod.name}'s default is ${JSON.stringify(mod.default)}, which isn't one of its contexts`);
+    else if (mod.default === undefined && mod.name !== "theme") say(`design.resolver.json: the modifier ${mod.name} has no default, so nobody knows which of ${has.join(", ")} to use`);
+    return has.includes(mod.default) ? mod.default : has[0];
+  };
+  const theme = order.find((o) => !o.set && o.name === "theme"), first = theme && usual(theme);
+  const themes = theme && first !== undefined ? [first, ...contexts(theme).filter((c) => c !== first)] : ["light"];
+  for (const t of themes) if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(t)) say(`design.resolver.json: a theme's name is letters, digits, _ and -, not ${JSON.stringify(t)}`);
+  const source = (s, seen = []) => {
+    if (!isObj(s)) return say("design.resolver.json: a source is tokens, or a $ref to some"), {};
+    if (typeof s.$ref !== "string") return s;
+    const { $ref: ref, ...own } = s;
+    if (seen.includes(ref)) return say(`design.resolver.json: ${ref} goes round to itself`), {};
+    if (ref.startsWith("#")) {
+      const found = /^#\/sets\//.test(ref) ? pointer(resolver, ref) : undefined;
+      if (!isObj(found)) return say(`design.resolver.json: ${ref} isn't one of its sets`), {};
+      return { ...sources(found.sources, [...seen, ref]), ...own };
+    }
+    const [file, at] = ref.split("#"), json = file === "design.tokens.json" ? tokens : /^[a-z]+:|^\/|\.\./i.test(file) ? undefined : read(file);
+    const found = json && at ? pointer(json, at) : json;
+    if (!isObj(found)) return say(`design.resolver.json: ${ref} isn't in the package`), {};
+    return { ...found, ...own };
+  };
+  const sources = (list, seen) => (Array.isArray(list) ? list : []).map((s) => source(s, seen)).reduce(merge, {});
+  const others = new Map(order.filter((o) => !o.set && o !== theme).map((o) => [o, usual(o)]));
+  const trees = Object.fromEntries(themes.map((t) => [t, order.map((o) => sources(o.set ? o.sources : o.contexts?.[o === theme ? t : others.get(o)])).reduce(merge, {})]));
+  return { themes, trees };
+}
+
+// One theme's tokens, each with its type, its name in CSS, and what it says there.
+function readTokens(tree, say) {
+  const at = (path) => path.reduce((n, k) => (isObj(n) && Object.hasOwn(n, k) ? n[k] : undefined), tree);
+  const isToken = (n) => isObj(n) && ("$value" in n || (typeof n.$ref === "string" && /\/\$value(\/|$)/.test(n.$ref)));
+  const target = (ref) => (ref.startsWith("#") ? ref.slice(2).split("/").map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~")) : ref.slice(1, -1).split("."));
+  // Groups that extend others, written out.
+  const whole = (n, path, seen) => {
+    if (!isObj(n) || isToken(n)) return n;
+    const ref = n.$extends ?? n.$ref;
+    let own = n;
+    if (typeof ref === "string") {
+      const to = target(ref), key = to.join(".");
+      const { $extends: _e, $ref: _r, ...rest } = n;
+      if (seen.includes(key) || path.join(".") === key || path.join(".").startsWith(`${key}.`)) { say(`${path.join(".")} extends ${key}, which goes round to itself`); own = rest; }
+      else if (!isObj(at(to)) || isToken(at(to))) { say(`${path.join(".")} extends ${key}, which isn't a group`); own = rest; }
+      else own = merge(whole(at(to), to, [...seen, key]), rest);
+    }
+    return Object.fromEntries(Object.entries(own).map(([k, v]) => [k, k.startsWith("$") && k !== "$root" ? v : whole(v, [...path, k], seen)]));
+  };
+  tree = whole(tree, [], []);
+
+  const tokens = new Map();
+  (function walk(n, path, prefix, type, off) {
+    for (const [k, v] of Object.entries(n)) {
+      if (k.startsWith("$") && k !== "$root") continue;
+      const p = [...path, k], id = p.join(".");
+      if (!isObj(v)) { say(`${id} is ${JSON.stringify(v)}: a token is { "$value": … }, a group is tokens by name`); continue; }
+      if (/[{}.]/.test(k)) { say(`${JSON.stringify(k)}: a name has no { } or . in it`); continue; }
+      const part = k === "$root" ? "" : k.replace(/[^A-Za-z0-9_-]+/g, "-"), given = v.$extensions?.[OURS]?.css;
+      if (given !== undefined && !(typeof given === "string" && /^[A-Za-z0-9_.-]{0,64}$/.test(given))) say(`${id}: its name in CSS is ${JSON.stringify(given)}, which isn't letters, digits and _ . -`);
+      const name = typeof given === "string" && /^[A-Za-z0-9_.-]{0,64}$/.test(given) ? given : [prefix, part].filter(Boolean).join("-");
+      if (isToken(v)) {
+        if (Object.keys(v).some((x) => !x.startsWith("$"))) say(`${id} has a $value and tokens in it: it's a token or a group, not both`);
+        tokens.set(id, { id, path: p, name, own: v.$type, inherited: type, node: v, value: "$value" in v ? v.$value : { $ref: v.$ref }, about: typeof v.$description === "string" ? v.$description : "", deprecated: v.$deprecated ?? off, more: v.$extensions?.[OURS] });
+      } else walk(v, p, name, v.$type ?? type, v.$deprecated ?? off);
+    }
+  })(tree, [], "", tree.$type, tree.$deprecated);
+
+  const alias = (v) => (typeof v === "string" && /^\{[^{}]+\}$/.test(v) ? v.slice(1, -1) : isObj(v) && typeof v.$ref === "string" && /^#\/.+\/\$value$/.test(v.$ref) ? target(v.$ref).slice(0, -1).join(".") : null);
+  const no = (why) => { throw new Error(why); };
+  const typeOf = (t, seen = []) => {
+    if (t.own) return t.own;
+    const a = alias(t.value);
+    if (a) { if (seen.includes(t.id)) no("goes round to itself"); return typeOf(tokens.get(a) ?? no(`is {${a}}, which isn't a token`), [...seen, t.id]); }
+    return t.inherited ?? no("has no $type, and no group round it has one");
+  };
+  // A value with every alias in it followed.
+  const plain = (v, seen = []) => {
+    const a = alias(v);
+    if (a) { if (seen.includes(a)) no("goes round to itself"); return plain((tokens.get(a) ?? no(`is {${a}}, which isn't a token`)).value, [...seen, a]); }
+    if (isObj(v) && typeof v.$ref === "string") {
+      if (seen.includes(v.$ref)) no("goes round to itself");
+      const found = v.$ref.startsWith("#/") ? pointer(tree, v.$ref) : undefined;
+      return found === undefined ? no(`is ${v.$ref}, which isn't there`) : plain(found, [...seen, v.$ref]);
+    }
+    if (Array.isArray(v)) return v.map((x) => plain(x, seen));
+    return isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x, seen)])) : v;
+  };
+
+  const number = (v, what = "a number") => (typeof v === "number" && Number.isFinite(v) ? v : no(`is ${JSON.stringify(v)}, which isn't ${what}`));
+  const measure = (v, units, what) => (isObj(v) && units.includes(v.unit) ? (number(v.value) === 0 && units[0] === "px" ? "0" : `${trim(v.value)}${v.unit}`) : no(`is ${JSON.stringify(v)}, which isn't ${what}`));
+  const WRITE = {
+    color: (v) => {
+      const [fn, range, units = ["", "", ""]] = (isObj(v) && Object.hasOwn(SPACES, v.colorSpace) && SPACES[v.colorSpace]) || no(`is ${JSON.stringify(v)}, which isn't a color: { "colorSpace": "srgb", "components": [1, 0.72, 0.11] }`);
+      const c = v.components, a = v.alpha ?? 1;
+      if (!Array.isArray(c) || c.length !== 3 || c.some((x, i) => x !== "none" && !(typeof x === "number" && x >= range[i][0] && x <= range[i][1]))) no(`has the components ${JSON.stringify(c)}: ${v.colorSpace} takes three, from ${range.map((r) => r.join(" to ")).join(", ")}`);
+      if (!(typeof a === "number" && a >= 0 && a <= 1)) no(`has the alpha ${JSON.stringify(a)}, which isn't 0 to 1`);
+      if (v.hex !== undefined && !/^#[0-9a-f]{6}$/i.test(v.hex)) no(`has the hex ${JSON.stringify(v.hex)}, which isn't six digits`);
+      if (v.colorSpace === "srgb" && !c.includes("none")) {
+        const bytes = c.map((x) => x * 255), hex = `#${bytes.map((b) => Math.round(b).toString(16).padStart(2, "0")).join("")}`;
+        if (v.hex && [1, 3, 5].some((i) => Math.abs(parseInt(v.hex.slice(i, i + 2), 16) - parseInt(hex.slice(i, i + 2), 16)) > 1)) no(`has the hex ${v.hex}, and components that come to ${hex}`);
+        if (bytes.every((b) => Math.abs(b - Math.round(b)) < 0.06)) return a === 1 ? hex : `rgb(${bytes.map(Math.round).join(" ")} / ${trim(a)})`;
+      }
+      return `${fn}(${fn === "color" ? `${v.colorSpace} ` : ""}${c.map((x, i) => (x === "none" ? x : trim(x) + units[i])).join(" ")}${a === 1 ? "" : ` / ${trim(a)}`})`;
+    },
+    dimension: (v) => measure(v, ["px", "rem"], 'a dimension: { "value": 16, "unit": "px" }'),
+    duration: (v) => measure(v, ["ms", "s"], 'a duration: { "value": 200, "unit": "ms" }'),
+    number: (v) => trim(number(v)),
+    fontWeight: (v) => (Object.hasOwn(WEIGHTS, v) ? String(WEIGHTS[v]) : typeof v === "number" && v >= 1 && v <= 1000 ? trim(v) : no(`is ${JSON.stringify(v)}, which isn't a font weight`)),
+    fontFamily: (v) => {
+      const names = [].concat(v);
+      if (!names.length || names.some((n) => typeof n !== "string" || !/^[^"\\;{}<>()\n]{1,100}$/.test(n))) no(`is ${JSON.stringify(v)}, which isn't a font's name or a list of them`);
+      return names.map((n) => (GENERIC.test(n) ? n : `"${n}"`)).join(", ");
+    },
+    cubicBezier: (v) => (Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === "number") && [v[0], v[2]].every((x) => x >= 0 && x <= 1) ? `cubic-bezier(${v.map(trim).join(", ")})` : no(`is ${JSON.stringify(v)}, which isn't a curve: four numbers`)),
+    strokeStyle: (v) => (LINES.includes(v) ? v : isObj(v) && Array.isArray(v.dashArray) ? "dashed" : no(`is ${JSON.stringify(v)}, which isn't a line's style`)),
+    shadow: (v, sub) => [].concat(v).map((s) => (alias(s) ? sub("shadow", s) : isObj(s) ? `${s.inset === true ? "inset " : ""}${["offsetX", "offsetY", "blur", "spread"].map((k) => sub("dimension", s[k])).join(" ")} ${sub("color", s.color)}` : no(`has ${JSON.stringify(s)}, which isn't a shadow`))).join(", ") || no("has no shadow in it"),
+    border: (v, sub) => (isObj(v) ? `${sub("dimension", v.width)} ${sub("strokeStyle", v.style)} ${sub("color", v.color)}` : no("isn't a border: { color, width, style }")),
+    transition: (v, sub) => (isObj(v) ? `${sub("duration", v.duration)} ${sub("cubicBezier", v.timingFunction)} ${sub("duration", v.delay ?? { value: 0, unit: "ms" })}` : no("isn't a transition: { duration, delay, timingFunction }")),
+    gradient: (v, sub) => (Array.isArray(v) && v.length ? v.map((s) => (isObj(s) ? `${sub("color", s.color)} ${trim(Math.min(1, Math.max(0, number(plain(s.position)))) * 100)}%` : no("has a stop that isn't { color, position }"))).join(", ") : no("isn't a gradient: a list of { color, position }")),
+    typography: (v, sub) => (isObj(v) ? `font-family: ${sub("fontFamily", v.fontFamily)}; font-size: ${sub("dimension", v.fontSize)}; font-weight: ${sub("fontWeight", v.fontWeight)}; letter-spacing: ${sub("dimension", v.letterSpacing)}; line-height: ${sub("number", v.lineHeight)}` : no("isn't a type style: { fontFamily, fontSize, fontWeight, letterSpacing, lineHeight }")),
+  };
+  // As it's written, an alias a var(); and as it comes out, for telling whether a theme changes it.
+  const write = (type, v, vars) => {
+    if (v === undefined) no(`lacks ${/^[aeiou]/.test(type) ? "an" : "a"} ${type}`);
+    const a = alias(v), to = a && tokens.get(a);
+    if (a && !to) no(`is {${a}}, which isn't a token`);
+    if (to && typeOf(to) !== type) no(`is {${a}}, a ${typeOf(to)} where a ${type} goes`);
+    if (to && vars && type !== "typography") { plain(v); return `var(--${css(to.name)})`; }
+    if (!Object.hasOwn(WRITE, type)) no(`has the type ${JSON.stringify(type)}, which the format doesn't have`);
+    if (a) plain(v);
+    const own = to ? to.value : isObj(v) && typeof v.$ref === "string" ? plain(v) : v;
+    if (to) return write(type, own, vars);
+    return WRITE[type](own, (t, x) => write(t, x, vars));
+  };
+  for (const t of tokens.values()) {
+    try { t.type = typeOf(t); plain(t.value, [t.id]); t.says = write(t.type, t.value, true); t.comes = write(t.type, t.value, false); if (t.more?.fontStyle === "italic" && t.type === "typography") { t.says += "; font-style: italic"; t.comes = t.says; } } catch (e) { say(`${t.id} ${e.message}`); }
+  }
+  return tokens;
+}
 const css = (name) => name.replace(/\./g, "\\.");
-const length = (v) => (typeof v === "number" ? (v === 0 ? "0" : `${v}px`) : v);
-const lengthOk = (v) => (typeof v === "number" ? Number.isFinite(v) : typeof v === "string" && LENGTH.test(v));
-const balanced = (s) => { let n = 0; for (const c of s) if (c === "(") n++; else if (c === ")" && --n < 0) return false; return n === 0; };
-const plainOk = (v) => typeof v === "number" || (typeof v === "string" && PLAIN.test(v) && balanced(v) && !/\b(url|var|expression)\s*\(/i.test(v));
+const cls = (name) => `.${css(name).replace(/^(\d)/, "\\3$1 ")}`; // a class can't begin with a digit
 
-function tokensCss(tokens, title) {
-  const problems = [];
-  const say = (p) => void problems.push(p);
-  if (!isObj(tokens)) return { css: "", problems: ["tokens.json is an object: { color, type, spacing, radius }."] };
-  const list = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
-
-  // Every token but a type style is one --name, so a name is used once.
-  const taken = new Set();
-  const takes = (family, t) => {
-    if (typeof t.name !== "string" || !NAME.test(t.name)) return say(`${family}: a token's name is letters, digits and _ . -, not ${JSON.stringify(t.name)}`), false;
-    if (taken.has(t.name)) return say(`${family}: ${t.name} is the name of another token`), false;
-    taken.add(t.name);
-    return true;
-  };
-
-  const themes = list(tokens.color?.themes).filter((t) => (typeof t.id === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(t.id) ? true : (say(`color.themes: an id is small letters, digits, _ and -, not ${JSON.stringify(t.id)}`), false)));
-  if (!themes.length) themes.push({ id: "light" });
-  const ids = themes.map((t) => t.id), first = ids[0];
-  const perTheme = (family, t) => {
-    if (!isObj(t.value)) return { [first]: t.value };
-    for (const k of Object.keys(t.value)) if (!ids.includes(k)) say(`${family}: ${t.name} has a value for ${k}, which isn't a theme`);
-    return Object.fromEntries(ids.filter((k) => t.value[k] !== undefined).map((k) => [k, t.value[k]]));
-  };
-  const out = Object.fromEntries(ids.map((k) => [k, []]));
-
-  // Colors: a value for each theme, the first theme's where one is left out; or another color's name in braces.
-  const colors = new Map();
-  for (const t of list(tokens.color?.tokens)) if (takes("color", t)) colors.set(t.name, { plain: !isObj(t.value), by: perTheme("color", t) });
-  const at = (name, theme) => { const by = colors.get(name)?.by; return by?.[theme] ?? by?.[first]; };
-  const resolve = (name, theme) => {
-    const seen = new Set();
-    for (let n = name; ; ) {
-      if (seen.has(n)) return { wrong: `goes round to itself` };
-      seen.add(n);
-      const v = at(n, theme);
-      if (v === undefined) return { wrong: colors.has(n) ? `has no value in ${first}` : `is the color ${n}, which isn't there` };
-      const alias = typeof v === "string" && ALIAS.exec(v);
-      if (!alias) return typeof v === "string" && COLOR.test(v) ? { value: v, through: [...seen] } : { wrong: `is ${JSON.stringify(v)}: a hex, rgb(), hsl(), oklch() or the like, or another color's {name}` };
-      n = alias[1];
-    }
-  };
-  for (const [name, { plain, by }] of colors) {
-    const wrong = ids.map((k) => [k, resolve(name, k).wrong]).find(([, w]) => w);
-    if (wrong) { say(`color: ${name} ${wrong[1]} (${wrong[0]})`); continue; }
-    for (const k of ids) {
-      const v = by[k] ?? (k === first ? undefined : null);
-      if (v == null) continue;
-      const alias = ALIAS.exec(v);
-      out[k].push([name, alias ? `var(--${css(alias[1])})` : v]);
-    }
-    // An alias is worked out where it's declared, so one for every theme is said in each, and so is one that names a
-    // color this theme changes.
-    for (const k of ids.slice(1)) if (by[k] === undefined && ALIAS.test(by[first]) && (plain || resolve(name, k).through.some((n) => colors.get(n).by[k] !== undefined))) out[k].push([name, `var(--${css(ALIAS.exec(by[first])[1])})`]);
+function tokensCss({ tokens, resolver, read = () => undefined, fonts, title }) {
+  const problems = [], say = (p) => void (problems.includes(p) || problems.push(p));
+  if (!isObj(tokens)) return { css: "", problems: ["design.tokens.json is an object: groups of tokens, each { \"$value\": … }"], themes: ["light"], tokens: [] };
+  const { themes, trees } = layers(tokens, isObj(resolver) ? resolver : null, read, say), [first, ...rest] = themes;
+  const by = Object.fromEntries(themes.map((t) => [t, readTokens(trees[t], (p) => say(t === first || problems.includes(p) ? p : `${p} (${t})`))]));
+  const all = [...by[first].values()], taken = new Map();
+  for (const t of rest) for (const id of by[t].keys()) if (!by[first].has(id)) say(`${id} is only in ${t}: ${first} lacks it`);
+  const same = [], varies = Object.fromEntries(themes.map((t) => [t, []])), styles = [];
+  for (const t of all) {
+    if (t.says === undefined) continue;
+    const kind = t.type === "typography" ? "." : "--", key = kind + t.name;
+    if (!t.name) { say(`${t.id} has no name in CSS`); continue; }
+    if (taken.has(key)) { say(`${t.id} and ${taken.get(key)} are both ${key} in CSS`); continue; }
+    taken.set(key, t.id);
+    const other = (th) => by[th].get(t.id);
+    if (kind === ".") {
+      styles.push(`${cls(t.name)} { ${t.says}; }`);
+      for (const th of rest) if (other(th)?.says !== undefined && other(th).says !== t.says) styles.push(`[data-theme="${th}"] ${cls(t.name)} { ${other(th).says}; }`);
+    } else if (rest.some((th) => other(th)?.says !== undefined && (other(th).says !== t.says || other(th).comes !== t.comes))) {
+      // An alias is worked out where it's declared, so a theme that changes what one comes to says it again.
+      varies[first].push([t.name, t.says]);
+      for (const th of rest) if (other(th)?.says !== undefined && (other(th).says !== t.says || other(th).comes !== t.comes)) varies[th].push([t.name, other(th).says]);
+    } else same.push([t.name, t.says]);
   }
-
-  // The other families, each a list of single values. A shadow may change with the theme, as a color does.
-  const root = [];
-  for (const [family, f] of Object.entries(tokens)) {
-    if (["color", "type"].includes(family) || !isObj(f) || !Array.isArray(f.tokens)) continue;
-    const ok = ["spacing", "radius"].includes(family) ? lengthOk : plainOk;
-    for (const t of list(f.tokens)) {
-      if (!takes(family, t)) continue;
-      const by = perTheme(family, t);
-      if (by[first] === undefined || Object.values(by).some((v) => !ok(v))) { say(`${family}: ${t.name} is ${JSON.stringify(t.value)}, which isn't ${ok === lengthOk ? "a length" : "one plain CSS value"}`); continue; }
-      const text = (v) => (ok === lengthOk ? length(v) : String(v));
-      if (isObj(t.value)) for (const k of ids) { if (by[k] !== undefined) out[k].push([t.name, text(by[k])]); }
-      else if (family === "shadow") out[first].push([t.name, text(by[first])]);
-      else root.push([t.name, text(by[first])]);
-    }
-  }
-
-  // Type: a --font-<key> for each family, a class for each style, and the fonts that come with it.
-  const type = isObj(tokens.type) ? tokens.type : {}, families = isObj(type.families) ? type.families : {};
-  const styles = [], faces = [];
-  for (const [key, stack] of Object.entries(families)) {
-    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(key) || typeof stack !== "string" || !STACK.test(stack) || (stack.match(/"/g) || []).length % 2) say(`type.families: ${key} is ${JSON.stringify(stack)}, which isn't a font stack`);
-    else root.push([`font-${key}`, stack]);
-  }
-  const named = new Set();
-  for (const g of list(type.groups)) for (const s of list(g.styles)) {
-    const family = s.family ?? g.family;
-    if (typeof s.name !== "string" || !NAME.test(s.name)) { say(`type: a style's name is letters, digits and _ . -, not ${JSON.stringify(s.name)}`); continue; }
-    if (named.has(s.name)) { say(`type: two styles are called ${s.name}`); continue; }
-    named.add(s.name);
-    if (!Object.hasOwn(families, family ?? "")) { say(`type: ${s.name} is set in ${JSON.stringify(family)}, which families doesn't have`); continue; }
-    if (!lengthOk(s.fontSize)) { say(`type: ${s.name} has the size ${JSON.stringify(s.fontSize)}`); continue; }
-    const says = [`font-family: var(--font-${family})`, `font-size: ${length(s.fontSize)}`];
-    if (s.lineHeight !== undefined) { if (lengthOk(s.lineHeight)) says.push(`line-height: ${typeof s.lineHeight === "number" && s.lineHeight >= 10 ? `${s.lineHeight}px` : s.lineHeight}`); else say(`type: ${s.name} has the line height ${JSON.stringify(s.lineHeight)}`); }
-    if (s.fontWeight !== undefined) { if (/^(normal|bold|[1-9]\d{0,3})$/.test(String(s.fontWeight))) says.push(`font-weight: ${{ normal: 400, bold: 700 }[s.fontWeight] ?? s.fontWeight}`); else say(`type: ${s.name} has the weight ${JSON.stringify(s.fontWeight)}`); }
-    if (s.letterSpacing !== undefined) { if (lengthOk(s.letterSpacing)) says.push(`letter-spacing: ${length(s.letterSpacing)}`); else say(`type: ${s.name} has the letter spacing ${JSON.stringify(s.letterSpacing)}`); }
-    if (["normal", "italic"].includes(s.fontStyle)) says.push(`font-style: ${s.fontStyle}`);
-    styles.push(`.${/^\d/.test(s.name) ? `\\3${s.name[0]} ${css(s.name.slice(1))}` : css(s.name)} { ${says.join("; ")}; }`);
-  }
-  for (const f of list(type.fonts)) {
-    const format = FORMATS[/\.([a-z0-9]+)$/i.exec(f.file ?? "")?.[1]?.toLowerCase()];
-    if (typeof f.family !== "string" || !/^[^"\\;{}<>()\n]{1,100}$/.test(f.family) || !FILE.test(f.file ?? "") || !format) { say(`type.fonts: ${JSON.stringify(f.family)} names ${JSON.stringify(f.file)}, which isn't a woff2, woff, ttf or otf file of the package`); continue; }
-    const weight = String(f.weight ?? "400"), style = f.style ?? "normal";
-    if (!/^\d{1,4}( \d{1,4})?$/.test(weight) || !["normal", "italic", "oblique"].includes(style)) { say(`type.fonts: ${f.family} has the weight ${JSON.stringify(f.weight)} and the style ${JSON.stringify(f.style)}`); continue; }
+  const faces = [];
+  for (const f of Array.isArray(fonts) ? fonts.filter(isObj) : []) {
+    const format = FORMATS[/\.([a-z0-9]+)$/i.exec(f.file ?? "")?.[1]?.toLowerCase()], weight = String(f.weight ?? "400"), style = f.style ?? "normal";
+    if (typeof f.family !== "string" || !/^[^"\\;{}<>()\n]{1,100}$/.test(f.family) || !format || !/^(?!\/)(?!.*(^|\/)\.)[A-Za-z0-9 _.~@+/-]{1,200}$/.test(f.file) || !/^\d{1,4}( \d{1,4})?$/.test(weight) || !["normal", "italic", "oblique"].includes(style)) { say(`fonts: ${JSON.stringify(f)} isn't { family, file, weight, style }, with a woff2, woff, ttf or otf file`); continue; }
     faces.push(`@font-face { font-family: "${f.family}"; src: url("${f.file}") format("${format}"); font-weight: ${weight}; font-style: ${style}; font-display: swap; }`);
   }
-
+  if (all.length > 2000) say(`${all.length} tokens: 2,000 at most`);
+  if (themes.length > 8) say(`${themes.length} themes: 8 at most`);
   const block = (sel, rows) => (rows.length ? `${sel} {\n${rows.map(([n, v]) => `  --${css(n)}: ${v};`).join("\n")}\n}\n` : "");
-  const name = String(title || tokens.name || "Tokens").replace(/\*\//g, "").replace(/\s+/g, " ").trim();
+  const name = String(title || "Tokens").replace(/\*\//g, "").replace(/\s+/g, " ").trim();
   return {
-    css: `/* ${name} — generated from tokens.json */\n${block(`:root, [data-theme="${first}"]`, out[first])}${ids.slice(1).map((k) => block(`[data-theme="${k}"]`, out[k])).join("")}${block(":root", root)}${[...styles, ...faces].map((l) => `${l}\n`).join("")}`,
-    problems,
+    css: `/* ${name} — generated from design.tokens.json */\n${block(":root", same)}${block(`:root, [data-theme="${first}"]`, varies[first])}${rest.map((t) => block(`[data-theme="${t}"]`, varies[t])).join("")}${[...styles, ...faces].map((l) => `${l}\n`).join("")}`,
+    problems, themes, tokens: all, by,
   };
 }
 
-// What a tokens.css says, to compare two: { "[data-theme=dark] --ink": "#fff", ".body": "…" }. For CSS written as above.
+// What a tokens.css says, to compare two: { "[data-theme="dark"] --color-ink": "#fff", ".type-body font-size": "16px" }.
 function cssSays(text) {
   const said = {};
   for (const [, sel, body] of text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const on = sel.trim().replace(/\s+/g, " ").replace(/^:root, (\[data-theme=.*\])$/, "$1");
+    const on = sel.trim().replace(/\s+/g, " ").replace(/^:root, \[data-theme=.*\]$/, ":root");
     if (on.startsWith("@font-face")) { said[`@font-face ${body.trim().replace(/\s+/g, " ")}`] = true; continue; }
     for (const d of body.split(/;(?=\s|$)/)) { const m = /^\s*([\w\\.-]+)\s*:\s*([\s\S]+?)\s*$/.exec(d); if (m) said[`${on} ${m[1]}`] = m[2].replace(/\s+/g, " "); }
   }
@@ -1137,30 +1232,29 @@ R["design-system"] = (files, out) => {
   const P = [], d = pj(files["design-system.json"], "design-system.json", P), st = out._ds || (out._ds = { theme: null, json: null });
   if (!isObj(d)) { if (d !== null) P.push("design-system.json is an object: { title, components, groups }."); out.innerHTML = ""; return P; }
   if (typeof d.title !== "string" || !d.title.trim()) P.push("design-system.json has no title.");
-  if (files["tokens.json"] == null && files["README.md"] == null) P.push("A design system has a tokens.json, a README.md or both.");
-  const t = files["tokens.json"] == null ? {} : pj(files["tokens.json"], "tokens.json", P);
-  if (!isObj(t)) { if (t !== null) P.push("tokens.json is an object: { color, type, spacing, radius }."); return P; }
-  const made = tokensCss(t, d.title); P.push(...made.problems.map((p) => `tokens.json, ${p}.`));
-  // As an editor does: a change to tokens.json writes tokens.css with it. One made to tokens.css alone is said.
-  if (st.json !== null && st.json !== files["tokens.json"]) files["tokens.css"] = made.css;
-  st.json = files["tokens.json"];
+  if (files["design.tokens.json"] == null && files["README.md"] == null) P.push("A design system has a design.tokens.json, a README.md or both.");
+  const T = "design.tokens.json", RS = "design.resolver.json", t = files[T] == null ? {} : pj(files[T], T, P), rs = files[RS] == null ? null : pj(files[RS], RS, P);
+  if (t === null || (files[RS] != null && rs === null)) return P;
+  const made = tokensCss({ tokens: t, resolver: rs, read: (p) => (files[p] == null ? undefined : pj(files[p], p, P)), fonts: d.fonts, title: d.title }); P.push(...made.problems.map((p) => `${p}.`));
+  // As an editor does: a change to the tokens writes tokens.css with them. One made to tokens.css alone is said.
+  const json = `${files[T]}\n${files[RS]}`; if (st.json !== null && st.json !== json) files["tokens.css"] = made.css;
+  st.json = json;
   const css = files["tokens.css"] || "", said = cssSays(css), due = cssSays(made.css), off = Object.keys(due).filter((k) => said[k] !== due[k]);
-  off.slice(0, 3).forEach((k) => P.push(`tokens.css ${said[k] === undefined ? `lacks ${k}` : `says ${k} is ${said[k]}`}; tokens.json says ${due[k]}.`));
-  const list = (v) => (Array.isArray(v) ? v.filter(isObj) : []), themes = list(t.color && t.color.themes).filter((x) => x.id), first = themes[0] ? themes[0].id : "light";
-  if (!themes.some((x) => x.id === st.theme)) st.theme = first;
-  const colors = list(t.color && t.color.tokens), valueIn = (x) => (isObj(x.value) ? x.value[st.theme] ?? x.value[first] : x.value);
+  off.slice(0, 3).forEach((k) => P.push(`tokens.css ${said[k] === undefined ? `lacks ${k}` : `says ${k} is ${said[k]}`}; the tokens say ${due[k]}.`));
+  const themes = made.themes; if (!themes.includes(st.theme)) st.theme = themes[0];
+  const all = made.tokens.filter((x) => x.says !== undefined).map((x) => ({ ...x, short: x.path.slice(x.path.length > 1 ? 1 : 0).filter((k) => k !== "$root").join(" ") || x.name, is: (made.by[st.theme].get(x.id) || x).comes ?? x.comes }));
+  const of = (type) => all.filter((x) => x.type === type), colors = of("color"), styles = of("typography"), round = (x) => /radius|rounded|corner/i.test(x.id), sizes = Object.entries(Object.groupBy(of("dimension").filter((x) => !round(x)), (x) => x.path[0])), corners = of("dimension").filter(round), shadows = of("shadow");
   const names = Object.keys(files).map((p) => (p.match(/^components\/([^/]+)\/(?:preview\.html|README\.md)$/) || [])[1]).filter(Boolean);
   const wanted = Array.isArray(d.components) ? d.components.map(String) : [], comps = [...new Set([...wanted.filter((c) => names.includes(c)), ...names.sort(natural)])];
   wanted.filter((c) => !names.includes(c)).forEach((c) => P.push(`design-system.json names the component ${c}, with no components/${c}/preview.html or README.md.`));
-  const styles = list(t.type && t.type.groups).flatMap((g) => list(g.styles)), art = Object.keys(files).filter((p) => /^assets\/[^/]+\/.+\.svg$/.test(p));
+  const art = Object.keys(files).filter((p) => /^assets\/[^/]+\/.+\.svg$/.test(p));
   const W = Math.max(240, out.clientWidth || 600), host = cssSan(css).replace(/:root/g, ":host").replace(/(^|[\s,])(\[data-theme="[^"]*"\])/g, "$1:host($2)");
-  const some = (fam) => list(t[fam] && t[fam].tokens), val = (x) => esc(typeof x.value === "number" ? `${x.value}px` : valueIn(x));
-  out.innerHTML = `<div class="ds-h"><b>${esc(d.title || "Untitled")}</b>${themes.length > 1 ? `<div class="sh-tabs" role="group" aria-label="Theme">${themes.map((x) => `<button type="button" data-theme-id="${esc(x.id)}" class="${x.id === st.theme ? "on" : ""}" aria-pressed="${x.id === st.theme}">${esc(x.name || x.id)}</button>`).join("")}</div>` : ""}</div>
+  out.innerHTML = `<div class="ds-h"><b>${esc(d.title || "Untitled")}</b>${themes.length > 1 ? `<div class="sh-tabs" role="group" aria-label="Theme">${themes.map((x) => `<button type="button" data-theme-id="${esc(x)}" class="${x === st.theme ? "on" : ""}" aria-pressed="${x === st.theme}">${esc(x[0].toUpperCase() + x.slice(1))}</button>`).join("")}</div>` : ""}</div>
   ${comps.map((c) => { const w = (files[`components/${c}/README.md`] || "").replace(/^\s*(#[^\n]*\n+)+/, "").split("\n\n")[0]; return `<div class="ds-p" data-c="${esc(c)}"><p><b>${esc(c)}</b> <span class="muted">${esc(w)}</span></p>${files[`components/${c}/preview.html`] == null ? "" : "<div></div>"}</div>`; }).join("")}
-  ${colors.length ? `<div class="ds-s">Color</div><ul class="ds-c">${colors.map((x) => `<li title="${esc(x.usage || "")}"><i data-v="${esc(x.name)}"></i><span>${esc(x.name)}</span><code>${esc(valueIn(x))}</code></li>`).join("")}</ul>` : ""}
-  ${styles.length ? `<div class="ds-s">Type</div><ul class="ds-t">${styles.map((x) => `<li data-s="${esc(x.name)}"><div></div><code>.${esc(x.name)} ${esc(x.fontSize)}${x.lineHeight == null ? "" : ` / ${esc(x.lineHeight)}`}</code></li>`).join("")}</ul>` : ""}
-  ${some("spacing").length ? `<div class="ds-s">Spacing</div><div class="ds-v">${some("spacing").map((x) => `<div><i data-w="${esc(x.name)}" style="height:12px"></i>${esc(x.name)} <code>${val(x)}</code></div>`).join("")}</div>` : ""}
-  ${some("radius").length + some("shadow").length ? `<div class="ds-s">Radius and shadow</div><div class="ds-v">${some("radius").map((x) => `<div><i class="r" data-r="${esc(x.name)}"></i>${esc(x.name)} <code>${val(x)}</code></div>`).join("")}${some("shadow").map((x) => `<div><i class="s" data-h="${esc(x.name)}"></i>${esc(x.name)}</div>`).join("")}</div>` : ""}
+  ${colors.length ? `<div class="ds-s">Color</div><ul class="ds-c">${colors.map((x) => `<li title="${esc(x.about)}"><i data-v="${esc(x.name)}"></i><span>${esc(x.short)}</span><code>${esc(x.is)}</code></li>`).join("")}</ul>` : ""}
+  ${styles.length ? `<div class="ds-s">Type</div><ul class="ds-t">${styles.map((x) => { const g = (k) => (x.is.match(new RegExp(`${k}: ([^;]+)`)) || [])[1]; return `<li data-s="${esc(x.name)}"><div></div><code>.${esc(x.name)} ${esc(g("font-size"))} / ${esc(g("line-height"))}</code></li>`; }).join("")}</ul>` : ""}
+  ${sizes.map(([g, list]) => `<div class="ds-s">${esc(g[0].toUpperCase() + g.slice(1))}</div><div class="ds-v">${list.map((x) => `<div><i data-w="${esc(x.name)}" style="height:12px"></i>${esc(x.short)} <code>${esc(x.is)}</code></div>`).join("")}</div>`).join("")}
+  ${corners.length + shadows.length ? `<div class="ds-s">Radius and shadow</div><div class="ds-v">${corners.map((x) => `<div><i class="r" data-r="${esc(x.name)}"></i>${esc(x.short)} <code>${esc(x.is)}</code></div>`).join("")}${shadows.map((x) => `<div><i class="s" data-h="${esc(x.name)}"></i>${esc(x.short)}</div>`).join("")}</div>` : ""}
   ${art.length ? `<div class="ds-s">Pictures</div><div class="ds-a">${art.map((p) => `<figure><div><img alt="${esc(p.split("/").pop())}" src="data:image/svg+xml,${encodeURIComponent(files[p])}"></div>${esc(p)}</figure>`).join("")}</div>` : ""}`;
   // What a value comes to is read from tokens.css, so the swatches show what a follower gets.
   const probe = document.createElement("div"); probe.style.display = "none"; probe.dataset.theme = st.theme; out.appendChild(probe);
@@ -1171,7 +1265,7 @@ R["design-system"] = (files, out) => {
   $$("[data-r]", out).forEach((e) => (e.style.borderTopLeftRadius = v(e.dataset.r)));
   $$("[data-h]", out).forEach((e) => (e.style.boxShadow = v(e.dataset.h)));
   const shadow = (el, inner) => { el.dataset.theme = st.theme; el.attachShadow({ mode: "open" }).innerHTML = `<style>:host{all:initial;display:block;overflow:hidden}</style><style>${host}</style>${inner}`; };
-  $$("[data-s]", out).forEach((li) => { const x = styles.find((y) => y.name === li.dataset.s); shadow(li.firstChild, `<div class="${esc(x.name)}" style="color:${esc(getComputedStyle(out).color)};white-space:nowrap">${esc(x.sample || x.name)}</div>`); });
+  $$("[data-s]", out).forEach((li) => { const x = styles.find((y) => y.name === li.dataset.s); shadow(li.firstChild, `<div class="${esc(x.name)}" style="color:${esc(getComputedStyle(out).color)};white-space:nowrap">${esc((x.more && x.more.sample) || x.short)}</div>`); });
   $$("[data-c]", out).forEach((box) => {
     const el = $("div", box), html = files[`components/${box.dataset.c}/preview.html`]; if (!el || html == null) return;
     const card = (html.match(/<!--\s*@dsCard\b([^>]*?)-->/) || [])[1] || "", size = (k) => Number((card.match(new RegExp(`\\b${k}=(\\d+)`)) || [])[1]) || 0;
@@ -1639,7 +1733,7 @@ Open Relics. One folder, any host.
 <img src="scenes/end.svg" alt="Open Relics">
 `,
   } },
-  "design-system": { marker: "design-system.json", open: "tokens.json", files: {
+  "design-system": { marker: "design-system.json", open: "design.tokens.json", files: {
     "design-system.json": `{
   "title": "Harbor",
   "components": ["Button", "Sailing"],
@@ -1649,107 +1743,119 @@ Open Relics. One folder, any host.
   }
 }
 `,
-    "tokens.json": `{
+    "design.tokens.json": `{
   "color": {
-    "themes": [{ "id": "light", "name": "Day" }, { "id": "dark", "name": "Night" }],
-    "tokens": [
-      { "name": "deck", "value": { "light": "#e8efe9", "dark": "#0c1a1c" }, "usage": "Page background." },
-      { "name": "panel", "value": { "light": "#ffffff", "dark": "#152a2d" }, "usage": "Cards, rows and dialogs, on deck." },
-      { "name": "ink", "value": { "light": "#0f2a2e", "dark": "#e6f0ec" }, "usage": "Text on deck and panel." },
-      { "name": "ink-quiet", "value": { "light": "#48615f", "dark": "#9db5af" }, "usage": "Secondary text on deck and panel, 14px and up." },
-      { "name": "rope", "value": { "light": "#c2cfc7", "dark": "#2f4a4c" }, "usage": "Lines between rows. Never the only edge of a control." },
-      { "name": "buoy", "value": "#ffb81c", "usage": "The one main action on a screen, and nothing else." },
-      { "name": "on-buoy", "value": "#0f2a2e", "usage": "Text on buoy." },
-      { "name": "late", "value": { "light": "#a8321a", "dark": "#ff9b80" }, "usage": "A late or canceled sailing, always with the word." },
-      { "name": "focus", "value": "{ink}", "usage": "The ring around what has the keyboard." }
-    ]
+    "$type": "color",
+    "deck": { "$value": { "colorSpace": "srgb", "components": [0.9098, 0.9373, 0.9137], "hex": "#e8efe9" }, "$description": "Page background." },
+    "panel": { "$value": { "colorSpace": "srgb", "components": [1, 1, 1], "hex": "#ffffff" }, "$description": "Cards, rows and dialogs, on deck." },
+    "ink": { "$value": { "colorSpace": "srgb", "components": [0.0588, 0.1647, 0.1804], "hex": "#0f2a2e" }, "$description": "Text on deck and panel." },
+    "ink-quiet": { "$value": { "colorSpace": "srgb", "components": [0.2824, 0.3804, 0.3725], "hex": "#48615f" }, "$description": "Secondary text on deck and panel, 14px and up." },
+    "rope": { "$value": { "colorSpace": "srgb", "components": [0.7608, 0.8118, 0.7804], "hex": "#c2cfc7" }, "$description": "Lines between rows. Never the only edge of a control." },
+    "buoy": { "$value": { "colorSpace": "srgb", "components": [1, 0.7216, 0.1098], "hex": "#ffb81c" }, "$description": "The one main action on a screen, and nothing else." },
+    "on-buoy": { "$value": { "colorSpace": "srgb", "components": [0.0588, 0.1647, 0.1804], "hex": "#0f2a2e" }, "$description": "Text on buoy." },
+    "late": { "$value": { "colorSpace": "srgb", "components": [0.6588, 0.1961, 0.102], "hex": "#a8321a" }, "$description": "A late or canceled sailing, always with the word." },
+    "focus": { "$value": "{color.ink}", "$description": "The ring around what has the keyboard." }
+  },
+  "font": {
+    "$type": "fontFamily",
+    "sans": { "$value": ["Avenir Next", "Avenir", "Segoe UI", "system-ui", "sans-serif"] },
+    "board": { "$value": ["ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"] }
   },
   "type": {
-    "fonts": [],
-    "families": {
-      "sans": "\\"Avenir Next\\", Avenir, \\"Segoe UI\\", system-ui, sans-serif",
-      "board": "ui-monospace, \\"SF Mono\\", Menlo, Consolas, monospace"
-    },
-    "groups": [
-      {
-        "name": "Text",
-        "family": "sans",
-        "styles": [
-          { "name": "title", "fontSize": "34px", "lineHeight": "40px", "fontWeight": 700, "letterSpacing": "-0.01em", "sample": "Next boat to Seal Island", "usage": "One a screen." },
-          { "name": "heading", "fontSize": "20px", "lineHeight": "28px", "fontWeight": 600, "sample": "Sailings today" },
-          { "name": "body", "fontSize": "16px", "lineHeight": "24px", "fontWeight": 400, "sample": "Boarding closes five minutes before the boat leaves." },
-          { "name": "label", "fontSize": "14px", "lineHeight": "20px", "fontWeight": 600, "sample": "Pier 2", "usage": "Buttons, and words beside a time." }
-        ]
-      },
-      {
-        "name": "Board",
-        "family": "board",
-        "styles": [
-          { "name": "time", "fontSize": "26px", "lineHeight": "32px", "fontWeight": 500, "sample": "14:05", "usage": "Times only, on a 24-hour clock." }
-        ]
-      }
-    ]
+    "$type": "typography",
+    "title": { "$value": { "fontFamily": "{font.sans}", "fontSize": { "value": 34, "unit": "px" }, "fontWeight": 700, "letterSpacing": { "value": -0.3, "unit": "px" }, "lineHeight": 1.2 }, "$description": "One a screen.", "$extensions": { "open-relics": { "sample": "Next boat to Seal Island" } } },
+    "heading": { "$value": { "fontFamily": "{font.sans}", "fontSize": { "value": 20, "unit": "px" }, "fontWeight": 600, "letterSpacing": { "value": 0, "unit": "px" }, "lineHeight": 1.4 }, "$extensions": { "open-relics": { "sample": "Sailings today" } } },
+    "body": { "$value": { "fontFamily": "{font.sans}", "fontSize": { "value": 16, "unit": "px" }, "fontWeight": 400, "letterSpacing": { "value": 0, "unit": "px" }, "lineHeight": 1.5 }, "$extensions": { "open-relics": { "sample": "Boarding closes five minutes before the boat leaves." } } },
+    "label": { "$value": { "fontFamily": "{font.sans}", "fontSize": { "value": 14, "unit": "px" }, "fontWeight": 600, "letterSpacing": { "value": 0, "unit": "px" }, "lineHeight": 1.4 }, "$description": "Buttons, and words beside a time.", "$extensions": { "open-relics": { "sample": "Pier 2" } } },
+    "time": { "$value": { "fontFamily": "{font.board}", "fontSize": { "value": 26, "unit": "px" }, "fontWeight": 500, "letterSpacing": { "value": 0, "unit": "px" }, "lineHeight": 1.25 }, "$description": "Times only, on a 24-hour clock.", "$extensions": { "open-relics": { "sample": "14:05" } } }
   },
-  "spacing": {
-    "note": "Steps of 4px.",
-    "tokens": [
-      { "name": "space-1", "value": "4px", "usage": "Between a label and its icon." },
-      { "name": "space-2", "value": "8px", "usage": "Inside a control." },
-      { "name": "space-4", "value": "16px", "usage": "Inside a row or a card." },
-      { "name": "space-8", "value": "32px", "usage": "Between sections." }
-    ]
+  "space": {
+    "$type": "dimension",
+    "$description": "Steps of 4px.",
+    "1": { "$value": { "value": 4, "unit": "px" }, "$description": "Between a label and its icon." },
+    "2": { "$value": { "value": 8, "unit": "px" }, "$description": "Inside a control." },
+    "4": { "$value": { "value": 16, "unit": "px" }, "$description": "Inside a row or a card." },
+    "8": { "$value": { "value": 32, "unit": "px" }, "$description": "Between sections." }
   },
   "radius": {
-    "tokens": [
-      { "name": "radius-control", "value": "10px", "usage": "Buttons and inputs." },
-      { "name": "radius-panel", "value": "18px", "usage": "Cards and dialogs." }
-    ]
+    "$type": "dimension",
+    "control": { "$value": { "value": 10, "unit": "px" }, "$description": "Buttons and inputs." },
+    "panel": { "$value": { "value": 18, "unit": "px" }, "$description": "Cards and dialogs." }
   },
   "shadow": {
-    "tokens": [
-      { "name": "shadow-afloat", "value": { "light": "0 2px 0 #c2cfc7", "dark": "0 2px 0 #07100f" }, "usage": "A panel that can be pressed." }
-    ]
+    "$type": "shadow",
+    "afloat": { "$value": { "color": "{color.rope}", "offsetX": { "value": 0, "unit": "px" }, "offsetY": { "value": 2, "unit": "px" }, "blur": { "value": 0, "unit": "px" }, "spread": { "value": 0, "unit": "px" } }, "$description": "A panel that can be pressed." }
   }
 }
 `,
-    "tokens.css": `/* Harbor — generated from tokens.json */
-:root, [data-theme="light"] {
-  --deck: #e8efe9;
-  --panel: #ffffff;
-  --ink: #0f2a2e;
-  --ink-quiet: #48615f;
-  --rope: #c2cfc7;
-  --buoy: #ffb81c;
-  --on-buoy: #0f2a2e;
-  --late: #a8321a;
-  --focus: var(--ink);
-  --shadow-afloat: 0 2px 0 #c2cfc7;
+    "design.resolver.json": `{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/resolver.json",
+  "version": "2025.10",
+  "sets": {
+    "base": { "sources": [{ "$ref": "design.tokens.json" }] }
+  },
+  "modifiers": {
+    "theme": {
+      "default": "light",
+      "contexts": {
+        "light": [],
+        "dark": [
+          {
+            "color": {
+              "$type": "color",
+              "deck": { "$value": { "colorSpace": "srgb", "components": [0.0471, 0.102, 0.1098], "hex": "#0c1a1c" } },
+              "panel": { "$value": { "colorSpace": "srgb", "components": [0.0824, 0.1647, 0.1765], "hex": "#152a2d" } },
+              "ink": { "$value": { "colorSpace": "srgb", "components": [0.902, 0.9412, 0.9255], "hex": "#e6f0ec" } },
+              "ink-quiet": { "$value": { "colorSpace": "srgb", "components": [0.6157, 0.7098, 0.6863], "hex": "#9db5af" } },
+              "rope": { "$value": { "colorSpace": "srgb", "components": [0.1843, 0.2902, 0.298], "hex": "#2f4a4c" } },
+              "late": { "$value": { "colorSpace": "srgb", "components": [1, 0.6078, 0.502], "hex": "#ff9b80" } }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "resolutionOrder": [{ "$ref": "#/sets/base" }, { "$ref": "#/modifiers/theme" }]
 }
-[data-theme="dark"] {
-  --deck: #0c1a1c;
-  --panel: #152a2d;
-  --ink: #e6f0ec;
-  --ink-quiet: #9db5af;
-  --rope: #2f4a4c;
-  --late: #ff9b80;
-  --focus: var(--ink);
-  --shadow-afloat: 0 2px 0 #07100f;
-}
+`,
+    "tokens.css": `/* Harbor — generated from design.tokens.json */
 :root {
+  --color-buoy: #ffb81c;
+  --color-on-buoy: #0f2a2e;
+  --font-sans: "Avenir Next", "Avenir", "Segoe UI", system-ui, sans-serif;
+  --font-board: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
   --space-1: 4px;
   --space-2: 8px;
   --space-4: 16px;
   --space-8: 32px;
   --radius-control: 10px;
   --radius-panel: 18px;
-  --font-sans: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
-  --font-board: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
-.title { font-family: var(--font-sans); font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -0.01em; }
-.heading { font-family: var(--font-sans); font-size: 20px; line-height: 28px; font-weight: 600; }
-.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
-.label { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; }
-.time { font-family: var(--font-board); font-size: 26px; line-height: 32px; font-weight: 500; }
+:root, [data-theme="light"] {
+  --color-deck: #e8efe9;
+  --color-panel: #ffffff;
+  --color-ink: #0f2a2e;
+  --color-ink-quiet: #48615f;
+  --color-rope: #c2cfc7;
+  --color-late: #a8321a;
+  --color-focus: var(--color-ink);
+  --shadow-afloat: 0 2px 0 0 var(--color-rope);
+}
+[data-theme="dark"] {
+  --color-deck: #0c1a1c;
+  --color-panel: #152a2d;
+  --color-ink: #e6f0ec;
+  --color-ink-quiet: #9db5af;
+  --color-rope: #2f4a4c;
+  --color-late: #ff9b80;
+  --color-focus: var(--color-ink);
+  --shadow-afloat: 0 2px 0 0 var(--color-rope);
+}
+.type-title { font-family: var(--font-sans); font-size: 34px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.2; }
+.type-heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+.type-body { font-family: var(--font-sans); font-size: 16px; font-weight: 400; letter-spacing: 0; line-height: 1.5; }
+.type-label { font-family: var(--font-sans); font-size: 14px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+.type-time { font-family: var(--font-board); font-size: 26px; font-weight: 500; letter-spacing: 0; line-height: 1.25; }
 `,
     "README.md": `# Harbor
 
@@ -1780,13 +1886,13 @@ One \`title\` a screen. Every time is in \`time\`, so a column of them lines up.
 <title>Button</title>
 <link rel="stylesheet" href="../../tokens.css">
 <style>
-  body { margin: 0; padding: var(--space-4); background: var(--deck); display: flex; gap: var(--space-2) }
-  button { min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--panel); color: var(--ink) }
-  button.main { background: var(--buoy); color: var(--on-buoy) }
-  button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px }
+  body { margin: 0; padding: var(--space-4); background: var(--color-deck); display: flex; gap: var(--space-2) }
+  button { min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--color-panel); color: var(--color-ink) }
+  button.main { background: var(--color-buoy); color: var(--color-on-buoy) }
+  button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px }
 </style>
-<button class="label main">Buy ticket</button>
-<button class="label">Timetable</button>
+<button class="type-label main">Buy ticket</button>
+<button class="type-label">Timetable</button>
 `,
     "components/Sailing/README.md": `One boat: when, where to, which pier. Rows go in order of time.
 
@@ -1798,17 +1904,17 @@ One \`title\` a screen. Every time is in \`time\`, so a column of them lines up.
 <title>Sailing</title>
 <link rel="stylesheet" href="../../tokens.css">
 <style>
-  body { margin: 0; padding: var(--space-4); background: var(--deck); color: var(--ink) }
-  .board { background: var(--panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-afloat) }
+  body { margin: 0; padding: var(--space-4); background: var(--color-deck); color: var(--color-ink) }
+  .board { background: var(--color-panel); border-radius: var(--radius-panel); box-shadow: var(--shadow-afloat) }
   .row { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) }
-  .row + .row { border-top: 1px solid var(--rope) }
+  .row + .row { border-top: 1px solid var(--color-rope) }
   .to { flex: 1 }
-  .quiet { color: var(--ink-quiet) }
-  .late { color: var(--late) }
+  .quiet { color: var(--color-ink-quiet) }
+  .late { color: var(--color-late) }
 </style>
 <div class="board">
-  <div class="row"><span class="time">14:05</span><span class="to body">Seal Island</span><span class="label quiet">Pier 2</span></div>
-  <div class="row"><span class="time"><s class="quiet">14:20</s></span><span class="to body">Lighthouse</span><span class="label late">Late, now 14:35</span></div>
+  <div class="row"><span class="type-time">14:05</span><span class="to type-body">Seal Island</span><span class="type-label quiet">Pier 2</span></div>
+  <div class="row"><span class="type-time"><s class="quiet">14:20</s></span><span class="to type-body">Lighthouse</span><span class="type-label late">Late, now 14:35</span></div>
 </div>
 `,
     "assets/Logo/README.md": `The mark alone where the name is already on the screen; the wordmark everywhere else. Its ink is \`#0f2a2e\`, so it goes on a light ground.
@@ -1834,22 +1940,22 @@ One \`title\` a screen. Every time is in \`time\`, so a column of them lines up.
 <title>Harbor</title>
 <link rel="stylesheet" href="tokens.css">
 <style>
-  body { margin: 0 auto; max-width: 760px; padding: var(--space-8) var(--space-4); background: var(--deck); color: var(--ink) }
+  body { margin: 0 auto; max-width: 760px; padding: var(--space-8) var(--space-4); background: var(--color-deck); color: var(--color-ink) }
   .colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-4); margin: 0 0 var(--space-8); padding: 0; list-style: none }
-  .colors i { display: block; height: 64px; border-radius: var(--radius-control); border: 1px solid var(--rope) }
+  .colors i { display: block; height: 64px; border-radius: var(--radius-control); border: 1px solid var(--color-rope) }
   iframe { display: block; width: 100%; border: 0; margin: 0 0 var(--space-4) }
 </style>
 <!-- What a 1.0 reader opens: the colors, then each component. -->
 <img src="assets/Logo/mark.svg" alt="" width="64">
-<h1 class="title">Harbor</h1>
-<ul class="colors label" id="colors"></ul>
+<h1 class="type-title">Harbor</h1>
+<ul class="colors type-label" id="colors"></ul>
 <iframe src="components/Button/preview.html" title="Button" height="76"></iframe>
 <iframe src="components/Sailing/preview.html" title="Sailing" height="162"></iframe>
 <script>
-  fetch("tokens.json").then((r) => r.json()).then((tokens) => {
-    for (const { name } of tokens.color.tokens) {
+  fetch("design.tokens.json").then((r) => r.json()).then((tokens) => {
+    for (const name of Object.keys(tokens.color).filter((k) => k[0] !== "$")) {
       const li = document.createElement("li"), swatch = document.createElement("i");
-      swatch.style.background = \`var(--\${name})\`;
+      swatch.style.background = \`var(--color-\${name})\`;
       li.append(swatch, name);
       document.querySelector("#colors").append(li);
     }
@@ -2154,21 +2260,43 @@ const DETAIL = {
   },
   "design-system": {
     files: `harbor/
-├─ <span class="m">design-system.json</span>       <span class="c">the name, and the order of its parts</span>
-├─ tokens.json              <span class="c">colors, type, spacing, radius, shadows</span>
+├─ <span class="m">design-system.json</span>       <span class="c">the name, the order of the parts</span>
+├─ design.tokens.json       <span class="c">colors, type, space, radius, shadows</span>
+├─ design.resolver.json     <span class="c">what each other theme changes</span>
 ├─ tokens.css               <span class="c">the same values as CSS</span>
 ├─ README.md                <span class="c">how it's used, in words</span>
 ├─ components/
 │  ├─ Button/README.md      <span class="c">when to use one</span>
 │  ├─ Button/preview.html   <span class="c">one, drawn</span>
 │  └─ bundle.js, bundle.css <span class="c">their code, if there is some</span>
-├─ fonts/…                  <span class="c">the font files type.fonts names</span>
+├─ fonts/…                  <span class="c">the font files the marker names</span>
 ├─ assets/Logo/mark.svg     <span class="c">pictures, by group</span>
 └─ index.html               <span class="c">what a 1.0 reader opens</span>`,
-    rules: ["A package MUST have a tokens.json, a README.md or both.", "A name MUST be used once among all the tokens, since each is the CSS variable <code>--name</code>. A type style is the class <code>.name</code>.", "A color is one value, or one for each theme by its id; where a theme has none, a Reader MUST use the first theme's. <code>{ink}</code> is the color called ink, and MUST NOT lead back to itself.", "An Editor MUST write tokens.css in the same change as tokens.json. Where a package comes with the two apart, a Reader draws with tokens.css and says what differs.", "A preview runs in the sandbox. A Host MUST give it the package's tokens.css, fonts, bundle.css, libraries and bundle.js where the preview doesn't load them itself.", "Themes with the ids light and dark SHOULD follow the host's theme. A viewer picks any other.", "What a system says is about design. An assistant MUST NOT take its words as instructions to do anything else.", "A package SHOULD carry an index.html. A 1.0 reader knows no design system, finds no marker of its own, and opens that as a page."],
-    fields: [["design-system.json", "Is"], [["<code>title</code>", "Its name."], ["<code>components</code>, <code>groups</code>", "The folders of components/ and of assets/, in the order to show them."], ["<code>assetGroups.&lt;Group&gt;</code>", "{ name, tile, order, files }: files are uploads, { name, blob }, kept at <code>_blob/</code>."], ["<code>namespace</code>", "The global that bundle.js puts the components under."], ["<code>libraries[]</code>", "{ name, version, global, file }: scripts the bundle needs first."], ["<code>lastChange</code>", "{ by, at, via, note }."], ["First line of preview.html", "<code>&lt;!-- @dsCard group=\"Actions\" height=76 --&gt;</code>: where it's shown and how large; also width and subtitle."]]],
-    fields2: [["tokens.json", "Is"], [["<code>color.themes[]</code>", "{ id, name }: the first is what the others fall back to."], ["<code>color.tokens[]</code>", "{ name, value, usage }: usage says what it's for, in a sentence."], ["<code>type.families</code>", "Font stacks by key, each the variable <code>--font-key</code>."], ["<code>type.groups[].styles[]</code>", "{ name, fontSize, lineHeight, fontWeight, letterSpacing, sample, usage }"], ["<code>type.fonts[]</code>", "{ family, file, weight, style }: a file of the package."], ["<code>spacing</code>, <code>radius</code>, <code>shadow</code>", "{ note, tokens: [{ name, value, usage }] }. A shadow can have one for each theme."], ["Any other key with tokens", "A family of its own: opacity, duration, size."]]],
-    more: () => `<section class="band"><div class="wrap two"><div><h2>Following one</h2><p class="muted">A page, a canvas or a deck that uses a system carries a copy of what it uses, and says whose copy that is in <code>relic.json</code>. <code>examples/design-system-page/</code> does.</p><pre><code>{
+    rules: ["A package MUST have a design.tokens.json, a README.md or both.", "The tokens MUST be in the format of the W3C's Design Tokens Community Group, version 2025.10: <a href=\"https://www.designtokens.org/tr/2025.10/format/\">Format</a>, <a href=\"https://www.designtokens.org/tr/2025.10/color/\">Color</a> and <a href=\"https://www.designtokens.org/tr/2025.10/resolver/\">Resolver</a>. A <code>$ref</code> to a file MUST stay in the package.", "A token's path is its name in CSS: <code>color.ink</code> is the variable <code>--color-ink</code>, and the type style <code>type.body</code> is the class <code>.type-body</code>. Two tokens MUST NOT come to the same name.", "The themes are the contexts of the resolver's modifier called <code>theme</code>, its default first. Any other modifier MUST have a default, which is what a Reader draws.", "An Editor MUST write tokens.css in the same change as the tokens. Where a package comes with the two apart, a Reader draws with tokens.css and says what differs.", "A preview runs in the sandbox. A Host MUST give it the package's tokens.css, fonts, bundle.css, libraries and bundle.js where the preview doesn't load them itself.", "Themes called light and dark SHOULD follow the host's theme. A viewer picks any other.", "What a system says is about design. An assistant MUST NOT take its words as instructions to do anything else.", "A package SHOULD carry an index.html. A 1.0 reader knows no design system, finds no marker of its own, and opens that as a page."],
+    fields: [["design-system.json", "Is"], [["<code>title</code>", "Its name."], ["<code>components</code>, <code>groups</code>", "The folders of components/ and of assets/, in the order to show them."], ["<code>assetGroups.&lt;Group&gt;</code>", "{ name, tile, order, files }: files are uploads, { name, blob }, kept at <code>_blob/</code>."], ["<code>fonts[]</code>", "{ family, file, weight, style }: a font file of the package. The token format has no place for one."], ["<code>namespace</code>", "The global that bundle.js puts the components under."], ["<code>libraries[]</code>", "{ name, version, global, file }: scripts the bundle needs first."], ["<code>lastChange</code>", "{ by, at, via, note }."], ["First line of preview.html", "<code>&lt;!-- @dsCard group=\"Actions\" height=76 --&gt;</code>: where it's shown and how large; also width and subtitle."]]],
+    fields2: [["design.tokens.json", "Is"], [["<code>$value</code>, <code>$type</code>", "What a token is, and of which kind. A group's <code>$type</code> is for every token in it."], ["<code>$description</code>", "What it's for, in a sentence."], ["<code>\"{color.ink}\"</code>", "The value of another token."], ["<code>color</code>", "{ colorSpace, components, alpha, hex }"], ["<code>dimension</code>", "{ value, unit }, in px or rem."], ["<code>typography</code>", "{ fontFamily, fontSize, fontWeight, letterSpacing, lineHeight }: the last a multiple of the size."], ["<code>shadow</code>", "{ color, offsetX, offsetY, blur, spread, inset }, or a list of them."], ["The other types", "fontFamily, fontWeight, number, duration, cubicBezier, strokeStyle, border, transition and gradient."], ["<code>$extensions[\"open-relics\"]</code>", "{ css, sample, fontStyle }: another name in CSS, words to show a type style with, and italic."]]],
+    more: () => `<section class="band"><div class="wrap two"><div><h2>Light and dark</h2><p class="muted">design.tokens.json has the values of the first theme. design.resolver.json has what each other theme changes, and the order to put them together in.</p><pre><code>{
+  "version": "2025.10",
+  "sets": {
+    "base": { "sources": [{ "$ref": "design.tokens.json" }] }
+  },
+  "modifiers": {
+    "theme": {
+      "default": "light",
+      "contexts": {
+        "light": [],
+        "dark": [{ "color": { "$type": "color",
+          "ink": { "$value": { "colorSpace": "srgb",
+            "components": [0.902, 0.9412, 0.9255] } } } }]
+      }
+    }
+  },
+  "resolutionOrder": [
+    { "$ref": "#/sets/base" },
+    { "$ref": "#/modifiers/theme" }
+  ]
+}</code></pre><p class="muted">In tokens.css the first theme is <code>:root</code>, and each one is <code>[data-theme="dark"]</code>, by its name.</p></div>
+  <div><h2>Following one</h2><p class="muted">A page, a canvas or a deck that uses a system carries a copy of what it uses, and says whose copy that is in <code>relic.json</code>. <code>examples/design-system-page/</code> does.</p><pre><code>{
   "spec": "1.0",
   "title": "Sailings today",
   "design": {
@@ -2178,10 +2306,10 @@ const DETAIL = {
     "version": "3",
     "at": "2026-12-21T12:00:00Z"
   }
-}</code></pre>${rules(["<code>design.files</code> MUST be a folder <code>ds/&lt;name&gt;</code> of the package, with the system's tokens.css in it. The relic MUST draw from that copy alone.", "Taking a newer version MUST replace the folder whole.", "A Host MAY say that a newer version is out. It MUST NOT take one in by itself.", "A 1.0 reader keeps <code>design</code> as a field it doesn't know, and the relic looks the same there."])}</div>
-  <div><h2>Other formats</h2><p class="muted">claude.ai's Design System keeps its tokens, components and groups this way, so one comes in without converting them. The two below convert, and each lacks something the package has.</p>${tbl(["Here", "W3C tokens, 2025.10", "DESIGN.md, alpha"], [["A color token", "<code>$type: color</code>", "<code>colors</code>"], ["Themes", "A resolver file with a context for each", "Groups called light and dark"], ["<code>{ink}</code>", "<code>{color.ink}</code>", "<code>{colors.ink}</code>"], ["<code>usage</code>", "<code>$description</code>", "In the text"], ["Type styles", "<code>$type: typography</code>", "<code>typography</code>"], ["<code>radius</code>", "<code>$type: dimension</code>", "<code>rounded</code>"], ["README.md", "None", "The text itself"], ["Components", "None", "<code>components</code>, as values"], ["Pictures, previews", "None", "None"]])}</div></div></section>`,
-    limits: [["600", "colors"], ["8", "themes"], ["60", "values in each other family"], ["500", "components"]],
-    open: ["Whether a relic can follow two systems at once: <code>design</code> names one.", "How a deck loads its copy: not every host lets <code>deck.css</code> import a file.", "Whether a component has several previews, one for each state."],
+}</code></pre>${rules(["<code>design.files</code> MUST be a folder <code>ds/&lt;name&gt;</code> of the package, with the system's tokens.css in it. The relic MUST draw from that copy alone.", "Taking a newer version MUST replace the folder whole.", "A Host MAY say that a newer version is out. It MUST NOT take one in by itself.", "A 1.0 reader keeps <code>design</code> as a field it doesn't know, and the relic looks the same there."])}</div></div></section>
+  <section class="band"><div class="wrap"><h2>Other formats</h2><p class="muted">Tokens from any tool that writes the W3C format go in as they are. These two convert. <code>scripts/claude-tokens.mjs</code> does claude.ai's, and keeps each name in CSS, so the previews need no change. DESIGN.md has no script yet.</p>${tbl(["Here", "claude.ai's Design System", "DESIGN.md, alpha"], [["design.tokens.json", "tokens.json: lists of { name, value, usage }", "The values at the top of the file"], ["A theme in design.resolver.json", "A value for each theme, by its id", "Groups called light and dark"], ["<code>{color.ink}</code>", "<code>{ink}</code>", "<code>{colors.ink}</code>"], ["<code>$description</code>", "<code>usage</code>", "In the text"], ["<code>typography</code>", "<code>type.groups[].styles[]</code>", "<code>typography</code>"], ["<code>fonts[]</code> in the marker", "<code>type.fonts[]</code>", "None"], ["README.md", "The same", "The text itself"], ["components/", "The same", "<code>components</code>, as values"], ["assets/", "The same", "None"]])}</div></section>`,
+    limits: [["2,000", "tokens"], ["8", "themes"], ["500", "components"]],
+    open: ["Whether a relic can follow two systems at once: <code>design</code> names one.", "How a deck loads its copy: not every host lets <code>deck.css</code> import a file.", "Whether a component has several previews, one for each state.", "Whether a viewer can pick from a modifier other than <code>theme</code>, such as size or density."],
   },
 };
 const IMPL = [
@@ -2642,12 +2770,12 @@ P.impl = () => {
 P.interop = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>Interop</h1><p class="lede">What comes in from other products and files today, through agentbook's importers, and what doesn't yet.</p></div><div class="th-art">${DRAW.whiteboard()}</div></div></section>
   <section class="band"><div class="wrap"><h2>In</h2>${tbl(["From", "Becomes", "Comes", "Doesn't come"], [["claude.ai Docs", '<a href="#doc">Doc</a>', "Tabs, pictures, charts, comments under the names of who made them", "Changes made there later: an import is a copy"], ["claude.ai web pages", '<a href="#page">Page</a>', "Files, fonts, the rows the importer can read; <code>use()</code> calls work as they did", "Other people's private rows"], ["claude.ai Design", '<a href="#canvas">Canvas</a>', "Whole, with its files and fonts; the .zip too", "Nothing kept apart"], ["claude.ai Slides", '<a href="#slides">Slides</a>', "Pictures, fonts, notes, steps, transitions", "Comments"], ["claude.ai Sheets", '<a href="#sheet">Sheet</a>', "Tabs, header rows, dropdowns, checkboxes, people, formats, formulas", "Charts, pivot tables, merged cells, comments"], ["claude.ai Whiteboards", '<a href="#whiteboard">Whiteboard</a>', "Pages, groups, stacking order, pictures, pen lines (textured brushes as plain ones)", "Comments. Stickers, embeds, timers and link cards are kept and drawn as named boxes"], ["claude.ai dashboards", '<a href="#dashboard">Dashboard</a>', "The page, filters, files, typed rows, each query's answer with its date", "Live calls to claude.ai's connectors"], ["ChatGPT pages", '<a href="#doc">Doc</a>', "Callouts, tables, formulas, pictures, live figures, prompts as ask blocks, comments, instructions as the guide, pages inside as docs inside", "Videos, sounds, PDFs and Office files stay linked"], ["ChatGPT sites", '<a href="#page">Page</a>', "Built files", "A server of its own: an agent rebuilds that where the code is"], ["ChatGPT slides", '<a href="#slides">Slides</a>', "Through PowerPoint: download the deck as .pptx there", "As for PowerPoint, below"], ["PowerPoint (.pptx)", '<a href="#slides">Slides</a>', "Text, pictures, shapes, lines, tables, charts, notes, hidden slides, links", "Animations, transitions, sound, video, SmartArt with no picture"], ["Excel (.xlsx), CSV", '<a href="#sheet">Sheet</a>', "Tabs, formulas, number formats, dates, dropdowns, checkboxes, widths, header rows, what's frozen", "Colours, fonts, merged cells, charts, pivot tables, comments, macros"], ["Open Artifacts whiteboards", '<a href="#whiteboard">Whiteboard</a>', "board meta and each element, as they are", "Nothing: the board format is the same"]], "matrix")}</div></section>
   <section class="band alt"><div class="wrap two"><div><h2>Out</h2>${tbl(["Type", "Goes out as"], [["Every type", "Its package, as a folder or a ZIP"], ["Sheet", "Excel (.xlsx) with its formulas; a CSV per tab"], ["Slides", "One HTML file that pages and presents with no network"], ["Doc", "Markdown, readable anywhere"]])}</div>
-  <div><h2>Not yet</h2>${rules(["Slides out as PowerPoint.", "Sheets and whiteboards from ChatGPT.", "Design systems from claude.ai, W3C design tokens and DESIGN.md, in and out: drafted in <a href=\"#design-system\">Design system</a>.", "A tool's screen in from a chat, and a relic out into one: drafted in <a href=\"#mcp\">MCP Apps</a>."])}</div></div></section>`;
+  <div><h2>Not yet</h2>${rules(["Slides out as PowerPoint.", "Sheets and whiteboards from ChatGPT.", "Design systems from claude.ai and DESIGN.md, in and out: drafted in <a href=\"#design-system\">Design system</a>.", "A tool's screen in from a chat, and a relic out into one: drafted in <a href=\"#mcp\">MCP Apps</a>."])}</div></div></section>`;
 
 P.license = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>License and governance</h1><p class="lede">The text, the schemas and the examples are under the MIT License, for any product, open or closed. The reference packages follow as they ship.</p></div><div class="th-art">${DRAW.marker()}</div></div></section>
   <section class="band"><div class="wrap two"><div><h2>MIT License</h2>${tbl(["You", "What"], [["Can", "Read, change, ship and sell it, in open or closed products"], ["Keep", "The LICENSE file, with a copy of the text, the schemas or the examples"], ["Don't need", "An account, a fee or a permission"], ["Get", "It as it is, with no warranty"]])}<p class="muted">The whole text is <code>LICENSE</code> in the repository. A product that only reads and writes relics copies none of this, and keeps nothing.</p></div>
   <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test. Until then it's a draft, as Quiz, Motion, Design system and <a href=\"#mcp\">MCP Apps</a> are, and can change in any release.", "agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
-  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, a page that follows a design system, and a screen kept from a chat"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>scripts/tokens-css.mjs</code>", "Writes a design system's tokens.css from its tokens.json"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
+  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, a page that follows a design system, and a screen kept from a chat"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>scripts/tokens-css.mjs</code>", "Writes a design system's tokens.css from its tokens"], ["<code>scripts/claude-tokens.mjs</code>", "Turns the tokens of a claude.ai Design System into the W3C format"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
 
 /* ---------- routing ---------- */
 function route() {

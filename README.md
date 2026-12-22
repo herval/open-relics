@@ -42,9 +42,9 @@ Three types that aren't part of 1.0. Their fields can change in any release, and
 | --- | --- | --- |
 | Quiz | `quiz.json` | Questions and flashcards that the host asks and scores, with each viewer's answers as a row |
 | Motion | `motion.json` | Scenes (`scenes/<id>.svg` or `.html`) on one clock, with captions and audio, to play, scrub or export |
-| Design system | `design-system.json` | A brand's colors for each theme, type, spacing and radius (`tokens.json`, and the same as `tokens.css`), how it's used (`README.md`), components with previews, fonts and logos |
+| Design system | `design-system.json` | A brand's colors, type, spacing and radius in the [W3C community group's token format](https://www.designtokens.org/tr/2025.10/format/) (`design.tokens.json`, `design.resolver.json` for a second theme, and the same as `tokens.css`), how it's used (`README.md`), components with previews, fonts and logos |
 
-A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its `tokens.json`.
+A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
 
 ### MCP Apps (draft)
 
