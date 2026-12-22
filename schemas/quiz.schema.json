@@ -18,7 +18,7 @@
       "required": ["id", "kind", "text", "answer"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
-        "kind": { "enum": ["choice", "multi", "truefalse", "text"] },
+        "kind": { "description": "One of choice, multi, truefalse, text. A question of any other kind is kept and not asked.", "type": "string", "minLength": 1, "maxLength": 40 },
         "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "choices": { "description": "For choice and multi.", "type": "array", "minItems": 2, "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
         "answer": { "description": "choice: a choice's number, from 0. multi: a list of them. truefalse: true or false. text: every spelling that counts, compared trimmed and without case." },

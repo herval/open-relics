@@ -7,7 +7,7 @@
   "required": ["id", "type"],
   "properties": {
     "id": { "description": "A filter widget's id is the name of the filter (param) it sets.", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,60}$" },
-    "type": { "enum": ["metric", "chart", "table", "list", "tasks", "note", "doc", "link", "options", "diagram", "html", "filter"] },
+    "type": { "description": "One of metric, chart, table, list, tasks, note, doc, link, options, diagram, html, filter. A widget of any other type, from a later version or another product, is kept whole.", "type": "string", "minLength": 1, "maxLength": 40 },
     "title": { "type": "string", "maxLength": 120 },
     "width": { "description": "quarter 3, third 4, half 6, two-thirds 8, full 12 columns. Default by type.", "enum": ["quarter", "third", "half", "two-thirds", "full"] },
     "stack": { "description": "Widgets with the same stack share one cell, one above the other.", "type": ["string", "null"] },
@@ -44,8 +44,8 @@
       "description": "Text, a number, a status with words, or a meter 0–100.",
       "anyOf": [
         { "type": ["string", "number", "null"] },
-        { "type": "object", "properties": { "status": { "$ref": "#/$defs/status" }, "text": { "$ref": "#/$defs/text" } }, "additionalProperties": false },
-        { "type": "object", "required": ["meter"], "properties": { "meter": { "type": "number", "minimum": 0, "maximum": 100 } }, "additionalProperties": false }
+        { "type": "object", "properties": { "status": { "$ref": "#/$defs/status" }, "text": { "$ref": "#/$defs/text" } }, "not": { "required": ["meter"] } },
+        { "type": "object", "required": ["meter"], "properties": { "meter": { "type": "number", "minimum": 0, "maximum": 100 } } }
       ]
     },
     "follows": {
