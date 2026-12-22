@@ -1,0 +1,47 @@
+{
+  "name": "@open-relics/react",
+  "version": "0.0.0",
+  "description": "React views for Open Relics dashboard grids and opt-in draft quizzes.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/herval/open-relics.git",
+    "directory": "packages/react"
+  },
+  "type": "module",
+  "files": [
+    "dist",
+    "src/styles.css",
+    "src/metric.css",
+    "src/styles.d.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": {
+      "types": "./src/styles.d.ts",
+      "default": "./src/styles.css"
+    }
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14",
+    "esbuild": "^0.28.2",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "typescript": "^5.9.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('../../LICENSE','dist/LICENSE')\"",
+    "prepack": "npm run build",
+    "demo": "npm run build && esbuild demo/main.jsx --bundle --outdir=demo/build --minify --jsx=automatic",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}

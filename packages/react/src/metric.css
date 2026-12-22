@@ -1,0 +1,47 @@
+.or-metric {
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.or-metric .or-label,
+.or-metric .or-detail,
+.or-metric .or-extra {
+  font-size: 0.875em;
+  line-height: 1.5;
+  color: var(--or-muted, inherit);
+}
+.or-metric .or-figure {
+  margin: 0.12em 0;
+  font-size: var(--or-number-size, 2.25em);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+.or-metric .or-unit {
+  margin-inline-start: 0.2em;
+  font-size: 0.58em;
+  letter-spacing: 0;
+}
+.or-metric .or-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2em 0.55em;
+}
+.or-metric [data-tone] {
+  font-weight: 600;
+}
+.or-metric [data-tone="positive"] {
+  color: var(--or-positive, #147454);
+}
+.or-metric [data-tone="negative"] {
+  color: var(--or-negative, #b32928);
+}
+.or-spark {
+  display: block;
+  width: 100%;
+  height: 2.4em;
+  margin-top: 0.9em;
+  color: var(--or-accent, #2063c4);
+}

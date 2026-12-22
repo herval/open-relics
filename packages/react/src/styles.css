@@ -1,0 +1,421 @@
+@import "./metric.css";
+.or-dashboard,
+.or-quiz,
+.or-chart,
+.or-scroll {
+  --accent: var(--or-accent, #146657);
+  --soft: var(--or-muted, #596764);
+  --rule: var(--or-border, #d8ddd9);
+  --paper: var(--or-card, #fff);
+  color: var(--or-text, #1f302e);
+  font: inherit;
+  container-type: inline-size;
+}
+.or-dashboard *,
+.or-quiz *,
+.or-chart *,
+.or-scroll * {
+  box-sizing: border-box;
+}
+.or-dashboard :is(h3, p),
+.or-quiz :is(h3, p) {
+  margin: 0;
+}
+:is(.or-dashboard, .or-quiz, .or-chart, .or-scroll) button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+:is(.or-dashboard, .or-quiz, .or-chart, .or-scroll) :is(button, input):focus-visible {
+  outline: 3px solid #3579c9;
+  outline-offset: 2px;
+}
+.or-filter,
+.or-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.or-filter {
+  margin-bottom: 16px;
+}
+.or-filter button {
+  font-size: 0.87em;
+  font-weight: 560;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 8px 15px;
+  border-radius: 99px;
+  min-height: 38px;
+}
+.or-filter [aria-pressed="true"],
+.or-quiz .or-next {
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+}
+.or-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+}
+.or-panel,
+.or-quiz {
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  min-width: 0;
+  background: var(--paper);
+  padding: 20px 22px;
+  box-shadow: 0 2px 3px #14292504;
+  overflow-wrap: anywhere;
+}
+.or-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--or-negative, #913807);
+}
+.or-state button {
+  font-weight: 650;
+  text-decoration: underline;
+}
+.or-panel {
+  grid-column: span var(--span);
+}
+.or-panel h3 + :is(.or-state, p) {
+  margin-top: 10px;
+}
+.or-status[data-status="bad"] {
+  color: var(--or-negative, #b32928);
+}
+.or-status[data-status="ok"] {
+  color: var(--or-positive, #147454);
+}
+.or-panel h3 {
+  font-size: 1em;
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.or-panel .or-figure {
+  margin: 0.16em 0 0.04em;
+}
+.or-panel .or-spark {
+  color: var(--accent);
+  height: 2.05em;
+  margin-top: 0.8em;
+}
+.or-chart {
+  font-size: 0.8em;
+}
+.or-panel h3 + .or-chart {
+  margin-top: 10px;
+}
+.or-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  color: var(--soft);
+  font-weight: 520;
+}
+.or-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.or-legend i {
+  display: inline-block;
+  height: 9px;
+  width: 9px;
+  border-radius: 3px;
+}
+.or-chart [data-series] {
+  background: var(--or-secondary, #d68b46);
+}
+.or-chart [data-series="0"] {
+  background: var(--accent);
+}
+.or-chart [data-series="2"] {
+  background: #4581c4;
+}
+.or-chart [data-series="3"] {
+  background: #904899;
+}
+.or-chart [data-series="4"] {
+  background: #b63658;
+}
+.or-chart [data-series="5"] {
+  background: #91912f;
+}
+.or-chart [data-series="6"] {
+  background: #455188;
+}
+.or-chart [data-series="7"] {
+  background: #855f51;
+}
+.or-plot {
+  position: relative;
+  margin: 32px 0 24px 32px;
+  display: flex;
+  height: clamp(138px, 22cqw, 214px);
+  font-variant-numeric: tabular-nums;
+}
+.or-guide {
+  position: absolute;
+  height: 1px;
+  background: var(--rule);
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.or-guide span {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 0;
+  transform: translateY(-50%);
+  color: var(--soft);
+  font-size: 0.93em;
+  white-space: nowrap;
+}
+.or-plot .or-bars {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4%;
+  border-radius: 5px;
+}
+.or-plot .or-bars > i {
+  position: relative;
+  width: 26%;
+  max-width: 29px;
+  border-radius: 3px;
+}
+.or-day {
+  position: absolute;
+  top: calc(100% + 6px);
+  color: var(--soft);
+  font-weight: 520;
+}
+.or-bars:is(:hover, :focus-visible) {
+  background: #5266570b;
+}
+.or-tooltip {
+  position: absolute;
+  top: 8px;
+  z-index: 1;
+  pointer-events: none;
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #1d302e;
+  color: white;
+  min-width: 124px;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 4px 10px #0a292512;
+}
+.or-tooltip span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.or-bars:nth-child(-n + 5) .or-tooltip {
+  left: 0;
+}
+.or-bars:nth-last-child(-n + 2) .or-tooltip {
+  right: 0;
+}
+.or-scroll {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+.or-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.or-scroll th,
+.or-scroll td {
+  padding: 9px 0;
+  text-align: end;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 68%, transparent);
+}
+.or-scroll th:first-child,
+.or-scroll td:first-child {
+  text-align: start;
+}
+.or-scroll tr:last-child td {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.or-scroll th {
+  font-weight: 550;
+  color: var(--soft);
+  font-size: 0.93em;
+  padding: 0;
+}
+.or-scroll th button {
+  min-height: 38px;
+  text-align: inherit;
+  width: 100%;
+}
+.or-scroll th span {
+  margin-left: 3px;
+  color: var(--accent);
+}
+.or-scroll tbody tr:hover {
+  background: #24786608;
+}
+.or-quiz {
+  padding: clamp(18px, 3.4vw, 30px);
+}
+.or-progress {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.85em;
+  font-weight: 550;
+  color: var(--soft);
+}
+.or-progress progress {
+  width: 32%;
+  accent-color: var(--accent);
+}
+.or-quiz h3 {
+  font-size: clamp(19px, 3vw, 24px);
+  letter-spacing: -0.028em;
+  line-height: 1.3;
+  margin: 16px 0 18px;
+}
+.or-options {
+  display: grid;
+  gap: 9px;
+}
+.or-options button:not(.or-next),
+.or-quiz input {
+  font: inherit;
+  background: var(--paper);
+  font-size: 0.95em;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 12px 14px;
+  width: 100%;
+  min-height: 46px;
+}
+.or-options button span {
+  color: var(--soft);
+  font-size: 0.85em;
+  font-weight: 650;
+  line-height: 1;
+  min-width: 1em;
+}
+.or-options button:not(.or-next):is(:hover:not(:disabled), [aria-pressed="true"], [data-result="right"]) {
+  border-color: var(--accent);
+  color: #0c594b;
+  background: #e9f5ef;
+}
+.or-options button[data-result="wrong"]:not(.or-next) {
+  border-color: #be593d;
+  background: #fff3ee;
+  color: #96340e;
+}
+.or-quiz .or-next {
+  border-radius: 9px;
+  font-size: 0.95em;
+  font-weight: 600;
+  margin-top: 14px;
+  justify-self: start;
+  padding: 11px 17px;
+}
+.or-quiz button:disabled {
+  cursor: default;
+}
+.or-quiz .or-next:disabled {
+  opacity: 0.5;
+}
+.or-reply {
+  margin-top: 16px;
+  font-size: 0.95em;
+}
+.or-quiz ol {
+  padding-left: 20px;
+}
+.or-quiz li {
+  padding: 4px 0;
+}
+@container (max-width:590px) {
+  .or-grid {
+    gap: 8px;
+  }
+  .or-panel {
+    grid-column: span 12;
+    padding: 15px;
+  }
+  .or-panel[data-type="metric"] {
+    --or-number-size: 1.8em;
+  }
+  .or-panel[data-type="metric"]:has(+ [data-type="metric"]),
+  .or-panel[data-type="metric"] + [data-type="metric"] {
+    grid-column: span 6;
+  }
+  .or-panel .or-spark {
+    height: 22px;
+  }
+  .or-chart {
+    font-size: 0.77em;
+  }
+  .or-plot {
+    margin: 22px 0 23px 23px;
+  }
+  .or-dashboard .or-filter {
+    gap: 5px;
+    margin-bottom: 11px;
+  }
+  .or-dashboard .or-filter button {
+    flex: 1 0 auto;
+    padding: 7px 9px;
+    font-size: 0.84em;
+    min-height: 36px;
+  }
+  .or-panel h3 {
+    font-size: 1em;
+  }
+  .or-scroll table {
+    font-size: 0.82em;
+  }
+  .or-scroll th span {
+    margin-left: 1px;
+  }
+  .or-plot .or-bars > i {
+    width: 32%;
+    border-radius: 2px 2px 0 0;
+  }
+}
+@container (max-width:315px) {
+  .or-panel[data-type="metric"] {
+    --or-number-size: 1.6em;
+  }
+  .or-dashboard .or-filter button {
+    font-size: 0.8em;
+    padding: 6px;
+  }
+  .or-scroll table {
+    font-size: 0.74em;
+  }
+}

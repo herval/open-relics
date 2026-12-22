@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Open Relics · React</title>
+    <link rel="stylesheet" href="./build/main.css" />
+    <style>
+      body {
+        margin: 0;
+        background: #f6f7f3;
+        color: #1d2e2b;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 900px;
+        margin: auto;
+        padding: 22px clamp(16px, 5vw, 50px);
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        border-bottom: 1px solid #d7ddd6;
+        padding-bottom: 15px;
+      }
+      nav {
+        display: flex;
+        gap: 12px;
+      }
+      nav button {
+        border: 0;
+        font: inherit;
+        font-size: 14px;
+        padding: 6px 0;
+        background: none;
+        cursor: pointer;
+        color: #53635d;
+      }
+      nav [aria-pressed="true"] {
+        color: #116658;
+        font-weight: bold;
+        box-shadow: 0 2px currentColor;
+      }
+      h1 {
+        margin: 20px 0;
+        font:
+          normal clamp(32px, 5vw, 48px)/1.1 Georgia,
+          serif;
+        letter-spacing: -0.035em;
+      }
+      footer {
+        margin-top: 24px;
+        font-size: 13px;
+        color: #52635d;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="root"></main>
+    <script src="./build/main.js"></script>
+  </body>
+</html>
