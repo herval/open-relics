@@ -7,6 +7,9 @@
 //   node scripts/validate.mjs path/to/pkg …   those packages
 //
 // Needs Ajv 8 (JSON Schema 2020-12): from this folder's node_modules, or AJV_PATH pointing at ajv/dist/2020.js.
+//
+// What a package has that 1.0 doesn't know (a file, a field, an element, a widget or a question of another type) is no
+// problem: a reader keeps it, so it's named (`kept`), not refused.
 
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
@@ -54,6 +57,15 @@ const MARKERS = [
 const FILES_MAX = 512;
 const BYTES_MAX = 48 * 1024 * 1024;
 
+// The types a schema says more about, from its own if/then list: any other is one it doesn't know.
+const typesIn = (id, key, at = (s) => s) => {
+  const all = at(JSON.parse(readFileSync(join(schemaDir, id), "utf8"))).allOf || [];
+  return new Set(all.flatMap((x) => [x.if?.properties?.[key]?.const ?? x.if?.properties?.[key]?.enum ?? []].flat()));
+};
+const WIDGETS = typesIn("widget.schema.json", "type");
+const ELEMENTS = typesIn("board-element.schema.json", "type");
+const QUESTIONS = typesIn("quiz.schema.json", "kind", (s) => s.$defs.question);
+
 function filesOf(dir) {
   const out = [];
   const walk = (d) => {
@@ -67,7 +79,7 @@ function filesOf(dir) {
   return out.sort();
 }
 
-function validate(dir) {
+function validate(dir, kept) {
   const problems = [];
   const files = filesOf(dir);
   const has = (p) => files.includes(p);
@@ -137,7 +149,7 @@ function validate(dir) {
   if (type === "sheet") {
     const s = against("sheet.json", "sheet.schema.json");
     const other = files.filter((p) => !["sheet.json", "rows.json", "index.html", "relic.json", "agentbook.json", "comments.json"].includes(p));
-    if (other.length) problems.push(`a Sheet's files are sheet.json and rows.json, not ${other.join(", ")}`);
+    for (const p of other) kept.push(`${p}, a file a Sheet has no use for`);
     if (s && has("rows.json")) {
       const rows = against("rows.json", "sheet-row.schema.json#/$defs/rowsFile");
       const names = new Set();
@@ -170,6 +182,7 @@ function validate(dir) {
     const ids = new Set(elements.map(([p]) => p.slice("elements/".length)));
     for (const [p, el] of elements) {
       for (const e of check("board-element.schema.json", el)) problems.push(`rows.json ${p}${e.startsWith("/") ? e : ` ${e}`}`);
+      if (typeof el?.type === "string" && !ELEMENTS.has(el.type)) kept.push(`rows.json ${p}, an element of type "${el.type}"`);
       if (el.type === "arrow") for (const end of [el.from, el.to]) if (typeof end === "string" && !ids.has(end)) problems.push(`rows.json ${p}: joins ${end}, which isn't an element`);
       if (el.type === "image" && /^\/?_blob\//.test(el.src) && !files.some((f) => f.startsWith(el.src.replace(/^\//, "")))) problems.push(`rows.json ${p}: ${el.src} isn't among the package's files`);
     }
@@ -207,6 +220,7 @@ function validate(dir) {
       for (const p of d.panels || []) {
         if (panelIds.has(p.id)) problems.push(`panels: two have the id ${p.id}`);
         panelIds.add(p.id);
+        if (typeof p.type === "string" && !WIDGETS.has(p.type)) kept.push(`dashboard.json panels.${p.id}, a widget of type "${p.type}"`);
         if (p.dataset && !d.datasets?.[p.dataset]) problems.push(`panels.${p.id}: no dataset ${p.dataset}`);
       }
     }
@@ -228,6 +242,7 @@ function validate(dir) {
       }
     }
     for (const x of q?.questions || []) {
+      if (typeof x.kind === "string" && !QUESTIONS.has(x.kind)) kept.push(`quiz.json: ${x.id}, a question of kind "${x.kind}"`);
       if (!["choice", "multi"].includes(x.kind)) continue;
       for (const k of [].concat(x.answer)) if (Number.isInteger(k) && k >= (x.choices || []).length) problems.push(`quiz.json: ${x.id}'s answer is ${k}, with choices 0 to ${(x.choices || []).length - 1}`);
     }
@@ -261,10 +276,12 @@ for (const dir of dirs) {
     failed++;
     continue;
   }
-  const { type, files, problems } = validate(dir);
+  const kept = [];
+  const { type, files, problems } = validate(dir, kept);
   const name = relative(process.cwd(), dir) || dir;
   console.log(`${problems.length ? "✗" : "✓"} ${name} — ${type}, ${files} file${files === 1 ? "" : "s"}`);
   for (const p of problems) console.log(`    ${p}`);
+  for (const k of kept) console.log(`    kept, unknown: ${k}`);
   if (problems.length) failed++;
 }
 console.log(failed ? `\n${failed} of ${dirs.length} packages have problems.` : `\nAll ${dirs.length} packages are valid.`);

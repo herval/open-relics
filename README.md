@@ -7,7 +7,7 @@ Spec 1.0 · MIT licensed. agentbook is the reference implementation, a Host for 
 - **Spec:** [`spec/index.html`](spec/index.html), an interactive page with the rules, diagrams and live examples. Open it in a browser; it needs no network.
 - **Schemas:** [`schemas/`](schemas), JSON Schema 2020-12, one per file the spec defines.
 - **Examples:** [`examples/`](examples), one small valid package per type.
-- **Validator:** `npm install`, then `npm run validate` for every example, or `node scripts/validate.mjs [package …]` for your own. Checks packages against the schemas and the rules a schema can't say.
+- **Validator:** `npm install`, then `npm run validate` for every example, or `node scripts/validate.mjs [package …]` for your own. Checks packages against the schemas and the rules a schema can't say. What 1.0 doesn't know, like a widget of a new type, is named and not refused. `npm test` checks the validator.
 
 ## In agentbook
 
