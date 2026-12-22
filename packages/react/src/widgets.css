@@ -1,0 +1,141 @@
+.or-stack {
+  display: flex;
+  flex-direction: column;
+  grid-column: span var(--span);
+  gap: 14px;
+  min-width: 0;
+}
+.or-stack > .or-panel {
+  flex: 1;
+}
+@container (max-width:590px) {
+  .or-stack {
+    grid-column: span 12;
+    gap: 8px;
+  }
+}
+.or-plot-svg {
+  width: 100%;
+  display: block;
+}
+.or-bars-scroll {
+  overflow: auto;
+}
+.or-bars .or-day {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.or-plot .or-bars > i[data-status="bad"] {
+  background: var(--or-negative, #b32928);
+}
+.or-plot .or-bars > i[data-status="warn"] {
+  background: #b87622;
+}
+.or-target {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed currentColor;
+}
+.or-target span {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  background: var(--paper);
+}
+.or-marker {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  white-space: nowrap;
+}
+.or-plot .or-tooltip {
+  z-index: 2;
+}
+.or-plot-svg text {
+  fill: var(--soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.or-dashboard .or-panel > .or-prose,
+.or-options-grid {
+  margin-top: 12px;
+}
+.or-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.or-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.or-list li:last-child {
+  border-bottom: none;
+}
+.or-list li > div {
+  flex: 1;
+}
+.or-list li > div > div {
+  color: var(--soft);
+  font-size: 0.88em;
+}
+.or-list li[data-status="ok"] > span {
+  color: var(--or-positive, #147454);
+}
+.or-list li[data-status="bad"] > span {
+  color: var(--or-negative, #b32928);
+}
+.or-options-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+.or-options-grid > div {
+  padding: 14px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+.or-options-grid img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 10px;
+}
+.or-options-grid span {
+  display: block;
+  color: var(--accent);
+  font-size: 0.82em;
+  font-weight: 600;
+}
+.or-options-grid [data-picked="true"] {
+  border-color: var(--accent);
+}
+.or-diagram {
+  overflow: auto;
+}
+.or-diagram > div > div {
+  position: absolute;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 8px;
+  width: 136px;
+  height: 68px;
+  overflow: auto;
+  background: var(--paper);
+  font-size: 0.84em;
+}
+.or-diagram [data-state="failed"] {
+  color: var(--or-negative, #b32928);
+}
+.or-diagram [data-state="on"],
+.or-diagram [data-state="done"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}

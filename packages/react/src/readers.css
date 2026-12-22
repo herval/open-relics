@@ -1,0 +1,345 @@
+.or-reader {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.45;
+}
+.or-reader :is(button, select),
+.or-button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.or-reader :is(button, select, [tabindex]):focus-visible,
+.or-button:focus-visible {
+  outline: 3px solid var(--or-accent, #146657);
+  outline-offset: 2px;
+}
+.or-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.or-tools button,
+.or-button,
+.or-picker:is(select) {
+  border: 1px solid var(--rule, #d8ddd9);
+  background: var(--paper, #fff);
+  color: var(--or-text, #1f302e);
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-size: 0.9em;
+  font-weight: 550;
+  min-height: 36px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.or-tools button:not(:disabled):hover,
+.or-button:hover {
+  border-color: var(--accent);
+}
+.or-tools button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.or-tools [aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.or-tools :is(output, strong) {
+  font-size: 0.92em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.or-picker,
+.or-canvas .or-tools:not(.or-zoom) {
+  margin-bottom: 14px;
+}
+.or-canvas .or-tools strong {
+  flex: 1;
+  text-align: center;
+}
+.or-shadow {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  contain: layout paint;
+  isolation: isolate;
+  background: white;
+  color: #172329;
+}
+.or-page .or-shadow {
+  min-height: 260px;
+  max-height: 75vh;
+  height: auto;
+}
+.or-page .or-shadow .or-body {
+  padding: 12px;
+}
+.or-page .or-button {
+  margin-bottom: 10px;
+}
+.or-viewport,
+.or-focused,
+.or-slide {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--or-workspace, #f2f5f3);
+}
+.or-viewport,
+.or-focused {
+  height: clamp(360px, 59cqw, 690px);
+}
+.or-focused[data-portrait="true"] {
+  height: clamp(430px, 75svh, 880px);
+}
+.or-viewport {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  background-image: radial-gradient(circle, #62797536 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.or-viewport:active {
+  cursor: grabbing;
+}
+.or-plane {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.or-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  gap: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  box-shadow: 0 2px 8px #15312912;
+}
+.or-zoom button {
+  border: none;
+  min-width: 40px;
+  border-radius: 0;
+  padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.or-zoom button:hover {
+  background: color-mix(in srgb, var(--accent) 9%, var(--paper));
+}
+.or-zoom button:focus-visible {
+  outline-offset: -3px !important;
+}
+.or-fit {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.or-fit > div {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+:is(.or-preview, .or-fit > div, .or-focused) > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.or-screen {
+  background: white;
+  box-shadow: 0 6px 30px #02180f16;
+  z-index: 1;
+}
+.or-screen[data-frameless="true"] {
+  box-shadow: none;
+}
+.or-preview {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.or-screen .or-open-screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: inherit;
+}
+.or-screen .or-open-screen:hover {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+.or-screen .or-open-screen span {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  font-size: 20px;
+  font-weight: 630;
+  white-space: nowrap;
+}
+.or-annotation {
+  z-index: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  pointer-events: none;
+}
+.or-annotation[data-note="title1"] {
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.or-annotation[data-note="section"] {
+  border: 2px dashed;
+  padding: 12px;
+  z-index: 0;
+}
+.or-annotation[data-note="sticky"] {
+  padding: 16px;
+  box-shadow: 0 4px 12px #4d46171c;
+}
+.or-annotation:is([data-note="oval"], [data-note="rect"]) {
+  border: 2px solid;
+  display: grid;
+  place-items: center;
+}
+.or-annotation[data-note="oval"] {
+  border-radius: 50%;
+}
+.or-annotation img,
+.or-element img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.or-slide {
+  width: 100%;
+  cursor: pointer;
+  max-height: 80vh;
+}
+.or-slide .or-shadow {
+  overflow: hidden;
+}
+.or-deck .or-tools {
+  justify-content: center;
+  margin-top: 14px;
+}
+.or-notes {
+  margin-top: 12px;
+  background: var(--paper);
+  padding: 16px;
+  border-left: 3px solid var(--accent);
+  white-space: pre-wrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .or-slide[data-transition="fade"] {
+    animation: or-fade 0.25s ease-out;
+  }
+  .or-slide[data-transition="slide"] {
+    animation: or-slide-in 0.25s ease-out;
+  }
+}
+@keyframes or-fade {
+  from {
+    opacity: 0.05;
+  }
+}
+@keyframes or-slide-in {
+  from {
+    translate: 2% 0;
+    opacity: 0.1;
+  }
+}
+.or-element {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.or-element :is(p, ul, ol) {
+  margin: 0;
+}
+.or-element :is(ul, ol) {
+  padding-left: 1.3em;
+}
+.or-element a {
+  color: inherit;
+}
+.or-element[data-element="shape"] {
+  text-align: center;
+}
+.or-element[data-element="shape"] svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.or-element[data-element="shape"] > div {
+  position: relative;
+  display: grid;
+  align-content: center;
+  height: 100%;
+  padding: 8px 16px;
+}
+.or-element[data-element="note"] {
+  padding: 14px;
+  box-shadow: 0 3px 6px #263b3023;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.or-element[data-element="note"] small {
+  margin-top: auto;
+  opacity: 0.7;
+}
+.or-element[data-element="container"] {
+  border: 2px solid #a8b9b8;
+  border-radius: 14px;
+  padding: 12px 20px;
+}
+.or-element[data-element="image"] {
+  overflow: hidden;
+}
+.or-element[data-element="table"] table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.5;
+}
+.or-element[data-element="table"] :is(th, td) {
+  padding: 7px 9px;
+  border: 1px solid #6475754d;
+}
+.or-unknown {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border: 2px dashed #778e8a;
+  background: #fff;
+}
+.or-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.or-arrow-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 9px;
+  white-space: nowrap;
+  background: var(--paper);
+  border-radius: 5px;
+}

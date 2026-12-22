@@ -6,9 +6,12 @@
   "license": "MIT",
   "author": "Herval Freire",
   "type": "module",
+  "workspaces": ["packages/react"],
   "scripts": {
+    "build": "npm run build --workspace @open-relics/react",
+    "demo": "npm run demo --workspace @open-relics/react",
     "validate": "node scripts/validate.mjs",
-    "test": "node --test scripts/validate.test.mjs"
+    "test": "node --test scripts/validate.test.mjs && npm test --workspace @open-relics/react"
   },
   "devDependencies": {
     "ajv": "^8.17.1"

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Open Relics · React</title>
+    <link rel="stylesheet" href="./build/main.css" />
+    <style>
+      body {
+        margin: 0;
+        background: #f6f7f3;
+        color: #1d2e2b;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1050px;
+        margin: auto;
+        padding: 22px clamp(16px, 5vw, 50px);
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        border-bottom: 1px solid #d7ddd6;
+        padding-bottom: 15px;
+      }
+      nav {
+        display: flex;
+        gap: 6px 16px;
+        flex-wrap: wrap;
+      }
+      nav button {
+        border: 0;
+        font: inherit;
+        font-size: 14px;
+        padding: 6px 0;
+        background: none;
+        cursor: pointer;
+        color: #53635d;
+      }
+      nav [aria-pressed="true"] {
+        color: #116658;
+        font-weight: bold;
+        box-shadow: 0 2px currentColor;
+      }
+      main > h1 {
+        margin: 20px 0;
+        font:
+          normal clamp(32px, 5vw, 48px)/1.1 Georgia,
+          serif;
+        letter-spacing: -0.035em;
+      }
+      footer {
+        margin-top: 24px;
+        font-size: 13px;
+        color: #52635d;
+      }
+      .example {
+        margin-top: 24px;
+        min-width: 0;
+      }
+      .example:is(
+        [data-example="doc"],
+        [data-example="sheet"],
+        [data-example="page"],
+        [data-example="dashboard-html"]
+      ) {
+        background: white;
+        border: 1px solid #d8dfd9;
+        border-radius: 16px;
+        padding: clamp(12px, 2.5vw, 28px);
+      }
+      .example textarea {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 90px;
+        padding: 12px;
+        font: inherit;
+        border-radius: 12px;
+        border: 1px solid #779790;
+      }
+      .sample-frame {
+        display: block;
+        width: 100%;
+        border: 0;
+        height: 380px;
+      }
+      @media (max-width: 570px) {
+        main {
+          padding: 14px;
+        }
+        header {
+          padding-bottom: 10px;
+        }
+        nav {
+          gap: 5px 14px;
+        }
+        nav button {
+          font-size: 13px;
+        }
+        .example {
+          margin-top: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="root"></main>
+    <script src="./build/main.js"></script>
+  </body>
+</html>
