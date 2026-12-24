@@ -7,7 +7,7 @@
 
 An open format for what AI agents and people make together: docs, pages, canvases, slides, sheets, whiteboards and dashboards. One package works in any host that implements the spec: a chat product, a workspace, an IDE, a phone app.
 
-Spec 1.0 · MIT licensed. agentbook is the reference implementation, a Host for every type below; agentbook and Telepatia are its first users.
+Spec 1.0 · MIT licensed. [agentbook](https://useagentbook.com) is the reference implementation, a Host for every type below; agentbook and [Telepatia](https://telepatia.ai) are its first users.
 
 - **Spec:** [`spec/index.html`](spec/index.html), an interactive page with the rules, diagrams and live examples. Open it in a browser; it needs no network.
 - **Schemas:** [`schemas/`](schemas), JSON Schema 2020-12, one per file the spec defines.
@@ -18,7 +18,7 @@ Spec 1.0 · MIT licensed. agentbook is the reference implementation, a Host for 
 
 ## In agentbook
 
-agentbook, the reference implementation, opening the packages under [`examples/`](examples):
+[agentbook](https://useagentbook.com), the reference implementation, opening the packages under [`examples/`](examples):
 
 | | |
 | --- | --- |
