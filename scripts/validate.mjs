@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Validates Open Relics packages: the marker file against its schema, the manifest, rows.json, comments.json,
 // and what a schema alone can't say (the files a marker names are there, a deck's slides are one <section> each, a
-// query's $names have rules, a design system's tokens.css says what its tokens do and its AGENTS.md what it has, the package's paths and size).
+// query's $names have rules, a design system's tokens.css says what its tokens do and its AGENTS.md what it has, a 3D model's formulas come to numbers
+// and its meshes open, the package's paths and size).
 //
 //   node scripts/validate.mjs                 every folder under examples/
 //   node scripts/validate.mjs path/to/pkg …   those packages
@@ -17,6 +18,7 @@ import { join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentsMdOf, isWritten } from "./agents-md.mjs";
 import { cssSays, tokensCss } from "./tokens-css.mjs";
+import { buildPart, dryKernel, readStl, vec } from "./model-viewer/shape.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -56,6 +58,7 @@ const MARKERS = [
   ["quiz.json", "quiz"],
   ["motion.json", "motion"],
   ["design-system.json", "design-system"],
+  ["model.json", "model"],
 ];
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const FILES_MAX = 512;
@@ -291,6 +294,63 @@ function validate(dir, kept) {
     if (q?.pass > (q?.questions || []).length) problems.push(`quiz.json: pass is ${q.pass}, of ${(q.questions || []).length} questions`);
   }
 
+  // Draft: a 3D model, once its fields are the schema's.
+  function modelIn(m) {
+    const say = (s) => problems.push(`model.json: ${s}`), idsOf = {};
+    for (const list of ["params", "parts", "places", "joints", "tests", "tabs"]) {
+      const ids = (idsOf[list] = new Set());
+      for (const x of m[list] || []) { if (ids.has(x.id)) say(`two ${list} have the id ${x.id}`); ids.add(x.id); }
+    }
+    const between = (x, what) => { if (x.min > x.max) say(`${what} goes from ${x.min} to ${x.max}`); else if ((x.value ?? 0) < x.min || (x.value ?? 0) > x.max) say(`${what} is ${x.value ?? 0}, outside ${x.min} to ${x.max}`); };
+    for (const x of m.params || []) between(x, `the param ${x.id}`);
+    for (const x of m.joints || []) between(x, `the joint ${x.id}`);
+    const triangles = {};
+    const mesh = (p) => {
+      if (p in triangles) return triangles[p];
+      if (!has(p)) { problems.push(`model.json names ${p}, which isn't in the package`); return (triangles[p] = null); }
+      const b = readFileSync(join(dir, p));
+      try { return (triangles[p] = readStl(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)).triangles.length / 3); } catch { problems.push(`${p} isn't an STL file`); return (triangles[p] = null); }
+    };
+    const there = (p) => { if (p && !has(p)) problems.push(`model.json names ${p}, which isn't in the package`); };
+    // Every formula, with each param as it is, at its least and at its most.
+    const now = Object.fromEntries((m.params || []).map((p) => [p.id, p.value]));
+    const sets = [now, ...["min", "max"].map((k) => Object.fromEntries((m.params || []).map((p) => [p.id, p[k] ?? p.value])))];
+    const works = (what, f) => { for (const v of sets) try { f(v); } catch (e) { say(`${what}: ${e.message}`); return; } };
+    for (const p of m.parts) {
+      mesh(p.mesh); there(p.source?.file); Object.values(p.files || {}).forEach(there);
+      if (p.material && !Object.hasOwn(m.materials || {}, p.material)) say(`${p.id}'s material is ${p.material}, which materials doesn't have`);
+      const odd = (p.recipe || []).filter((s) => !["add", "cut", "keep"].includes(s.do ?? "add"));
+      for (const s of odd) kept.push(`model.json: a "${s.do}" step in ${p.id}'s recipe`);
+      if (p.recipe && !odd.length) works(`${p.id}'s recipe`, (v) => buildPart({ recipe: p.recipe }, v, dryKernel()));
+    }
+    for (const x of m.places) {
+      if (!idsOf.parts.has(x.part)) say(`the place ${x.id} is for the part ${x.part}, which parts doesn't have`);
+      works(`the place ${x.id}`, (v) => [x.at, x.turn, x.apart].forEach((p) => vec(p, v)));
+    }
+    for (const x of m.joints || []) {
+      works(`the joint ${x.id}`, (v) => vec(x.at, v));
+      for (const id of x.moves) if (!idsOf.places.has(id)) say(`the joint ${x.id} moves ${id}, which places doesn't have`);
+    }
+    for (const x of m.tests || []) {
+      if (x.part && !idsOf.parts.has(x.part)) say(`the test ${x.id} is of the part ${x.part}, which parts doesn't have`);
+      works(`the test ${x.id}`, (v) => [...(x.hold || []), ...(x.push || [])].forEach((s) => [s.at, s.reach, s.force].forEach((p) => vec(p, v))));
+      for (const k of Object.keys(x.with || {})) if (!idsOf.params.has(k)) say(`the test ${x.id} was worked out with ${k}, which params doesn't have`);
+      if (!x.field) continue;
+      const n = mesh(x.field.mesh);
+      there(x.field.values);
+      if (n !== null && has(x.field.values)) { const size = statSync(join(dir, x.field.values)).size; if (size !== n * 4) problems.push(`${x.field.values} has ${size} bytes: ${x.field.mesh}'s ${n} triangles take ${n * 4}`); }
+    }
+    for (const x of m.tabs || []) there(x.file);
+    const filled = new Set();
+    for (const s of m.build?.steps || []) {
+      for (const id of s.parts || []) if (!idsOf.parts.has(id)) say(`the step "${s.title}" names the part ${id}, which parts doesn't have`);
+      for (const id of s.places || []) { if (!idsOf.places.has(id)) say(`the step "${s.title}" fills ${id}, which places doesn't have`); if (filled.has(id)) say(`two steps fill ${id}`); filled.add(id); }
+    }
+    if (filled.size) for (const id of idsOf.places) if (!filled.has(id)) say(`no step fills ${id}`);
+    const all = Object.values(triangles).reduce((s, n) => s + (n || 0), 0);
+    if (all > 1_000_000) problems.push(`${all} triangles: 1,000,000 at most`);
+  }
+
   if (type === "motion") {
     const m = against("motion.json", "motion.schema.json");
     const ids = new Set();
@@ -333,6 +393,11 @@ function validate(dir, kept) {
       for (const name of group?.order || []) if (!has(`assets/${g}/${name}`) && !uploads.some((f) => f?.name === name)) problems.push(`design-system.json's order for ${g} names ${name}, which isn't in assets/${g}/`);
     }
     for (const g of d?.groups || []) if (!folders.has(g)) problems.push(`design-system.json names the group ${g}, with nothing in assets/${g}/`);
+  }
+
+  if (type === "model") {
+    const m = against("model.json", "model.schema.json");
+    if (m && !problems.length) modelIn(m);
   }
 
   agentsIn();

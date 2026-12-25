@@ -43,17 +43,20 @@ A package's type is its first marker file, in this order.
 
 ### Drafts
 
-These three types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also offers a draft quiz reader that a host can register explicitly.
+These four types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also offers a draft quiz reader that a host can register explicitly.
 
 | Type | Marker | What it holds |
 | --- | --- | --- |
 | Quiz | `quiz.json` | Questions and flashcards that the host asks and scores, with each viewer's answers as a row |
 | Motion | `motion.json` | Scenes (`scenes/<id>.svg` or `.html`) on one clock, with captions and audio, to play, scrub or export |
 | Design system | `design-system.json` | A brand's colors, type, spacing and radius in the [W3C community group's token format](https://www.designtokens.org/tr/2025.10/format/) (`design.tokens.json`, `design.resolver.json` for a second theme, and the same as `tokens.css`), how it's used (`README.md`), components with previews, fonts and logos |
+| 3D model | `model.json` | Parts to make, each an STL file with the recipe it was made by; where they go, what turns, what changes size, stress tests and build steps |
 
 A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
 
 Codex and other coding agents read an [`AGENTS.md`](https://agents.md) by themselves, so a system carries one that points at its rules, values and components, and a relic that follows a system has one that points at its copy. `node scripts/agents-md.mjs path/to/package` writes either.
+
+A 3D model needs nothing but its STL files to be drawn. Where a part has a recipe, a reader with a kernel for solids can make the part again as someone moves a size: [`examples/model/`](examples/model), a folding phone stand, does that with [Manifold](https://github.com/elalish/manifold) (Apache License 2.0), which the package carries. `node scripts/model-build.mjs path/to/package --viewer` writes a package's meshes and its viewer, and `node scripts/model-stress.mjs path/to/package` estimates how its parts bend under the loads its tests name. After a change to `scripts/model-viewer/` or to the example, `node scripts/model-build.mjs examples/model --viewer` and `node scripts/model-build.mjs --spec` copy both where they're used.
 
 ### MCP Apps (draft)
 

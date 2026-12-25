@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "model.schema.json",
+  "title": "model.json — 3D model (draft)",
+  "description": "Marks a package as a 3D model: parts, put together. A draft: not part of 1.0, and its fields can change in any release. Lengths are millimetres, z up, x to the right and y to the back; angles are degrees, each turn counterclockwise seen from the axis's end. Each part is an STL file, which every reader can draw. Beside the mesh a part may keep the recipe it was made by, so a reader with a solid-geometry kernel can make the part again when a param changes. A formula is a number, or text over the params with + - * / ( ) and min, max, abs, sqrt, floor, ceil, round, sin, cos, tan. A package should carry an index.html, which a 1.0 reader opens as a page.",
+  "type": "object",
+  "required": ["title", "parts", "places"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "units": { "description": "What a reader shows lengths in. The files stay in millimetres.", "enum": ["mm", "cm", "in"], "default": "mm" },
+    "params": {
+      "description": "The sizes that can change. One with a min and a max is a slider.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["id", "value"],
+        "properties": {
+          "id": { "description": "Its name in formulas.", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$", "not": { "enum": ["min", "max", "abs", "sqrt", "floor", "ceil", "round", "sin", "cos", "tan"] } },
+          "label": { "type": "string", "maxLength": 60 },
+          "value": { "description": "The value the meshes were made with.", "type": "number" },
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "step": { "type": "number", "exclusiveMinimum": 0 },
+          "unit": { "description": "mm, deg, or none for a count or a yes or no (0 or 1).", "enum": ["mm", "deg", "none"], "default": "mm" }
+        },
+        "dependentRequired": { "min": ["max"], "max": ["min"] }
+      }
+    },
+    "materials": {
+      "type": "object",
+      "maxProperties": 50,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 80 },
+          "density": { "description": "Grams a cubic centimetre, for a part's weight.", "type": "number", "exclusiveMinimum": 0 },
+          "stiffness": { "description": "Young's modulus, in MPa.", "type": "number", "exclusiveMinimum": 0 },
+          "strength": { "description": "The stress a part may see before it gives, in MPa.", "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "parts": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "$ref": "#/$defs/part" } },
+    "places": {
+      "description": "Where each part is when the thing is put together. A part can be in several places.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "required": ["id", "part"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "part": { "$ref": "#/$defs/id" },
+          "turn": { "description": "About x, then y, then z, before the part moves to at.", "$ref": "#/$defs/point" },
+          "at": { "$ref": "#/$defs/point" },
+          "apart": { "description": "How far the part moves when the model is pulled apart, and where from as its build step puts it on.", "$ref": "#/$defs/point" }
+        }
+      }
+    },
+    "joints": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "axis", "moves", "min", "max"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "label": { "type": "string", "maxLength": 60 },
+          "kind": { "description": "turn, in degrees about axis through at; slide, in mm along axis.", "enum": ["turn", "slide"] },
+          "at": { "$ref": "#/$defs/point" },
+          "axis": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" }, "not": { "const": [0, 0, 0] } },
+          "moves": { "description": "The places it moves. Joints move them in the list's order.", "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "value": { "description": "Where it is to begin with. Default 0.", "type": "number", "default": 0 }
+        }
+      }
+    },
+    "tests": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/test" } },
+    "tabs": {
+      "description": "Pages of the package, shown beside the model: a calculator, something to try. Each is an HTML file in the sandbox of any page.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "file"],
+        "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "type": "string", "minLength": 1, "maxLength": 40 }, "file": { "type": "string", "pattern": "\\.html$", "maxLength": 200 } }
+      }
+    },
+    "build": {
+      "description": "How to make the thing, in order.",
+      "type": "object",
+      "required": ["steps"],
+      "properties": {
+        "tools": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 80 } },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "text": { "type": "string", "maxLength": 1000 },
+              "parts": { "description": "Parts made or laid out in this step, by themselves.", "type": "array", "items": { "$ref": "#/$defs/id" } },
+              "places": { "description": "Places filled in this step. They stay for the steps after.", "type": "array", "items": { "$ref": "#/$defs/id" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "formula": { "type": ["number", "string"], "maxLength": 500, "minLength": 1 },
+    "point": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/formula" } },
+    "flatPoint": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/formula" } },
+    "part": {
+      "type": "object",
+      "required": ["id", "mesh"],
+      "not": { "required": ["recipe", "source"] },
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "maxLength": 120 },
+        "mesh": { "description": "An STL file of the package, in mm: the part as the params' values make it. What a reader draws and prints.", "type": "string", "pattern": "\\.stl$", "maxLength": 200 },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "material": { "$ref": "#/$defs/id" },
+        "make": { "description": "How someone gets the part: print, buy, saw, laser, machine, bend, or a word of your own.", "type": "string", "maxLength": 40 },
+        "recipe": { "description": "The steps that make the mesh, first to last.", "type": "array", "minItems": 1, "maxItems": 500, "items": { "$ref": "#/$defs/step" } },
+        "source": {
+          "description": "In place of a recipe: the file the mesh was made from, in another tool's language. Kept, not run.",
+          "type": "object",
+          "required": ["language", "file"],
+          "properties": { "language": { "description": "openscad, cadquery, build123d, jscad, partdown or the like.", "type": "string", "maxLength": 40 }, "file": { "type": "string", "maxLength": 200 } }
+        },
+        "files": { "description": "The same part in other formats, by format: step, 3mf, dxf.", "type": "object", "additionalProperties": { "type": "string", "maxLength": 200 } }
+      }
+    },
+    "step": {
+      "description": "One solid, added to the part, cut from it, or kept where both are. A reader that doesn't know a step draws the mesh and leaves the sizes alone.",
+      "type": "object",
+      "properties": {
+        "do": { "description": "add, cut or keep. Default add.", "type": "string", "default": "add" },
+        "name": { "type": "string", "maxLength": 80 },
+        "if": { "description": "The step is skipped unless this is above 0.", "$ref": "#/$defs/formula" },
+        "flat": { "description": "A flat shape, or several as one, pulled up by tall or spun by turn.", "anyOf": [{ "$ref": "#/$defs/flat" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/flat" } }] },
+        "tall": { "description": "How far the shape is pulled along the plane's third axis.", "$ref": "#/$defs/formula" },
+        "center": { "description": "Pulls half each way.", "type": "boolean" },
+        "top": { "description": "The far end's size beside the near one. 0 makes a point.", "$ref": "#/$defs/formula" },
+        "turn": { "description": "Spins the shape about its own second axis by these degrees. The shape is on the right of that axis.", "$ref": "#/$defs/formula" },
+        "ball": { "description": "In place of flat: a ball of this diameter.", "$ref": "#/$defs/formula" },
+        "on": { "description": "The plane the flat shape is drawn on: its two axes, and tall goes along the third. xz's goes to -y.", "enum": ["xy", "xz", "yz"], "default": "xy" },
+        "tilt": { "$ref": "#/$defs/point" },
+        "at": { "$ref": "#/$defs/point" },
+        "repeat": {
+          "type": "object",
+          "required": ["count"],
+          "properties": { "count": { "$ref": "#/$defs/formula" }, "by": { "description": "Each copy this much further.", "$ref": "#/$defs/point" }, "about": { "description": "Copies evenly round this axis.", "enum": ["x", "y", "z"] } },
+          "oneOf": [{ "required": ["by"] }, { "required": ["about"] }]
+        },
+        "mirror": { "description": "Also the solid's reflection in x, y or z; xy gives four.", "type": "string", "pattern": "^[xyz]{1,3}$" }
+      }
+    },
+    "flat": {
+      "type": "object",
+      "properties": {
+        "rect": { "description": "[width, height], about its middle.", "$ref": "#/$defs/flatPoint" },
+        "circle": { "description": "A diameter.", "$ref": "#/$defs/formula" },
+        "slot": { "description": "The two ends' middles; wide is how wide.", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/flatPoint" } },
+        "wide": { "$ref": "#/$defs/formula" },
+        "poly": { "type": "array", "minItems": 3, "maxItems": 2000, "items": { "$ref": "#/$defs/flatPoint" } },
+        "round": { "description": "The radius of its outer corners.", "$ref": "#/$defs/formula" },
+        "spin": { "$ref": "#/$defs/formula" },
+        "at": { "$ref": "#/$defs/flatPoint" },
+        "minus": { "description": "Taken out of it.", "anyOf": [{ "$ref": "#/$defs/flat" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/flat" } }] }
+      }
+    },
+    "test": {
+      "description": "What an engineering tool worked out about the model, kept with who worked it out. The test passes when every figure is within its limits. A reader calls the answer an estimate and names by.",
+      "type": "object",
+      "required": ["id", "title", "figures", "by"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "part": { "$ref": "#/$defs/id" },
+        "hold": { "description": "Where the part is held: boxes, in the part's own axes.", "type": "array", "items": { "$ref": "#/$defs/spot" } },
+        "push": { "description": "Where the part is pushed, with a force in newtons.", "type": "array", "items": { "$ref": "#/$defs/spot", "required": ["force"] } },
+        "figures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["label", "value"],
+            "properties": {
+              "of": { "description": "What it measures, for a tool that works it out again: safety, peak or moves.", "type": "string", "maxLength": 40 },
+              "label": { "type": "string", "maxLength": 60 },
+              "value": { "type": "number" },
+              "unit": { "type": "string", "maxLength": 20 },
+              "atLeast": { "type": "number" },
+              "atMost": { "type": "number" }
+            }
+          }
+        },
+        "field": {
+          "description": "The answer as colors on the part: a mesh, and a file of 32-bit little-endian floats, one a triangle in the mesh's order.",
+          "type": "object",
+          "required": ["mesh", "values", "max"],
+          "properties": { "mesh": { "type": "string", "pattern": "\\.stl$", "maxLength": 200 }, "values": { "type": "string", "maxLength": 200 }, "unit": { "type": "string", "maxLength": 20 }, "max": { "description": "The value at the hot end of the colors.", "type": "number", "exclusiveMinimum": 0 } }
+        },
+        "note": { "description": "What the test leaves out.", "type": "string", "maxLength": 500 },
+        "with": { "description": "The params it was worked out with. A reader says so when they're others now.", "type": "object", "additionalProperties": { "type": "number" } },
+        "by": { "description": "The tool, and its method.", "type": "string", "minLength": 1, "maxLength": 120 },
+        "on": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\d$" }
+      }
+    },
+    "spot": {
+      "type": "object",
+      "required": ["at", "reach"],
+      "properties": {
+        "label": { "type": "string", "maxLength": 40 },
+        "at": { "description": "The middle of the box.", "$ref": "#/$defs/point" },
+        "reach": { "description": "How far the box goes each way from there.", "$ref": "#/$defs/point" },
+        "force": { "$ref": "#/$defs/point" }
+      }
+    }
+  }
+}
