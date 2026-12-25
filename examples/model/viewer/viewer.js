@@ -57,19 +57,19 @@ void main(){
   if (!gl_FrontFacing) { float h = step(.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 11.)); o = vec4(mix(base * .62, base * .8 + .08, h), alpha); return; }
   vec3 n = normalize(nn), v = normalize(eye - w), h = normalize(light + v);
   float d = max(dot(n, light), 0.), sky = .5 + .5 * n.z, rim = pow(1. - max(dot(n, v), 0.), 3.);
-  vec3 q = base * (.34 + .26 * sky + .52 * d) + vec3(.16) * pow(max(dot(n, h), 0.), 28.) + paper * rim * .1;
+  vec3 q = base * (.47 + .2 * sky + .42 * d) + vec3(.16) * pow(max(dot(n, h), 0.), 28.) + paper * rim * .1;
   o = vec4(mix(q, vec3(.16, .5, 1.), glow), alpha);
 }`;
 const GVS = `#version 300 es
 in vec2 q; uniform mat4 vp; uniform vec4 box; uniform float floorZ; out vec2 w, uv;
 void main(){ uv = q * .5 + .5; w = box.xy + q * box.zw; gl_Position = vp * vec4(w, floorZ, 1.); }`;
 const GFS = `#version 300 es
-precision highp float; in vec2 w, uv; uniform sampler2D shade; uniform vec3 ink; uniform float reach, grid, dark; uniform vec2 mid; out vec4 o;
+precision highp float; in vec2 w, uv; uniform sampler2D shade; uniform vec3 ink; uniform float reach, grid, dark, gap; uniform vec2 mid; out vec4 o;
 float line(float s){ vec2 g = abs(fract(w / s - .5) - .5) / fwidth(w / s); return 1. - min(min(g.x, g.y), 1.); }
 void main(){
   float s = 0., t = 0.; for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) { float k = exp(-float(i * i + j * j) / 9.); s += k * texture(shade, uv + vec2(i, j) * .0055).r; t += k; }
   float far = 1. - smoothstep(.35, 1., length(w - mid) / reach);
-  float lines = max(line(10.) * .07, line(50.) * .16) * grid * far, dim = s / t * dark * far;
+  float lines = max(line(gap) * .07, line(gap * 5.) * .16) * grid * far, dim = s / t * dark * far;
   float a = dim + lines * (1. - dim); o = vec4(ink * lines * (1. - dim) / max(a, .001), a);
 }`;
 const SVS = `#version 300 es
@@ -154,7 +154,8 @@ class Stage {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.blendEquation(gl.FUNC_ADD); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     gl.viewport(0, 0, W, H); gl.clearColor(...theme.paper, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-    gl.useProgram(this.ground.g); u(this.ground, "vp", vp); u(this.ground, "box", sq); u(this.ground, "floorZ", floor - 0.05); u(this.ground, "ink", theme.ink); u(this.ground, "dark", theme.ink[0] > 0.5 ? 0.62 : 0.42); u(this.ground, "reach", reach); u(this.ground, "grid", grid ? 1 : 0); u(this.ground, "mid", [sq[0], sq[1]]);
+    gl.useProgram(this.ground.g); u(this.ground, "vp", vp); u(this.ground, "box", sq); u(this.ground, "floorZ", floor - 0.05); u(this.ground, "ink", theme.ink); u(this.ground, "dark", theme.ink[0] > 0.5 ? 0.62 : 0.42); u(this.ground, "reach", reach); u(this.ground, "grid", grid ? 1 : 0); u(this.ground, "gap", reach > 450 ? 100 : 10); // mm between lines
+    u(this.ground, "mid", [sq[0], sq[1]]);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(this.ground.at.shade, 0);
     gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
 
@@ -183,7 +184,8 @@ const ICON = {
   clear: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16"/>', ruler: '<path d="m3 16 13-13 5 5L8 21zM7 12l2 2M10 9l3 3M13 6l2 2"/>',
 };
 const btn = (id, label) => `<button type="button" data-tool="${id}" aria-label="${label}" title="${label}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[id]}</svg></button>`;
-const MAKES = { print: "Print", buy: "Buy", saw: "Saw", laser: "Laser-cut", machine: "Machine", bend: "Bend" };
+// What the Build tab calls the parts that come another way than out of a printer.
+const MAKES = { saw: "Cut list", laser: "Laser cutting", machine: "Machining", bend: "Bending", buy: "Shopping list" };
 
 export async function mountModel(root, { model, read, kernel, frame = (file) => file, look: seen }) {
   const values = valuesOf(model), set = Object.fromEntries((model.joints || []).map((j) => [j.id, j.value ?? 0]));
@@ -205,23 +207,27 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
   await Promise.all(Object.values(parts).map(load));
   const grams = (p) => ((model.materials?.[p.material]?.density || 0) * p.box.volume) / 1000;
 
+  /* How far a place goes when the model is pulled apart: as it says, or if none does, away from the middle. */
+  const told = model.places.some((p) => p.apart);
+  const away = (p) => { if (told) return vec(p.apart, values); const b = parts[p.part].box, c = at(pose[p.id], b.min.map((x, k) => (x + b.max[k]) / 2)); return c.map((x, k) => x - box.mid[k]); };
   /* The box around everything as put together, which the camera fits. */
   const around = (pose, apart = 0) => {
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    for (const p of model.places) { const b = parts[p.part].box, m = mul(move(vec(p.apart, values).map((x) => x * apart)), pose[p.id]); for (let i = 0; i < 8; i++) at(m, [0, 1, 2].map((k) => (i >> k) & 1 ? b.max[k] : b.min[k])).forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); }); }
+    for (const p of model.places) { const b = parts[p.part].box, m = mul(move(apart ? away(p).map((x) => x * apart) : [0, 0, 0]), pose[p.id]); for (let i = 0; i < 8; i++) at(m, [0, 1, 2].map((k) => (i >> k) & 1 ? b.max[k] : b.min[k])).forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); }); }
     return { lo, hi, mid: lo.map((x, k) => (x + hi[k]) / 2), half: lo.map((x, k) => (hi[k] - x) / 2) };
   };
   let pose = poses(model, values, set), box = around(pose);
   const START = { yaw: -52, pitch: 24 }, cam = { ...START, dist: 0, mid: [...box.mid] }, FOV = 26;
   // What the title, the tools and the panel leave free, in pixels: the model is fitted to that, and sits in its middle.
   const free = () => { const W = canvas.clientWidth, H = Math.max(1, canvas.clientHeight), wide = W > 760; return wide ? { x: (W - 340) / 2, y: 60 + (H - 70) / 2, w: W - 340, h: H - 70, H, W } : { x: (W - 56) / 2, y: 96 + (H * 0.58 - 96) / 2, w: W - 56, h: H * 0.58 - 96, H, W }; };
-  const fit = (b = box) => { const f = free(); return ((Math.hypot(...b.half) / Math.sin((FOV * Math.PI) / 360)) * f.H) / Math.max(80, Math.min(f.w, f.h)) / (f.W > 760 ? 1.02 : 1.12); };
+  // Far enough to see all of a box, whichever way the view then goes around.
+  const fit = (b = box) => { const f = free(), t = Math.tan((FOV * Math.PI) / 360) / f.H, p = (cam.pitch * Math.PI) / 180, r = Math.hypot(b.half[0], b.half[1]), up = r * Math.abs(Math.sin(p)) + b.half[2] * Math.cos(p); return Math.max(r / (t * Math.max(80, f.w)), up / (t * Math.max(80, f.h))) * 1.04 + r * 0.6; };
   cam.dist = fit();
   const basis = () => { const y = (cam.yaw * Math.PI) / 180, p = (cam.pitch * Math.PI) / 180, f = [-Math.cos(p) * Math.cos(y), -Math.cos(p) * Math.sin(y), -Math.sin(p)], r = [-Math.sin(y), Math.cos(y), 0]; return { f, r, u: cross(r, f) }; };
   let shot = null; // what the last drawing was seen from, for picking and labels
   const camera = (a) => {
     const { f, r, u } = basis(), room = free(), px = (2 * Math.tan((FOV * Math.PI) / 360) * cam.dist) / room.H;
-    const mid = add(add(cam.mid, r, (room.W / 2 - room.x) * px), u, (room.y - room.H / 2) * px), eye = add(mid, f, -cam.dist), near = Math.max(1, cam.dist - 900), far = cam.dist + 1600, t = 1 / Math.tan((FOV * Math.PI) / 360);
+    const mid = add(add(cam.mid, r, (room.W / 2 - room.x) * px), u, (room.y - room.H / 2) * px), eye = add(mid, f, -cam.dist), near = Math.max(1, cam.dist - Math.max(900, cam.dist * 0.6)), far = cam.dist + Math.max(1600, cam.dist), t = 1 / Math.tan((FOV * Math.PI) / 360);
     const view = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1];
     const vp = mul([t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0], view);
     shot = { vp, eye, f, r, u, t, a };
@@ -235,20 +241,35 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
   let due = 0, look = theme();
   const paint = () => { if (!due) due = requestAnimationFrame(frameNow); };
 
+  /* Parts made in a step, all of each, side by side in rows on the floor. */
+  const laidOut = (step) => !!step?.parts && !step.places;
+  function laid(step) {
+    const all = step.parts.flatMap((id) => Array(Math.min(count[id] || 1, 20)).fill(id)).sort((a, b) => parts[b].box.size[1] - parts[a].box.size[1]), size = (id) => parts[id].box.size;
+    const gap = Math.max(16, Math.max(...all.map((id) => size(id)[0])) * 0.06), wide = Math.max(...all.map((id) => size(id)[0]), Math.sqrt(all.reduce((s, id) => s + (size(id)[0] + gap) * (size(id)[1] + gap), 0) * 1.7));
+    const spots = [];
+    let x = 0, y = 0, deep = 0, right = 0, tall = 0;
+    for (const id of all) {
+      const [w, d, h] = size(id);
+      if (x && x + w > wide) { x = 0; y -= deep + gap; deep = 0; }
+      spots.push([id, x, y - d]); right = Math.max(right, x + w); x += w + gap; deep = Math.max(deep, d); tall = Math.max(tall, h);
+    }
+    const half = [right / 2, (deep - y) / 2, tall / 2], mid = [box.mid[0], box.mid[1], box.lo[2] + half[2]];
+    const list = spots.map(([id, a, b]) => { const p = parts[id], at0 = p.box.min; return { id, part: p, mesh: p.draw, color: rgb(p.color), alpha: 1, m: move([mid[0] - half[0] + a - at0[0], mid[1] + half[1] + b - at0[1], box.lo[2] - at0[2]]) }; });
+    return { list, box: { mid, half, lo: mid.map((v, k) => v - half[k]), hi: mid.map((v, k) => v + half[k]) } };
+  }
+  /* Looks at a step whole: what's laid out, or the thing with the step's parts still on their way. */
+  const aim = () => { const s = steps[st.step], b = laidOut(s) ? laid(s).box : around(pose, 1); Object.assign(cam, { mid: [...b.mid], dist: fit(b) }); };
+
   const plane = () => { if (!st.cut) return null; const k = "xyz".indexOf(st.cut.axis), n = [0, 0, 0]; n[k] = st.cut.flip ? -1 : 1; return [...n, n[k] * st.cut.at]; };
   function items() {
     const list = [], apart = st.tab === "build" ? 0 : st.apart;
     const test = st.tab === "tests" && tests[st.test], step = st.tab === "build" && steps[st.step];
-    if (step?.parts && !step.places) { // Parts made in this step, side by side.
-      let x = -step.parts.reduce((s, id) => s + parts[id].box.size[0] + 16, -16) / 2;
-      for (const id of step.parts) { const p = parts[id], b = p.box; list.push({ id, part: p, mesh: p.draw, color: rgb(p.color), alpha: 1, m: move([box.mid[0] + x - b.min[0], box.mid[1] - b.center[1], box.lo[2] - b.min[2]]) }); x += b.size[0] + 16; }
-      return list;
-    }
+    if (laidOut(step)) return laid(step).list;
     const seen = step ? new Set(steps.slice(0, st.step + 1).flatMap((s) => s.places || [])) : null, now = step ? new Set(step.places || []) : null;
     for (const p of model.places) {
-      const part = parts[p.part], away = vec(p.apart, values);
+      const part = parts[p.part];
       if (seen && !seen.has(p.id)) continue;
-      const k = now ? (now.has(p.id) ? 1 - st.stepAt : 0) : apart, m = mul(move(away.map((x) => x * k)), pose[p.id]);
+      const k = now ? (now.has(p.id) ? 1 - st.stepAt : 0) : apart, m = mul(move(away(p).map((x) => x * k)), pose[p.id]);
       const tested = test?.field && test.part === p.part && !list.some((x) => x.heat);
       list.push({ id: p.id, part, m, mesh: tested && test.draw ? test.draw : part.draw, heat: !!(tested && test.draw), color: rgb(part.color), alpha: test?.field ? (tested ? 1 : 0.1) : st.clear ? 0.26 : now?.has(p.id) ? 0.25 + 0.75 * Math.min(1, st.stepAt * 2) : 1, glow: st.pick === p.part && st.tab === "model" ? 0.28 : 0 });
     }
@@ -263,11 +284,11 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
     const go = (from, to, ms) => { const d = to - from, s = still.matches ? 1 : dt / ms; if (Math.abs(d) <= s) return to; more = true; return from + Math.sign(d) * s; };
     st.apart = go(st.apart, st.apartTo, 450); if (st.tab === "build") st.stepAt = go(st.stepAt, 1, 900);
     shown = items();
-    if (st.tab.slice(0, 4) !== "tab:") stage.draw({ items: shown, camera, cut: st.tab === "model" ? plane() : null, floor: box.lo[2] - (st.tab === "build" ? 0 : st.apart * lowest), box, theme: look, grid: true });
+    if (st.tab.slice(0, 4) !== "tab:") stage.draw({ items: shown, camera, cut: st.tab === "model" ? plane() : null, floor: box.lo[2] - (st.tab === "build" ? 0 : st.apart * lowest()), box: st.tab === "build" && laidOut(steps[st.step]) ? laid(steps[st.step]).box : box, theme: look, grid: true });
     if (shot) marks();
     if (more) paint(); else last = 0;
   }
-  const lowest = Math.max(0, ...model.places.map((p) => -vec(p.apart, values)[2]));
+  const lowest = () => { if (!st.apart) return 0; return Math.max(0, ...model.places.map((p) => { const b = parts[p.part].box, m = pose[p.id], z = Math.min(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => at(m, [0, 1, 2].map((k) => ((i >> k) & 1 ? b.max[k] : b.min[k])))[2])); return box.lo[2] - z - away(p)[2]; })); };
 
   /* ---------- words and lines over the picture ---------- */
   const arrow = (a, b, cls = "") => { const [x, y] = a, [X, Y] = b, l = Math.hypot(X - x, Y - y) || 1, i = (X - x) / l, j = (Y - y) / l; return `<path class="${cls}" d="M${x} ${y}L${X - i * 9} ${Y - j * 9}"/><path class="${cls} tip" d="M${X} ${Y}l${-i * 13 - j * 6} ${-j * 13 + i * 6}l${j * 12} ${-i * 12}z"/>`; };
@@ -282,7 +303,9 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
     const test = st.tab === "tests" && tests[st.test], place = test && model.places.find((p) => p.part === test.part);
     if (place) {
       const m = pose[place.id], reach = Math.hypot(...box.half) * 0.42;
-      for (const f of test.push || []) { const to = at(m, vec(f.at, values)), d = unit(vec(f.force, values)), dir = [0, 1, 2].map((r) => m[r] * d[0] + m[4 + r] * d[1] + m[8 + r] * d[2]), from = add(to, dir, -reach); s += arrow(screen(from), screen(to), "push"); tag(screen(from), `${f.label || "Push"} ${+Math.hypot(...vec(f.force, values)).toFixed(1)} N`, "push"); }
+      for (const f of test.push || []) { const to = at(m, vec(f.at, values)), d = unit(vec(f.force, values)), dir = [0, 1, 2].map((r) => m[r] * d[0] + m[4 + r] * d[1] + m[8 + r] * d[2]), q = screen(to), room = free(), top = room.y - room.h / 2 + 18, far = screen(add(to, dir, -reach));
+        if (far[1] < top && q[1] > far[1]) { const k = Math.max(0.25, (q[1] - top) / (q[1] - far[1])); far[0] = q[0] + (far[0] - q[0]) * k; far[1] = q[1] + (far[1] - q[1]) * k; } // Its label stays under the tabs.
+        s += arrow(far, q, "push"); tag(far, `${f.label || "Push"}, ${+Math.hypot(...vec(f.force, values)).toFixed(1)} N`, "push"); }
       for (const f of test.hold || []) { const q = screen(at(m, vec(f.at, values))); s += `<circle class="hold" cx="${q[0]}" cy="${q[1]}" r="5"/>`; tag([q[0], q[1] + 24], f.label || "Held", "hold"); }
     }
     over.innerHTML = s; tags.innerHTML = h;
@@ -296,7 +319,7 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
     if (st.tab === "model") {
       const sizes = (model.params || []).filter((p) => p.min != null), p = st.pick && parts[st.pick];
       side.innerHTML = `${sizes.length || model.joints?.length ? `<section>${(model.joints || []).map((j) => range("joint", j, set[j.id])).join("")}${sizes.map((x) => range("param", x, values[x.id], !canMake())).join("")}${wrong ? `<p class="mv-no" role="alert">${esc(wrong)}</p>` : ""}</section>` : ""}
-      <section><h2>Parts</h2><ul class="mv-parts">${model.parts.map((q) => { const b = parts[q.id], on = st.pick === q.id; return `<li${on ? ' class="on"' : ""}><button type="button" data-part="${esc(q.id)}" aria-pressed="${on}"><i style="background:${esc(q.color || "#9aa3ad")}"></i><b>${esc(q.name || q.id)}</b><span>${count[q.id] > 1 ? `× ${count[q.id]}` : ""}</span></button>${on ? `<dl><dt>Material</dt><dd>${esc(model.materials?.[q.material]?.name || q.material || "")}</dd><dt>Size</dt><dd>${b.box.size.map(long).join(" × ")} ${unitOf}</dd>${grams(b) ? `<dt>Weight</dt><dd>${grams(b) < 10 ? grams(b).toFixed(1) : Math.round(grams(b))} g</dd>` : ""}</dl><button type="button" class="mv-b" data-stl="${esc(q.id)}">Download STL</button>` : ""}</li>`; }).join("")}</ul></section>
+      <section><h2>Parts</h2><ul class="mv-parts">${model.parts.map((q) => { const b = parts[q.id], on = st.pick === q.id; return `<li${on ? ' class="on"' : ""}><button type="button" data-part="${esc(q.id)}" aria-pressed="${on}"><i style="background:${esc(q.color || "#9aa3ad")}"></i><b>${esc(q.name || q.id)}</b><span>${count[q.id] > 1 ? `× ${count[q.id]}` : ""}</span></button>${on ? `<dl>${q.material ? `<dt>Material</dt><dd>${esc(model.materials?.[q.material]?.name || q.material)}</dd>` : ""}<dt>Size</dt><dd>${b.box.size.map(long).join(" × ")} ${unitOf}</dd>${grams(b) ? `<dt>Weight</dt><dd>${grams(b) < 10 ? grams(b).toFixed(1) : Math.round(grams(b))} g</dd>` : ""}</dl><button type="button" class="mv-b" data-stl="${esc(q.id)}">Download STL</button>` : ""}</li>`; }).join("")}</ul></section>
       ${model.parts.some((q) => q.make === "print") ? '<button type="button" class="mv-b pri" data-3mf>Download 3MF for printing</button>' : ""}`;
     } else if (st.tab === "tests") {
       const t = tests[st.test], ok = passes(t), old = Object.entries(t.with || {}).some(([k, v]) => values[k] !== undefined && Math.abs(values[k] - v) > 1e-9) || Object.entries(t.set || {}).some(([k, v]) => set[k] !== undefined && Math.abs(set[k] - v) > 1e-6);
@@ -306,10 +329,11 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
       ${t.field ? `<div class="mv-heat"><i></i><span>0</span><span>${+t.field.max.toFixed(1)} ${esc(t.field.unit || "MPa")}</span></div>` : ""}
       ${t.note ? `<p class="mv-note">${esc(t.note)}</p>` : ""}<p class="mv-by">${esc([t.by, t.on].filter(Boolean).join(", "))}</p>`;
     } else if (st.tab === "build") {
-      const buy = model.parts.filter((p) => p.make && p.make !== "print");
+      const ways = [...new Set([...Object.keys(MAKES), ...model.parts.map((p) => p.make || "print")])].filter((w) => w !== "print" && model.parts.some((p) => p.make === w));
+      const cut = (p) => `<small>${[...p.box.size].sort((a, b) => b - a).map(long).join(" × ")} ${unitOf}</small>`;
       side.innerHTML = `<section class="mv-step"><p>Step ${st.step + 1} of ${steps.length}</p><h2>${esc(steps[st.step].title)}</h2><p>${esc(steps[st.step].text)}</p><div class="mv-go"><button type="button" class="mv-b" data-go="-1"${st.step ? "" : " disabled"}>Back</button><button type="button" class="mv-b pri" data-go="1"${st.step < steps.length - 1 ? "" : " disabled"}>Next</button></div></section>
       <ol class="mv-steps">${steps.map((s, i) => `<li><button type="button" data-step="${i}" aria-current="${i === st.step ? "step" : "false"}">${esc(s.title)}</button></li>`).join("")}</ol>
-      ${buy.length ? `<section><h2>Shopping list</h2><ul class="mv-buy">${buy.map((p) => `<li><b>${count[p.id] || 1}</b>${esc(p.name || p.id)}</li>`).join("")}</ul></section>` : ""}${model.build.tools?.length ? `<section><h2>Tools</h2><ul class="mv-buy">${model.build.tools.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}`;
+      ${ways.map((w) => `<section><h2>${esc(MAKES[w] || w[0].toUpperCase() + w.slice(1))}</h2><ul class="mv-buy">${model.parts.filter((p) => p.make === w).map((p) => `<li><b>${count[p.id] || 1}</b><span>${esc(p.name || p.id)}${w === "buy" ? "" : cut(parts[p.id])}</span></li>`).join("")}</ul></section>`).join("")}${model.build.tools?.length ? `<section><h2>Tools</h2><ul class="mv-buy">${model.build.tools.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}`;
     }
   }
   async function open(tab) {
@@ -326,7 +350,8 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
       t.draw = stage.mesh(shape, { values: list, max: t.field.max }); 
     }
     if (tab === "build") st.stepAt = 0;
-    if ((tab === "build") !== (was === "build")) { const b = around(pose, tab === "build" ? 1 : st.apartTo); Object.assign(cam, { mid: b.mid, dist: fit(b) }); }
+    if (tab === "build" && was !== tab) aim();
+    if (tab !== "build" && was === "build") { const b = around(pose, st.apartTo); Object.assign(cam, { mid: b.mid, dist: fit(b) }); }
     paint();
   }
 
@@ -380,7 +405,7 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
     if (d.stl) save(`${slug(model.title)}-${slug(d.stl)}.stl`, writeStl(parts[d.stl].shape));
     if ("3mf" in d) save(`${slug(model.title)}.3mf`, write3mf(model.title, model.parts.filter((p) => p.make === "print").map((p) => ({ name: p.name || p.id, color: p.color, mesh: parts[p.id].shape, count: count[p.id] || 1 }))));
     if (d.test) { st.test = +d.test; panel(); }
-    if (d.go || d.step) { st.step = clamp(d.step ? +d.step : st.step + +d.go, 0, steps.length - 1); st.stepAt = 0; panel(); $(`[data-go="${d.go}"]:not(:disabled)`)?.focus(); }
+    if (d.go || d.step) { const was = laidOut(steps[st.step]); st.step = clamp(d.step ? +d.step : st.step + +d.go, 0, steps.length - 1); st.stepAt = 0; if (was || laidOut(steps[st.step])) aim(); panel(); $(`[data-go="${d.go}"]:not(:disabled)`)?.focus(); }
     if (d.axis) { const k = "xyz".indexOf(d.axis); st.cut = { ...st.cut, axis: d.axis, at: (box.lo[k] + box.hi[k]) / 2 }; cutBar(); }
     if ("flip" in d) st.cut.flip = !st.cut.flip;
     if (d.tool === "reset") { Object.assign(cam, START, { mid: [...box.mid], dist: fit() }); st.apartTo = 0; st.cut = null; st.clear = false; st.ruler = null; cutBar(); }

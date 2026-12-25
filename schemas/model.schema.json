@@ -225,6 +225,7 @@
         "label": { "type": "string", "maxLength": 40 },
         "at": { "description": "The middle of the box.", "$ref": "#/$defs/point" },
         "reach": { "description": "How far the box goes each way from there.", "$ref": "#/$defs/point" },
+        "only": { "description": "For a hold: the ways it holds. z holds up and down and lets the part slide; left out, it holds every way.", "type": "string", "pattern": "^[xyz]{1,3}$" },
         "force": { "$ref": "#/$defs/point" }
       }
     }

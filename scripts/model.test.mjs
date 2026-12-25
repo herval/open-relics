@@ -5,12 +5,14 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { deflateRawSync } from "node:zlib";
 import { manifold, specWith, staleParts } from "./model-build.mjs";
+import { importModel, read3mf } from "./model-import.mjs";
 import { solve } from "./model-stress.mjs";
-import { buildPart, measure, num, readStl, valuesOf, write3mf, writeStl } from "./model-viewer/shape.js";
+import { buildPart, measure, num, readStl, valuesOf, vec, write3mf, writeStl } from "./model-viewer/shape.js";
 
 const here = dirname(fileURLToPath(import.meta.url)), example = join(here, "../examples/model"), tmp = mkdtempSync(join(tmpdir(), "open-relics-model-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -85,14 +87,26 @@ test("planes: yz pulls along x, xz along -y", () => {
   assert.deepEqual([on("xz").min, on("xz").max].map((v) => v.map((x) => Math.round(x) + 0)), [[9, -6, 18], [11, 0, 22]]);
 });
 
-test("the example's meshes are what its recipes make", async () => assert.deepEqual(await staleParts(example, model()), []));
-test("the example's parts build at both ends of every slider", () => {
-  const m = model(), now = valuesOf(m);
-  for (const p of m.params) for (const v of [p.min, p.max]) for (const part of m.parts) assert.ok(measure(buildPart(part, { ...now, [p.id]: v }, kernel)).volume > 0);
-});
-test("the example carries the viewer and the kernel as they are", () => {
-  for (const f of ["viewer.js", "viewer.css", "shape.js"]) assert.equal(readFileSync(join(example, "viewer", f), "utf8"), readFileSync(join(here, "model-viewer", f), "utf8"), `viewer/${f}: node scripts/model-build.mjs examples/model --viewer copies it again`);
-  for (const f of ["manifold.js", "manifold.wasm", "LICENSE"]) assert.ok(readFileSync(join(example, "_web/cdn.jsdelivr.net/npm/manifold-3d@4.0.0", f)).equals(readFileSync(join(here, "../node_modules/manifold-3d", f))), f);
+for (const [name, dir] of [["phone stand", example], ["bedside table", join(here, "../examples/model-table")]]) {
+  const its = () => JSON.parse(readFileSync(join(dir, "model.json"), "utf8"));
+  test(`${name}: the meshes are what the recipes make`, async () => assert.deepEqual(await staleParts(dir, its()), []));
+  test(`${name}: the parts build at both ends of every slider`, () => {
+    const m = its(), now = valuesOf(m);
+    for (const p of m.params) for (const v of [p.min, p.max]) for (const part of m.parts) assert.ok(measure(buildPart(part, { ...now, [p.id]: v }, kernel)).volume > 0);
+  });
+  test(`${name}: the package has the viewer and the kernel as they are`, () => {
+    for (const f of ["viewer.js", "viewer.css", "shape.js"]) assert.ok(readFileSync(join(dir, "viewer", f), "utf8") === readFileSync(join(here, "model-viewer", f), "utf8"), `viewer/${f}: node scripts/model-build.mjs ${relative(join(here, ".."), dir)} --viewer copies it again`);
+    for (const f of ["manifold.js", "manifold.wasm", "LICENSE"]) assert.ok(readFileSync(join(dir, "_web/cdn.jsdelivr.net/npm/manifold-3d@4.0.0", f)).equals(readFileSync(join(here, "../node_modules/manifold-3d", f))), f);
+  });
+}
+test("bedside table: nothing runs into anything at any size, but screws into wood", () => {
+  const m = JSON.parse(readFileSync(join(here, "../examples/model-table/model.json"), "utf8")), now = valuesOf(m), [drawer] = m.joints, sizes = m.params.flatMap((p) => [{ [p.id]: p.min }, { [p.id]: p.max }]);
+  for (const size of [{}, ...sizes, ...[["min"], ["max"]].map(([end]) => Object.fromEntries(m.params.map((p) => [p.id, p[end]])))]) for (const open of [drawer.min, drawer.max]) {
+    const v = { ...now, ...size }, solid = Object.fromEntries(m.parts.map((p) => { const mesh = buildPart(p, v, kernel); return [p.id, new kernel.Manifold(new kernel.Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: mesh.triangles }))]; }));
+    const put = m.places.filter((p) => !p.part.startsWith("screw")).map((p) => { const s = solid[p.part].rotate(vec(p.turn, v)).translate(vec(p.at, v)); const there = drawer.moves.includes(p.id) ? s.translate(drawer.axis.map((x) => x * open)) : s; return [p.id, there, there.boundingBox()]; });
+    put.forEach(([a, one, p], i) => put.slice(i + 1).forEach(([b, two, q]) => { if ([0, 1, 2].some((k) => p.min[k] >= q.max[k] - 0.001 || q.min[k] >= p.max[k] - 0.001)) return; const both = one.intersect(two).volume(); assert.ok(both < 0.5, `${a} and ${b} share ${both.toFixed(1)} mm³ with ${JSON.stringify(size)}, open ${open}`); }));
+    assert.ok(Math.abs(Math.min(...put.map(([, , box]) => box.min[2]))) < 0.01, "stands on the floor");
+  }
 });
 
 test("an STL file comes back the same", () => {
@@ -113,11 +127,81 @@ test("a 3MF file is a sound ZIP of sound XML", () => {
   assert.equal(xml.match(/<triangle /g).length, mesh.triangles.length / 3);
 });
 
+// 3MF files as other programs write them: packed, with units, turns and objects made of objects.
+const packed = (files) => {
+  const parts = [], list = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = Buffer.from(name), d = deflateRawSync(text), h = Buffer.alloc(30), c = Buffer.alloc(46);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(8, 8); h.writeUInt32LE(d.length, 18); h.writeUInt16LE(n.length, 26);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(d.length, 20); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
+    parts.push(h, n, d); list.push(c, n); at += 30 + n.length + d.length;
+  }
+  const end = Buffer.alloc(22), dir = Buffer.concat(list);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(list.length / 2, 10); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, dir, end]);
+};
+const moved = (m, turn, at) => ({ triangles: m.triangles, positions: m.positions.map((_, i) => { const v = i - (i % 3); return turn[i % 3].reduce((s, x, c) => s + x * m.positions[v + c], at[i % 3]); }) });
+const xml = (m) => `<mesh><vertices>${Array.from({ length: m.positions.length / 3 }, (_, i) => `<vertex x="${m.positions[i * 3]}" y="${m.positions[i * 3 + 1]}" z="${m.positions[i * 3 + 2]}"/>`).join("")}</vertices><triangles>${Array.from({ length: m.triangles.length / 3 }, (_, i) => `<triangle v1="${m.triangles[i * 3]}" v2="${m.triangles[i * 3 + 1]}" v3="${m.triangles[i * 3 + 2]}"/>`).join("")}</triangles></mesh>`;
+const bed = (resources, build, unit = "millimeter") => read3mf(packed({ "3D/3dmodel.model": `<?xml version="1.0"?><!-- <object id="9"/> --><model unit="${unit}" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>${resources}</resources><build>${build}</build></model>` }));
+const made = (recipe) => buildPart({ recipe }, {}, kernel), I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+// A wedge with a hole: no turn makes it look the same.
+const wedge = made([{ flat: { poly: [[0, 0], [30, 0], [0, 12]] }, tall: 8 }, { do: "cut", flat: { circle: 4, at: [6, 4] }, tall: 8 }]), plate = made([{ flat: { rect: [60, 40] }, tall: 3 }]);
+
+test("3MF in: colors, units, turns, objects of objects, what holds a print up", () => {
+  const [a, b, ...none] = bed(`<basematerials id="1"><base name="x" displaycolor="#FF8000FF"/></basematerials>
+    <object id="2" type="model" name="Cog &amp; pin" pid="1" pindex="0"><metadatagroup><metadata name="cura:wall_line_count">3</metadata></metadatagroup>${xml(wedge)}</object>
+    <object id="3" type="support">${xml(plate)}</object>
+    <object id="4" type="model"><components><component objectid="2" transform="0 1 0 -1 0 0 0 0 1 5 0 0"/><component objectid="2" transform="-1 0 0 0 1 0 0 0 1 0 0 0"/><component objectid="3"/></components></object>`, '<item objectid="4" transform="1 0 0 0 1 0 0 0 1 0 0 2"/>', "centimeter");
+  assert.equal(none.length, 0);
+  assert.deepEqual([a.name, a.color, a.print.walls, a.item === b.item], ["Cog & pin", "#ff8000", "3", true]);
+  assert.deepEqual([measure(a.mesh).min, measure(a.mesh).max].map((v) => v.map(Math.round)), [[-70, 0, 20], [50, 300, 100]]);
+  near(measure(b.mesh).volume, measure(wedge).volume * 1000, 1e-4); // a mirror image still faces out
+  assert.throws(() => read3mf(Buffer.from("hello, this is no ZIP file")), /not a 3MF/);
+  assert.throws(() => bed(`<object id="2">${xml(wedge)}</object>`, '<item objectid="7"/>'), /names the object 7/);
+  assert.throws(() => bed('<object id="2"><components><component objectid="2"/></components></object>', '<item objectid="2"/>'), /without end/);
+  assert.throws(() => bed('<object id="2"><mesh><vertices><vertex x="0" y="0" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>', '<item objectid="2"/>'), /a triangle with no corner/);
+});
+test("3MF in: this viewer's own files", () => {
+  const [a, b] = read3mf(write3mf("A & B", [{ name: "Base <1>", color: "#2c6e75", mesh: wedge, count: 2 }]));
+  assert.deepEqual([a.name, a.color, b.name], ["Base <1>", "#2c6e75", "Base <1>"]);
+  near(measure(b.mesh).min[0], 35);
+});
+test("copies become one part, and the whole design's STL gives each a place", () => {
+  // As 3D Builds writes them: every copy a mesh of its own, where that copy lies.
+  const r = Math.SQRT1_2, spun = [[r, -r, 0], [r, r, 0], [0, 0, 1]], up = [[0, 0, 1], [1, 0, 0], [0, 1, 0]], pin = made([{ flat: { circle: 5 }, tall: 20 }]);
+  const beds = [
+    { items: bed(`<object id="1" name="Wedge">${xml(wedge)}</object><object id="2" name="Wedge">${xml(moved(wedge, spun, [90, 10, 0]))}</object>`, '<item objectid="1"/><item objectid="2"/>'), material: "pla" },
+    { items: bed(`<object id="1" name="Plate">${xml(plate)}</object>`, '<item objectid="1"/>'), material: "petg" },
+  ];
+  const flat = importModel({ title: "Lying", beds });
+  assert.deepEqual(flat.model.parts.map((p) => [p.id, p.material]), [["wedge", "pla"], ["plate", "petg"]]);
+  assert.deepEqual(flat.model.places.map((p) => [p.id, p.part, p.turn?.[2]]), [["wedge-1", "wedge", undefined], ["wedge-2", "wedge", 45], ["plate", "plate", undefined]]);
+  const bodies = [plate, moved(wedge, up, [1, 2, 3]), moved(pin, I, [20, 0, 3]), moved(wedge, spun, [-4, 0, 3]), moved(pin, up, [0, 9, 9])];
+  const join = (list) => readStl(writeStl(list.reduce((a, m) => ({ positions: [...a.positions, ...m.positions], triangles: [...a.triangles, ...[...m.triangles].map((v) => v + a.positions.length / 3)] }), { positions: [], triangles: [] })));
+  const { model, meshes, notes } = importModel({ title: "Together", beds, whole: join(bodies) });
+  assert.deepEqual(model.parts.map((p) => p.name), ["Wedge", "Plate", "Unnamed 1"]);
+  assert.equal(model.places.length, 5);
+  assert.match(notes.join(" "), /Only in the STL file.*Unnamed 1/);
+  // Each part, placed as model.json says, is where the design has a body.
+  const cos = (d) => Math.cos((d * Math.PI) / 180), sin = (d) => Math.sin((d * Math.PI) / 180);
+  const boxes = bodies.map((m) => measure(m)), left = new Set(boxes);
+  for (const p of model.places) {
+    const [a, b, c] = p.turn || [0, 0, 0], turn = [[cos(b) * cos(c), sin(a) * sin(b) * cos(c) - cos(a) * sin(c), cos(a) * sin(b) * cos(c) + sin(a) * sin(c)], [cos(b) * sin(c), sin(a) * sin(b) * sin(c) + cos(a) * cos(c), cos(a) * sin(b) * sin(c) - sin(a) * cos(c)], [-sin(b), sin(a) * cos(b), cos(a) * cos(b)]];
+    const is = measure(moved(meshes[`parts/${p.part}.stl`], turn, p.at)), found = [...left].find((x) => [...is.min, ...is.max, ...is.center].every((v, i) => Math.abs(v - [...x.min, ...x.max, ...x.center][i]) < 0.02));
+    assert.ok(found, `${p.id} is where nothing is`);
+    left.delete(found);
+  }
+  assert.throws(() => importModel({ title: "Other", beds, whole: join([plate, pin]) }), /Wedge isn't in the STL file/);
+});
+
 test("the solver answers a beam within 6% of the textbook", () => {
   const beam = buildPart({ recipe: [{ flat: { rect: [100, 10], at: [50, 0] }, tall: 10 }] }, {}, kernel);
   const got = solve(beam, { hold: [{ at: [0, 0, 5], reach: [0.01, 5, 5] }], push: [{ at: [100, 0, 5], reach: [0.01, 5, 5], force: [0, 0, -10] }], stiffness: 2000, size: 1.67 });
   near(got.moves, 2.03, 0.06); // FL³ / 3EI, and the shear
   near(got.sample([50, 0, 9.99]), 3, 0.06); // 6FL / bh², halfway along
+  const rests = solve(beam, { hold: [{ at: [0, 0, 0], reach: [0.01, 5, 0.01] }, { at: [100, 0, 0], reach: [0.01, 5, 0.01], only: "z" }], push: [{ at: [50, 0, 10], reach: [1, 5, 0.01], force: [0, 0, -10] }], stiffness: 2000, size: 1.67 });
+  near(rests.moves, 0.129, 0.06); // On two ends, one free to slide: FL³ / 48EI, and the shear
   assert.throws(() => solve(beam, { hold: [{ at: [0, 0, 50], reach: [1, 1, 1] }], push: [], stiffness: 2000, size: 5 }), /where the test holds/);
 });
 

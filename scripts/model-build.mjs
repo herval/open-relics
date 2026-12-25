@@ -69,6 +69,17 @@ export function tidy(v, pad = "", room = 150) {
   return Array.isArray(v) ? `[\n${v.map((x) => inner + tidy(x, inner, room)).join(",\n")}\n${pad}]` : `{\n${Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => `${inner}${JSON.stringify(k)}: ${tidy(x, inner, room)}`).join(",\n")}\n${pad}}`;
 }
 
+/** index.html and what it loads, for readers without 3D models. The kernel comes along only if a part has a recipe. */
+export function putViewer(dir, model) {
+  const from = join(here, "model-viewer"), web = join(dir, "_web/cdn.jsdelivr.net/npm/manifold-3d@4.0.0");
+  for (const f of ["viewer.js", "viewer.css", "shape.js"]) cpSync(join(from, f), join(dir, "viewer", f));
+  if (model.parts.some((p) => p.recipe)) {
+    const lib = dirname(fileURLToPath(import.meta.resolve("manifold-3d")));
+    for (const f of ["manifold.js", "manifold.wasm", "LICENSE"]) cpSync(join(lib, f), join(web, f));
+  }
+  writeFileSync(join(dir, "index.html"), readFileSync(join(from, "index.html"), "utf8").replace("<title>3D model</title>", () => `<title>${String(model.title).replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`));
+}
+
 async function main([dir, ...flags]) {
   if (dir === "--spec") { const at = join(here, "../spec/index.html"); writeFileSync(at, specWith(readFileSync(at, "utf8"))); console.log("spec/index.html"); return; }
   if (!dir || dir.startsWith("--")) { console.error("Which package? node scripts/model-build.mjs path/to/package [--viewer] [--check]"); process.exit(2); }
@@ -86,12 +97,6 @@ async function main([dir, ...flags]) {
     const d = model.materials?.[p.material]?.density;
     console.log(`${p.mesh}: ${m.size.map((x) => +x.toFixed(1)).join(" × ")} mm, ${mesh.triangles.length / 3} triangles${d ? `, ${((m.volume * d) / 1000).toFixed(1)} g solid` : ""}`);
   }
-  if (flags.includes("--viewer")) {
-    const from = join(here, "model-viewer"), lib = dirname(fileURLToPath(import.meta.resolve("manifold-3d"))), web = join(dir, "_web/cdn.jsdelivr.net/npm/manifold-3d@4.0.0");
-    for (const f of ["viewer.js", "viewer.css", "shape.js"]) cpSync(join(from, f), join(dir, "viewer", f));
-    for (const f of ["manifold.js", "manifold.wasm", "LICENSE"]) { cpSync(join(lib, f), join(web, f)); }
-    writeFileSync(join(dir, "index.html"), readFileSync(join(from, "index.html"), "utf8").replace("<title>3D model</title>", () => `<title>${String(model.title).replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`));
-    console.log("index.html and its viewer");
-  }
+  if (flags.includes("--viewer")) { putViewer(dir, model); console.log("index.html and its viewer"); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));

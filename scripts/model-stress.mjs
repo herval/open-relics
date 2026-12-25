@@ -4,7 +4,7 @@
 //
 //   node scripts/model-stress.mjs path/to/package [test id …] [--size 1.5]
 //
-// Linear finite elements on a grid of cubes, --size mm each, solved by conjugate gradients. One part at a time, one
+// Linear finite elements on a grid of cubes, --size mm each or a size that suits the part, solved by conjugate gradients. One part at a time, one
 // even material, small bends. Layers of a print, screws, heat, wear and sudden knocks are left out: an estimate.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,7 +26,7 @@ function strains(x, y, z) {
 }
 const elastic = (nu) => { const k = 1 / ((1 + nu) * (1 - 2 * nu)), a = (1 - nu) * k, b = nu * k, g = 1 / (2 * (1 + nu)); return [[a, b, b, 0, 0, 0], [b, a, b, 0, 0, 0], [b, b, a, 0, 0, 0], [0, 0, 0, g, 0, 0], [0, 0, 0, 0, g, 0], [0, 0, 0, 0, 0, g]]; };
 
-/** mesh in mm; hold and push: { at, reach: half sizes of a box, force in N }. Gives moves in mm and stress in MPa. */
+/** mesh in mm; hold and push: { at, reach: half sizes of a box, force in N }; a hold with only: "z" is free to slide. Gives moves in mm and stress in MPa. */
 export function solve(mesh, { hold, push, stiffness, poisson = 0.35, size = 1.5 }) {
   const { positions: p, triangles: t } = mesh, box = measure(mesh), n = box.size.map((x) => Math.max(1, Math.round(x / size))), h = box.size.map((x, k) => x / n[k]);
   const [nx, ny, nz] = n, cell = (i, j, k) => i + nx * (j + ny * k), node = (i, j, k) => i + (nx + 1) * (j + (ny + 1) * k);
@@ -55,7 +55,7 @@ export function solve(mesh, { hold, push, stiffness, poisson = 0.35, size = 1.5 
   const inside = (q, r) => [0, 1, 2].every((k) => Math.abs(q[k] - r.at[k]) <= r.reach[k] + 1e-6);
   const fixed = new Uint8Array(N), F = new Float64Array(N);
   let held = 0;
-  where.forEach((q, i) => { if (hold.some((r) => inside(q, r))) { held++; fixed[i * 3] = fixed[i * 3 + 1] = fixed[i * 3 + 2] = 1; } });
+  where.forEach((q, i) => { for (const r of hold) if (inside(q, r)) { held++; for (const way of r.only || "xyz") fixed[i * 3 + "xyz".indexOf(way)] = 1; } });
   if (!held) throw new Error("nothing of the part is where the test holds");
   for (const r of push) { const on = where.flatMap((q, i) => (inside(q, r) ? [i] : [])); if (!on.length) throw new Error("nothing of the part is where the test pushes"); for (const i of on) for (let k = 0; k < 3; k++) F[i * 3 + k] += r.force[k] / on.length; }
 
@@ -115,11 +115,13 @@ async function main(args) {
     const part = model.parts.find((p) => p.id === test.part), made = model.materials?.[part.material];
     if (!(made?.stiffness && made?.strength)) throw new Error(`${part.id}'s material needs a stiffness and a strength, in MPa`);
     const mesh = readStl(bytes(part.mesh)), place = (r) => ({ at: vec(r.at, values), reach: vec(r.reach, values), force: r.force && vec(r.force, values) });
-    const got = solve(mesh, { hold: test.hold.map(place), push: test.push.map(place), stiffness: made.stiffness, size });
+    // About 50,000 cubes, none under 1.5 mm, and three or more through the thinnest way: fewer make a plate too stiff.
+    const long = measure(mesh).size, fits = size || Math.min(Math.max(1.5, Math.cbrt((long[0] * long[1] * long[2]) / 50000)), Math.max(0.5, Math.min(...long) / 3));
+    const got = solve(mesh, { hold: test.hold.map((r) => ({ ...place(r), only: r.only })), push: test.push.map(place), stiffness: made.stiffness, size: fits });
     const of = { safety: made.strength / got.peak, moves: got.moves, peak: got.peak }, short = (x, way = Math.ceil) => { const u = 10 ** (Math.floor(Math.log10(x)) - 1); return Number((way(x / u - (way === Math.ceil ? 1e-9 : -1e-9)) * u).toPrecision(2)); }; // Two digits, never rounded to the kinder side.
     for (const f of test.figures) if (Object.hasOwn(of, f.of)) f.value = short(of[f.of], f.of === "safety" ? Math.floor : Math.ceil);
     // The picture: the part's surface in triangles of a few mm, each with its stress.
-    const solid = new Manifold(new Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: mesh.triangles })).refineToLength(3), g = solid.getMesh();
+    const solid = new Manifold(new Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: mesh.triangles })).refineToLength(Math.max(3, Math.max(...long) / 36)), g = solid.getMesh();
     const fine = readStl(writeStl({ positions: g.vertProperties, triangles: g.triVerts })), list = new Float32Array(fine.triangles.length / 3);
     for (let i = 0; i < list.length; i++) list[i] = got.sample([0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + fine.positions[fine.triangles[i * 3 + c] * 3 + k] / 3, 0)));
     test.field = { mesh: `tests/${test.id}.stl`, values: `tests/${test.id}.f32`, unit: "MPa", max: short(got.peak) };

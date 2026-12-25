@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tip the table</title>
+<style>
+:root{--ground:#e4e9ec;--ink:#12181d;--soft:#4c5963;--panel:#fff;--line:#d3dadf;--go:#1557d6;--no:#c22f1c;--ok:#0f7a4b;--wall:#c9d2d8;color-scheme:light}
+:root[data-theme=dark]{--ground:#161c21;--ink:#e8edf0;--soft:#a4b0b9;--panel:#1f272d;--line:#36414a;--go:#7aa7ff;--no:#ff8b78;--ok:#5fd09a;--wall:#2e3941;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;display:grid;grid-template-columns:1fr 340px;-webkit-font-smoothing:antialiased}
+svg{display:block;width:100%;height:100%;min-height:0;touch-action:none;cursor:ew-resize}
+.side{padding:8px 20px 20px 0;display:flex;flex-direction:column;gap:16px;overflow-y:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+h1{font-size:26px;line-height:1.15;margin:0 0 14px;letter-spacing:-.01em}h1.no{color:var(--no)}h1.ok{color:var(--ok)}
+dl{margin:0;display:grid;grid-template-columns:1fr auto}dt,dd{margin:0;padding:8px 0;border-top:1px solid var(--line)}dd{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+label{display:grid;grid-template-columns:1fr auto;margin-bottom:8px}output{font-weight:600;font-variant-numeric:tabular-nums}input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--go)}
+.on{align-items:center;margin:4px 0 0;padding-top:12px;border-top:1px solid var(--line)}.on input{width:22px;height:22px;margin:0;accent-color:var(--go)}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.side{padding:0;gap:0}.card{border-width:1px 0 0;border-radius:0;padding:14px 16px}.card+.card{padding-bottom:20px}h1{font-size:21px;margin-bottom:8px}dt,dd{padding:4px 0}label{margin-bottom:0}}
+</style>
+<svg viewBox="-530 -690 820 740" role="img" aria-label="The table from the side, the drawer open to the left"><defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--no)"/></marker></defs><g id="s"></g></svg>
+<div class="side"><div class="card"><h1 id="said" role="status"></h1><dl id="figures"></dl></div>
+<div class="card"><label>Drawer open<output id="oD"></output><input id="D" type="range" min="0" max="200" step="5" value="200"></label><label>In the drawer<output id="oB"></output><input id="B" type="range" min="0" max="10" step="0.5" value="2"></label><label>On the top<output id="oT"></output><input id="T" type="range" min="0" max="15" step="0.5" value="1"></label><label>Leaning on the drawer<output id="oP"></output><input id="P" type="range" min="0" max="20" step="0.5" value="4"></label><label class="on">Screwed to the wall<input id="W" type="checkbox"></label></div></div>
+<script type="module">
+// The table from the side, y back and z up, in mm. Weight, balance and outlines come from the package's own parts.
+import { measure, readStl, valuesOf } from "../viewer/shape.js";
+import { poses } from "../viewer/viewer.js";
+const $ = (id) => document.getElementById(id);
+const theme = () => { const t = /theme=(light|dark)/.exec(location.hash)?.[1]; document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"); };
+theme(); addEventListener("hashchange", theme); matchMedia("(prefers-color-scheme:dark)").addEventListener("change", theme);
+const get = async (path) => { const r = await fetch(new URL(`../${path}`, import.meta.url)); if (!r.ok) throw new Error(`Couldn't load ${path}.`); return r.arrayBuffer(); };
+const at = (m, p) => [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
+const path = (line) => `M${line.map(([y, z]) => `${y.toFixed(1)} ${(-z).toFixed(1)}`).join("L")}Z`;
+/** The outline around points of the side view. */
+const hull = (pts) => {
+  const p = [...new Map(pts.map((q) => [`${q[0].toFixed(1)},${q[1].toFixed(1)}`, q])).values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]), turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => { const h = []; for (const q of list) { while (h.length > 1 && turn(h.at(-2), h.at(-1), q) <= 0) h.pop(); h.push(q); } return h.slice(0, -1); };
+  return [...half(p), ...half([...p].reverse())];
+};
+try {
+  const model = JSON.parse(new TextDecoder().decode(await get("model.json"))), values = valuesOf(model), shut = poses(model, values, { drawer: 0 }), slides = new Set(model.joints[0].moves), parts = {};
+  await Promise.all(model.parts.map(async (p) => { const mesh = readStl(await get(p.mesh)); parts[p.id] = { ...p, mesh, box: measure(mesh) }; }));
+  // A leg with a plate has a waist: every triangle of the side view, turned one way, fills the shape.
+  const filled = (m, mesh) => { let d = ""; for (let i = 0; i < mesh.triangles.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => at(m, mesh.positions.subarray(mesh.triangles[i + k] * 3, mesh.triangles[i + k] * 3 + 3)).slice(1)), s = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(s) > 0.01) d += path(s > 0 ? [a, b, c] : [a, c, b]); } return d; };
+  const things = model.places.map((p) => {
+    const part = parts[p.part], m = shut[p.id], pts = [];
+    for (let i = 0; i < part.mesh.positions.length; i += 3) { const q = at(m, part.mesh.positions.subarray(i, i + 3)); pts.push([q[1], q[2]]); }
+    const c = at(m, part.box.center);
+    return { id: p.id, part: p.part, color: part.color, kg: (part.box.volume * model.materials[part.material].density) / 1e6, y: c[1], slides: slides.has(p.id), wall: p.id.startsWith("wall"), line: hull(pts), shape: p.part === "leg" ? filled(m, part.mesh) : "" };
+  });
+  const free = things.filter((x) => !x.wall), own = free.reduce((s, x) => s + x.kg, 0), of = (id) => things.find((x) => x.id === id), ys = (x) => x.line.map((q) => q[0]);
+  const foot = Math.min(...of("leg-1").line.filter((q) => q[1] < 1).map((q) => q[0])), face = Math.min(...ys(of("drawer-front"))), box = of("drawer-bottom"), top = of("top"), inside = (Math.min(...ys(box)) + Math.max(...ys(box))) / 2, middle = (Math.min(...ys(top)) + Math.max(...ys(top))) / 2, H = Math.max(...top.line.map((q) => q[1])), rim = Math.max(...of("drawer-front").line.map((q) => q[1])), base = Math.max(...box.line.map((q) => q[1])), back = Math.max(...ys(top));
+  $("D").max = model.joints[0].max;
+  const books = (kg, y, z, wide) => { const n = Math.ceil(kg / 1.5); return Array.from({ length: n }, (_, i) => { const w = wide - (i % 3) * 18, h = Math.min(22, 78 / Math.max(1, n - 1) + 6); return `<rect x="${(y - w / 2).toFixed(1)}" y="${(-z - (i + 1) * h).toFixed(1)}" width="${w}" height="${h.toFixed(1)}" rx="2" fill="${["#8c3f2f", "#3e6b5a", "#b98a2f"][i % 3]}" stroke="var(--ground)"/>`; }).join(""); };
+  const order = (x) => (/^leg/.test(x.id) ? 0 : /^side/.test(x.id) ? 1 : /screw|dowel/.test(x.id) ? 2 : 3);
+  let shown = 0, raf = 0, was = false;
+  function draw() {
+    raf = 0;
+    const open = +$("D").value, load = +$("B").value, on = +$("T").value, lean = +$("P").value, held = $("W").checked;
+    // Kilograms times millimeters about the edge the front feet stand on. Behind counts for the table, ahead against.
+    const keeps = free.reduce((s, x) => s + x.kg * (x.y - (x.slides ? open : 0) - foot), 0) + load * (inside - open - foot) + on * (middle - foot), arm = foot - (face - open), most = arm > 0 ? Math.max(0, keeps / arm) : Infinity;
+    const tips = !held && lean > most;
+    $("oD").textContent = `${open} mm`; $("oB").textContent = `${load} kg`; $("oT").textContent = `${on} kg`; $("oP").textContent = `${lean} kg`;
+    $("said").textContent = tips ? "Tips over" : held ? "Held by the wall" : "Stands"; $("said").className = tips ? "no" : "ok";
+    $("figures").innerHTML = `<dt>Tips the table</dt><dd>${held || most === Infinity ? "Nothing" : `${(Math.floor(most * 10) / 10).toFixed(1)} kg on the drawer`}</dd><dt>Table</dt><dd>${own.toFixed(1)} kg</dd>`;
+    if (tips !== was) { if (tips) shown = 0; was = tips; }
+    const goal = tips ? 1 : 0, still = matchMedia("(prefers-reduced-motion:reduce)").matches; shown = still ? goal : shown + (goal - shown) * 0.1;
+    if (Math.abs(goal - shown) > 0.004) raf = requestAnimationFrame(draw); else shown = goal;
+    const one = (x) => x.shape ? `<path d="${x.shape}" fill="${x.color}"/>` : `<path d="${path(x.line)}" fill="${x.color}"${/^side/.test(x.id) ? ' fill-opacity=".28"' : ""} stroke="var(--ink)" stroke-opacity=".35" stroke-width="1"/>`;
+    const still0 = free.filter((x) => !x.slides && !/screw|dowel/.test(x.id) && x.id !== "side-right").sort((a, b) => order(a) - order(b)), moving = free.filter((x) => x.slides && !/screw|dowel/.test(x.id) && x.id !== "drawer-side-right");
+    const l = 30 + lean * 3, tilt = shown * 9, a = (tilt * Math.PI) / 180, px = face - open + 9 - foot; // The arrow stays upright.
+    const ax = foot + px * Math.cos(a) - rim * Math.sin(a), ay = -(rim * Math.cos(a) + px * Math.sin(a));
+    $("s").innerHTML = `<rect x="${back + 4}" y="-690" width="14" height="690" fill="var(--wall)"/><path d="M-530 0H290" stroke="var(--soft)" stroke-width="1.5"/>
+      <g transform="rotate(${(-tilt).toFixed(2)} ${foot.toFixed(1)} 0)">${still0.map(one).join("")}${books(on, middle, H, 170)}
+      <g transform="translate(${-open})">${moving.map(one).join("")}${books(load, inside, base, 200)}</g></g>
+      ${lean ? `<path d="M${ax.toFixed(1)} ${(ay - l).toFixed(1)}V${(ay - 3).toFixed(1)}" stroke="var(--no)" stroke-width="6" marker-end="url(#tip)"/><text x="${ax.toFixed(1)}" y="${(ay - l - 10).toFixed(1)}" text-anchor="middle" font-size="24" font-weight="600" fill="var(--no)">${lean} kg</text>` : ""}
+      ${held ? things.filter((x) => x.wall).map(one).join("") : ""}`;
+  }
+  const again = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  document.querySelectorAll("input").forEach((i) => i.addEventListener("input", again));
+  // Dragging in the picture pulls the drawer.
+  const svg = document.querySelector("svg");
+  let from = null;
+  svg.addEventListener("pointerdown", (e) => { from = [e.clientX, +$("D").value]; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", (e) => { if (!from) return; $("D").value = from[1] - ((e.clientX - from[0]) * 820) / svg.clientWidth; again(); });
+  for (const k of ["pointerup", "pointercancel"]) svg.addEventListener(k, () => (from = null));
+  draw();
+} catch (e) { $("said").textContent = e.message; $("said").className = "no"; }
+</script>
