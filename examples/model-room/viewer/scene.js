@@ -1,5 +1,5 @@
-// Draws a 3D scene package: scene.json and its .glb. three.js reads the file and draws a frame; what's here is what
-// scene.json adds, and light that adds up. While the view moves, each light shines from its middle and the surroundings
+// Draws a 3D model's scene: the .glb, and what model.json says about it. three.js reads the file and draws a frame; what's
+// here is what model.json adds, and light that adds up. While the view moves, each light shines from its middle and the surroundings
 // light everything alike. Once the view rests, frame after frame is averaged, each with every light at another spot of
 // itself, one direction of the surroundings and one spot of the lens: soft shadows, dark corners and blur come of that.
 import * as T from "./three.js";
@@ -65,7 +65,7 @@ const MORE = { specular: "specularIntensity", ior: "ior", clearcoat: "clearcoat"
 const COLORS = { color: "color", emissive: "emissive" }, MORE_COLORS = { specularColor: "specularColor", sheenColor: "sheenColor", attenuationColor: "attenuationColor" };
 const WRAPS = { repeat: T.RepeatWrapping, mirror: T.MirroredRepeatWrapping, clamp: T.ClampToEdgeWrapping };
 
-/** A material of the file with the changes scene.json makes. The names are glTF's. */
+/** A material of the file with the changes the scene makes. The names are glTF's. */
 function dressed(base, changes, textures) {
   let m;
   const more = changes.some((c) => Object.keys(c).some((k) => k in MORE || k in MORE_COLORS || k === "anisotropyRotation"));
@@ -119,17 +119,18 @@ void main() {
 const TONES = { neutral: "NeutralToneMapping", agx: "AgXToneMapping", aces: "ACESFilmicToneMapping", none: "LinearToneMapping" };
 
 /* ---------- the viewer ---------- */
-/** Draws scene.json (`scene`) into `root`. `read(path)` gives a file of the package as an ArrayBuffer. */
-export async function mountScene(root, { scene: said, read, at = null }) {
+/** Draws model.json's `scene` into `root`. `read(path)` gives a file of the package as an ArrayBuffer. `bare` leaves the
+ *  title out, for a page that has it. `at` is the camera of an earlier one. */
+export async function mountScene(root, { scene: said, title, poster, read, at = null, bare = false }) {
   const list = (k) => said[k] || [], looks = list("looks"), views = list("views"), variants = list("variants"), plays = list("play"), notes = list("notes"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const seg = (name, of) => (of.length > 1 ? `<div class="sv-seg" role="group" aria-label="${name}" data-k="${name}">${of.map((x) => `<button type="button" data-id="${esc(x.id)}">${esc(x.title)}</button>`).join("")}</div>` : "");
   const box = document.createElement("div"); box.className = "sv";
-  box.innerHTML = `<canvas tabindex="0" role="img" aria-label="${esc(said.title)}, a 3D scene. Arrow keys turn the view, + and − zoom."></canvas><div class="sv-pins">${notes.map((n, i) => `<button type="button" data-id="${esc(n.id)}" aria-label="${esc(n.title)}" aria-expanded="false">${i + 1}</button>`).join("")}</div><h1>${esc(said.title)}</h1>
+  box.innerHTML = `<canvas tabindex="0" role="img" aria-label="${esc(title)}, a 3D scene. Arrow keys turn the view, + and − zoom."></canvas><div class="sv-pins">${notes.map((n, i) => `<button type="button" data-id="${esc(n.id)}" aria-label="${esc(n.title)}" aria-expanded="false">${i + 1}</button>`).join("")}</div>${bare ? "" : `<h1>${esc(title)}</h1>`}
   <div class="sv-bar">${seg("Views", views)}${seg("Light", looks)}${seg("Versions", variants)}${plays.length ? `<div class="sv-seg" role="group" aria-label="Animations" data-k="Play">${plays.map((p, i) => `<button type="button" data-id="${i}" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>${esc(p.title || p.clip)}</button>`).join("")}</div>` : ""}</div><div class="sv-note" role="status" hidden></div>`;
   root.replaceChildren(box);
   const $ = (s) => box.querySelector(s), canvas = $("canvas"), pins = [...box.querySelectorAll(".sv-pins button")], card = $(".sv-note");
-  const poster = () => { if (!said.poster) return; read(said.poster).then((b) => { const r = new FileReader(); r.onload = () => { if (!ready) box.style.backgroundImage = `url(${r.result})`; }; r.readAsDataURL(new Blob([b])); }, () => {}); };
-  let ready = false; poster();
+  const showPoster = () => { if (!poster) return; read(poster).then((b) => { const r = new FileReader(); r.onload = () => { if (!ready) box.style.backgroundImage = `url(${r.result})`; }; r.readAsDataURL(new Blob([b])); }, () => {}); };
+  let ready = false; showPoster();
   const failed = (text) => { canvas.hidden = true; box.classList.add("off"); throw new Error(text); };
   let gl; try { gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: "high-performance" }); } catch { failed("This browser can't draw 3D: WebGL 2 is off."); }
   gl.setClearColor(0, 0); gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
@@ -144,7 +145,7 @@ export async function mountScene(root, { scene: said, read, at = null }) {
   await Promise.all((json.nodes || []).map(async (n, i) => { const o = await file.parser.getDependency("node", i); if (n.name && !nodes.has(n.name)) nodes.set(n.name, o); }));
   stage.add(lamps, model); model.updateMatrixWorld(true);
 
-  // Every picture scene.json's materials name, once each.
+  // Every picture the scene's materials name, once each.
   const textures = new Map(), sets = [said.materials, ...looks.map((l) => l.materials), ...variants.map((v) => v.materials)].filter(Boolean), named = new Map();
   for (const c of sets.flatMap((s) => Object.values(s))) for (const k of Object.keys(MAPS)) if (c[k]) named.set(JSON.stringify([k, c[k]]), [k, c[k]]);
   await Promise.all([...named].map(async ([key, [k, x]]) => {
@@ -176,7 +177,7 @@ export async function mountScene(root, { scene: said, read, at = null }) {
   const bounds = new T.Box3().setFromObject(model); if (bounds.isEmpty()) bounds.set(v3([-1, -1, -1]), v3([1, 1, 1]));
   const middle = bounds.getCenter(new T.Vector3()), reach = Math.max(bounds.getSize(new T.Vector3()).length() / 2, 1e-4);
 
-  // Lights: the file's and scene.json's, each as one light of three.js that moves about its own size.
+  // Lights: the file's and the scene's own, each as one light of three.js that moves about its own size.
   const dome = new T.DirectionalLight(0xffffff, 0), all = [];
   const cast = (l) => { l.castShadow = true; l.shadow.mapSize.set(l.isPointLight ? wide / 2 : wide, l.isPointLight ? wide / 2 : wide); l.shadow.autoUpdate = false; l.shadow.bias = -0.0002; if (l.isDirectionalLight) { Object.assign(l.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0, far: reach * 4 }); l.shadow.normalBias = (reach * 2.5) / wide; } else { Object.assign(l.shadow.camera, { near: reach / 200, far: reach * 4 }); l.shadow.normalBias = reach / 500; } };
   const add = (x) => { all.push(x); lamps.add(x.gl); if (x.gl.target) lamps.add(x.gl.target); };

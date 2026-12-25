@@ -1,5 +1,6 @@
 {
   "title": "Folding phone stand",
+  "poster": "poster.webp",
   "units": "mm",
   "params": [
     { "id": "width", "label": "Width", "value": 76, "min": 60, "max": 100, "step": 1, "unit": "mm" },
@@ -159,5 +160,41 @@
         "places": ["nut"]
       }
     ]
-  }
+  },
+  "scene": {
+    "file": "scene.glb",
+    "environment": { "top": "#ebf4ff", "side": "#cfc8bd", "bottom": "#a99276", "strength": 0.62 },
+    "background": "#d9d4ca",
+    "tone": "neutral",
+    "exposure": 0,
+    "lights": [
+      { "id": "sun", "node": "Sun", "soft": 1.5 },
+      { "id": "lamp", "kind": "area", "at": [0.55, 0.62, 0.25], "to": [0.05, 0, 0], "size": [0.22, 0.12], "color": "#ffc48a", "strength": 0 }
+    ],
+    "looks": [
+      { "id": "day", "title": "Day", "materials": { "Glass": { "emissiveStrength": 0.9 } } },
+      {
+        "id": "night",
+        "title": "Night",
+        "environment": { "top": "#33405e", "side": "#2a3146", "bottom": "#1a1512", "strength": 0.35 },
+        "background": "#0e131d",
+        "tone": "agx",
+        "exposure": 1.2,
+        "bloom": 0.05,
+        "lights": { "sun": { "strength": 0 }, "lamp": { "strength": 9 } },
+        "materials": { "Glass": { "emissiveStrength": 0.55 } }
+      }
+    ],
+    "variants": [
+      { "id": "petrol", "title": "Petrol and orange" },
+      { "id": "black", "title": "All black", "materials": { "PETG petrol": { "color": "#1c1e21" }, "PETG orange": { "color": "#26282c" } } }
+    ],
+    "views": [
+      { "id": "desk", "title": "On the desk", "from": [-0.3, 0.25, 0.56], "to": [0.02, 0.07, 0], "fov": 26 },
+      { "id": "hinge", "title": "The hinge", "from": [-0.17, 0.075, 0.16], "to": [0, 0.018, 0.03], "fov": 26, "focus": 0.2, "aperture": 0.004 }
+    ],
+    "orbit": { "round": [-80, 80], "up": [3, 70], "near": 0.12, "far": 1.1 },
+    "play": [{ "clip": "Lean", "title": "Lean back", "loop": "back" }]
+  },
+  "source": { "file": "desk.html", "tool": "three.js 0.188.0" }
 }

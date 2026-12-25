@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>3D model</title>
 <link rel="stylesheet" href="viewer/viewer.css">
-<style>:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}html,body{height:100%;margin:0;background:light-dark(#e4e9ec,#161c21);color:light-dark(#12181d,#e8edf0)}#m{height:100dvh}#m>p{padding:24px;font:16px/1.5 system-ui,sans-serif}</style>
+<style>:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}html,body{height:100%;margin:0;background:light-dark(#e4e9ec,#161c21);color:light-dark(#12181d,#e8edf0)}#m{height:100dvh}#m>p{padding:24px;margin:0;font:16px/1.5 system-ui,sans-serif}#m>img{display:block;width:100%;height:100%;object-fit:contain}</style>
 <div id="m"></div>
 <!-- What a reader without 3D models opens: model.json, drawn by the viewer beside it. -->
 <script type="module">
@@ -15,10 +15,14 @@
     const [{ default: start }, wasmBinary] = await Promise.all([import(`./${at}manifold.js`), read(`${at}manifold.wasm`)]);
     const k = await start({ wasmBinary: new Uint8Array(wasmBinary) }); k.setup(); return k;
   };
+  let model;
   try {
     const { mountModel } = await import("./viewer/viewer.js");
-    const model = JSON.parse(new TextDecoder().decode(await read("model.json")));
+    model = JSON.parse(new TextDecoder().decode(await read("model.json")));
     document.title = model.title;
     globalThis.modelView = await mountModel(root, { model, read, kernel });
-  } catch (e) { const p = document.createElement("p"); p.textContent = e.message; root.replaceChildren(p); }
+  } catch (e) {
+    const p = document.createElement("p"); p.textContent = e.message; root.replaceChildren(p);
+    if (model?.poster) root.append(Object.assign(document.createElement("img"), { src: model.poster, alt: model.title }));
+  }
 </script>

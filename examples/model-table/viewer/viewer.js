@@ -1,8 +1,9 @@
-// Draws a 3D model package: model.json and one STL a part. WebGL 2, no library.
-//   mountModel(element, { model, read, kernel, frame, look }): read(path) gives a file's bytes. kernel(), if there is
-//   one, gives the Manifold module, which makes a part again when a size changes; without it those sizes are locked.
-//   frame(file) gives the address of a tab's page. look is the camera of an earlier one, to see this one from there.
-//   Gives { open, camera, values, set, destroy }.
+// Draws a 3D model package: model.json, with one STL a part, and its scene if it has one. The parts are drawn here with
+// WebGL 2 and no library. scene.js draws the scene, with three.js, and is loaded once somebody opens it.
+//   mountModel(element, { model, read, kernel, frame, scene, look }): read(path) gives a file's bytes. kernel(), if there
+//   is one, gives the Manifold module, which makes a part again when a size changes; without it those sizes are locked.
+//   frame(file) gives the address of a tab's page. scene() gives scene.js. look is the camera of an earlier one, to see
+//   this one from there. Gives { open, camera, values, set, destroy }; without parts, what mountScene in scene.js gives.
 import { buildPart, measure, num, readStl, valuesOf, vec, write3mf, writeStl } from "./shape.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -187,7 +188,9 @@ const btn = (id, label) => `<button type="button" data-tool="${id}" aria-label="
 // What the Build tab calls the parts that come another way than out of a printer.
 const MAKES = { saw: "Cut list", laser: "Laser cutting", machine: "Machining", bend: "Bending", buy: "Shopping list" };
 
-export async function mountModel(root, { model, read, kernel, frame = (file) => file, look: seen }) {
+export async function mountModel(root, { model, read, kernel, frame = (file) => file, scene = () => import("./scene.js"), look: seen }) {
+  const mountScene = async (at, more) => (await scene()).mountScene(at, { title: model.title, poster: model.poster, scene: model.scene, read, ...more });
+  if (!model.parts) return mountScene(root, { at: seen });
   const values = valuesOf(model), set = Object.fromEntries((model.joints || []).map((j) => [j.id, j.value ?? 0]));
   const parts = Object.fromEntries(model.parts.map((p) => [p.id, { ...p }])), count = {};
   for (const p of model.places) count[p.part] = (count[p.part] || 0) + 1;
@@ -197,9 +200,9 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
 
   root.classList.add("mv");
   root.innerHTML = `<canvas tabindex="0" role="img" aria-label="${esc(model.title)}, a 3D model. Arrow keys turn the view."></canvas><svg class="mv-over" aria-hidden="true"></svg><div class="mv-tags"></div>
-  <header><h1>${esc(model.title)}</h1><nav role="tablist">${[["model", "Model"], ...tabs.map((t) => [`tab:${t.id}`, t.title]), ...(tests.length ? [["tests", "Tests"]] : []), ...(steps.length ? [["build", "Build"]] : [])].map(([id, t]) => `<button type="button" role="tab" data-tab="${esc(id)}" aria-selected="false">${esc(t)}</button>`).join("")}</nav></header>
+  <header><h1>${esc(model.title)}</h1><nav role="tablist">${[["model", "Model"], ...(model.scene ? [["scene", "Scene"]] : []), ...tabs.map((t) => [`tab:${t.id}`, t.title]), ...(tests.length ? [["tests", "Tests"]] : []), ...(steps.length ? [["build", "Build"]] : [])].map(([id, t]) => `<button type="button" role="tab" data-tab="${esc(id)}" aria-selected="false">${esc(t)}</button>`).join("")}</nav></header>
   <div class="mv-tools" role="toolbar" aria-label="View">${btn("reset", "Reset view")}${btn("apart", "Pull apart")}${btn("cut", "Cut through")}${btn("clear", "See through")}${btn("ruler", "Measure")}</div>
-  <div class="mv-cut" hidden></div><aside class="mv-side" aria-live="polite"></aside><div class="mv-page" hidden></div>`;
+  <div class="mv-cut" hidden></div><aside class="mv-side" aria-live="polite"></aside><div class="mv-page" hidden></div><div class="mv-page mv-scene" hidden></div>`;
   const $ = (q, el = root) => el.querySelector(q), $$ = (q, el = root) => [...el.querySelectorAll(q)];
   const canvas = $("canvas"), side = $(".mv-side"), tags = $(".mv-tags"), over = $(".mv-over"), stage = new Stage(canvas);
 
@@ -284,7 +287,7 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
     const go = (from, to, ms) => { const d = to - from, s = still.matches ? 1 : dt / ms; if (Math.abs(d) <= s) return to; more = true; return from + Math.sign(d) * s; };
     st.apart = go(st.apart, st.apartTo, 450); if (st.tab === "build") st.stepAt = go(st.stepAt, 1, 900);
     shown = items();
-    if (st.tab.slice(0, 4) !== "tab:") stage.draw({ items: shown, camera, cut: st.tab === "model" ? plane() : null, floor: box.lo[2] - (st.tab === "build" ? 0 : st.apart * lowest()), box: st.tab === "build" && laidOut(steps[st.step]) ? laid(steps[st.step]).box : box, theme: look, grid: true });
+    if (st.tab !== "scene" && st.tab.slice(0, 4) !== "tab:") stage.draw({ items: shown, camera, cut: st.tab === "model" ? plane() : null, floor: box.lo[2] - (st.tab === "build" ? 0 : st.apart * lowest()), box: st.tab === "build" && laidOut(steps[st.step]) ? laid(steps[st.step]).box : box, theme: look, grid: true });
     if (shot) marks();
     if (more) paint(); else last = 0;
   }
@@ -341,7 +344,9 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
     st.tab = tab; st.pick = null;
     $$("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
     const page = tabs.find((t) => `tab:${t.id}` === tab), box2 = $(".mv-page");
-    root.classList.toggle("paged", !!page); box2.hidden = !page; $(".mv-tools").hidden = tab !== "model"; $(".mv-cut").hidden = tab !== "model" || !st.cut;
+    const stand = $(".mv-scene"), inScene = tab === "scene";
+    root.classList.toggle("paged", !!page || inScene); root.classList.toggle("staged", inScene); box2.hidden = !page; stand.hidden = !inScene; $(".mv-tools").hidden = tab !== "model"; $(".mv-cut").hidden = tab !== "model" || !st.cut;
+    if (inScene) { st.scene ||= mountScene(stand, { bare: true }).catch((e) => { st.scene = null; const p = document.createElement("p"); p.className = "mv-no"; p.textContent = e.message; stand.replaceChildren(p); }); return st.scene; }
     if (page) { if (box2.dataset.at !== page.id) { box2.dataset.at = page.id; box2.innerHTML = `<iframe title="${esc(page.title)}" src="${esc(frame(page.file))}#theme=${dark() ? "dark" : "light"}"></iframe>`; } }
     else { side.scrollTop = 0; panel(); }
     if (tab === "tests") for (const t of tests) if (t.field && !t.draw) {
@@ -473,6 +478,6 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
   night.addEventListener("change", relook);
   await open("model");
   if (seen) { size = `${canvas.clientWidth}x${canvas.clientHeight}`; fitted = fit(); Object.assign(cam, seen); }
-  const destroy = () => { sizes.disconnect(); themes.disconnect(); night.removeEventListener("change", relook); cancelAnimationFrame(due); stage.gl.getExtension("WEBGL_lose_context")?.loseContext(); root.replaceChildren(); };
+  const destroy = () => { st.scene?.then((v) => v?.destroy()); sizes.disconnect(); themes.disconnect(); night.removeEventListener("change", relook); cancelAnimationFrame(due); stage.gl.getExtension("WEBGL_lose_context")?.loseContext(); root.replaceChildren(); };
   return { open, camera: cam, values, set, destroy };
 }

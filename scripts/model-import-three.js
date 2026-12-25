@@ -1,5 +1,5 @@
-// Runs inside a three.js page that scene-import.mjs opened: takes out the scene it draws as a .glb, and says for
-// scene.json what glTF has no field for.
+// Runs inside a three.js page that model-import-scene.mjs opened: takes out the scene it draws as a .glb, and says for
+// model.json what glTF has no field for.
 import { EquirectangularReflectionMapping, FloatType, Matrix4, NearestFilter, PerspectiveCamera, Quaternion, RGBAFormat, Vector3, WebGLRenderTarget } from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 

@@ -11,7 +11,7 @@
     "build": "npm run build --workspace @open-relics/react",
     "demo": "npm run demo --workspace @open-relics/react",
     "validate": "node scripts/validate.mjs",
-    "test": "node --test scripts/validate.test.mjs scripts/model.test.mjs scripts/scene.test.mjs && npm test --workspace @open-relics/react",
+    "test": "node --test scripts/validate.test.mjs scripts/model.test.mjs scripts/model-scene.test.mjs && npm test --workspace @open-relics/react",
     "test:package": "node packages/react/test/package.mjs",
     "release:check": "npm test && npm run validate && npm run test:browser --workspace @open-relics/react && npm run test:package"
   },

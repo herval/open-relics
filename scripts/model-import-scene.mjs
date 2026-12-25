@@ -1,12 +1,5 @@
-#!/usr/bin/env node
-// Makes a 3D scene (a draft type) from a glTF file, a Blender file or a page made with three.js.
-//
-//   node scripts/scene-import.mjs path/to/new/package thing.glb
-//   node scripts/scene-import.mjs path/to/new/package thing.blend    with Blender 4.2 or later
-//   node scripts/scene-import.mjs path/to/new/package page.html      with Chrome; also an http address
-//
-//   --title "Bedroom"   the scene's name; left out, the file's
-//   --keep-source       puts the .blend or the page in the package too. A .blend can have folders of your computer in it.
+// Makes a 3D model's scene (a draft type) from a glTF file, a Blender file or a page made with three.js.
+// scripts/model-import.mjs is the command.
 //
 // A Blender file is opened with its scripts off. A page is a program: this one runs it, so open only one you'd open anyway.
 // Blender is the one BLENDER names, or the Mac's, or blender on the path. BLENDER=python3 works too, if that has bpy.
@@ -17,10 +10,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, normalize, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { tidy } from "./model-build.mjs";
-import { putViewer } from "./scene-build.mjs";
-import { NEEDS, factsOf, once, readGlb, writeGlb } from "./scene-viewer/glb.js";
+import { fileURLToPath } from "node:url";
+import { putViewer, tidy } from "./model-build.mjs";
+import { NEEDS, factsOf, once, readGlb, writeGlb } from "./model-viewer/glb.js";
 
 const here = dirname(fileURLToPath(import.meta.url)), round = (x, n = 4) => +(+x).toFixed(n), slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 /** Light brighter than 1 as a color and how many times it: #rrggbb has no room for more. */
@@ -50,7 +42,7 @@ export function writeHdr(width, height, rgb) {
   return Buffer.concat([head, ...rows]);
 }
 
-/** Names scene.json can point at: each camera, light, clip and material called something, and no two the same. */
+/** Names the scene can point at: each camera, light, clip and material called something, and no two the same. */
 function named({ json }) {
   let changed = false;
   const each = (list, word) => { const had = new Set(); for (const x of list || []) { const was = x.name || word; let name = was, n = 2; while (had.has(name)) name = `${was} ${n++}`; had.add(name); if (x.name !== name) { x.name = name; changed = true; } } };
@@ -65,9 +57,9 @@ function dimmed({ json }) {
   return true;
 }
 
-/** What scene.json says about a file that says it all itself. */
-function sceneOf(title, glb) {
-  const f = factsOf(glb), missing = f.needed.filter((x) => !NEEDS.includes(x)), scene = { title, file: "scene.glb" }, warn = [];
+/** What a scene says about a file that says it all itself. */
+function sceneOf(glb) {
+  const f = factsOf(glb), missing = f.needed.filter((x) => !NEEDS.includes(x)), scene = { file: "scene.glb" };
   if (missing.length) throw new Error(`The file needs ${missing.join(" and ")}, which not every reader has. Export it again without.`);
   if (f.outside.length) throw new Error(`The file's pictures are beside it (${f.outside.slice(0, 3).join(", ")}). Export it as one .glb.`);
   if (!f.lights.length) scene.environment = { top: "#ffffff", side: "#dfe3e6", bottom: "#8d8780" };
@@ -78,7 +70,7 @@ function sceneOf(title, glb) {
   const plays = (glb.json.animations || []).filter((a) => a.name).map((a) => { const moves = a.channels.map((c) => `${c.target.node} ${c.target.path}`), start = !moves.some((m) => moved.has(m)); if (start) moves.forEach((m) => moved.add(m)); return { clip: a.name, ...(start ? { start } : {}) }; });
   if (plays.length) scene.play = plays;
   if (f.variants.length) scene.variants = f.variants.map((v, i) => ({ id: `${slug(v) || "variant"}-${i + 1}`, title: v.slice(0, 60), variant: v }));
-  return { scene, warn, facts: f };
+  return { scene, facts: f };
 }
 
 /* ---------- Blender ---------- */
@@ -87,7 +79,7 @@ function blender() {
   throw new Error("Blender isn't here. Install it from blender.org, or say where it is: BLENDER=/path/to/blender");
 }
 function fromBlend(file, tmp) {
-  const at = blender(), script = join(here, "scene-blend.py"), out = join(tmp, "scene.glb"), said = join(tmp, "said.json");
+  const at = blender(), script = join(here, "model-import-blend.py"), out = join(tmp, "scene.glb"), said = join(tmp, "said.json");
   const args = /python[\d.]*$/.test(at) ? ["-I", script, file, out, said] : ["--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python", script, "--", file, out, said];
   try { execFileSync(at, args, { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }); } catch (e) { throw new Error(`Blender couldn't export ${basename(file)}: ${String(e.stderr).trim().split("\n").filter((l) => l && !/^\s*(Location|File|~|\^)/.test(l)).at(-1)}`); }
   return { glb: readFileSync(out), said: JSON.parse(readFileSync(said, "utf8")), env: existsSync(join(tmp, "around.hdr")) ? readFileSync(join(tmp, "around.hdr")) : null };
@@ -96,7 +88,7 @@ function fromBlend(file, tmp) {
 /* ---------- three.js ---------- */
 async function fromPage(page) {
   const { chromium } = await import("playwright-core"), { build } = await import("esbuild");
-  const take = (await build({ entryPoints: [join(here, "scene-three.js")], bundle: true, write: false, format: "iife", globalName: "TAKE", minify: true })).outputFiles[0].text;
+  const take = (await build({ entryPoints: [join(here, "model-import-three.js")], bundle: true, write: false, format: "iife", globalName: "TAKE", minify: true })).outputFiles[0].text;
   const kinds = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp" };
   let server, url = page;
   if (!/^https?:/.test(page)) {
@@ -126,33 +118,26 @@ async function fromPage(page) {
   } finally { await browser.close(); server?.close(); }
 }
 
-/** Writes the package, and says what didn't come along. */
+export const SCENES = /^https?:|\.(glb|blend|html?)$/i;
+/** Writes the package, or puts a scene in one that has none, and says what didn't come along. */
 export async function importScene(dir, from, { title, keep = false } = {}) {
-  if (existsSync(join(dir, "scene.json"))) throw new Error(`${dir} has a scene.json already.`);
-  const kind = /^https?:/.test(from) ? ".html" : extname(from).toLowerCase(), tmp = mkdtempSync(join(tmpdir(), "scene-"));
+  const had = existsSync(join(dir, "model.json")) ? JSON.parse(readFileSync(join(dir, "model.json"), "utf8")) : null;
+  if (had?.scene) throw new Error(`${dir} has a scene already.`);
+  const web = /^https?:/.test(from), kind = web ? ".html" : extname(from).toLowerCase().replace(/^\.htm$/, ".html"), tmp = mkdtempSync(join(tmpdir(), "scene-"));
   try {
     const got = kind === ".glb" ? { glb: readFileSync(from), said: {} } : kind === ".blend" ? fromBlend(resolve(from), tmp) : kind === ".html" ? await fromPage(from) : null;
     if (!got) throw new Error("A .glb, a .blend or an .html page. For another format, open it in Blender and save a .blend.");
-    const all = readGlb(got.glb), glb = once(all), renamed = named(glb), lumens = kind === ".glb" && dimmed(glb), { warn: lost = [], tool: made, ...said } = got.said, { scene, warn, facts } = sceneOf(title || said.title || basename(from, extname(from)), glb);
-    if (title) delete said.title;
+    const all = readGlb(got.glb), glb = once(all), renamed = named(glb), lumens = kind === ".glb" && dimmed(glb), { warn = [], tool, title: own, ...said } = got.said, { scene, facts } = sceneOf(glb);
     if (said.environment || said.lights?.length) delete scene.environment;
     Object.assign(scene, said, { file: "scene.glb" });
     if (got.env) scene.environment = { file: "light/around.hdr", ...said.environment };
-    if (keep && !/^https?:/.test(from)) { const at = `source/${basename(from)}`; mkdirSync(join(dir, "source"), { recursive: true }); copyFileSync(from, join(dir, at)); scene.source = { file: at, ...(made ? { tool: made } : {}) }; }
+    const model = { ...(had || { title: title || own || basename(from, extname(from)) }), scene };
     mkdirSync(dir, { recursive: true });
+    if (keep && !web && !model.source) { const at = `source/${basename(from)}`; mkdirSync(join(dir, "source"), { recursive: true }); copyFileSync(from, join(dir, at)); model.source = { file: at, ...(tool ? { tool } : {}) }; }
     writeFileSync(join(dir, "scene.glb"), glb === all && !renamed && !lumens ? got.glb : writeGlb(glb.json, glb.bin));
     if (got.env) { mkdirSync(join(dir, "light"), { recursive: true }); writeFileSync(join(dir, "light/around.hdr"), got.env); }
-    writeFileSync(join(dir, "scene.json"), `${tidy(scene)}\n`);
-    await putViewer(dir, scene);
-    return { scene, warn: [...warn, ...lost], facts };
+    writeFileSync(join(dir, "model.json"), `${tidy(model)}\n`);
+    await putViewer(dir, model);
+    return { model, scene, warn, facts };
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
-
-async function main(args) {
-  const [dir, from] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--title"), at = args.indexOf("--title");
-  if (!dir || !from) { console.error("node scripts/scene-import.mjs path/to/new/package thing.glb|thing.blend|page.html [--title …] [--keep-source]"); process.exit(2); }
-  const { scene, warn, facts } = await importScene(dir, from, { title: at < 0 ? undefined : args[at + 1], keep: args.includes("--keep-source") });
-  console.log(`${join(dir, "scene.json")}: ${scene.title}, ${Math.round(facts.triangles).toLocaleString("en")} triangles, ${facts.materials.length} materials, ${facts.pictures.length} textures, ${facts.lights.length + (scene.lights || []).filter((l) => l.kind).length} lights, ${facts.clips.length} animations`);
-  for (const w of warn) console.log(`Didn't come along: ${w}`);
-}
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(1); });

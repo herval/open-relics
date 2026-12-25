@@ -2,7 +2,7 @@
 // Validates Open Relics packages: the marker file against its schema, the manifest, rows.json, comments.json,
 // and what a schema alone can't say (the files a marker names are there, a deck's slides are one <section> each, a
 // query's $names have rules, a design system's tokens.css says what its tokens do and its AGENTS.md what it has, a 3D model's formulas come to numbers
-// and its meshes open, a 3D scene's file has the names scene.json uses and needs nothing a reader lacks, the package's paths and size).
+// and its meshes open, its scene's file has the names model.json uses and needs nothing a reader lacks, the package's paths and size).
 //
 //   node scripts/validate.mjs                 every folder under examples/
 //   node scripts/validate.mjs path/to/pkg …   those packages
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { agentsMdOf, isWritten } from "./agents-md.mjs";
 import { cssSays, tokensCss } from "./tokens-css.mjs";
 import { buildPart, dryKernel, readStl, vec } from "./model-viewer/shape.js";
-import { NEEDS, factsOf, pictureOf, readGlb } from "./scene-viewer/glb.js";
+import { NEEDS, factsOf, pictureOf, readGlb } from "./model-viewer/glb.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -60,7 +60,6 @@ const MARKERS = [
   ["motion.json", "motion"],
   ["design-system.json", "design-system"],
   ["model.json", "model"],
-  ["scene.json", "scene"],
 ];
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const FILES_MAX = 512;
@@ -318,14 +317,14 @@ function validate(dir, kept) {
     const now = Object.fromEntries((m.params || []).map((p) => [p.id, p.value]));
     const sets = [now, ...["min", "max"].map((k) => Object.fromEntries((m.params || []).map((p) => [p.id, p[k] ?? p.value])))];
     const works = (what, f) => { for (const v of sets) try { f(v); } catch (e) { say(`${what}: ${e.message}`); return; } };
-    for (const p of m.parts) {
+    for (const p of m.parts || []) {
       mesh(p.mesh); there(p.source?.file); Object.values(p.files || {}).forEach(there);
       if (p.material && !Object.hasOwn(m.materials || {}, p.material)) say(`${p.id}'s material is ${p.material}, which materials doesn't have`);
       const odd = (p.recipe || []).filter((s) => !["add", "cut", "keep"].includes(s.do ?? "add"));
       for (const s of odd) kept.push(`model.json: a "${s.do}" step in ${p.id}'s recipe`);
       if (p.recipe && !odd.length) works(`${p.id}'s recipe`, (v) => buildPart({ recipe: p.recipe }, v, dryKernel()));
     }
-    for (const x of m.places) {
+    for (const x of m.places || []) {
       if (!idsOf.parts.has(x.part)) say(`the place ${x.id} is for the part ${x.part}, which parts doesn't have`);
       works(`the place ${x.id}`, (v) => [x.at, x.turn, x.apart].forEach((p) => vec(p, v)));
     }
@@ -350,17 +349,21 @@ function validate(dir, kept) {
     }
     if (filled.size) for (const id of idsOf.places) if (!filled.has(id)) say(`no step fills ${id}`);
     const all = Object.values(triangles).reduce((s, n) => s + (n || 0), 0);
-    if (all > 1_000_000) problems.push(`${all} triangles: 1,000,000 at most`);
+    if (all > 1_000_000) problems.push(`${all} triangles in its parts: 1,000,000 at most`);
+    there(m.source?.file);
+    const pixels = m.scene ? sceneIn(m.scene) : 0;
+    if (m.poster && has(m.poster)) { const p = pictureOf(readFileSync(join(dir, m.poster))); if (!p || /radiance/.test(p.type)) problems.push(`${m.poster} isn't a PNG, a JPEG or a WebP picture`); } else there(m.poster);
+    if (pixels > 100_000_000) problems.push(`${pixels} pixels of pictures: 100 million at most`);
   }
 
-  // Draft: a 3D scene, once its fields are the schema's.
+  // Its scene. Gives the pixels of all its pictures.
   function sceneIn(s) {
-    const say = (x) => problems.push(`scene.json: ${x}`), idsOf = {};
+    const say = (x) => problems.push(`model.json: ${x}`), idsOf = {};
     for (const list of ["lights", "looks", "variants", "views", "notes"]) {
       const ids = (idsOf[list] = new Set());
       for (const x of s[list] || []) { if (ids.has(x.id)) say(`two ${list} have the id ${x.id}`); ids.add(x.id); }
     }
-    const there = (p) => { if (p && !has(p)) { problems.push(`scene.json names ${p}, which isn't in the package`); return false; } return !!p; };
+    const there = (p) => { if (p && !has(p)) { problems.push(`model.json names ${p}, which isn't in the package`); return false; } return !!p; };
     let pixels = 0;
     const picture = (what, p) => {
       if (!p) return problems.push(`${what} isn't a PNG, a JPEG, a WebP or an HDR picture`);
@@ -368,23 +371,22 @@ function validate(dir, kept) {
       pixels += p.width * p.height;
       return p;
     };
-    there(s.poster); there(s.source?.file);
-    if (!there(s.file)) return;
+    if (!there(s.file)) return 0;
     let f;
-    try { f = factsOf(readGlb(readFileSync(join(dir, s.file)))); } catch (e) { return problems.push(`${s.file}: ${e.message}`); }
+    try { f = factsOf(readGlb(readFileSync(join(dir, s.file)))); } catch (e) { problems.push(`${s.file}: ${e.message}`); return 0; }
     for (const u of f.outside) problems.push(`${s.file} loads ${u}: a .glb has its pictures and buffers inside`);
     for (const x of f.needed) if (!NEEDS.includes(x)) problems.push(`${s.file} needs ${x}, which a reader may not have: export it without, or with a fallback`);
     for (const x of f.used) if (!NEEDS.includes(x)) kept.push(`${s.file}: ${x}, with the file's own fallback in its place`);
     f.pictures.forEach((p, i) => { if (!p.uri) picture(`${s.file}'s picture ${p.name || i}`, p.broken || /radiance/.test(p.type) ? null : p); });
     if (f.triangles > 1_000_000) problems.push(`${s.file} draws ${Math.round(f.triangles)} triangles: 1,000,000 at most`);
-    // A name scene.json uses is one of the file's, and only one thing's.
+    // A name the scene uses is one of the file's, and only one thing's.
     const named = (name, among, what) => { const n = among.filter((x) => x === name).length; if (!n) say(`${what} ${name}, which ${s.file} doesn't have`); else if (n > 1) say(`${what} ${name}, which ${n} things in ${s.file} are called`); };
     for (const x of s.lights || []) if (x.node) named(x.node, f.lights.map((l) => l.name), `the light ${x.id} is the light`);
     const seen = new Set();
     const textures = (c) => Object.entries(c).filter(([k]) => k.endsWith("Map")).map(([, t]) => (typeof t === "string" ? t : t.file));
     const materials = (list, whose) => { for (const [name, c] of Object.entries(list || {})) { named(name, [...new Set(f.materials)], `${whose} the material`); for (const t of textures(c)) if (!seen.has(t)) { seen.add(t); if (there(t)) picture(t, pictureOf(readFileSync(join(dir, t)))); } } };
     const surround = (e) => { if (!e?.file || seen.has(e.file)) return; seen.add(e.file); if (!there(e.file)) return; const p = picture(e.file, pictureOf(readFileSync(join(dir, e.file)))); if (p && p.width !== p.height * 2) problems.push(`${e.file} is ${p.width} × ${p.height}: the surroundings are twice as wide as high`); };
-    materials(s.materials, "materials changes"); surround(s.environment);
+    materials(s.materials, "the scene changes"); surround(s.environment);
     for (const l of s.looks || []) { materials(l.materials, `the look ${l.id} changes`); surround(l.environment); for (const id of Object.keys(l.lights || {})) if (!idsOf.lights.has(id)) say(`the look ${l.id} changes the light ${id}, which lights doesn't have`); }
     for (const v of s.variants || []) { materials(v.materials, `the variant ${v.id} changes`); if (v.variant) named(v.variant, f.variants, `the variant ${v.id} is the file's`); }
     for (const p of s.play || []) named(p.clip, f.clips, "play has the animation");
@@ -402,7 +404,7 @@ function validate(dir, kept) {
       const up = (Math.asin(d[1] / far) * 180) / Math.PI, round = (Math.atan2(d[0], d[2]) * 180) / Math.PI, mid = o.round && (o.round[0] + o.round[1]) / 2;
       if (far < (o.near ?? 0) - 0.001 || far > (o.far ?? Infinity) + 0.001 || (o.up && (up < o.up[0] - 0.1 || up > o.up[1] + 0.1)) || (o.round && Math.abs(turn(round, mid)) > (o.round[1] - o.round[0]) / 2 + 0.1)) say(`the view ${v.id} is outside orbit: ${far.toFixed(2)} m away, ${up.toFixed(0)}° up, ${round.toFixed(0)}° round`);
     }
-    if (pixels > 100_000_000) problems.push(`${pixels} pixels of pictures: 100 million at most`);
+    return pixels;
   }
 
   if (type === "motion") {
@@ -452,10 +454,6 @@ function validate(dir, kept) {
   if (type === "model") {
     const m = against("model.json", "model.schema.json");
     if (m && !problems.length) modelIn(m);
-  }
-  if (type === "scene") {
-    const m = against("scene.json", "scene.schema.json");
-    if (m && !problems.length) sceneIn(m);
   }
 
   agentsIn();

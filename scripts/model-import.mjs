@@ -1,9 +1,15 @@
 #!/usr/bin/env node
-// Makes a 3D model package (a draft type) from 3MF files: from Claude's 3D Builds, a slicer, or any CAD program.
+// Makes a 3D model package (a draft type). Parts to make come from 3MF files: from Claude's 3D Builds, a slicer, or any
+// CAD program. A scene to look at comes from a glTF file, a Blender file, or a page made with three.js; in a package that
+// has parts already, the scene is put beside them.
 //
 //   node scripts/model-import.mjs path/to/new/package plate-1.3mf plate-2.3mf
 //   node scripts/model-import.mjs path/to/new/package plate-1.3mf plate-2.3mf --whole design.stl
-//   … --title "Tea box"                                     in place of the first file's name
+//   node scripts/model-import.mjs path/to/package thing.glb
+//   node scripts/model-import.mjs path/to/package thing.blend    with Blender 4.2 or later
+//   node scripts/model-import.mjs path/to/package page.html      with Chrome; also an http address
+//   … --title "Tea box"     in place of the first file's name
+//   … --keep-source         puts the .blend or the page in the package too. A .blend can have folders of your computer in it.
 //
 // A 3MF file for a printer has the parts as they lie on the bed, one file for each bed. It doesn't say how they go
 // together. 3D Builds also exports the whole design as an STL file: with --whole, each part is found in there by its
@@ -14,6 +20,7 @@ import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { putViewer, tidy } from "./model-build.mjs";
+import { SCENES, importScene } from "./model-import-scene.mjs";
 import { measure, readStl, writeStl } from "./model-viewer/shape.js";
 
 const MM = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
@@ -255,9 +262,16 @@ export function importModel({ title, beds, whole }) {
 
 async function main(args) {
   const option = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1]; };
-  const whole = option("--whole"), title = option("--title"), [dir, ...files] = args;
-  if (!dir || !files.length || args.some((a) => a.startsWith("--"))) { console.error("node scripts/model-import.mjs path/to/new/package file.3mf … [--whole design.stl] [--title Name]"); process.exit(2); }
+  const flag = (name) => { const i = args.indexOf(name); return i >= 0 && !!args.splice(i, 1); };
+  const whole = option("--whole"), title = option("--title"), keep = flag("--keep-source"), [dir, ...files] = args;
+  if (!dir || !files.length || args.some((a) => a.startsWith("--"))) { console.error("node scripts/model-import.mjs path/to/package file.3mf … [--whole design.stl] [--title Name]\n   or: thing.glb | thing.blend | page.html [--title Name] [--keep-source]"); process.exit(2); }
   const stop = (s) => { console.error(s); process.exit(1); };
+  if (files.length === 1 && SCENES.test(files[0])) {
+    const { model, scene, warn, facts } = await importScene(dir, files[0], { title, keep }).catch((e) => stop(e.message));
+    console.log(`${join(dir, "model.json")}: ${model.title}, ${Math.round(facts.triangles).toLocaleString("en")} triangles, ${facts.materials.length} materials, ${facts.pictures.length} textures, ${facts.lights.length + (scene.lights || []).filter((l) => l.kind).length} lights, ${facts.clips.length} animations`);
+    for (const w of warn) console.log(`Didn't come along: ${w}`);
+    return;
+  }
   if (existsSync(join(dir, "model.json"))) stop(`${dir} has a model.json already: name a new folder`);
   const load = (file, how) => { try { return how(readFileSync(file)); } catch (e) { return stop(`${file}: ${e.message}`); } };
   const beds = files.map((file) => {
@@ -276,7 +290,7 @@ async function main(args) {
     console.log(`${path}: ${measure(mesh).size.map((x) => +x.toFixed(1)).join(" × ")} mm, ${mesh.triangles.length / 3} triangles`);
   }
   writeFileSync(join(dir, "model.json"), `${tidy(made.model)}\n`);
-  putViewer(dir, made.model);
+  await putViewer(dir, made.model);
   const s = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   console.log(`model.json: ${s(made.model.parts.length, "part")} in ${s(made.model.places.length, "place")}, and index.html with the viewer`);
   made.notes.forEach((x) => console.log(x));

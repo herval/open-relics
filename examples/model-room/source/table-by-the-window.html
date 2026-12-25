@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <title>Table by the window</title>
 <style>html,body{margin:0;height:100%;background:#e9e3d9}canvas{display:block}</style>
-<!-- What scene.glb was made from: a three.js page like any other. scripts/scene-import.mjs opens it and takes the scene out. -->
+<!-- What scene.glb was made from: a three.js page like any other. scripts/model-import.mjs opens it and takes the scene out. -->
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/" } }</script>
 <script type="module">
 import * as T from "three";
@@ -152,6 +152,6 @@ scene.animations = [new T.AnimationClip("Drawer", 1.2, [new T.VectorKeyframeTrac
 const renderer = new T.WebGLRenderer({ antialias: true }); renderer.toneMapping = T.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
 const camera = new T.PerspectiveCamera(32, innerWidth / innerHeight, 0.05, 50); camera.position.set(1.25, 1.25, 3.1); camera.lookAt(0.02, 0.72, 0.25);
 renderer.render(scene, camera);
-// Two more pictures, which scene.json puts on materials: another wood, and how a lit shade fades from the bulb out.
+// Two more pictures, which model.json puts on materials: another wood, and how a lit shade fades from the bulb out.
 globalThis.more = { "walnut.webp": () => wood("#8a5f42", "#3f2618"), "shade-glow.webp": () => paint(16, 256, (u, v) => { const k = Math.exp(-(((v - 0.56) / 0.36) ** 2)); return [255 * (0.42 + 0.58 * k), 255 * (0.34 + 0.6 * k), 255 * (0.24 + 0.58 * k)]; }) };
 </script>

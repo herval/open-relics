@@ -205,7 +205,7 @@ test("the solver answers a beam within 6% of the textbook", () => {
   assert.throws(() => solve(beam, { hold: [{ at: [0, 0, 50], reach: [1, 1, 1] }], push: [], stiffness: 2000, size: 5 }), /where the test holds/);
 });
 
-test("the spec page has the viewer and the example as they are", () => {
+test("the spec page has the viewer and the examples as they are", async () => {
   const html = readFileSync(join(here, "../spec/index.html"), "utf8");
-  assert.ok(specWith(html) === html, "node scripts/model-build.mjs --spec writes them again");
+  assert.ok((await specWith(html)) === html, "node scripts/model-build.mjs --spec writes them again");
 });

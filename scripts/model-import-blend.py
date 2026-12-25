@@ -1,7 +1,7 @@
-# Runs in Blender for scene-import.mjs: exports a .blend as a .glb, and writes down for scene.json what glTF has no field
+# Runs in Blender for model-import-scene.mjs: exports a .blend as a .glb, and writes down for model.json what glTF has no field
 # for: area lights, how large each light is, the World, exposure, the view transform and the camera's focus.
 #
-#   blender --background --factory-startup --disable-autoexec --python scene-blend.py -- in.blend out.glb said.json
+#   blender --background --factory-startup --disable-autoexec --python model-import-blend.py -- in.blend out.glb said.json
 #
 # around.hdr goes beside said.json when the World is more than one color.
 

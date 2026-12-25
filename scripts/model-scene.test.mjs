@@ -1,4 +1,4 @@
-// The 3D scene draft: what the validator refuses, what comes in from a .glb and from a three.js page, what's drawn.
+// A 3D model's scene (a draft): what the validator refuses, what comes in from a .glb and from a three.js page, what's drawn.
 //   npm test
 
 import assert from "node:assert/strict";
@@ -9,22 +9,22 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { bundle, specWith } from "./scene-build.mjs";
-import { bright, importScene, writeHdr } from "./scene-import.mjs";
-import { factsOf, once, pictureOf, readGlb, viewOf, writeGlb } from "./scene-viewer/glb.js";
+import { bundle } from "./model-build.mjs";
+import { bright, importScene, writeHdr } from "./model-import-scene.mjs";
+import { factsOf, once, pictureOf, readGlb, viewOf, writeGlb } from "./model-viewer/glb.js";
 
-const here = dirname(fileURLToPath(import.meta.url)), example = join(here, "../examples/scene"), tmp = mkdtempSync(join(tmpdir(), "open-relics-scene-"));
+const here = dirname(fileURLToPath(import.meta.url)), example = join(here, "../examples/model-room"), tmp = mkdtempSync(join(tmpdir(), "open-relics-scene-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const check = (dir) => { const r = spawnSync(process.execPath, [join(here, "validate.mjs"), dir], { encoding: "utf8" }); return { valid: r.status === 0, text: r.stdout + r.stderr }; };
 
 let n = 0;
-/** The example with scene.json, a file of its own or the .glb's JSON changed, and what the validator says. */
+/** The example with its scene, a file of its own or the .glb's JSON changed, and what the validator says. */
 const said = (edit) => {
   const dir = join(tmp, `s${n++}`);
   cpSync(example, dir, { recursive: true });
-  const s = JSON.parse(readFileSync(join(dir, "scene.json"), "utf8"));
-  edit(s, dir, (change) => { const g = readGlb(readFileSync(join(dir, "scene.glb"))); change(g.json); writeFileSync(join(dir, "scene.glb"), writeGlb(g.json, g.bin)); });
-  writeFileSync(join(dir, "scene.json"), JSON.stringify(s));
+  const m = JSON.parse(readFileSync(join(dir, "model.json"), "utf8"));
+  edit(m.scene, dir, (change) => { const g = readGlb(readFileSync(join(dir, "scene.glb"))); change(g.json); writeFileSync(join(dir, "scene.glb"), writeGlb(g.json, g.bin)); }, m);
+  writeFileSync(join(dir, "model.json"), JSON.stringify(m));
   return check(dir);
 };
 const png = (w, h) => { const b = Buffer.alloc(33); b.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]); b.writeUInt32BE(13, 8); b.write("IHDR", 12); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
@@ -37,7 +37,7 @@ for (const [what, edit, why] of [
   ["an extension not every reader has", (s, d, glb) => glb((j) => (j.extensionsRequired = ["KHR_draco_mesh_compression"])), /needs KHR_draco_mesh_compression/],
   ["too many triangles", (s, d, glb) => glb((j) => (j.accessors[j.meshes[0].primitives[0].indices].count = 9e6)), /draws \d+ triangles: 1,000,000 at most/],
   ["a picture inside that's no picture", (s, d, glb) => glb((j) => (j.bufferViews[j.images[0].bufferView].byteOffset += 1)), /picture .* isn't a PNG/],
-  ["a material the file doesn't have", (s) => (s.materials = { Teak: { color: "#885522" } }), /materials changes the material Teak, which scene\.glb doesn't have/],
+  ["a material the file doesn't have", (s) => (s.materials = { Teak: { color: "#885522" } }), /the scene changes the material Teak, which scene\.glb doesn't have/],
   ["a texture that isn't there", (s, d) => rmSync(join(d, "textures/walnut.webp")), /names textures\/walnut\.webp/],
   ["a texture that's no picture", (s, d) => writeFileSync(join(d, "textures/walnut.webp"), "walnut"), /textures\/walnut\.webp isn't a PNG/],
   ["a texture too large", (s, d) => writeFileSync(join(d, "textures/walnut.webp"), png(8192, 8192)), /8192 × 8192: 4,096 a side at most/],
@@ -58,7 +58,7 @@ for (const [what, edit, why] of [
 for (const [what, edit, names] of [
   ["an extension with a fallback", (s, d, glb) => glb((j) => j.extensionsUsed.push("KHR_materials_subsurface")), /KHR_materials_subsurface, with the file's own fallback/],
   ["a new field", (s) => (s.sound = "rain.mp3")],
-  ["no more than a title and a file", (s) => { for (const k of Object.keys(s)) if (!["title", "file"].includes(k)) delete s[k]; }],
+  ["a scene of no more than a file", (s) => { for (const k of Object.keys(s)) if (k !== "file") delete s[k]; }],
   ["surroundings in three colors, fog and an area light", (s) => { s.environment = { top: "#ffffff", side: "#cccccc", bottom: "#444444" }; s.fog = { color: "#ccddee", density: 0.1 }; s.lights.push({ id: "panel", kind: "area", at: [0, 2, 1], to: [0, 0, 1], size: [1, 0.5], strength: 40 }); }],
 ]) test(`keeps ${what}`, () => { const r = said(edit); assert.ok(r.valid, r.text); if (names) assert.match(r.text, names); });
 
@@ -104,7 +104,7 @@ test("a .glb comes in: its cameras are views, its clips play, names are its own"
   assert.deepEqual(scene.variants, [{ id: "sand-1", title: "Sand", variant: "Sand" }]);
   assert.ok(existsSync(join(dir, "viewer/three.js")));
   const r = check(dir); assert.ok(r.valid, r.text);
-  await assert.rejects(importScene(dir, from), /has a scene\.json already/);
+  await assert.rejects(importScene(dir, from), /has a scene already/);
   await assert.rejects(importScene(join(tmp, "fbx"), join(tmp, "thing.fbx")), /A \.glb, a \.blend or an \.html page/);
 });
 
@@ -117,11 +117,25 @@ test("lights Blender wrote in lumens are as bright as Blender shows them", async
   }
 });
 
-test("the example and the spec page have the viewer as it is", async () => {
-  for (const f of ["viewer.js", "viewer.css"]) assert.ok(readFileSync(join(example, "viewer", f)).equals(readFileSync(join(here, "scene-viewer", f))), `node scripts/scene-build.mjs examples/scene writes ${f} again`);
-  assert.ok(readFileSync(join(example, "viewer/three.js"), "utf8") === (await bundle()), "node scripts/scene-build.mjs examples/scene writes three.js again");
-  const html = readFileSync(join(here, "../spec/index.html"), "utf8");
-  assert.ok((await specWith(html)) === html, "node scripts/scene-build.mjs --spec writes them again");
+test("a scene goes beside the parts of a package that has some", async () => {
+  const dir = join(tmp, "both"), from = join(tmp, "stand.glb"), stand = join(here, "../examples/model");
+  cpSync(stand, dir, { recursive: true }); cpSync(join(example, "scene.glb"), from);
+  const had = JSON.parse(readFileSync(join(dir, "model.json"), "utf8")); delete had.scene; writeFileSync(join(dir, "model.json"), JSON.stringify(had));
+  const { model } = await importScene(dir, from, { title: "Another name" });
+  assert.deepEqual([model.title, model.parts.length, model.scene.file], [had.title, had.parts.length, "scene.glb"]);
+  assert.ok(existsSync(join(dir, "viewer/scene.js")) && existsSync(join(dir, "viewer/three.js")));
+  const r = check(dir); assert.ok(r.valid, r.text);
+});
+for (const [what, edit, why] of [
+  ["neither parts nor a scene", (m) => delete m.scene, /model\.json/],
+  ["steps to build with no parts", (m) => (m.build = { steps: [{ title: "Glue" }] }), /parts/],
+  ["a poster that isn't there", (m) => (m.poster = "front.webp"), /names front\.webp/],
+  ["a poster that's no picture", (m, d) => writeFileSync(join(d, "poster.webp"), "a table"), /poster\.webp isn't a PNG/],
+]) test(`refuses ${what}`, () => { const r = said((s, dir, glb, m) => edit(m, dir)); assert.ok(!r.valid, r.text); assert.match(r.text, why); });
+
+test("the example has the scene's viewer as it is", async () => {
+  for (const f of ["viewer.js", "scene.js", "shape.js", "viewer.css"]) assert.ok(readFileSync(join(example, "viewer", f)).equals(readFileSync(join(here, "model-viewer", f))), `node scripts/model-build.mjs examples/model-room --viewer writes ${f} again`);
+  assert.ok(readFileSync(join(example, "viewer/three.js"), "utf8") === (await bundle()), "node scripts/model-build.mjs examples/model-room --viewer writes three.js again");
 });
 
 /* ---------- in a browser ---------- */
@@ -155,7 +169,7 @@ test("a three.js page comes in with its texture, lights, fog, tone and clip, and
   try {
     const tab = await chrome.newPage({ viewport: { width: 480, height: 300 } }), errors = [];
     tab.on("pageerror", (e) => errors.push(e.message)); tab.on("console", (m) => m.type() === "error" && !/favicon|404/.test(m.text()) && errors.push(m.text()));
-    await tab.goto(`http://127.0.0.1:${server.address().port}/`); await tab.waitForFunction(() => globalThis.sceneView, null, { timeout: 60000 }); await tab.waitForTimeout(500);
+    await tab.goto(`http://127.0.0.1:${server.address().port}/`); await tab.waitForFunction(() => globalThis.modelView, null, { timeout: 60000 }); await tab.waitForTimeout(500);
     const shot = (await tab.screenshot({ clip: { x: 200, y: 110, width: 80, height: 60 } })).toString("base64");
     const [red, green, blue] = await tab.evaluate(async (shot) => { const i = new Image(); i.src = `data:image/png;base64,${shot}`; await i.decode(); const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }), g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(i, 0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data]; }, shot);
     assert.deepEqual(errors, []);
