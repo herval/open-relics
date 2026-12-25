@@ -1,0 +1,46 @@
+{
+  "title": "Table by the window",
+  "file": "scene.glb",
+  "poster": "poster.webp",
+  "environment": { "file": "light/around.hdr", "strength": 1 },
+  "background": "#e9e3d9",
+  "tone": "neutral",
+  "exposure": 0,
+  "bloom": 0.03,
+  "lights": [
+    { "id": "sun", "node": "Sun", "soft": 0.8 },
+    { "id": "lamp", "node": "Lamp light", "soft": 0.026 },
+    { "id": "glow", "kind": "point", "at": [-0.13, 0.95, 0.5], "color": "#ffb571", "strength": 0, "shadow": false }
+  ],
+  "looks": [
+    { "id": "day", "title": "Day", "lights": { "lamp": { "strength": 0 } } },
+    {
+      "id": "evening",
+      "title": "Evening",
+      "environment": { "top": "#5f6a88", "side": "#4c546c", "bottom": "#2a2420", "strength": 0.8 },
+      "background": "#1b2230",
+      "tone": "agx",
+      "exposure": 0.9,
+      "bloom": 0.08,
+      "lights": { "sun": { "strength": 0 }, "lamp": { "strength": 0.62 }, "glow": { "strength": 0.12 } },
+      "materials": { "Shade": { "emissiveMap": { "file": "textures/shade-glow.webp", "repeat": [1, 5.2632] }, "emissiveStrength": 1.5 }, "Bulb": { "emissiveStrength": 12 } }
+    }
+  ],
+  "variants": [
+    { "id": "oak", "title": "Oak" },
+    { "id": "walnut", "title": "Walnut", "materials": { "Oak": { "colorMap": { "file": "textures/walnut.webp", "repeat": [1.1111, 2.2222] } } } }
+  ],
+  "views": [
+    { "id": "room", "title": "Room", "from": [1.45, 1.28, 3.5], "to": [0.06, 0.82, 0.3], "fov": 34, "at": { "Drawer": 0 } },
+    { "id": "top", "title": "Tabletop", "from": [0.42, 0.98, 1.12], "to": [0.0, 0.68, 0.26], "fov": 30, "focus": 0.9, "aperture": 0.018, "at": { "Drawer": 0 } },
+    { "id": "drawer", "title": "In the drawer", "from": [0.34, 1.02, 1.28], "to": [0.02, 0.47, 0.46], "fov": 30, "at": { "Drawer": 1.2 } }
+  ],
+  "orbit": { "round": [-28, 62], "up": [2, 48], "near": 0.45, "far": 4.2 },
+  "play": [{ "clip": "Drawer", "title": "Open the drawer", "loop": "back" }],
+  "notes": [
+    { "id": "glaze", "title": "Glazed foot", "text": "Matt clay under a clear coat, so the window shows twice: once sharp, once soft.", "at": [-0.075, 0.64, 0.225] },
+    { "id": "weave", "title": "Woven rug", "text": "One picture for the pattern, one for the bumps of the weave, and a sheen for the wool.", "at": [0.8, 0.013, 0.8] },
+    { "id": "knob", "title": "Brass knob", "text": "Pull the drawer.", "at": [0, 0, 0.232], "on": "Drawer" }
+  ],
+  "source": { "file": "source/table-by-the-window.html", "tool": "three.js 0.188.0" }
+}

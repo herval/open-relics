@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scene.schema.json",
+  "title": "scene.json — 3D scene (draft)",
+  "description": "Marks a package as a 3D scene: something to look at. A draft: not part of 1.0, and its fields can change in any release. The shapes, textures, materials, cameras and animations are in a glTF 2.0 file. This file says what glTF has no field for (what's around the scene, exposure, tone, shadows, fog) and what differs from the file. As in glTF: metres, y up, right-handed. Angles are degrees, colors are sRGB as #rrggbb, and light is in the units of KHR_lights_punctual.",
+  "type": "object",
+  "required": ["title", "file"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "file": { "description": "The glTF 2.0 file, as one .glb with its buffers and pictures inside.", "$ref": "#/$defs/glb" },
+    "poster": { "description": "A picture of the scene, for cards and for readers that can't draw 3D.", "$ref": "#/$defs/picture" },
+    "materials": { "$ref": "#/$defs/materials" },
+    "lights": {
+      "description": "Lights beside the file's own, and what glTF can't say about one of the file's (node).",
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/light" }
+    },
+    "environment": { "$ref": "#/$defs/environment" },
+    "background": { "$ref": "#/$defs/background" },
+    "exposure": { "$ref": "#/$defs/exposure" },
+    "tone": { "$ref": "#/$defs/tone" },
+    "fog": { "$ref": "#/$defs/fog" },
+    "bloom": { "$ref": "#/$defs/bloom" },
+    "looks": {
+      "description": "The same scene in another light: day, evening, studio. Each starts from the fields above and says only what differs. The scene opens in the first one.",
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "$ref": "#/$defs/label" },
+          "lights": {
+            "description": "By a light's id: what it does in this look. A strength of 0 is off.",
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": { "$ref": "#/$defs/id" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "color": { "$ref": "#/$defs/color" },
+                "strength": { "$ref": "#/$defs/positive" },
+                "at": { "$ref": "#/$defs/point" },
+                "to": { "$ref": "#/$defs/point" }
+              }
+            }
+          },
+          "materials": { "$ref": "#/$defs/materials" },
+          "environment": { "$ref": "#/$defs/environment" },
+          "background": { "$ref": "#/$defs/background" },
+          "exposure": { "$ref": "#/$defs/exposure" },
+          "tone": { "$ref": "#/$defs/tone" },
+          "fog": { "$ref": "#/$defs/fog" },
+          "bloom": { "$ref": "#/$defs/bloom" }
+        }
+      }
+    },
+    "variants": {
+      "description": "What the scene comes in: oak or walnut. Each is one of the file's KHR_materials_variants, or changes to materials. The scene opens in the first one. A look's own materials go on top.",
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "$ref": "#/$defs/label" },
+          "variant": { "description": "The name of a variant in the file.", "type": "string", "minLength": 1, "maxLength": 200 },
+          "materials": { "$ref": "#/$defs/materials" }
+        }
+      }
+    },
+    "views": {
+      "description": "Where to look from. The scene opens at the first one.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "oneOf": [{ "required": ["camera"] }, { "required": ["from", "to"] }],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "$ref": "#/$defs/label" },
+          "camera": { "description": "The name of a node of the file with a camera.", "$ref": "#/$defs/name" },
+          "from": { "$ref": "#/$defs/point" },
+          "to": { "description": "The point in the middle of the view, which the view turns round.", "$ref": "#/$defs/point" },
+          "fov": { "description": "The angle seen across the window's shorter side. Left out, the camera's own, or 40.", "type": "number", "minimum": 1, "maximum": 120 },
+          "focus": { "description": "The distance that's sharp, in metres. Left out, everything is.", "type": "number", "exclusiveMinimum": 0 },
+          "aperture": { "description": "How wide the lens is open, in metres: the wider, the softer what's out of focus. 50 mm at f/2.8 is 0.018.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "look": { "description": "The look this view goes with.", "$ref": "#/$defs/id" },
+          "at": { "description": "The second of each clip this view goes with, by the clip's name.", "type": "object", "maxProperties": 50, "additionalProperties": { "$ref": "#/$defs/positive" } }
+        },
+        "dependentRequired": { "aperture": ["focus"] }
+      }
+    },
+    "orbit": {
+      "description": "How far a viewer may turn and zoom, so that nobody ends up behind a wall.",
+      "type": "object",
+      "properties": {
+        "round": { "description": "[least, most] about y: 0 looks from +z, 90 from +x.", "$ref": "#/$defs/span" },
+        "up": { "description": "[least, most] above the horizon.", "$ref": "#/$defs/span" },
+        "near": { "description": "Metres from the point in the middle.", "type": "number", "exclusiveMinimum": 0 },
+        "far": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "play": {
+      "description": "The file's animations, and how each is played. Of two that move the same thing, one plays at a time.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["clip"],
+        "properties": {
+          "clip": { "description": "The name of an animation in the file.", "$ref": "#/$defs/name" },
+          "title": { "$ref": "#/$defs/label" },
+          "loop": { "description": "repeat: over and over. once: to the end, and stays there. back: to the end, and the next press plays it backwards.", "enum": ["repeat", "once", "back"], "default": "repeat" },
+          "speed": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "default": 1 },
+          "start": { "description": "Plays as the scene opens.", "type": "boolean", "default": false }
+        }
+      }
+    },
+    "notes": {
+      "description": "Words pinned to a spot.",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "at"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "$ref": "#/$defs/label" },
+          "text": { "type": "string", "maxLength": 1000 },
+          "at": { "description": "In the scene, or from the origin of the node in on.", "$ref": "#/$defs/point" },
+          "on": { "description": "The name of a node the note moves with.", "$ref": "#/$defs/name" }
+        }
+      }
+    },
+    "source": {
+      "description": "What the file was made from: a .blend, or code. Kept, and never opened or run by a reader.",
+      "type": "object",
+      "required": ["file"],
+      "properties": {
+        "file": { "$ref": "#/$defs/path" },
+        "tool": { "description": "The program and its version: Blender 5.0.1.", "type": "string", "maxLength": 80 }
+      }
+    },
+    "credits": {
+      "description": "Who made what's in the scene, where someone else did.",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["what", "by"],
+        "properties": {
+          "what": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "by": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "license": { "type": "string", "maxLength": 80 },
+          "url": { "type": "string", "format": "uri", "maxLength": 500 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "path": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\:]+$" },
+    "glb": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "\\.glb$" }] },
+    "picture": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "\\.(png|jpe?g|webp)$" }] },
+    "surround": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "\\.(hdr|png|jpe?g|webp)$" }] },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "point": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "span": { "type": "array", "items": { "type": "number", "minimum": -360, "maximum": 360 }, "minItems": 2, "maxItems": 2 },
+    "part": { "type": "number", "minimum": 0, "maximum": 1 },
+    "positive": { "type": "number", "minimum": 0 },
+    "texture": {
+      "description": "A picture of the package, laid by the mesh's own UVs. Left as a path, or with how it's laid.",
+      "oneOf": [
+        { "$ref": "#/$defs/picture" },
+        {
+          "type": "object",
+          "required": ["file"],
+          "properties": {
+            "file": { "$ref": "#/$defs/picture" },
+            "uv": { "description": "Which of the mesh's UV sets.", "type": "integer", "minimum": 0, "maximum": 3, "default": 0 },
+            "repeat": { "description": "How often, across and down.", "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+            "offset": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+            "turn": { "type": "number", "minimum": -360, "maximum": 360 },
+            "wrap": { "description": "What's past the picture's edge.", "enum": ["repeat", "mirror", "clamp"], "default": "repeat" }
+          }
+        }
+      ]
+    },
+    "materials": {
+      "description": "Changes to the file's materials, by a material's name. Each field has the meaning it has in glTF, and one left out stays as the file has it.",
+      "type": "object",
+      "maxProperties": 200,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/material" }
+    },
+    "material": {
+      "type": "object",
+      "properties": {
+        "color": { "description": "Multiplied with colorMap, if there is one.", "$ref": "#/$defs/color" },
+        "colorMap": { "description": "sRGB; its alpha is the opacity.", "$ref": "#/$defs/texture" },
+        "metallic": { "$ref": "#/$defs/part" },
+        "roughness": { "$ref": "#/$defs/part" },
+        "metallicRoughnessMap": { "description": "Linear: green is roughness, blue is metallic.", "$ref": "#/$defs/texture" },
+        "normalMap": { "description": "Linear, tangent space, green up.", "$ref": "#/$defs/texture" },
+        "normalScale": { "type": "number", "minimum": 0, "maximum": 10 },
+        "occlusionMap": { "description": "Linear: red is how much of the surroundings' light arrives.", "$ref": "#/$defs/texture" },
+        "occlusionStrength": { "$ref": "#/$defs/part" },
+        "emissive": { "$ref": "#/$defs/color" },
+        "emissiveMap": { "description": "sRGB.", "$ref": "#/$defs/texture" },
+        "emissiveStrength": { "$ref": "#/$defs/positive" },
+        "opacity": { "$ref": "#/$defs/part" },
+        "alphaMode": { "enum": ["OPAQUE", "MASK", "BLEND"] },
+        "alphaCutoff": { "$ref": "#/$defs/part" },
+        "doubleSided": { "type": "boolean" },
+        "specular": { "$ref": "#/$defs/part" },
+        "specularColor": { "$ref": "#/$defs/color" },
+        "ior": { "type": "number", "minimum": 1, "maximum": 3 },
+        "clearcoat": { "$ref": "#/$defs/part" },
+        "clearcoatRoughness": { "$ref": "#/$defs/part" },
+        "sheenColor": { "$ref": "#/$defs/color" },
+        "sheenRoughness": { "$ref": "#/$defs/part" },
+        "transmission": { "$ref": "#/$defs/part" },
+        "thickness": { "$ref": "#/$defs/positive" },
+        "attenuationColor": { "$ref": "#/$defs/color" },
+        "attenuationDistance": { "type": "number", "exclusiveMinimum": 0 },
+        "iridescence": { "$ref": "#/$defs/part" },
+        "anisotropyStrength": { "$ref": "#/$defs/part" },
+        "anisotropyRotation": { "type": "number", "minimum": -360, "maximum": 360 }
+      }
+    },
+    "light": {
+      "type": "object",
+      "required": ["id"],
+      "oneOf": [{ "required": ["node"] }, { "required": ["kind", "strength"] }],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "node": { "description": "The name of a node of the file with a KHR_lights_punctual light: this says more about that one.", "$ref": "#/$defs/name" },
+        "kind": { "description": "sun: from one direction, everywhere. point: all round. spot: a cone. area: a rectangle, shining on one side.", "enum": ["sun", "point", "spot", "area"] },
+        "at": { "$ref": "#/$defs/point" },
+        "to": { "description": "What it points at.", "$ref": "#/$defs/point" },
+        "color": { "$ref": "#/$defs/color" },
+        "strength": { "description": "A sun's in lux, a point's and a spot's in candela, an area's in candela a square metre.", "$ref": "#/$defs/positive" },
+        "reach": { "description": "For a point or a spot, the metres past which it lights nothing.", "type": "number", "exclusiveMinimum": 0 },
+        "cone": { "description": "For a spot, the angles from its middle at which it starts to fade and is gone.", "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 90 }, "minItems": 2, "maxItems": 2 },
+        "size": { "description": "For an area, its width and height in metres.", "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 2, "maxItems": 2 },
+        "turn": { "description": "For an area, about the line from at to to.", "type": "number", "minimum": -360, "maximum": 360 },
+        "soft": { "description": "How large the light is, which is how soft its shadows are: degrees across for a sun (ours is 0.53), a radius in metres for a point or a spot.", "type": "number", "minimum": 0, "maximum": 90 },
+        "shadow": { "type": "boolean", "default": true }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "sun" } }, "required": ["kind"] }, "then": { "required": ["at", "to"] } },
+        { "if": { "properties": { "kind": { "const": "point" } }, "required": ["kind"] }, "then": { "required": ["at"] } },
+        { "if": { "properties": { "kind": { "const": "spot" } }, "required": ["kind"] }, "then": { "required": ["at", "to", "cone"] } },
+        { "if": { "properties": { "kind": { "const": "area" } }, "required": ["kind"] }, "then": { "required": ["at", "to", "size"] } }
+      ]
+    },
+    "environment": {
+      "description": "What's all round the scene: it lights everything and shows in what's shiny. A picture, or three colors. Left out, and with no light anywhere, white from every side.",
+      "type": "object",
+      "oneOf": [{ "required": ["file"] }, { "required": ["top", "bottom"] }],
+      "properties": {
+        "file": { "description": "The whole surroundings in one picture, twice as wide as high (equirectangular). An .hdr keeps the real brightness of a lamp or a sun.", "$ref": "#/$defs/surround" },
+        "turn": { "description": "About y, counterclockwise from above. At 0 the picture's middle is at +x.", "type": "number", "minimum": -360, "maximum": 360, "default": 0 },
+        "top": { "description": "Straight up.", "$ref": "#/$defs/color" },
+        "side": { "description": "At the horizon. Left out, halfway between the other two.", "$ref": "#/$defs/color" },
+        "bottom": { "description": "Straight down.", "$ref": "#/$defs/color" },
+        "strength": { "description": "Candela a square metre where the picture or the color is 1.", "$ref": "#/$defs/positive", "default": 1 }
+      }
+    },
+    "background": {
+      "description": "What's seen where nothing is: a color, shown as written; environment, the surroundings themselves, blurred from 0 to 1; or none, the reader's own.",
+      "oneOf": [
+        { "$ref": "#/$defs/color" },
+        { "enum": ["environment", "none"] },
+        { "type": "object", "required": ["blur"], "properties": { "blur": { "$ref": "#/$defs/part" } } }
+      ]
+    },
+    "exposure": { "description": "In stops: each one doubles the light. At 0, white paper in light of 3.14 lux comes out white.", "type": "number", "minimum": -30, "maximum": 30, "default": 0 },
+    "tone": { "description": "How bright light becomes screen colors. neutral is Khronos PBR Neutral, which keeps a material's color. agx is Blender's. aces is film's. none cuts off what's too bright.", "enum": ["neutral", "agx", "aces", "none"], "default": "neutral" },
+    "fog": {
+      "description": "none, or a color that takes over with distance: 1 − e^(−(density × metres)²) of what's seen.",
+      "oneOf": [
+        { "const": "none" },
+        { "type": "object", "required": ["color", "density"], "properties": { "color": { "$ref": "#/$defs/color" }, "density": { "$ref": "#/$defs/positive" } } }
+      ]
+    },
+    "bloom": { "description": "The part of the light that spreads around what's bright. 0.04 is a clean lens.", "$ref": "#/$defs/part" }
+  }
+}

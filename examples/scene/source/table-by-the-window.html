@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Table by the window</title>
+<style>html,body{margin:0;height:100%;background:#e9e3d9}canvas{display:block}</style>
+<!-- What scene.glb was made from: a three.js page like any other. scripts/scene-import.mjs opens it and takes the scene out. -->
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/" } }</script>
+<script type="module">
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+
+/* ---------- pictures, painted here: nothing in the scene is anyone else's ---------- */
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+// Smooth noise that comes round again after w and h, so that a picture can repeat.
+const noise = (x, y, w, h) => { const X = Math.floor(x), Y = Math.floor(y), fx = x - X, fy = y - Y, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), at = (a, b) => hash(((a % w) + w) % w, ((b % h) + h) % h); return (at(X, Y) * (1 - u) + at(X + 1, Y) * u) * (1 - v) + (at(X, Y + 1) * (1 - u) + at(X + 1, Y + 1) * u) * v; };
+const cloud = (x, y, w, h, n = 4) => { let s = 0, a = 0.5, k = 1; for (let i = 0; i < n; i++) { s += a * noise(x * k, y * k, w * k, h * k); a /= 2; k *= 2; } return s; };
+const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const paint = (w, h, of) => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = c.getContext("2d"), d = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = of(x / w, y / h); d.data.set([p[0], p[1], p[2], p[3] ?? 255], (y * w + x) * 4); } g.putImageData(d, 0, 0); return c; };
+const bumps = (w, h, tall, k) => paint(w, h, (u, v) => { const dx = (tall(u + 1 / w, v) - tall(u - 1 / w, v)) * k, dy = (tall(u, v + 1 / h) - tall(u, v - 1 / h)) * k, l = Math.hypot(dx, dy, 1); return [(-dx / l) * 127.5 + 127.5, (dy / l) * 127.5 + 127.5, (1 / l) * 127.5 + 127.5]; });
+const picture = (canvas, { color = false, size = [1, 1], turn = 0 } = {}) => { const t = new T.CanvasTexture(canvas); t.wrapS = t.wrapT = T.RepeatWrapping; t.userData.mimeType = "image/webp"; if (color) t.colorSpace = T.SRGBColorSpace; t.repeat.set(1 / size[0], 1 / size[1]); t.rotation = turn; return t; };
+
+// Wood: rings a tree grew, cut along: long soft streaks with fine pores.
+const grain = (u, v, seed = 0) => { const y = v * 7 + cloud(u * 2 + seed, v * 5, 2, 5) * 2.6, ring = 0.5 + 0.5 * Math.sin(y * Math.PI * 4), pore = cloud(u * 7, v * 190, 7, 190, 2); return [ring * ring, pore]; };
+export const wood = (pale, dark, w = 1024, h = 512) => paint(w, h, (u, v) => { const [r, p] = grain(u, v); return mix(mix(hex(pale), hex(dark), r * 0.5 + cloud(u * 3, v * 3, 3, 3) * 0.25), hex(dark), Math.max(0, p - 0.42) * 1.1); });
+const plank = (u, v) => { const n = 7, row = Math.floor(v * n), x = (u + hash(row, 3) * 0.9) % 1, k = Math.floor(x * 2), inY = (v * n) % 1, inX = (x * 2) % 1, gap = Math.min(inY, 1 - inY) < 0.012 || Math.min(inX, 1 - inX) < 0.0018; return { id: row * 2 + k, gap, u: x, v: v * n * 0.14 }; };
+const floorColor = paint(1024, 1024, (u, v) => { const p = plank(u, v), [r, o] = grain((p.u + hash(p.id, 1)) % 1, (p.v + hash(p.id, 2)) % 1), tone = hash(p.id, 9); if (p.gap) return hex("#4a3423"); return mix(mix(mix(hex("#c89f70"), hex("#b08455"), tone), hex("#8f6539"), r * 0.42), hex("#7a5430"), Math.max(0, o - 0.45) * 0.9); });
+const floorRough = paint(512, 512, (u, v) => { const p = plank(u, v); return [255, p.gap ? 235 : 105 + 50 * cloud(u * 9, v * 9, 9, 9) + 20 * hash(p.id, 4), 0]; });
+const floorBumps = bumps(1024, 1024, (u, v) => { const p = plank((u + 1) % 1, (v + 1) % 1); return p.gap ? 0 : 1 + 0.12 * grain((p.u + hash(p.id, 1)) % 1, (p.v + hash(p.id, 2)) % 1)[1]; }, 0.9);
+const plaster = bumps(384, 384, (u, v) => cloud(u * 14, v * 14, 14, 14, 4), 4);
+const weave = (n) => (u, v) => { const a = Math.sin(u * n * Math.PI * 2), b = Math.sin(v * n * Math.PI * 2); return Math.max(Math.abs(a) * (Math.floor(u * n * 2 + Math.floor(v * n * 2)) % 2 ? 1 : 0.45), Math.abs(b) * (Math.floor(u * n * 2 + Math.floor(v * n * 2)) % 2 ? 0.45 : 1)); };
+const cloth = bumps(512, 512, weave(32), 1.5);
+const rug = paint(1024, 682, (u, v) => { const n = 0.86 + 0.24 * cloud(u * 90, v * 60, 90, 60, 2), edge = Math.min(u * 1.5, (1 - u) * 1.5, v, 1 - v), stripe = Math.abs(((v * 9) % 1) - 0.5), band = Math.floor(v * 9), zig = Math.abs(((u * 18) % 1) - 0.5) * 2; let c = hex("#d9cdb8"); if (edge < 0.05) c = hex("#2f4a4a"); else if (band % 4 === 1 && stripe < 0.36 * (0.35 + zig * 0.65)) c = hex("#b4572f"); else if (band % 4 === 3 && stripe < 0.1) c = hex("#2f4a4a"); return c.map((x) => x * n); });
+const leaf = paint(256, 512, (u, v) => { const x = Math.abs(u - 0.5) * 2, w = Math.pow(Math.sin(Math.PI * Math.pow(v, 0.8)), 0.75) * 0.94, vein = Math.abs((((v * 9 - x * 1.6) % 1) + 1) % 1 - 0.5) < 0.06, mid = x < 0.035; const c = mix(hex("#2f5a34"), hex("#47793f"), cloud(u * 5, v * 9, 5, 9)); return [...(mid ? hex("#8fae6d") : vein ? mix(c, hex("#7fa266"), 0.45) : c), x < w ? 255 : 0]; });
+const print = paint(512, 683, (u, v) => { const sun = Math.hypot((u - 0.6) * 0.75, v - 0.33) < 0.15, hill = v > 0.62 + 0.07 * Math.sin(u * 5 + 1), near = v > 0.78 + 0.05 * Math.sin(u * 7 + 4), rim = u < 0.09 || u > 0.91 || v < 0.07 || v > 0.93, n = 0.95 + 0.1 * cloud(u * 60, v * 80, 60, 80, 2); return (rim ? hex("#f4efe4") : near ? hex("#23403f") : hill ? hex("#6f8f83") : sun ? hex("#c65a30") : hex("#ecd3ad")).map((x) => x * n); });
+
+/* ---------- materials ---------- */
+const M = {}, mat = (name, o, physical) => (M[name] = Object.assign(new (physical ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(o), { name }));
+const oakRough = picture(paint(512, 256, (u, v) => { const [r, p] = grain(u, v); return [255, 120 + r * 30 + p * 40, 0]; }), { size: [0.9, 0.45] });
+mat("Oak", { map: picture(wood("#d9b483", "#9a6a3a"), { color: true, size: [0.9, 0.45] }), roughnessMap: oakRough, metalnessMap: oakRough, roughness: 1, metalness: 1, normalMap: picture(bumps(1024, 512, (u, v) => grain(u, v)[1], 0.35), { size: [0.9, 0.45] }) });
+const fr = picture(floorRough, { size: [1.1, 0.98] });
+mat("Floor", { map: picture(floorColor, { color: true, size: [1.1, 0.98] }), roughnessMap: fr, metalnessMap: fr, roughness: 1, metalness: 1, normalMap: picture(floorBumps, { size: [1.1, 0.98] }) });
+mat("Wall", { color: "#d8d2c4", roughness: 0.94, normalMap: picture(plaster, { size: [0.8, 0.8] }), normalScale: new T.Vector2(0.16, 0.16) });
+mat("Paint", { color: "#f3efe6", roughness: 0.5 });
+mat("Brass", { color: "#c9a25a", metalness: 1, roughness: 0.28 });
+mat("Ceramic", { color: "#2f5153", roughness: 0.55, clearcoat: 1, clearcoatRoughness: 0.08 }, true);
+mat("Shade", { color: "#efe4cf", roughness: 0.95, side: T.DoubleSide, normalMap: picture(cloth, { size: [0.12, 0.12] }), emissive: "#ffc58a", emissiveIntensity: 0 });
+mat("Bulb", { color: "#fff4e2", emissive: "#ffd9a8", emissiveIntensity: 0 });
+mat("Glass", { color: "#ffffff", roughness: 0.02, transmission: 1, ior: 1.45, thickness: 0.03, attenuationColor: new T.Color("#a9d8cf"), attenuationDistance: 0.09 }, true);
+mat("Clay", { color: "#b8683f", roughness: 0.88 });
+mat("Soil", { color: "#33251a", roughness: 1 });
+mat("Leaf", { map: picture(leaf, { color: true }), alphaTest: 0.5, side: T.DoubleSide, roughness: 0.42 });
+mat("Stem", { color: "#5d6b3c", roughness: 0.7 });
+mat("Rug", { map: picture(rug, { color: true }), normalMap: picture(cloth, { size: [0.05, 0.075] }), roughness: 1, sheen: 0.6, sheenColor: new T.Color("#fff1dc"), sheenRoughness: 0.6 }, true);
+mat("Linen", { color: "#f0e9db", roughness: 1, side: T.DoubleSide, normalMap: picture(cloth, { size: [0.1, 0.1] }) });
+mat("Print", { map: picture(print, { color: true }), roughness: 0.9 });
+mat("Page", { color: "#efe6d3", roughness: 1 });
+mat("Cloth green", { color: "#3d5a49", roughness: 0.92, normalMap: picture(cloth, { size: [0.05, 0.05] }) });
+mat("Cloth rust", { color: "#a4492b", roughness: 0.92, normalMap: picture(cloth, { size: [0.05, 0.05] }) });
+mat("Cloth sand", { color: "#cdb68c", roughness: 0.92, normalMap: picture(cloth, { size: [0.05, 0.05] }) });
+
+/* ---------- shapes ---------- */
+const scene = new T.Scene(); scene.name = "Table by the window";
+const put = (name, geo, m, at = [0, 0, 0], to = scene) => { const o = new T.Mesh(mergeVertices(geo, 1e-5), M[m]); o.name = name; o.position.set(...at); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
+// Pictures are laid in metres, the grain along the longest side.
+const metres = (geo, along) => {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { const a = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))], face = a.indexOf(Math.max(...a)), rest = [0, 1, 2].filter((k) => k !== face), u = rest.includes(along) ? along : rest[0]; uv.set([p.getComponent(i, u) + 0.37 * face, p.getComponent(i, rest.find((k) => k !== u))], i * 2); }
+  geo.setAttribute("uv", new T.BufferAttribute(uv, 2)); return geo;
+};
+const board = (w, h, d, at, r = 0.003) => { const g = new RoundedBoxGeometry(w, h, d, 2, r), s = [w, h, d]; metres(g, s.indexOf(Math.max(...s))); return g.translate(...at); };
+const smooth = (points, n = 26) => new T.SplineCurve(points.map((p) => new T.Vector2(...p))).getPoints(n).map((p) => [Math.max(0, p.x), p.y]);
+const turned = (points, n = 48) => new T.LatheGeometry(points.map((p) => new T.Vector2(...p)), n);
+const slab = (w, h, d, at) => { const g = new T.BoxGeometry(w, h, d); metres(g, w >= Math.max(h, d) ? 0 : 2); return g.translate(...at); };
+
+// The room: a floor, two walls and a ceiling, with a window on the left.
+put("Floor", metres(new T.PlaneGeometry(4, 5.8).rotateX(-Math.PI / 2), 0), "Floor", [0.2, 0, 2.6]);
+put("Back wall", metres(new T.PlaneGeometry(4, 2.6), 0), "Wall", [0.2, 1.2, 0]);
+put("Ceiling", metres(new T.PlaneGeometry(4, 5.8).rotateX(Math.PI / 2), 0), "Paint", [0.2, 2.5, 2.6]); put("Roof", metres(new T.PlaneGeometry(4, 5.8).rotateX(Math.PI / 2), 0), "Paint", [0.2, 2.6, 2.6]); // and a roof: light would come in along the edge of a ceiling with no thickness
+const [y0, y1, z0, z1] = [0.86, 2.06, 0.5, 1.5], X = -1.3, W = 0.16;
+put("Window wall", mergeGeometries([slab(W, y0, 5.4, [X - W / 2, y0 / 2, 2.7]), slab(W, 2.5 - y1, 5.4, [X - W / 2, (2.5 + y1) / 2, 2.7]), slab(W, y1 - y0, z0, [X - W / 2, (y0 + y1) / 2, z0 / 2]), slab(W, y1 - y0, 5.4 - z1, [X - W / 2, (y0 + y1) / 2, (5.4 + z1) / 2])]), "Wall");
+const cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, wx = X - 0.09;
+put("Window", mergeGeometries([[0.05, 0.05, 1, wx, y0 + 0.025, cz], [0.05, 0.05, 1, wx, y1 - 0.025, cz], [0.05, 1.2, 0.05, wx, cy, z0 + 0.025], [0.05, 1.2, 0.05, wx, cy, z1 - 0.025], [0.035, 1.2, 0.028, wx, cy, cz], [0.035, 0.028, 1, wx, cy + 0.2, cz], [0.2, 0.03, 1.1, X - 0.02, y0 - 0.012, cz]].map(([w, h, d, ...at]) => slab(w, h, d, at))), "Paint");
+put("Skirting", mergeGeometries([slab(3.4, 0.09, 0.016, [0.4, 0.045, 0.008]), slab(0.016, 0.09, 5.4, [X + 0.008, 0.045, 2.7])]), "Paint");
+const drape = new T.PlaneGeometry(0.46, 1.86, 90, 12), dp = drape.attributes.position;
+for (let i = 0; i < dp.count; i++) { const u = dp.getX(i) / 0.46 + 0.5, v = 0.5 - dp.getY(i) / 1.86; dp.setZ(i, Math.sin(u * 34 + Math.sin(v * 2.2) * 0.8) * (0.016 + 0.014 * v) + 0.012 * Math.sin(v * 3 + u * 5)); }
+drape.computeVertexNormals(); metres(drape, 1);
+put("Curtain", drape, "Linen", [X + 0.075, 1.24, 0.29]).rotation.y = Math.PI / 2;
+put("Curtain rail", new T.CylinderGeometry(0.009, 0.009, 1.6, 16).rotateX(Math.PI / 2), "Brass", [X + 0.075, 2.18, 0.86]);
+
+// The table, with a drawer that opens.
+const table = new T.Group(); table.name = "Table"; table.position.set(0, 0, 0.24); scene.add(table);
+const TW = 0.5, TD = 0.4, TH = 0.56, t = 0.02;
+put("Frame", mergeGeometries([board(TW + 0.024, 0.024, TD + 0.02, [0, TH, 0], 0.006), board(t, TH - 0.1, TD, [-TW / 2 + t / 2, TH / 2 + 0.036, 0]), board(t, TH - 0.1, TD, [TW / 2 - t / 2, TH / 2 + 0.036, 0]), board(TW - 2 * t, TH - 0.12, 0.012, [0, TH / 2 + 0.03, -TD / 2 + 0.012]), board(TW - 2 * t, t, TD - 0.02, [0, 0.13, 0]), board(TW - 2 * t, 0.014, TD - 0.03, [0, TH - 0.165, 0]), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => { const g = new T.CylinderGeometry(0.019, 0.013, 0.1, 24); metres(g, 1); return g.toNonIndexed().translate(a * (TW / 2 - 0.045), 0.05, b * (TD / 2 - 0.045)); })].map((g) => (g.index ? g.toNonIndexed() : g))), "Oak", [0, 0, 0], table);
+const drawer = new T.Group(); drawer.name = "Drawer"; drawer.position.set(0, TH - 0.085, 0); table.add(drawer);
+put("Drawer box", mergeGeometries([board(TW - 2 * t - 0.006, 0.132, t, [0, 0, TD / 2 - t / 2 + 0.002]), board(0.011, 0.095, TD - 0.06, [-TW / 2 + t + 0.012, -0.01, -0.01]), board(0.011, 0.095, TD - 0.06, [TW / 2 - t - 0.012, -0.01, -0.01]), board(TW - 2 * t - 0.03, 0.095, 0.011, [0, -0.01, -TD / 2 + 0.03]), board(TW - 2 * t - 0.024, 0.006, TD - 0.05, [0, -0.052, -0.005], 0.001)].map((g) => (g.index ? g.toNonIndexed() : g))), "Oak", [0, 0, 0], drawer);
+put("Knob", turned([[0, 0], [0.007, 0], [0.006, 0.01], [0.0065, 0.014], [0.014, 0.018], [0.0155, 0.023], [0.013, 0.028], [0, 0.03]], 32).rotateX(Math.PI / 2), "Brass", [0, 0, TD / 2 + 0.002], drawer);
+const book = (w, h, d, cover, at, turn, to = table, name = "Book") => { const g = new T.Group(); g.name = name; g.position.set(...at); g.rotation.y = turn; to.add(g); put(`${name} cover`, mergeGeometries([board(w, 0.0028, d, [0, 0.0014, 0], 0.001), board(w, 0.0028, d, [0, h - 0.0014, 0], 0.001), board(0.0032, h, d, [-w / 2 + 0.0016, h / 2, 0], 0.001)]), cover, [0, 0, 0], g); put(`${name} pages`, slab(w - 0.008, h - 0.0058, d - 0.008, [0.001, h / 2, 0]), "Page", [0, 0, 0], g); return g; };
+book(0.15, 0.016, 0.21, "Cloth rust", [-0.08, -0.049, 0.03], 0.12, drawer, "Notebook");
+put("Pencil", mergeGeometries([new T.CylinderGeometry(0.0036, 0.0036, 0.16, 6), new T.ConeGeometry(0.0036, 0.013, 6).translate(0, 0.0865, 0)]).rotateX(Math.PI / 2).rotateY(0.5), "Brass", [0.09, -0.045, 0.05], drawer);
+const top = TH + 0.012;
+book(0.16, 0.03, 0.225, "Cloth green", [0.11, top, -0.03], 0.1); book(0.145, 0.022, 0.21, "Cloth sand", [0.115, top + 0.03, -0.028], -0.06); book(0.13, 0.018, 0.19, "Cloth rust", [0.108, top + 0.052, -0.03], 0.28);
+book(0.15, 0.034, 0.22, "Cloth sand", [-0.12, 0.14, 0], -0.1); book(0.14, 0.026, 0.2, "Cloth green", [-0.118, 0.174, 0.004], 0.14);
+
+// The lamp.
+const lamp = new T.Group(); lamp.name = "Lamp stand"; lamp.position.set(-0.13, top, -0.05); table.add(lamp);
+put("Lamp foot", turned([[0, 0], [0.048, 0], ...smooth([[0.05, 0.001], [0.058, 0.025], [0.067, 0.06], [0.0655, 0.092], [0.05, 0.123], [0.028, 0.143], [0.0185, 0.154], [0.017, 0.162]]), [0.0155, 0.1632], [0, 0.1635]], 72), "Ceramic", [0, 0, 0], lamp);
+put("Lamp stem", mergeGeometries([new T.CylinderGeometry(0.0055, 0.0055, 0.09, 20).translate(0, 0.205, 0), new T.CylinderGeometry(0.014, 0.014, 0.035, 24).translate(0, 0.24, 0), new T.TorusGeometry(0.0885, 0.0016, 8, 64).rotateX(Math.PI / 2).translate(0, 0.385, 0), ...[0, 1, 2].map((k) => new T.CylinderGeometry(0.0012, 0.0012, 0.0885, 6).rotateZ(Math.PI / 2).translate(0.044, 0.385, 0).rotateY((k * Math.PI * 2) / 3))]), "Brass", [0, 0, 0], lamp);
+const shade = new T.CylinderGeometry(0.09, 0.135, 0.19, 72, 1, true); { const a = shade.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * 0.72, a.getY(i) * 0.19); }
+put("Lamp shade", shade, "Shade", [0, 0.3, 0], lamp);
+put("Bulb", new T.SphereGeometry(0.026, 32, 20), "Bulb", [0, 0.283, 0], lamp).castShadow = false;
+const glow = new T.PointLight("#ffb571", 1.5); glow.name = "Lamp light"; glow.position.set(0, 0.283, 0); glow.castShadow = true; lamp.add(glow);
+
+// A tumbler.
+put("Glass", turned([[0, 0.001], [0.029, 0.001], [0.031, 0.004], [0.0345, 0.1], [0.0338, 0.1008], [0.0327, 0.1], [0.0292, 0.0085], [0, 0.0085]], 64), "Glass", [0.0, top, 0.125], table);
+
+// A plant.
+const plant = new T.Group(); plant.name = "Plant"; plant.position.set(0.66, 0, 0.36); scene.add(plant);
+put("Pot", turned([[0, 0], [0.098, 0], [0.105, 0.006], [0.132, 0.2], [0.142, 0.202], [0.144, 0.238], [0.128, 0.24], [0.122, 0.205], [0, 0.2]], 64), "Clay", [0, 0, 0], plant);
+put("Soil", new T.CircleGeometry(0.123, 40).rotateX(-Math.PI / 2), "Soil", [0, 0.207, 0], plant);
+const stems = [], leaves = [];
+[[0, 0.92, 0.05], [2.2, 0.76, 0.1], [4.1, 0.66, 0.12]].forEach(([a, tall, lean], s) => {
+  const path = new T.CatmullRomCurve3([0, 0.35, 0.7, 1].map((k) => new T.Vector3(Math.cos(a) * (0.02 + lean * k * k), 0.2 + tall * k, Math.sin(a) * (0.02 + lean * k * k)))); stems.push(new T.TubeGeometry(path, 24, 0.006, 8));
+  const n = 8 - s; for (let i = 0; i < n; i++) {
+    const k = 0.22 + (0.78 * i) / (n - 1), at = path.getPoint(k), size = 0.25 - 0.09 * k + 0.02 * hash(i, s), g = new T.PlaneGeometry(size * 0.46, size, 6, 14).translate(0, size / 2, 0), p = g.attributes.position;
+    for (let j = 0; j < p.count; j++) { const y = p.getY(j) / size, x = p.getX(j) / (size * 0.23); p.setZ(j, Math.abs(x) * 0.014 - y * y * size * 0.42); }
+    g.computeVertexNormals(); g.rotateX(Math.PI / 2 - 0.28 - k * 0.5 - 0.1 * hash(i, 7)).rotateY(a + i * 2.4 + 0.4 * hash(i, s + 5)).translate(at.x, at.y, at.z); leaves.push(g);
+  }
+});
+put("Stems", mergeGeometries(stems), "Stem", [0, 0, 0], plant); put("Leaves", mergeGeometries(leaves), "Leaf", [0, 0, 0], plant);
+
+// On the wall and on the floor.
+const framed = new T.Group(); framed.name = "Picture"; framed.position.set(0.12, 1.42, 0.014); scene.add(framed);
+put("Picture frame", mergeGeometries([board(0.42, 0.018, 0.024, [0, 0.276, 0]), board(0.42, 0.018, 0.024, [0, -0.276, 0]), board(0.018, 0.57, 0.024, [-0.201, 0, 0]), board(0.018, 0.57, 0.024, [0.201, 0, 0])]), "Oak", [0, 0, 0], framed);
+put("Print", new T.PlaneGeometry(0.4, 0.55), "Print", [0, 0, 0.001], framed);
+const mat2 = new T.BoxGeometry(1.5, 0.012, 1, 1, 1, 1); put("Rug", mat2, "Rug", [0.18, 0.006, 1.12]).rotation.y = -0.05;
+
+/* ---------- light, camera, movement ---------- */
+const sun = new T.DirectionalLight("#ffe9c9", 11); sun.name = "Sun"; sun.position.set(-3.3, 2.9, 2.9); sun.target.position.set(0, 1.0, 0.5); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, far: 9 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.01; scene.add(sun, sun.target);
+// The rest of the room and the sky, as light: bright towards the window, a pale wall behind who's looking, a floor below.
+const EW = 128, EH = 64, sky = new Float32Array(EW * EH * 4), soft = (x, a, b) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) {
+  const lon = ((x + 0.5) / EW - 0.5) * 2 * Math.PI, lat = ((y + 0.5) / EH - 0.5) * Math.PI, d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
+  const up = d[1] > 0 ? mix([0.62, 0.59, 0.54], [0.7, 0.69, 0.67], d[1]) : mix([0.5, 0.45, 0.38], [0.24, 0.18, 0.12], -d[1]), out = soft(-d[0], 0.35, 0.6), open = soft(d[2], 0.55, 0.8) * soft(d[0], -0.1, 0.4) * soft(0.75 - Math.abs(d[1] - 0.15), 0.3, 0.5);
+  sky.set([...mix(mix(up, [1.5, 1.45, 1.36], open), d[1] > -0.05 ? [4.2, 4.7, 5.4] : [1.5, 1.5, 1.35], out), 1], (y * EW + x) * 4);
+}
+const around = new T.DataTexture(sky, EW, EH, T.RGBAFormat, T.FloatType); around.mapping = T.EquirectangularReflectionMapping; around.magFilter = around.minFilter = T.LinearFilter; around.needsUpdate = true;
+scene.environment = around; scene.background = new T.Color("#e9e3d9");
+scene.animations = [new T.AnimationClip("Drawer", 1.2, [new T.VectorKeyframeTrack("Drawer.position", [0, 0.25, 0.6, 0.95, 1.2], [0, 0.02, 0.17, 0.225, 0.23].flatMap((z) => [0, TH - 0.085, z]))])];
+
+const renderer = new T.WebGLRenderer({ antialias: true }); renderer.toneMapping = T.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
+const camera = new T.PerspectiveCamera(32, innerWidth / innerHeight, 0.05, 50); camera.position.set(1.25, 1.25, 3.1); camera.lookAt(0.02, 0.72, 0.25);
+renderer.render(scene, camera);
+// Two more pictures, which scene.json puts on materials: another wood, and how a lit shade fades from the bulb out.
+globalThis.more = { "walnut.webp": () => wood("#8a5f42", "#3f2618"), "shade-glow.webp": () => paint(16, 256, (u, v) => { const k = Math.exp(-(((v - 0.56) / 0.36) ** 2)); return [255 * (0.42 + 0.58 * k), 255 * (0.34 + 0.6 * k), 255 * (0.24 + 0.58 * k)]; }) };
+</script>

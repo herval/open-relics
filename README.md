@@ -43,7 +43,7 @@ A package's type is its first marker file, in this order.
 
 ### Drafts
 
-These four types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also offers a draft quiz reader that a host can register explicitly.
+These five types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also offers a draft quiz reader that a host can register explicitly.
 
 | Type | Marker | What it holds |
 | --- | --- | --- |
@@ -51,6 +51,7 @@ These four types are outside 1.0 and their fields can change in any release. A 1
 | Motion | `motion.json` | Scenes (`scenes/<id>.svg` or `.html`) on one clock, with captions and audio, to play, scrub or export |
 | Design system | `design-system.json` | A brand's colors, type, spacing and radius in the [W3C community group's token format](https://www.designtokens.org/tr/2025.10/format/) (`design.tokens.json`, `design.resolver.json` for a second theme, and the same as `tokens.css`), how it's used (`README.md`), components with previews, fonts and logos |
 | 3D model | `model.json` | Parts to make, each an STL file with the recipe it was made by; where they go, what turns, what changes size, stress tests and build steps |
+| 3D scene | `scene.json` | A glTF 2.0 file (`.glb`) from Blender, three.js or any tool that writes one, with its textures, materials, cameras and animations; and beside it the light glTF has no field for: surroundings, area lights, soft shadows, exposure, tone, fog, day and evening |
 
 A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
 
@@ -59,6 +60,8 @@ Codex and other coding agents read an [`AGENTS.md`](https://agents.md) by themse
 A 3D model needs nothing but its STL files to be drawn. Where a part has a recipe, a reader with a kernel for solids can make the part again as someone moves a size: [`examples/model/`](examples/model), a folding phone stand, and [`examples/model-table/`](examples/model-table), a bedside table to saw and screw together, do that with [Manifold](https://github.com/elalish/manifold) (Apache License 2.0), which each package carries. `node scripts/model-build.mjs path/to/package --viewer` writes a package's meshes and its viewer, and `node scripts/model-stress.mjs path/to/package` estimates how its parts bend under the loads its tests name. After a change to `scripts/model-viewer/` or to an example, `node scripts/model-build.mjs examples/model --viewer`, the same for `examples/model-table`, and `node scripts/model-build.mjs --spec` copy both where they're used.
 
 `node scripts/model-import.mjs path/to/new/package plate-1.3mf plate-2.3mf --whole design.stl` makes a 3D model from 3MF files, such as those Claude's 3D Builds exports: one a print bed, with each part's name, color, walls and infill. A 3MF has the parts as they lie on the bed, so the STL file of the whole design, from the same version, says where each one goes. Sizes, joints, steps and tests aren't in those files.
+
+A 3D scene is something to look at, where a 3D model is something to make: [`examples/scene/`](examples/scene) is a bedside table by a window, in daylight and in the evening, in oak and in walnut. `node scripts/scene-import.mjs path/to/new/package thing.blend` makes one from a Blender file, with your own Blender and the file's scripts off; `thing.glb` and `page.html`, a page made with [three.js](https://threejs.org), work too. The importer says what didn't come along: materials painted by nodes have to be baked first, and a page with shaders of its own stays a page. `node scripts/scene-build.mjs path/to/package` writes a package's viewer, which carries three.js (MIT License). After a change to `scripts/scene-viewer/` or to the example, `node scripts/scene-build.mjs examples/scene` and `node scripts/scene-build.mjs --spec` copy both where they're used.
 
 ### MCP Apps (draft)
 
