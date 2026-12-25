@@ -11,7 +11,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { buildPart, measure, readStl, valuesOf, writeStl } from "./model-viewer/shape.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -46,9 +46,15 @@ export function specWith(html) {
   // The page has no frames of its own and no room for the test's colors: the example keeps those.
   delete model.tabs; for (const t of model.tests) delete t.field;
   const text = (s) => `\`${s.replace(/[\\`]|\$\{/g, "\\$&")}\``, meshes = model.parts.map((p) => p.mesh);
+  // Node's zlib packs the same bytes another way from one version to the next, so a copy on the page that unpacks to the mesh stays.
+  const packed = (m) => {
+    const mesh = readFileSync(join(at, m)), had = html.split(`  ${JSON.stringify(m)}: "`)[1]?.split('"')[0];
+    try { if (had && gunzipSync(Buffer.from(had, "base64")).equals(mesh)) return had; } catch { /* not a sound copy: pack the mesh again */ }
+    return gzipSync(mesh, { level: 9 }).toString("base64");
+  };
   const code = `const MODEL = (() => {\n${js("shape.js")}${js("viewer.js")}return { mountModel, buildPart, dryKernel, vec, valuesOf };\n})();
 const MODEL_FILES = { // gzip, base64
-${meshes.map((m) => `  ${JSON.stringify(m)}: "${gzipSync(readFileSync(join(at, m)), { level: 9 }).toString("base64")}",`).join("\n")}
+${meshes.map((m) => `  ${JSON.stringify(m)}: "${packed(m)}",`).join("\n")}
 };
 EX.model = { marker: "model.json", open: "model.json", files: { "model.json": ${text(`${tidy(model)}\n`)}, ${meshes.map((m) => `${JSON.stringify(m)}: null`).join(", ")} } };\n`;
   const put = (s, a, b, what) => { const i = s.indexOf(a), j = s.indexOf(b); if (i < 0 || j < i) throw new Error(`spec/index.html lacks ${a}`); return s.slice(0, i + a.length) + what + s.slice(j); };
