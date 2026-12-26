@@ -361,7 +361,7 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
   }
 
   /* A size moved: the parts whose recipes use it are made again. */
-  let making = false, again = false;
+  let making = false, again = false, late = false; // late: the panel was written while a part was still being made
   async function remake() {
     if (making) { again = true; return; }
     making = true;
@@ -375,6 +375,7 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
         made = { ...values }; pose = poses(model, values, set); box = around(pose); paint();
         await new Promise((r) => setTimeout(r));
       } while (again);
+      if (late) { late = false; panel(); }
     } catch (e) {
       // Back to the sizes the parts on screen have, so what's shown, weighed and downloaded is one thing.
       wrong = kernel ? `Couldn't make ${e.message}` : e.message; Object.assign(values, made); again = false; panel();
@@ -396,7 +397,7 @@ export async function mountModel(root, { model, read, kernel, frame = (file) => 
     if (d.param) { const p = model.params.find((x) => x.id === d.param); values[d.param] = v; out.textContent = (p.unit ?? "mm") === "mm" ? `${long(v)} ${unitOf}` : `${+v.toFixed(2)}${p.unit === "deg" ? "°" : ""}`; remake(); }
     if ("cutAt" in d) { st.cut.at = v; paint(); }
   });
-  root.addEventListener("change", (e) => { if (e.target.dataset.param) panel(); });
+  root.addEventListener("change", (e) => { if (e.target.dataset.param) { late = making; panel(); } });
   const cutBar = () => {
     const el = $(".mv-cut"); el.hidden = !st.cut; if (!st.cut) return;
     const k = "xyz".indexOf(st.cut.axis);
