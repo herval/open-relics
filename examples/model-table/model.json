@@ -1,0 +1,720 @@
+{
+  "title": "Bedside table",
+  "units": "mm",
+  "params": [
+    { "id": "width", "label": "Width", "value": 450, "min": 380, "max": 600, "step": 5, "unit": "mm" },
+    { "id": "depth", "label": "Depth", "value": 380, "min": 340, "max": 450, "step": 5, "unit": "mm" },
+    { "id": "height", "label": "Height", "value": 550, "min": 460, "max": 650, "step": 5, "unit": "mm" },
+    { "id": "ply", "label": "Plywood", "value": 18, "min": 15, "max": 21, "step": 3, "unit": "mm" }
+  ],
+  "materials": {
+    "ply": { "name": "Birch plywood", "density": 0.68, "stiffness": 7000, "strength": 30 },
+    "beech": { "name": "Beech", "density": 0.72 },
+    "steel": { "name": "Steel", "density": 7.85 },
+    "brass": { "name": "Brass", "density": 8.5 }
+  },
+  "parts": [
+    {
+      "id": "top",
+      "name": "Top",
+      "mesh": "parts/top.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [
+        { "name": "Panel", "flat": { "rect": ["width", "depth"] }, "tall": "ply" },
+        {
+          "do": "cut",
+          "name": "Dowel holes",
+          "flat": [
+            { "circle": 8, "at": ["width / 2 - ply / 2", -3] },
+            { "circle": 8, "at": ["width / 2 - ply / 2", "depth / 2 - 56"] },
+            { "circle": 8, "at": ["width / 2 - ply / 2", "50 - depth / 2"] }
+          ],
+          "tall": 13,
+          "at": [0, 0, -1],
+          "mirror": "x"
+        }
+      ]
+    },
+    {
+      "id": "side",
+      "name": "Side",
+      "mesh": "parts/side.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [
+        { "name": "Panel", "flat": { "rect": ["height - 150 - 2 * ply", "depth - 6"] }, "tall": "ply" },
+        {
+          "do": "cut",
+          "name": "Dowel holes",
+          "on": "yz",
+          "flat": [
+            { "circle": 8, "at": [0, "ply / 2"] },
+            { "circle": 8, "at": ["depth / 2 - 53", "ply / 2"] },
+            { "circle": 8, "at": ["53 - depth / 2", "ply / 2"] }
+          ],
+          "tall": 19,
+          "at": ["height / 2 - 93 - ply", 0, 0]
+        },
+        {
+          "do": "cut",
+          "name": "Screw holes for the shelf",
+          "flat": { "circle": 4.5 },
+          "tall": "ply + 2",
+          "at": ["height / 2 - 1.5 * ply - 205", "depth / 2 - 63", -1],
+          "mirror": "y"
+        },
+        {
+          "do": "cut",
+          "name": "Countersinks",
+          "flat": { "circle": 4.5 },
+          "tall": 2.4,
+          "top": 1.9,
+          "at": ["height / 2 - 1.5 * ply - 205", "depth / 2 - 63", "ply - 2.4"],
+          "mirror": "y"
+        }
+      ]
+    },
+    {
+      "id": "bottom",
+      "name": "Bottom",
+      "mesh": "parts/bottom.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [
+        { "name": "Panel", "flat": { "rect": ["width", "depth - 6"] }, "tall": "ply" },
+        {
+          "do": "cut",
+          "name": "Screw holes for the sides",
+          "flat": { "circle": 4.5 },
+          "tall": "ply + 2",
+          "at": ["width / 2 - ply / 2", "depth / 2 - 93", -1],
+          "mirror": "xy"
+        },
+        {
+          "do": "cut",
+          "name": "Countersinks",
+          "flat": { "circle": 8.6 },
+          "tall": 2.4,
+          "top": 0.52,
+          "at": ["width / 2 - ply / 2", "depth / 2 - 93", 0],
+          "mirror": "xy"
+        }
+      ]
+    },
+    {
+      "id": "shelf",
+      "name": "Shelf",
+      "mesh": "parts/shelf.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [{ "name": "Panel", "flat": { "rect": ["width - 2 * ply", "depth - 6"] }, "tall": "ply" }]
+    },
+    {
+      "id": "back",
+      "name": "Back",
+      "mesh": "parts/back.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [
+        { "name": "Panel", "flat": { "rect": ["width", "height - ply - 150"] }, "tall": 6 },
+        {
+          "do": "cut",
+          "name": "Screw holes, corners",
+          "flat": { "circle": 3.2 },
+          "tall": 8,
+          "at": ["width / 2 - ply / 2", "height / 2 - ply / 2 - 125", -1],
+          "mirror": "xy"
+        },
+        {
+          "do": "cut",
+          "name": "Countersinks",
+          "flat": { "circle": 6.4 },
+          "tall": 1.6,
+          "top": 0.52,
+          "at": ["width / 2 - ply / 2", "height / 2 - ply / 2 - 125", 0],
+          "mirror": "xy"
+        },
+        { "do": "cut", "name": "Screw holes, halfway up", "flat": { "circle": 3.2 }, "tall": 8, "at": ["width / 2 - ply / 2", 0, -1], "mirror": "x" },
+        {
+          "do": "cut",
+          "name": "Countersinks",
+          "flat": { "circle": 6.4 },
+          "tall": 1.6,
+          "top": 0.52,
+          "at": ["width / 2 - ply / 2", 0, 0],
+          "mirror": "x"
+        },
+        {
+          "do": "cut",
+          "name": "Screw holes, bottom",
+          "flat": { "circle": 3.2 },
+          "tall": 8,
+          "at": ["width / 4", "ply + 75 - height / 2", -1],
+          "mirror": "x"
+        },
+        {
+          "do": "cut",
+          "name": "Countersinks",
+          "flat": { "circle": 6.4 },
+          "tall": 1.6,
+          "top": 0.52,
+          "at": ["width / 4", "ply + 75 - height / 2", 0],
+          "mirror": "x"
+        }
+      ]
+    },
+    {
+      "id": "drawer-front",
+      "name": "Drawer front",
+      "mesh": "parts/drawer-front.stl",
+      "color": "#2f4f94",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [
+        { "name": "Panel", "flat": { "rect": ["width - 2 * ply - 4", 127] }, "tall": "ply" },
+        { "do": "cut", "name": "Finger hole", "flat": { "circle": 64, "at": [0, 63.5] }, "tall": "ply + 2", "at": [0, 0, -1] },
+        {
+          "do": "cut",
+          "name": "Dowel holes",
+          "flat": [{ "circle": 8, "at": ["width / 2 - ply - 8", -38.5] }, { "circle": 8, "at": ["width / 2 - ply - 8", 16.5] }],
+          "tall": 13,
+          "at": [0, 0, -1],
+          "mirror": "x"
+        }
+      ]
+    },
+    {
+      "id": "drawer-side",
+      "name": "Drawer side",
+      "mesh": "parts/drawer-side.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [
+        { "name": "Panel", "flat": { "rect": ["depth - ply - 22", 95] }, "tall": 12 },
+        {
+          "do": "cut",
+          "name": "Dowel holes",
+          "on": "yz",
+          "flat": { "circle": 8, "at": [27.5, 6] },
+          "tall": 19,
+          "at": ["ply / 2 + 10 - depth / 2", 0, 0],
+          "mirror": "y"
+        },
+        {
+          "do": "cut",
+          "name": "Screw holes for the back",
+          "flat": { "circle": 4.5 },
+          "tall": 14,
+          "at": ["depth / 2 - ply / 2 - 17", 25, -1],
+          "mirror": "y"
+        },
+        {
+          "do": "cut",
+          "name": "Countersinks",
+          "flat": { "circle": 8.6 },
+          "tall": 2.4,
+          "top": 0.52,
+          "at": ["depth / 2 - ply / 2 - 17", 25, 0],
+          "mirror": "y"
+        }
+      ]
+    },
+    {
+      "id": "drawer-back",
+      "name": "Drawer back",
+      "mesh": "parts/drawer-back.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [{ "name": "Panel", "flat": { "rect": ["width - 2 * ply - 28", 95] }, "tall": 12 }]
+    },
+    {
+      "id": "drawer-bottom",
+      "name": "Drawer bottom",
+      "mesh": "parts/drawer-bottom.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [
+        { "name": "Panel", "flat": { "rect": ["width - 2 * ply - 4", "depth - ply - 22"] }, "tall": 6 },
+        {
+          "do": "cut",
+          "name": "Screw holes for the sides",
+          "flat": { "circle": 3.2 },
+          "tall": 8,
+          "at": ["width / 2 - ply - 8", "depth / 2 - ply / 2 - 51", -1],
+          "mirror": "xy"
+        },
+        {
+          "do": "cut",
+          "name": "Countersinks",
+          "flat": { "circle": 6.4 },
+          "tall": 1.6,
+          "top": 0.52,
+          "at": ["width / 2 - ply - 8", "depth / 2 - ply / 2 - 51", 0],
+          "mirror": "xy"
+        },
+        {
+          "do": "cut",
+          "name": "Screw holes for the back",
+          "flat": { "circle": 3.2 },
+          "tall": 8,
+          "at": [60, "depth / 2 - ply / 2 - 17", -1],
+          "mirror": "x"
+        },
+        {
+          "do": "cut",
+          "name": "Countersinks",
+          "flat": { "circle": 6.4 },
+          "tall": 1.6,
+          "top": 0.52,
+          "at": [60, "depth / 2 - ply / 2 - 17", 0],
+          "mirror": "x"
+        }
+      ]
+    },
+    {
+      "id": "guide",
+      "name": "Drawer guide",
+      "mesh": "parts/guide.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [{ "name": "Panel", "flat": { "rect": ["depth - ply - 8", 26] }, "tall": 12 }]
+    },
+    {
+      "id": "stop",
+      "name": "Drawer stop",
+      "mesh": "parts/stop.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [{ "name": "Panel", "flat": { "rect": ["width - 2 * ply - 24", 24] }, "tall": 12 }]
+    },
+    {
+      "id": "button",
+      "name": "Turn button",
+      "mesh": "parts/button.stl",
+      "color": "#e2c48f",
+      "material": "ply",
+      "make": "saw",
+      "recipe": [
+        { "name": "Panel", "flat": { "rect": [18, 70] }, "tall": 12 },
+        { "do": "cut", "name": "Screw hole", "flat": { "circle": 3.2 }, "tall": 14, "at": [0, 0, -1] },
+        { "do": "cut", "name": "Countersinks", "flat": { "circle": 3.2 }, "tall": 1.6, "top": 1.95, "at": [0, 0, 10.4] }
+      ]
+    },
+    {
+      "id": "leg",
+      "name": "Tapered beech leg with plate, 150 mm",
+      "mesh": "parts/leg.stl",
+      "color": "#c08a55",
+      "material": "beech",
+      "make": "buy",
+      "recipe": [
+        { "name": "Leg", "flat": { "circle": 26 }, "tall": 146, "top": 1.6 },
+        { "name": "Plate", "flat": { "rect": [60, 60], "round": 8 }, "tall": 4, "at": [0, 0, 146] }
+      ]
+    },
+    {
+      "id": "screw-40",
+      "name": "4 × 40 mm brass wood screw",
+      "mesh": "parts/screw-40.stl",
+      "color": "#c39a3c",
+      "material": "brass",
+      "make": "buy",
+      "recipe": [
+        { "name": "Head", "flat": { "circle": 8.2 }, "tall": 2.4, "top": 0.49 },
+        { "name": "Shank", "flat": { "circle": 4 }, "tall": 35 },
+        { "name": "Tip", "flat": { "circle": 4 }, "tall": 5, "top": 0.1, "at": [0, 0, 35] },
+        { "do": "cut", "name": "Cross", "flat": [{ "rect": [4.6, 1] }, { "rect": [1, 4.6] }], "tall": 1.4 }
+      ]
+    },
+    {
+      "id": "screw-20",
+      "name": "3 × 20 mm wood screw",
+      "mesh": "parts/screw-20.stl",
+      "color": "#aeb6bd",
+      "material": "steel",
+      "make": "buy",
+      "recipe": [
+        { "name": "Head", "flat": { "circle": 6 }, "tall": 1.6, "top": 0.5 },
+        { "name": "Shank", "flat": { "circle": 3 }, "tall": 17 },
+        { "name": "Tip", "flat": { "circle": 3 }, "tall": 3, "top": 0.1, "at": [0, 0, 17] }
+      ]
+    },
+    {
+      "id": "dowel",
+      "name": "8 × 30 mm beech dowel",
+      "mesh": "parts/dowel.stl",
+      "color": "#c08a55",
+      "material": "beech",
+      "make": "buy",
+      "recipe": [{ "name": "Dowel", "flat": { "circle": 8 }, "tall": 30 }]
+    },
+    {
+      "id": "wall-plate",
+      "name": "Mirror plate, 30 × 45 mm",
+      "mesh": "parts/wall-plate.stl",
+      "color": "#c39a3c",
+      "material": "brass",
+      "make": "buy",
+      "recipe": [
+        { "name": "Plate", "flat": { "rect": [30, 45], "round": 5 }, "tall": 2 },
+        { "do": "cut", "name": "Hole for the wall", "flat": { "circle": 5, "at": [0, 13.5] }, "tall": 4, "at": [0, 0, -1] },
+        { "do": "cut", "name": "Holes for the table", "flat": { "circle": 6.4 }, "tall": 2, "top": 0.5, "at": [8, -13.5, 0], "mirror": "x" }
+      ]
+    }
+  ],
+  "places": [
+    { "id": "bottom", "part": "bottom", "at": [0, -3, 150], "apart": [0, 0, -90] },
+    { "id": "side-left", "part": "side", "turn": [0, -90, 0], "at": ["ply - width / 2", -3, "(height + 150) / 2"], "apart": [-150, 0, 0] },
+    { "id": "side-right", "part": "side", "turn": [180, -90, 0], "at": ["width / 2 - ply", -3, "(height + 150) / 2"], "apart": [150, 0, 0] },
+    { "id": "bottom-screw-1", "part": "screw-40", "at": ["ply / 2 - width / 2", "90 - depth / 2", 150], "apart": [0, 0, -150] },
+    { "id": "bottom-screw-2", "part": "screw-40", "at": ["width / 2 - ply / 2", "90 - depth / 2", 150], "apart": [0, 0, -150] },
+    { "id": "bottom-screw-3", "part": "screw-40", "at": ["ply / 2 - width / 2", "depth / 2 - 96", 150], "apart": [0, 0, -150] },
+    { "id": "bottom-screw-4", "part": "screw-40", "at": ["width / 2 - ply / 2", "depth / 2 - 96", 150], "apart": [0, 0, -150] },
+    { "id": "shelf", "part": "shelf", "at": [0, -3, "height - 2 * ply - 130"], "apart": [0, 0, 0] },
+    {
+      "id": "shelf-screw-1",
+      "part": "screw-40",
+      "turn": [0, 90, 0],
+      "at": ["-width / 2", "60 - depth / 2", "height - 1.5 * ply - 130"],
+      "apart": [-220, 0, 0]
+    },
+    {
+      "id": "shelf-screw-2",
+      "part": "screw-40",
+      "turn": [0, -90, 0],
+      "at": ["width / 2", "60 - depth / 2", "height - 1.5 * ply - 130"],
+      "apart": [220, 0, 0]
+    },
+    {
+      "id": "shelf-screw-3",
+      "part": "screw-40",
+      "turn": [0, 90, 0],
+      "at": ["-width / 2", "depth / 2 - 66", "height - 1.5 * ply - 130"],
+      "apart": [-220, 0, 0]
+    },
+    {
+      "id": "shelf-screw-4",
+      "part": "screw-40",
+      "turn": [0, -90, 0],
+      "at": ["width / 2", "depth / 2 - 66", "height - 1.5 * ply - 130"],
+      "apart": [220, 0, 0]
+    },
+    { "id": "back", "part": "back", "turn": [90, 0, 0], "at": [0, "depth / 2", "(height - ply + 150) / 2"], "apart": [0, 170, 0] },
+    { "id": "back-screw-1", "part": "screw-20", "turn": [90, 0, 0], "at": ["ply / 2 - width / 2", "depth / 2", 200], "apart": [0, 220, 0] },
+    { "id": "back-screw-2", "part": "screw-20", "turn": [90, 0, 0], "at": ["width / 2 - ply / 2", "depth / 2", 200], "apart": [0, 220, 0] },
+    {
+      "id": "back-screw-3",
+      "part": "screw-20",
+      "turn": [90, 0, 0],
+      "at": ["ply / 2 - width / 2", "depth / 2", "(height - ply + 150) / 2"],
+      "apart": [0, 220, 0]
+    },
+    {
+      "id": "back-screw-4",
+      "part": "screw-20",
+      "turn": [90, 0, 0],
+      "at": ["width / 2 - ply / 2", "depth / 2", "(height - ply + 150) / 2"],
+      "apart": [0, 220, 0]
+    },
+    {
+      "id": "back-screw-5",
+      "part": "screw-20",
+      "turn": [90, 0, 0],
+      "at": ["ply / 2 - width / 2", "depth / 2", "height - ply - 50"],
+      "apart": [0, 220, 0]
+    },
+    {
+      "id": "back-screw-6",
+      "part": "screw-20",
+      "turn": [90, 0, 0],
+      "at": ["width / 2 - ply / 2", "depth / 2", "height - ply - 50"],
+      "apart": [0, 220, 0]
+    },
+    { "id": "back-screw-7", "part": "screw-20", "turn": [90, 0, 0], "at": ["-width / 4", "depth / 2", "150 + ply / 2"], "apart": [0, 220, 0] },
+    { "id": "back-screw-8", "part": "screw-20", "turn": [90, 0, 0], "at": ["width / 4", "depth / 2", "150 + ply / 2"], "apart": [0, 220, 0] },
+    { "id": "leg-1", "part": "leg", "at": ["36 - width / 2", "36 - depth / 2", 0], "apart": [0, 0, -210] },
+    { "id": "leg-2", "part": "leg", "at": ["width / 2 - 36", "36 - depth / 2", 0], "apart": [0, 0, -210] },
+    { "id": "leg-3", "part": "leg", "at": ["36 - width / 2", "depth / 2 - 36", 0], "apart": [0, 0, -210] },
+    { "id": "leg-4", "part": "leg", "at": ["width / 2 - 36", "depth / 2 - 36", 0], "apart": [0, 0, -210] },
+    { "id": "drawer-bottom", "part": "drawer-bottom", "at": [0, "ply / 2 - 11", "height - ply - 130"], "apart": [0, -300, -70] },
+    {
+      "id": "drawer-side-left",
+      "part": "drawer-side",
+      "turn": [90, 0, 90],
+      "at": ["ply + 2 - width / 2", "ply / 2 - 11", "height - ply - 76.5"],
+      "apart": [-60, -300, 0]
+    },
+    {
+      "id": "drawer-side-right",
+      "part": "drawer-side",
+      "turn": [-90, 0, 90],
+      "at": ["width / 2 - ply - 2", "ply / 2 - 11", "height - ply - 76.5"],
+      "apart": [60, -300, 0]
+    },
+    { "id": "drawer-back", "part": "drawer-back", "turn": [90, 0, 0], "at": [0, "depth / 2 - 22", "height - ply - 76.5"], "apart": [0, -300, 0] },
+    { "id": "drawer-front", "part": "drawer-front", "turn": [90, 0, 0], "at": [0, "ply - depth / 2", "height - ply - 65.5"], "apart": [0, -400, 0] },
+    {
+      "id": "drawer-dowel-1",
+      "part": "dowel",
+      "turn": [-90, 0, 0],
+      "at": ["ply + 8 - width / 2", "ply - 12 - depth / 2", "height - ply - 104"],
+      "apart": [0, -355, 0]
+    },
+    {
+      "id": "drawer-dowel-2",
+      "part": "dowel",
+      "turn": [-90, 0, 0],
+      "at": ["width / 2 - ply - 8", "ply - 12 - depth / 2", "height - ply - 104"],
+      "apart": [0, -355, 0]
+    },
+    {
+      "id": "drawer-dowel-3",
+      "part": "dowel",
+      "turn": [-90, 0, 0],
+      "at": ["ply + 8 - width / 2", "ply - 12 - depth / 2", "height - ply - 49"],
+      "apart": [0, -355, 0]
+    },
+    {
+      "id": "drawer-dowel-4",
+      "part": "dowel",
+      "turn": [-90, 0, 0],
+      "at": ["width / 2 - ply - 8", "ply - 12 - depth / 2", "height - ply - 49"],
+      "apart": [0, -355, 0]
+    },
+    {
+      "id": "drawer-screw-1",
+      "part": "screw-40",
+      "turn": [0, 90, 0],
+      "at": ["ply + 2 - width / 2", "depth / 2 - 28", "height - ply - 101.5"],
+      "apart": [-120, -300, 0]
+    },
+    {
+      "id": "drawer-screw-2",
+      "part": "screw-40",
+      "turn": [0, -90, 0],
+      "at": ["width / 2 - ply - 2", "depth / 2 - 28", "height - ply - 101.5"],
+      "apart": [120, -300, 0]
+    },
+    {
+      "id": "drawer-screw-3",
+      "part": "screw-40",
+      "turn": [0, 90, 0],
+      "at": ["ply + 2 - width / 2", "depth / 2 - 28", "height - ply - 51.5"],
+      "apart": [-120, -300, 0]
+    },
+    {
+      "id": "drawer-screw-4",
+      "part": "screw-40",
+      "turn": [0, -90, 0],
+      "at": ["width / 2 - ply - 2", "depth / 2 - 28", "height - ply - 51.5"],
+      "apart": [120, -300, 0]
+    },
+    {
+      "id": "drawer-bottom-screw-1",
+      "part": "screw-20",
+      "at": ["ply + 8 - width / 2", "ply + 40 - depth / 2", "height - ply - 130"],
+      "apart": [0, -300, -110]
+    },
+    {
+      "id": "drawer-bottom-screw-2",
+      "part": "screw-20",
+      "at": ["width / 2 - ply - 8", "ply + 40 - depth / 2", "height - ply - 130"],
+      "apart": [0, -300, -110]
+    },
+    {
+      "id": "drawer-bottom-screw-3",
+      "part": "screw-20",
+      "at": ["ply + 8 - width / 2", "depth / 2 - 62", "height - ply - 130"],
+      "apart": [0, -300, -110]
+    },
+    {
+      "id": "drawer-bottom-screw-4",
+      "part": "screw-20",
+      "at": ["width / 2 - ply - 8", "depth / 2 - 62", "height - ply - 130"],
+      "apart": [0, -300, -110]
+    },
+    { "id": "drawer-bottom-screw-5", "part": "screw-20", "at": [-60, "depth / 2 - 28", "height - ply - 130"], "apart": [0, -300, -110] },
+    { "id": "drawer-bottom-screw-6", "part": "screw-20", "at": [60, "depth / 2 - 28", "height - ply - 130"], "apart": [0, -300, -110] },
+    { "id": "button", "part": "button", "turn": [90, 0, 0], "at": [0, "depth / 2 - 34", "height - ply - 49"], "apart": [0, -340, 0] },
+    { "id": "button-screw", "part": "screw-20", "turn": [-90, 0, 0], "at": [0, "depth / 2 - 46", "height - ply - 49"], "apart": [0, -375, 0] },
+    { "id": "top", "part": "top", "at": [0, 0, "height - ply"], "apart": [0, 0, 170] },
+    { "id": "top-dowel-1", "part": "dowel", "at": ["ply / 2 - width / 2", "50 - depth / 2", "height - ply - 18"], "apart": [0, 0, 110] },
+    { "id": "top-dowel-2", "part": "dowel", "at": ["width / 2 - ply / 2", "50 - depth / 2", "height - ply - 18"], "apart": [0, 0, 110] },
+    { "id": "top-dowel-3", "part": "dowel", "at": ["ply / 2 - width / 2", -3, "height - ply - 18"], "apart": [0, 0, 110] },
+    { "id": "top-dowel-4", "part": "dowel", "at": ["width / 2 - ply / 2", -3, "height - ply - 18"], "apart": [0, 0, 110] },
+    { "id": "top-dowel-5", "part": "dowel", "at": ["ply / 2 - width / 2", "depth / 2 - 56", "height - ply - 18"], "apart": [0, 0, 110] },
+    { "id": "top-dowel-6", "part": "dowel", "at": ["width / 2 - ply / 2", "depth / 2 - 56", "height - ply - 18"], "apart": [0, 0, 110] },
+    { "id": "guide-left", "part": "guide", "turn": [90, 0, 90], "at": ["ply - width / 2", "ply / 2 - 2", "height - ply - 13"], "apart": [0, 0, 110] },
+    {
+      "id": "guide-right",
+      "part": "guide",
+      "turn": [90, 0, 90],
+      "at": ["width / 2 - ply - 12", "ply / 2 - 2", "height - ply - 13"],
+      "apart": [0, 0, 110]
+    },
+    { "id": "stop", "part": "stop", "turn": [90, 0, 0], "at": [0, "depth / 2 - 246", "height - ply - 12"], "apart": [0, 0, 110] },
+    { "id": "wall-plate", "part": "wall-plate", "turn": [90, 0, 0], "at": [0, "depth / 2 + 2", "height + 4.5"], "apart": [0, 90, 170] },
+    { "id": "wall-screw-1", "part": "screw-20", "turn": [90, 0, 0], "at": [-8, "depth / 2 + 2", "height - 9"], "apart": [0, 130, 170] },
+    { "id": "wall-screw-2", "part": "screw-20", "turn": [90, 0, 0], "at": [8, "depth / 2 + 2", "height - 9"], "apart": [0, 130, 170] }
+  ],
+  "joints": [
+    {
+      "id": "drawer",
+      "label": "Drawer",
+      "kind": "slide",
+      "axis": [0, -1, 0],
+      "moves": [
+        "drawer-bottom",
+        "drawer-side-left",
+        "drawer-side-right",
+        "drawer-back",
+        "drawer-front",
+        "drawer-dowel-1",
+        "drawer-dowel-2",
+        "drawer-dowel-3",
+        "drawer-dowel-4",
+        "drawer-screw-1",
+        "drawer-screw-2",
+        "drawer-screw-3",
+        "drawer-screw-4",
+        "drawer-bottom-screw-1",
+        "drawer-bottom-screw-2",
+        "drawer-bottom-screw-3",
+        "drawer-bottom-screw-4",
+        "drawer-bottom-screw-5",
+        "drawer-bottom-screw-6",
+        "button",
+        "button-screw"
+      ],
+      "min": 0,
+      "max": 200,
+      "value": 120
+    }
+  ],
+  "tests": [
+    {
+      "id": "sit",
+      "title": "Someone sits on the top",
+      "part": "top",
+      "hold": [
+        { "label": "Left side", "at": ["ply / 2 - width / 2", 0, 0], "reach": [2, "depth / 2", 0.5] },
+        { "label": "Right side", "at": ["width / 2 - ply / 2", 0, 0], "reach": [2, "depth / 2", 0.5], "only": "z" }
+      ],
+      "push": [{ "label": "100 kg", "at": [0, 0, "ply"], "reach": [120, 120, 0.5], "force": [0, 0, -1000] }],
+      "figures": [
+        { "of": "safety", "label": "Safety factor", "value": 8.7, "atLeast": 3 },
+        { "of": "peak", "label": "Peak stress", "value": 3.5, "unit": "MPa", "atMost": 30 },
+        { "of": "moves", "label": "Bend in the middle", "value": 1.1, "unit": "mm", "atMost": 3 }
+      ],
+      "note": "The top rests on the sides, free to tilt and to spread. Dowels and glue make the real one stiffer. Sides and legs aren't in this test.",
+      "by": "Open Relics model-stress, finite elements",
+      "on": "2026-12-25",
+      "field": { "mesh": "tests/sit.stl", "values": "tests/sit.f32", "unit": "MPa", "max": 3.5 },
+      "with": { "width": 450, "depth": 380, "height": 550, "ply": 18 }
+    },
+    {
+      "id": "books",
+      "title": "Books in the drawer",
+      "part": "drawer-bottom",
+      "hold": [
+        { "label": "Left side", "at": ["ply + 8 - width / 2", 0, 6], "reach": [1.5, "depth / 2", 0.5] },
+        { "label": "Right side", "at": ["width / 2 - ply - 8", 0, 6], "reach": [1.5, "depth / 2", 0.5], "only": "z" }
+      ],
+      "push": [{ "label": "10 kg", "at": [0, 0, 6], "reach": ["width / 2 - ply - 20", "depth / 2 - ply / 2 - 30", 0.5], "force": [0, 0, -100] }],
+      "figures": [
+        { "of": "safety", "label": "Safety factor", "value": 7.9, "atLeast": 3 },
+        { "of": "peak", "label": "Peak stress", "value": 3.8, "unit": "MPa", "atMost": 30 },
+        { "of": "moves", "label": "Sag in the middle", "value": 2, "unit": "mm", "atMost": 4 }
+      ],
+      "note": "The drawer pulled out, with nothing under the bottom panel. Counts the two sides and not the front and the back, which make the real one stiffer.",
+      "by": "Open Relics model-stress, finite elements",
+      "on": "2026-12-25",
+      "field": { "mesh": "tests/books.stl", "values": "tests/books.f32", "unit": "MPa", "max": 3.8 },
+      "with": { "width": 450, "depth": 380, "height": 550, "ply": 18 }
+    }
+  ],
+  "tabs": [{ "id": "tip", "title": "Try", "file": "tabs/tip.html" }],
+  "build": {
+    "tools": ["Saw with a guide", "Drill with 3.2, 4.5 and 8 mm bits", "Countersink", "Screwdriver", "Dowel centers", "Clamps", "Wood glue", "Sandpaper"],
+    "steps": [
+      {
+        "title": "Cut the panels",
+        "text": "For 450 × 380 × 550 mm: 0.82 m² of 18 mm birch plywood, 0.13 m² of 12 mm, 0.31 m² of 6 mm. Sand the edges.",
+        "parts": ["top", "side", "bottom", "shelf", "back", "drawer-front", "drawer-side", "drawer-back", "drawer-bottom", "guide", "stop", "button"]
+      },
+      {
+        "title": "Drill the holes",
+        "text": "Dowels: 8 mm, 12 mm deep in the top and the drawer front, 18 mm deep in the edges that meet them. Screws: 4.5 mm and 3.2 mm, right through, countersunk.",
+        "parts": ["top", "side", "bottom", "back", "drawer-front", "drawer-side", "drawer-bottom", "button"]
+      },
+      {
+        "title": "Screw the bottom to the sides",
+        "text": "Glue the edges, then four brass screws from below.",
+        "places": ["bottom", "side-left", "side-right", "bottom-screw-1", "bottom-screw-2", "bottom-screw-3", "bottom-screw-4"]
+      },
+      {
+        "title": "Screw in the shelf",
+        "text": "The shelf's upper face is 130 mm under the upper edge of the sides.",
+        "places": ["shelf", "shelf-screw-1", "shelf-screw-2", "shelf-screw-3", "shelf-screw-4"]
+      },
+      {
+        "title": "Screw on the back",
+        "text": "First make the frame square: both diagonals the same length.",
+        "places": ["back", "back-screw-1", "back-screw-2", "back-screw-3", "back-screw-4", "back-screw-5", "back-screw-6", "back-screw-7", "back-screw-8"]
+      },
+      {
+        "title": "Screw on the legs",
+        "text": "One in each corner of the bottom, with the screws that come with the plates.",
+        "places": ["leg-1", "leg-2", "leg-3", "leg-4"]
+      },
+      {
+        "title": "Put the drawer together",
+        "text": "Dowels and glue at the front, brass screws at the back, small screws from below. Leave the button loose enough to turn by hand, then set the drawer on the shelf.",
+        "places": [
+          "drawer-bottom",
+          "drawer-side-left",
+          "drawer-side-right",
+          "drawer-back",
+          "drawer-front",
+          "drawer-dowel-1",
+          "drawer-dowel-2",
+          "drawer-dowel-3",
+          "drawer-dowel-4",
+          "drawer-screw-1",
+          "drawer-screw-2",
+          "drawer-screw-3",
+          "drawer-screw-4",
+          "drawer-bottom-screw-1",
+          "drawer-bottom-screw-2",
+          "drawer-bottom-screw-3",
+          "drawer-bottom-screw-4",
+          "drawer-bottom-screw-5",
+          "drawer-bottom-screw-6",
+          "button",
+          "button-screw"
+        ]
+      },
+      {
+        "title": "Put on the top",
+        "text": "Glue the guides and the stop under the top, then the top onto the dowels. Load the top with books until the glue is dry.",
+        "places": ["top", "top-dowel-1", "top-dowel-2", "top-dowel-3", "top-dowel-4", "top-dowel-5", "top-dowel-6", "guide-left", "guide-right", "stop"]
+      },
+      {
+        "title": "Screw the table to the wall",
+        "text": "With a plug and a screw that suit your wall. Someone leaning on the open drawer can tip a table that stands free.",
+        "places": ["wall-plate", "wall-screw-1", "wall-screw-2"]
+      }
+    ]
+  }
+}

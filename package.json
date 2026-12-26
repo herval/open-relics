@@ -11,12 +11,15 @@
     "build": "npm run build --workspace @open-relics/react",
     "demo": "npm run demo --workspace @open-relics/react",
     "validate": "node scripts/validate.mjs",
-    "test": "node --test scripts/validate.test.mjs && npm test --workspace @open-relics/react",
+    "test": "node --test scripts/validate.test.mjs scripts/model.test.mjs scripts/model-scene.test.mjs && npm test --workspace @open-relics/react",
     "test:package": "node packages/react/test/package.mjs",
     "release:check": "npm test && npm run validate && npm run test:browser --workspace @open-relics/react && npm run test:package"
   },
   "devDependencies": {
-    "ajv": "^8.17.1"
+    "ajv": "^8.17.1",
+    "esbuild": "^0.28.2",
+    "manifold-3d": "4.0.0",
+    "three": "0.188.0"
   },
   "engines": {
     "node": ">=18"

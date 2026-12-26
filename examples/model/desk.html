@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>The phone stand on a desk</title>
+<style>html,body{margin:0;height:100%;background:#d9d4ca}canvas{display:block}</style>
+<!-- What scene.glb was made from: a three.js page that loads the model's own parts. scripts/model-import.mjs opens it and takes the scene out. -->
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/" } }</script>
+<script type="module">
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { mergeGeometries, mergeVertices, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+
+/* ---------- pictures, painted here ---------- */
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const noise = (x, y, w, h) => { const X = Math.floor(x), Y = Math.floor(y), fx = x - X, fy = y - Y, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), at = (a, b) => hash(((a % w) + w) % w, ((b % h) + h) % h); return (at(X, Y) * (1 - u) + at(X + 1, Y) * u) * (1 - v) + (at(X, Y + 1) * (1 - u) + at(X + 1, Y + 1) * u) * v; };
+const cloud = (x, y, w, h, n = 4) => { let s = 0, a = 0.5, k = 1; for (let i = 0; i < n; i++) { s += a * noise(x * k, y * k, w * k, h * k); a /= 2; k *= 2; } return s; };
+const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const paint = (w, h, of) => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = c.getContext("2d"), d = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.data.set([...of(x / w, y / h), 255], (y * w + x) * 4); g.putImageData(d, 0, 0); return c; };
+const picture = (canvas, { color = false, size } = {}) => { const t = new T.CanvasTexture(canvas); t.userData.mimeType = "image/webp"; if (color) t.colorSpace = T.SRGBColorSpace; if (size) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1 / size[0], 1 / size[1]); } return t; };
+const grain = (u, v) => { const y = v * 5 + cloud(u * 2, v * 4, 2, 4) * 2.4, ring = 0.5 + 0.5 * Math.sin(y * Math.PI * 4); return [ring * ring, cloud(u * 7, v * 170, 7, 170, 2)]; };
+const wood = paint(1024, 512, (u, v) => { const [r, p] = grain(u, v); return mix(mix(hex("#b08a62"), hex("#8a6442"), r * 0.3 + cloud(u * 3, v * 3, 3, 3) * 0.3), hex("#5a3a22"), Math.max(0, p - 0.44) * 1.2); });
+// The lines a printer leaves, 0.2 mm apart, ten to a picture.
+const layers = paint(4, 80, (u, v) => { const y = Math.cos(v * 20 * Math.PI) * 0.42, l = Math.hypot(y, 1); return [127.5, (y / l) * 127.5 + 127.5, (1 / l) * 127.5 + 127.5]; });
+const clock = document.createElement("canvas"); { Object.assign(clock, { width: 512, height: 1066 }); const g = clock.getContext("2d"), sky = g.createLinearGradient(0, 0, 0, 1066); sky.addColorStop(0, "#0d1b2e"); sky.addColorStop(0.6, "#1f4a5a"); sky.addColorStop(1, "#e08a4e"); g.fillStyle = sky; g.fillRect(0, 0, 512, 1066); g.textAlign = "center"; g.fillStyle = "#fff"; g.font = "600 168px -apple-system, Helvetica, Arial, sans-serif"; g.fillText("9:41", 256, 330); g.font = "500 38px -apple-system, Helvetica, Arial, sans-serif"; g.fillText("Tuesday 12 May", 256, 168); }
+
+/* ---------- materials ---------- */
+const M = {}, mat = (name, o, physical) => (M[name] = Object.assign(new (physical ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(o), { name }));
+const lines = picture(layers, { size: [0.002, 0.002] });
+mat("PETG petrol", { color: "#2c6e75", roughness: 0.38, normalMap: lines, normalScale: new T.Vector2(0.5, 0.5) });
+mat("PETG orange", { color: "#ff7438", roughness: 0.38, normalMap: lines, normalScale: new T.Vector2(0.5, 0.5) });
+mat("Steel", { color: "#b9bec4", metalness: 1, roughness: 0.3 });
+mat("Brass", { color: "#d3a63f", metalness: 1, roughness: 0.32 });
+mat("Rubber", { color: "#1d2023", roughness: 0.95 });
+mat("Desk", { map: picture(wood, { color: true, size: [0.7, 0.35] }), roughness: 0.45 });
+mat("Wall", { color: "#d3cdc1", roughness: 0.95 });
+mat("Phone", { color: "#23262b", metalness: 0.9, roughness: 0.35 });
+mat("Glass", { color: "#050607", roughness: 0.06, map: picture(clock, { color: true }), emissive: "#ffffff", emissiveMap: picture(clock, { color: true }), emissiveIntensity: 1 });
+mat("Mug", { color: "#e8e2d6", roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.1 }, true);
+mat("Coffee", { color: "#2a1509", roughness: 0.15 });
+mat("Cable", { color: "#eceae6", roughness: 0.6 });
+
+/* ---------- things ---------- */
+const scene = new T.Scene(); scene.name = "On a desk";
+const put = (name, geo, m, at = [0, 0, 0], to = scene) => { const o = new T.Mesh(mergeVertices(geo, 1e-6), M[m]); o.name = name; o.position.set(...at); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
+// The model's millimetres, z up, become metres, y up.
+const model = await (await fetch("model.json")).json(), values = Object.fromEntries(model.params.map((p) => [p.id, p.value]));
+const number = (v) => (typeof v === "number" ? v : new Function(...Object.keys(values), `return ${v}`)(...Object.values(values)));
+const stand = new T.Group(); stand.name = "Phone stand"; stand.scale.setScalar(0.001); stand.rotation.set(-Math.PI / 2, 0, 0); scene.add(stand);
+const wears = { base: "PETG petrol", arm: "PETG orange", bolt: "Steel", nut: "Brass", foot: "Rubber" }, geo = {};
+for (const p of model.parts) {
+  const g = toCreasedNormals((await new STLLoader().loadAsync(p.mesh)), 0.6), at = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(at.count * 2);
+  for (let i = 0; i < at.count; i++) { const flat = Math.abs(n.getZ(i)) > 0.7; uv.set([at.getX(i) / 1000 + at.getY(i) / 1000, flat ? 0 : at.getZ(i) / 1000], i * 2); }
+  g.setAttribute("uv", new T.BufferAttribute(uv, 2)); geo[p.id] = g;
+}
+const arm = new T.Group(); arm.name = "Arm that leans";
+const lean = model.joints[0], a = lean.at.map(number); arm.position.set(...a); arm.rotation.x = (lean.value * Math.PI) / 180; stand.add(arm);
+for (const p of model.places) { const at = p.at.map(number), on = lean.moves.includes(p.id); put(model.parts.find((x) => x.id === p.part).name, geo[p.part], wears[p.part], on ? at.map((x, i) => x - a[i]) : at, on ? arm : stand); }
+// A phone, 71 by 147 by 8 mm, on the arm's ledge.
+const phone = new T.Group(); phone.name = "Phone"; phone.position.set(0, 26 + 73.5, -1 + 4.1); arm.add(phone);
+put("Phone body", new RoundedBoxGeometry(71, 147, 8, 6, 3.9), "Phone", [0, 0, 0], phone);
+const face = new T.Shape(), [fw, fh, fr] = [33.6, 71.6, 9]; face.moveTo(-fw + fr, -fh); face.lineTo(fw - fr, -fh); face.absarc(fw - fr, -fh + fr, fr, -Math.PI / 2, 0); face.lineTo(fw, fh - fr); face.absarc(fw - fr, fh - fr, fr, 0, Math.PI / 2); face.lineTo(-fw + fr, fh); face.absarc(-fw + fr, fh - fr, fr, Math.PI / 2, Math.PI); face.lineTo(-fw, -fh + fr); face.absarc(-fw + fr, -fh + fr, fr, Math.PI, Math.PI * 1.5);
+const glass = new T.ShapeGeometry(face, 12); { const p = glass.attributes.position, uv = glass.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (2 * fw) + 0.5, p.getY(i) / (2 * fh) + 0.5); }
+put("Phone screen", glass, "Glass", [0, 0, 4.06], phone);
+
+const top = new RoundedBoxGeometry(1.5, 0.03, 0.7, 3, 0.005).translate(0, -0.015, 0); { const p = top.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) uv.set([p.getX(i), p.getZ(i) + p.getY(i)], i * 2); top.setAttribute("uv", new T.BufferAttribute(uv, 2)); }
+put("Desk", top, "Desk", [0, 0, -0.02]);
+put("Wall", new T.PlaneGeometry(4, 2.6), "Wall", [0, 0.6, -0.4]);
+const turned = (points) => new T.LatheGeometry(points.map((p) => new T.Vector2(...p)), 64), mug = new T.Group(); mug.name = "Mug"; mug.position.set(0.17, 0, -0.1); mug.rotation.y = -0.7; scene.add(mug);
+put("Mug body", mergeGeometries([turned([[0, 0], [0.033, 0], [0.037, 0.003], [0.041, 0.02], [0.0415, 0.088], [0.0405, 0.0895], [0.0385, 0.088], [0.038, 0.02], [0.034, 0.006], [0, 0.006]]), new T.TorusGeometry(0.024, 0.0048, 16, 40, Math.PI * 1.1).rotateZ(-Math.PI * 0.55).translate(0.043, 0.046, 0)].map((g) => g.toNonIndexed())), "Mug", [0, 0, 0], mug);
+put("Coffee", new T.CircleGeometry(0.0384, 48).rotateX(-Math.PI / 2), "Coffee", [0, 0.074, 0], mug);
+put("Cable", new T.TubeGeometry(new T.CatmullRomCurve3([[0, 0.031, 0.013], [0, 0.028, 0.035], [0.02, 0.016, 0.06], [0.075, 0.0025, 0.055], [0.12, 0.0022, 0.0], [0.09, 0.0022, -0.1], [0.12, 0.0022, -0.36]].map((p) => new T.Vector3(...p))), 120, 0.0021, 12), "Cable");
+
+/* ---------- light, camera, movement ---------- */
+const sun = new T.DirectionalLight("#ffeed8", 5); sun.name = "Sun"; sun.position.set(-1.6, 1.5, 1.1); sun.castShadow = true; scene.add(sun);
+scene.add(new T.HemisphereLight("#dfe8f2", "#a08a70", 2.2)); scene.background = new T.Color("#d9d4ca");
+const q = (deg) => new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), (deg * Math.PI) / 180).toArray();
+scene.animations = [new T.AnimationClip("Lean", 1.6, [new T.QuaternionKeyframeTrack("Arm that leans.quaternion".replaceAll(" ", "_"), [0, 0.5, 1.1, 1.6], [65, 56, 46, 44].flatMap(q))])]; arm.name = "Arm_that_leans";
+const renderer = new T.WebGLRenderer({ antialias: true }); renderer.toneMapping = T.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
+const camera = new T.PerspectiveCamera(28, innerWidth / innerHeight, 0.01, 20); camera.position.set(-0.32, 0.26, 0.62); camera.lookAt(0.02, 0.08, 0);
+renderer.render(scene, camera);
+</script>
