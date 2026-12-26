@@ -378,7 +378,7 @@ function validate(dir, kept) {
     for (const x of f.needed) if (!NEEDS.includes(x)) problems.push(`${s.file} needs ${x}, which a reader may not have: export it without, or with a fallback`);
     for (const x of f.used) if (!NEEDS.includes(x)) kept.push(`${s.file}: ${x}, with the file's own fallback in its place`);
     f.pictures.forEach((p, i) => { if (!p.uri) picture(`${s.file}'s picture ${p.name || i}`, p.broken || /radiance/.test(p.type) ? null : p); });
-    if (f.triangles > 1_000_000) problems.push(`${s.file} draws ${Math.round(f.triangles)} triangles: 1,000,000 at most`);
+    if (f.triangles > 5_000_000) problems.push(`${s.file} draws ${Math.round(f.triangles)} triangles: 5,000,000 at most`);
     // A name the scene uses is one of the file's, and only one thing's.
     const named = (name, among, what) => { const n = among.filter((x) => x === name).length; if (!n) say(`${what} ${name}, which ${s.file} doesn't have`); else if (n > 1) say(`${what} ${name}, which ${n} things in ${s.file} are called`); };
     for (const x of s.lights || []) if (x.node) named(x.node, f.lights.map((l) => l.name), `the light ${x.id} is the light`);

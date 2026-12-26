@@ -155,6 +155,7 @@
         "environment": { "$ref": "#/$defs/environment" },
         "background": { "$ref": "#/$defs/background" },
         "exposure": { "$ref": "#/$defs/exposure" },
+        "contrast": { "$ref": "#/$defs/contrast" },
         "tone": { "$ref": "#/$defs/tone" },
         "fog": { "$ref": "#/$defs/fog" },
         "bloom": { "$ref": "#/$defs/bloom" },
@@ -187,6 +188,7 @@
               "environment": { "$ref": "#/$defs/environment" },
               "background": { "$ref": "#/$defs/background" },
               "exposure": { "$ref": "#/$defs/exposure" },
+              "contrast": { "$ref": "#/$defs/contrast" },
               "tone": { "$ref": "#/$defs/tone" },
               "fog": { "$ref": "#/$defs/fog" },
               "bloom": { "$ref": "#/$defs/bloom" }
@@ -219,16 +221,16 @@
             "properties": {
               "id": { "$ref": "#/$defs/id" },
               "title": { "$ref": "#/$defs/label" },
-              "camera": { "description": "The name of a node of the file with a camera.", "$ref": "#/$defs/name" },
+              "camera": { "description": "The name of a node of the file with a camera. All of what that camera frames is in the window. Where a clip moves it, the view goes along until someone turns the view.", "$ref": "#/$defs/name" },
               "from": { "$ref": "#/$defs/metres" },
               "to": { "description": "The point in the middle of the view, which the view turns round.", "$ref": "#/$defs/metres" },
               "fov": {
-                "description": "The angle seen across the window's shorter side. Left out, the camera's own, or 40.",
+                "description": "The angle seen across the window's shorter side. Left out, what the camera frames, or 40.",
                 "type": "number",
                 "minimum": 1,
                 "maximum": 120
               },
-              "focus": { "description": "The distance that's sharp, in metres. Left out, everything is.", "type": "number", "exclusiveMinimum": 0 },
+              "focus": { "description": "The distance that's sharp, in metres, and how far off a camera's view turns. Left out, or without an aperture, everything is sharp.", "type": "number", "exclusiveMinimum": 0 },
               "aperture": {
                 "description": "How wide the lens is open, in metres: the wider, the softer what's out of focus. 50 mm at f/2.8 is 0.018.",
                 "type": "number",
@@ -237,7 +239,7 @@
               },
               "look": { "description": "The look this view goes with.", "$ref": "#/$defs/id" },
               "at": {
-                "description": "The second of each clip this view goes with, by the clip's name.",
+                "description": "The second of each clip this view goes with, by the clip's name. Views from cameras of one clip, each at a second of its own, are the shots of a film: a reader cuts from one to the next as the clip plays.",
                 "type": "object",
                 "maxProperties": 50,
                 "additionalProperties": { "$ref": "#/$defs/positive" }
@@ -620,6 +622,13 @@
       "minimum": -30,
       "maximum": 30,
       "default": 0
+    },
+    "contrast": {
+      "description": "How far light is from middle grey (0.18), counted in stops and times this, after exposure and before tone. Blender's AgX look Medium High Contrast is 1.2.",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2,
+      "default": 1
     },
     "tone": {
       "description": "How bright light becomes screen colors. neutral is Khronos PBR Neutral, which keeps a material's color. agx is Blender's. aces is film's. none cuts off what's too bright.",

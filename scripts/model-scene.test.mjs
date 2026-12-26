@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { bundle } from "./model-build.mjs";
+import { keysOf, staged } from "./model-import-clips.mjs";
 import { bright, importScene, writeHdr } from "./model-import-scene.mjs";
 import { factsOf, once, pictureOf, readGlb, viewOf, writeGlb } from "./model-viewer/glb.js";
 
@@ -35,7 +36,7 @@ for (const [what, edit, why] of [
   ["a .glb cut short", (s, d) => writeFileSync(join(d, "scene.glb"), readFileSync(join(d, "scene.glb")).subarray(0, 90000)), /ends early/],
   ["a .glb with its pictures beside it", (s, d, glb) => glb((j) => (j.images[0] = { uri: "https://example.com/oak.png" })), /loads https:\/\/example\.com\/oak\.png/],
   ["an extension not every reader has", (s, d, glb) => glb((j) => (j.extensionsRequired = ["KHR_draco_mesh_compression"])), /needs KHR_draco_mesh_compression/],
-  ["too many triangles", (s, d, glb) => glb((j) => (j.accessors[j.meshes[0].primitives[0].indices].count = 9e6)), /draws \d+ triangles: 1,000,000 at most/],
+  ["too many triangles", (s, d, glb) => glb((j) => (j.accessors[j.meshes[0].primitives[0].indices].count = 9e7)), /draws \d+ triangles: 5,000,000 at most/],
   ["a picture inside that's no picture", (s, d, glb) => glb((j) => (j.bufferViews[j.images[0].bufferView].byteOffset += 1)), /picture .* isn't a PNG/],
   ["a material the file doesn't have", (s) => (s.materials = { Teak: { color: "#885522" } }), /the scene changes the material Teak, which scene\.glb doesn't have/],
   ["a texture that isn't there", (s, d) => rmSync(join(d, "textures/walnut.webp")), /names textures\/walnut\.webp/],
@@ -115,6 +116,119 @@ test("lights Blender wrote in lumens are as bright as Blender shows them", async
     const { facts } = await importScene(join(tmp, `lamp-${I}`), from);
     assert.ok(Math.abs(facts.lights[0].intensity - is) < 0.01, `${facts.lights[0].intensity}`);
   }
+});
+
+/** A .glb of nodes and clips, its numbers one after another. */
+const moving = (nodes, clips, more = {}) => {
+  const parts = [], accessors = [], bufferViews = []; let at = 0;
+  const put = (list, type) => { const b = new Uint8Array(new Float32Array(list).buffer), d = { SCALAR: 1, VEC3: 3, VEC4: 4 }[type]; accessors.push({ bufferView: bufferViews.length, componentType: 5126, count: list.length / d, type, ...(type === "SCALAR" ? { min: [Math.min(...list)], max: [Math.max(...list)] } : {}) }); bufferViews.push({ buffer: 0, byteOffset: at, byteLength: b.length }); parts.push(b); at += b.length; return accessors.length - 1; };
+  const animations = clips.map(([name, ...tracks]) => ({ name, samplers: tracks.map((t) => ({ input: put(t.times, "SCALAR"), output: put(t.values, t.path === "rotation" ? "VEC4" : "VEC3"), interpolation: "LINEAR" })), channels: tracks.map((t, i) => ({ sampler: i, target: { node: t.node, path: t.path } })) }));
+  return { json: { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], meshes: [{ primitives: [{ attributes: { POSITION: put([0, 0, 0, 1, 0, 0, 0, 1, 0], "VEC3") } }] }], nodes, animations, accessors, bufferViews, buffers: [{ byteLength: at }], ...more }, bin: Uint8Array.from(Buffer.concat(parts)) };
+};
+const numbers = ({ json, bin }, i) => { const a = json.accessors[i], v = json.bufferViews[a.bufferView], n = a.count * { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type], from = (v.byteOffset || 0) + (a.byteOffset || 0); return [...new Float32Array(Uint8Array.from(bin.subarray(from, from + n * 4)).buffer)].map((x) => +x.toFixed(4)); };
+const track = (glb, node, path) => { const a = glb.json.animations[0], c = a.channels.find((x) => glb.json.nodes[x.target.node].name === node && x.target.path === path), s = c && a.samplers[c.sampler]; return s && { times: numbers(glb, s.input), values: numbers(glb, s.output), how: s.interpolation }; };
+
+test("a clip keeps the keys that say something, and no other", () => {
+  const times = [...Array(61).keys()].map((i) => i / 30), up = times.map((t) => (t < 1 ? t : 2 - t));
+  assert.deepEqual(keysOf(times, up, 1, false, 1e-6).map((i) => times[i]), [0, 1, 2]);
+  assert.deepEqual(keysOf(times, times.map(() => 3), 1, false, 1e-6), [0]);
+  const turn = times.flatMap((t) => [0, Math.sin(t / 2), 0, Math.cos(t / 2)]);
+  assert.deepEqual(keysOf(times, turn, 4, true, 1e-4), [0, 60]);
+  assert.deepEqual(keysOf(times, turn.map((x, i) => (i >= 120 ? -x : x)), 4, true, 1e-4), [0, 60], "the same turn, said the other way round");
+});
+
+test("what comes and goes in a film is on stage in its own seconds", () => {
+  const times = [1, 1.5, 2, 3], glb = moving([{ name: "Room", children: [1, 2] }, { name: "Box", mesh: 0, scale: [2, 2, 2] }, { name: "Ball", mesh: 0 }], [["Scene", { node: 2, path: "translation", times, values: times.flatMap((t) => [t - 1, 0, 0]) }]]);
+  const out = staged(glb, { shown: { Box: [[0, 0.5], [1, null]], Ball: [[0.5, null]] }, start: 1, end: 2, now: 0 });
+  assert.equal(out.json.animations[0].name, "Timeline"); assert.deepEqual(out.left, []);
+  assert.deepEqual(track(out, "Ball", "translation"), { times: [0, 2], values: [0, 0, 0, 2, 0, 0], how: "LINEAR" }, "a clip begins at 0");
+  assert.deepEqual(track(out, "Box", "scale"), { times: [0, 0.5, 1], values: [2, 2, 2, 0, 0, 0, 2, 2, 2], how: "STEP" });
+  assert.deepEqual(track(out, "Ball", "scale"), { times: [0, 0.5], values: [0, 0, 0, 1, 1, 1], how: "STEP" });
+  assert.deepEqual(out.json.nodes.map((n) => n.scale), [undefined, [2, 2, 2], [0, 0, 0]], "a reader that plays nothing sees who's there first");
+  assert.equal(glb.json.nodes[2].scale, undefined, "the file that came in is left as it was");
+});
+
+test("a figure goes off stage with its bones", () => {
+  const glb = moving([{ name: "Rig", children: [1, 2] }, { name: "Hip" }, { name: "Skin", mesh: 0, skin: 0 }], [["Walk", { node: 1, path: "translation", times: [0, 1], values: [0, 0, 0, 1, 0, 0] }]], { skins: [{ joints: [1] }] });
+  const out = staged(glb, { shown: { Skin: [[1, null]] }, end: 2 }), stage = out.json.nodes.at(-1);
+  assert.deepEqual([stage.name, stage.children, out.json.scenes[0].nodes], ["Rig (stage)", [0], [3]]);
+  assert.deepEqual(track(out, "Rig (stage)", "scale"), { times: [0, 1], values: [0, 0, 0, 1, 1, 1], how: "STEP" });
+  const shared = moving([{ name: "Rig", children: [1, 2, 3] }, { name: "Hip" }, { name: "Skin", mesh: 0, skin: 0 }, { name: "Hat", mesh: 0 }], [], { skins: [{ joints: [1] }] });
+  assert.deepEqual(staged(shared, { shown: { Skin: [[1, null]] }, end: 2 }).left, ["Skin"], "the hat would go too");
+});
+
+const blender = [process.env.BLENDER, "/Applications/Blender.app/Contents/MacOS/Blender", "blender"].filter(Boolean).find((at) => spawnSync(at, ["--version"]).status === 0);
+test("a Blender film comes in: its shots, who's on stage, its lamp, and colors and bumps as pictures", { skip: !blender && "Blender isn't here" }, async () => {
+  const from = join(tmp, "film.blend"), make = join(tmp, "film.py");
+  writeFileSync(make, `
+import bpy, sys
+bpy.ops.wm.read_factory_settings(use_empty=True)
+s = bpy.context.scene
+s.render.engine, s.frame_start, s.frame_end, s.render.fps = "CYCLES", 1, 61, 30
+s.view_settings.view_transform, s.view_settings.look = "AgX", "AgX - Medium High Contrast"
+im = bpy.data.images.new("checks", 8, 8)
+im.pixels = [c for y in range(8) for x in range(8) for c in ((1, 1, 1, 1) if (x + y) % 2 else (0.2, 0.2, 0.2, 1))]
+im.pack()
+def cube(name, at):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=at)
+    o = bpy.context.object
+    o.name = name
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    o.data.materials.append(m)
+    return o, m.node_tree, m.node_tree.nodes["Principled BSDF"]
+def picture(t):
+    n = t.nodes.new("ShaderNodeTexImage")
+    n.image = im
+    return n
+first, t, b = cube("First", (0, 0, 0))
+mix, n = t.nodes.new("ShaderNodeMix"), picture(t)
+mix.data_type, mix.blend_type = "RGBA", "MIX"
+mix.inputs[0].default_value, mix.inputs[7].default_value = 0.5, (1, 0, 0, 1)
+t.links.new(n.outputs["Color"], mix.inputs[6])
+t.links.new(mix.outputs[2], b.inputs["Base Color"])
+wet = t.nodes.new("ShaderNodeValue")
+wet.outputs[0].default_value = 0.25
+t.links.new(wet.outputs[0], b.inputs["Roughness"])
+second, t, b = cube("Second", (0, 0, 0))
+n, where, bump = picture(t), t.nodes.new("ShaderNodeNewGeometry"), t.nodes.new("ShaderNodeBump")
+n.projection = "BOX"
+t.links.new(where.outputs["Position"], n.inputs["Vector"])
+t.links.new(n.outputs["Color"], b.inputs["Base Color"])
+t.links.new(n.outputs["Color"], bump.inputs["Height"])
+t.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+for o, keys in ((first, ((1, False), (31, True))), (second, ((1, True), (31, False)))):
+    for f, hidden in keys:
+        o.hide_render = hidden
+        o.keyframe_insert("hide_render", frame=f)
+for f, x in ((1, 0), (61, 2)):
+    second.location.x = x
+    second.keyframe_insert("location", frame=f)
+for name, f, x in (("Wide", 1, 0), ("Close", 31, 1)):
+    c = bpy.data.objects.new(name, bpy.data.cameras.new(name))
+    c.location, c.rotation_euler = (x, -5, 0), (1.5707963, 0, 0)
+    s.collection.objects.link(c)
+    s.timeline_markers.new(name, frame=f).camera = c
+    s.camera = s.camera or c
+l = bpy.data.lights.new("Sun", "SUN")
+l.energy, l.color = 3, (1, 0.5, 0.25)
+l.use_nodes = True
+s.collection.objects.link(bpy.data.objects.new("Sun", l))
+s.frame_set(1)
+bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
+`);
+  const made = spawnSync(blender, /python/.test(blender) ? [make, from] : ["-b", "--factory-startup", "--python-exit-code", "1", "-P", make, "--", from], { encoding: "utf8" }); assert.ok(existsSync(from), made.stderr);
+  const dir = join(tmp, "film"), { scene, facts, warn } = await importScene(dir, from, { title: "Film" }), glb = readGlb(readFileSync(join(dir, "scene.glb")));
+  assert.deepEqual(warn, []);
+  assert.deepEqual(scene.views.map((v) => [v.camera, v.at.Timeline, v.focus]), [["Wide", 0, 4.5], ["Close", 1, 4.5]]);
+  assert.deepEqual([scene.tone, scene.contrast, scene.play], ["agx", 1.2, [{ clip: "Timeline", title: "Play" }]]);
+  assert.deepEqual(track(glb, "First", "scale"), { times: [0, 1], values: [1, 1, 1, 0, 0, 0], how: "STEP" });
+  assert.deepEqual(track(glb, "Second", "scale"), { times: [0, 1], values: [0, 0, 0, 1, 1, 1], how: "STEP" });
+  assert.deepEqual([facts.lights[0].intensity, facts.lights[0].color.map((x) => +x.toFixed(3))], [3, [1, 0.5, 0.25]]);
+  const of = (name) => glb.json.materials.find((m) => m.name === name), first = of("First").pbrMetallicRoughness, second = of("Second");
+  assert.ok(Math.abs(first.roughnessFactor - 0.25) < 0.001 && first.baseColorTexture, JSON.stringify(first));
+  assert.ok(second.normalTexture && second.pbrMetallicRoughness.baseColorTexture, JSON.stringify(second));
+  const r = check(dir); assert.ok(r.valid, r.text);
 });
 
 test("a scene goes beside the parts of a package that has some", async () => {

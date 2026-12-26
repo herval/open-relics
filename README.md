@@ -60,7 +60,7 @@ A 3D model's parts need nothing but their STL files to be drawn. Where a part ha
 
 `node scripts/model-import.mjs path/to/new/package plate-1.3mf plate-2.3mf --whole design.stl` makes a 3D model from 3MF files, such as those Claude's 3D Builds exports: one a print bed, with each part's name, color, walls and infill. A 3MF has the parts as they lie on the bed, so the STL file of the whole design, from the same version, says where each one goes. Sizes, joints, steps and tests aren't in those files.
 
-`node scripts/model-import.mjs path/to/package thing.blend` makes a scene from a Blender file, with your own Blender and the file's scripts off; `thing.glb` and `page.html`, a page made with three.js, work too. In a package that has parts, the scene goes beside them. The importer says what didn't come along: materials painted by nodes have to be baked first, and a page with shaders of its own stays a page.
+`node scripts/model-import.mjs path/to/package thing.blend` makes a scene from a Blender file, with your own Blender and the file's scripts off; `thing.glb` and `page.html`, a page made with three.js, work too. In a package that has parts, the scene goes beside them. A film keeps its cuts: each shot is a view, at its second of the one animation. The importer says what didn't come along: patterns made by nodes have to be baked first, and a page with shaders of its own stays a page.
 
 ### MCP Apps (draft)
 

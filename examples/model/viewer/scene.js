@@ -4,7 +4,8 @@
 // itself, one direction of the surroundings and one spot of the lens: soft shadows, dark corners and blur come of that.
 import * as T from "./three.js";
 
-const RAD = Math.PI / 180, RESTS = 192, SHADOWS = 4, BOUNCE = 0.45, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const RAD = Math.PI / 180, RESTS = 192, SHADOWS = 4, BOUNCE = 0.45, FLAT = 8, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const swap = (s, a, b) => { if (!s.includes(a)) throw new Error("This three.js has other shaders than the viewer was written for."); return s.replace(a, b); };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const v3 = (p) => new T.Vector3(...p), light = (hex) => new T.Color(hex ?? "#ffffff");
 // Of the surroundings' light, BOUNCE arrives everywhere: what's kept from the sky is lit by what's in the way.
@@ -89,7 +90,7 @@ const around = { value: 1 };
 /** Two things three.js has no switch for: a light with a flat face, and surroundings that light only what they reach. */
 function shade(shader) {
   shader.uniforms.uAround = around;
-  const swap = (s, a, b) => { if (!s.includes(a)) throw new Error("This three.js has other shaders than the viewer was written for."); return s.replace(a, b); }, C = T.ShaderChunk, begin = C.lights_fragment_begin.split("#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )");
+  const C = T.ShaderChunk, begin = C.lights_fragment_begin.split("#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )");
   // A spot as wide as a half circle stands for a piece of an area light, which shines less to the side.
   const pars = swap(C.lights_pars_begin, "float spotAttenuation = getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );", "float spotAttenuation = spotLight.coneCos < 1e-4 ? max( angleCos, 0.0 ) : getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );");
   // The first sun is one direction of the surroundings. What shines is reflected from the whole picture already.
@@ -105,15 +106,18 @@ const SCREEN = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( po
 const pass = (uniforms, fragmentShader, defines = {}) => new T.ShaderMaterial({ uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])), vertexShader: SCREEN, fragmentShader, defines, blending: T.NoBlending, depthTest: false, depthWrite: false, toneMapped: false });
 const ADD = "varying vec2 vUv; uniform sampler2D was, now; uniform float keep; void main() { ivec2 p = ivec2( gl_FragCoord.xy ); vec4 c = texelFetch( now, p, 0 ); gl_FragColor = texelFetch( was, p, 0 ) * keep + ( any( isnan( c ) ) || any( isinf( c ) ) ? vec4( 0.0, 0.0, 0.0, 1.0 ) : c ); }";
 const MEAN = "varying vec2 vUv; uniform sampler2D sum, first; uniform float count, take; void main() { ivec2 p = ivec2( gl_FragCoord.xy ); gl_FragColor = mix( texelFetch( first, p, 0 ), texelFetch( sum, p, 0 ) / max( count, 1.0 ), take ); }";
-const SHOW = `varying vec2 vUv; uniform sampler2D light; uniform float bloom, ground; uniform vec3 behind; uniform vec2 size;
-${T.ShaderChunk.tonemapping_pars_fragment}
+const SHOW = `varying vec2 vUv; uniform sampler2D light; uniform float bloom, ground, contrast; uniform vec3 behind; uniform vec2 size;
+${swap(T.ShaderChunk.tonemapping_pars_fragment, "color = ( color - AgxMinEv ) / ( AgxMaxEv - AgxMinEv );", "color = ( color - AgxMinEv ) / ( AgxMaxEv - AgxMinEv ); color = ( color - 0.606061 ) * contrast + 0.606061;")}
 vec4 soft( float lod ) { vec2 s = max( floor( size / exp2( lod ) ), vec2( 1.0 ) ), p = vUv * s - 0.5, f = fract( p ); p -= f; vec2 w0 = ( 1.0 - f ) * ( 1.0 - f ) * ( 1.0 - f ) / 6.0, w1 = ( 4.0 - 6.0 * f * f + 3.0 * f * f * f ) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3, g0 = w0 + w1, g1 = w2 + w3, a = ( p + 0.5 - 1.0 + w1 / g0 ) / s, b = ( p + 0.5 + 1.0 + w3 / g1 ) / s; return g0.y * ( g0.x * textureLod( light, a, lod ) + g1.x * textureLod( light, vec2( b.x, a.y ), lod ) ) + g1.y * ( g0.x * textureLod( light, vec2( a.x, b.y ), lod ) + g1.x * textureLod( light, b, lod ) ); }
 vec3 screen( vec3 c ) { return mix( 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 1.0 / 2.4 ) ) - 0.055, c * 12.92, vec3( lessThanEqual( c, vec3( 0.0031308 ) ) ) ); }
 void main() {
   vec4 c = texelFetch( light, ivec2( gl_FragCoord.xy ), 0 );
   if ( bloom > 0.0 ) c = mix( c, ( soft( 2.0 ) + soft( 3.0 ) + soft( 4.0 ) + soft( 5.0 ) + soft( 6.0 ) ) / 5.0, bloom );
   float a = clamp( c.a, 0.0, 1.0 );
-  vec3 s = screen( clamp( TONE( c.rgb / max( a, 1e-4 ) ), 0.0, 1.0 ) ) + ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5 ) / 255.0;
+  vec3 x = c.rgb / max( a, 1e-4 );
+  // Contrast is how far from middle grey a stop takes the light. AgX has that in its own logarithm.
+  if ( AGX == 0 && contrast != 1.0 ) x = pow( max( x, 0.0 ) * toneMappingExposure / 0.18, vec3( contrast ) ) * 0.18 / toneMappingExposure;
+  vec3 s = screen( clamp( TONE( x ), 0.0, 1.0 ) ) + ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5 ) / 255.0;
   gl_FragColor = ground > 0.5 ? vec4( mix( behind, s, a ), 1.0 ) : vec4( s * a, a );
 }`;
 const TONES = { neutral: "NeutralToneMapping", agx: "AgXToneMapping", aces: "ACESFilmicToneMapping", none: "LinearToneMapping" };
@@ -174,12 +178,29 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
   };
 
   // How large it all is, and where the middle is.
-  const bounds = new T.Box3().setFromObject(model); if (bounds.isEmpty()) bounds.set(v3([-1, -1, -1]), v3([1, 1, 1]));
+  // A figure that's off stage as the scene opens, scaled to nothing, has no size to measure; and one that walks isn't where it began.
+  const bounds = new T.Box3(), part = new T.Box3();
+  model.updateMatrixWorld(true);
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.isSkinnedMesh) o.frustumCulled = false;
+    const own = o.computeBoundingBox ? o : o.geometry; own.computeBoundingBox(); part.copy(own.boundingBox).applyMatrix4(o.matrixWorld);
+    if ([...part.min, ...part.max].every(Number.isFinite)) bounds.union(part);
+  });
+  if (bounds.isEmpty()) bounds.set(v3([-1, -1, -1]), v3([1, 1, 1]));
   const middle = bounds.getCenter(new T.Vector3()), reach = Math.max(bounds.getSize(new T.Vector3()).length() / 2, 1e-4);
 
   // Lights: the file's and the scene's own, each as one light of three.js that moves about its own size.
   const dome = new T.DirectionalLight(0xffffff, 0), all = [];
-  const cast = (l) => { l.castShadow = true; l.shadow.mapSize.set(l.isPointLight ? wide / 2 : wide, l.isPointLight ? wide / 2 : wide); l.shadow.autoUpdate = false; l.shadow.bias = -0.0002; if (l.isDirectionalLight) { Object.assign(l.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0, far: reach * 4 }); l.shadow.normalBias = (reach * 2.5) / wide; } else { Object.assign(l.shadow.camera, { near: reach / 200, far: reach * 4 }); l.shadow.normalBias = reach / 500; } };
+  // A sun's shadows cover what the view is about. Stretched over all of a wide scene, their map has no room for a pot on the ground.
+  const ground = { at: middle.clone(), half: 0 }, suns = [];
+  const fit = () => {
+    const near = Math.min(reach, cam.dist * Math.tan((cam.fov / 2) * RAD) * 10), half = near < reach / 2 ? near : reach, at = half < reach ? cam.to : middle;
+    if (half === ground.half ? at.distanceTo(ground.at) < half / 5 : half / ground.half > 0.7 && half / ground.half < 1.4 && at.distanceTo(ground.at) < half / 5) return;
+    ground.at.copy(at); ground.half = half;
+    for (const l of suns) { const c = l.shadow.camera; Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 0, far: reach * 6 }); c.updateProjectionMatrix(); l.shadow.bias = (-0.00013 * half) / reach; l.shadow.normalBias = (half * 2.5) / wide; }
+  };
+  const cast = (l) => { l.castShadow = true; l.shadow.mapSize.set(l.isPointLight ? wide / 2 : wide, l.isPointLight ? wide / 2 : wide); l.shadow.autoUpdate = false; l.shadow.bias = -0.0002; if (l.isDirectionalLight) suns.push(l); else { Object.assign(l.shadow.camera, { near: reach / 200, far: reach * 4 }); l.shadow.normalBias = reach / 500; } };
   const add = (x) => { all.push(x); lamps.add(x.gl); if (x.gl.target) lamps.add(x.gl.target); };
   cast(dome); dome.shadow.radius = 10; lamps.add(dome, dome.target);
   const KINDS = { sun: T.DirectionalLight, point: T.PointLight, spot: T.SpotLight, area: T.SpotLight }, spoken = new Set(list("lights").map((l) => l.node).filter(Boolean));
@@ -198,7 +219,7 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
       X.set(0, 1, 0).cross(D); if (X.lengthSq() < 1e-8) X.set(1, 0, 0); X.normalize(); Y.crossVectors(D, X); if (l.turn) { X.applyAxisAngle(D, l.turn * RAD); Y.applyAxisAngle(D, l.turn * RAD); }
     }
     const p = n ? spread(n, 11 + k * 3) : [0.5, 0.5], [a, b] = n ? disk(p) : [0, 0];
-    if (l.kind === "sun") { const r = Math.tan((l.soft / 2) * RAD); D.addScaledVector(X, a * r).addScaledVector(Y, b * r).normalize(); l.gl.position.copy(middle).addScaledVector(D, -reach * 2); l.gl.target.position.copy(middle); return; }
+    if (l.kind === "sun") { const r = Math.tan((l.soft / 2) * RAD); D.addScaledVector(X, a * r).addScaledVector(Y, b * r).normalize(); l.gl.position.copy(ground.at).addScaledVector(D, -reach * 3); l.gl.target.position.copy(ground.at); return; }
     if (l.kind === "area") O.addScaledVector(X, (p[0] - 0.5) * l.size[0]).addScaledVector(Y, (p[1] - 0.5) * l.size[1]);
     else if (l.kind === "point" && n) { const z = 1 - 2 * spread(n, 23 + k)[0], r = Math.sqrt(1 - z * z), t = p[1] * 2 * Math.PI; O.add(S.set(r * Math.cos(t), z, r * Math.sin(t)).multiplyScalar(l.soft)); } else O.addScaledVector(X, a * l.soft).addScaledVector(Y, b * l.soft);
     l.gl.position.copy(O); l.gl.target?.position.copy(O).add(D);
@@ -220,8 +241,8 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
     stage.background = stage.fog ? stage.fog.color : (bg === "environment" || bg.blur !== undefined) && sky ? sky.map : null;
     stage.backgroundBlurriness = bg.blur || 0; stage.backgroundIntensity = strength; stage.backgroundRotation.set(0, turn, 0);
     show.uniforms.ground.value = /^#/.test(bg) ? 1 : 0; if (/^#/.test(bg)) show.uniforms.behind.value.copy(behind.set(bg).convertLinearToSRGB());
-    show.uniforms.bloom.value = next.bloom; show.uniforms.toneMappingExposure.value = gl.toneMappingExposure = gain;
-    if (show.defines.TONE !== TONES[next.tone]) { show.defines.TONE = TONES[next.tone] || TONES.neutral; show.needsUpdate = true; }
+    show.uniforms.bloom.value = next.bloom; show.uniforms.contrast.value = next.contrast ?? 1; show.uniforms.toneMappingExposure.value = gl.toneMappingExposure = gain;
+    if (show.defines.TONE !== TONES[next.tone]) { show.defines.TONE = TONES[next.tone] || TONES.neutral; show.defines.AGX = +(next.tone === "agx"); show.needsUpdate = true; }
     for (const x of all) {
       const over = l?.lights?.[x.id] || {}, s = over.strength ?? x.strength;
       x.now = { at: over.at || x.at, to: over.to || x.to }; x.gl.color.copy(over.color ? light(over.color) : x.color); x.gl.intensity = x.kind === "area" ? s * x.size[0] * x.size[1] : s; x.gl.visible = s > 0;
@@ -234,32 +255,34 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
   // Two sums to add frames up in, and the passes.
   const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new T.Mesh(new T.PlaneGeometry(2, 2)), target = (o) => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false, ...o });
   const shot = target({ depthBuffer: true, samples: 4 }), first = target({}), sums = [target({ type: float }), target({ type: float })], mean = target({ minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true });
-  const add2 = pass({ was: null, now: null, keep: 1 }, ADD), blend = pass({ sum: null, first: null, count: 1, take: 0 }, MEAN), small = pass({ light: null }, "varying vec2 vUv; uniform sampler2D light; void main() { gl_FragColor = textureLod( light, vec2( 0.5 ), 20.0 ); }"), show = pass({ light: null, bloom: 0, ground: 0, behind: new T.Color(), size: new T.Vector2(), toneMappingExposure: 1 }, SHOW, { TONE: TONES.neutral });
+  const add2 = pass({ was: null, now: null, keep: 1 }, ADD), blend = pass({ sum: null, first: null, count: 1, take: 0 }, MEAN), small = pass({ light: null }, "varying vec2 vUv; uniform sampler2D light; void main() { gl_FragColor = textureLod( light, vec2( 0.5 ), 20.0 ); }"), show = pass({ light: null, bloom: 0, ground: 0, behind: new T.Color(), size: new T.Vector2(), toneMappingExposure: 1, contrast: 1 }, SHOW, { TONE: TONES.neutral, AGX: 0 });
   const run = (m, to) => { quad.material = m; quad.frustumCulled = false; gl.setRenderTarget(to); gl.render(quad, flat); };
 
-  // The camera: a point in the middle, two angles and a distance.
-  const cam = { to: middle.clone(), round: 30, up: 15, dist: reach * 3, fov: 40, focus: 0, aperture: 0 }, lens = new T.PerspectiveCamera(), limit = said.orbit || {};
+  // The camera: a point in the middle, two angles and a distance. The window has all of a frame of `aspect` in it, `fov` high.
+  const cam = { to: middle.clone(), round: 30, up: 15, dist: reach * 3, fov: 40, aspect: 1, focus: 0, aperture: 0 }, lens = new T.PerspectiveCamera(), limit = said.orbit || {};
   const placed = (from, to) => { const d = from.clone().sub(to), dist = d.length(); return { to, dist, up: Math.asin(clamp(d.y / dist, -1, 1)) / RAD, round: Math.atan2(d.x, d.z) / RAD }; };
   const cameraOf = (name) => { let c = null; nodes.get(name)?.traverse((o) => { if (!c && o.isCamera) c = o; }); return c; };
   const viewOf = (v) => {
-    if (!v.camera) return { ...placed(v3(v.from), v3(v.to)), fov: v.fov || 40, focus: v.focus || 0, aperture: v.aperture || 0 };
+    if (!v.camera) return { ...placed(v3(v.from), v3(v.to)), fov: v.fov || 40, aspect: 1, focus: v.focus || 0, aperture: v.aperture || 0 };
     const c = cameraOf(v.camera); if (!c) return null;
     c.updateWorldMatrix(true, false);
     const from = new T.Vector3().setFromMatrixPosition(c.matrixWorld), ahead = new T.Vector3(0, 0, -1).transformDirection(c.matrixWorld), far = v.focus || Math.max(middle.clone().sub(from).dot(ahead), reach * 0.1);
-    const short = c.isPerspectiveCamera ? Math.min(c.fov, (2 * Math.atan(Math.tan((c.fov * RAD) / 2) * c.aspect)) / RAD) : 20;
-    return { ...placed(from, from.clone().addScaledVector(ahead, far)), fov: v.fov || short, focus: v.focus || 0, aperture: v.aperture || 0 };
+    const to = from.clone().addScaledVector(ahead, far);
+    if (!c.isPerspectiveCamera) return { ...placed(to.clone().addScaledVector(ahead, -c.top / Math.tan(FLAT * RAD / 2)), to), fov: FLAT, aspect: c.right / c.top, focus: 0, aperture: 0 };
+    return { ...placed(from, to), fov: v.fov || c.fov, aspect: v.fov ? 1 : c.aspect, focus: v.focus || 0, aperture: v.aperture || 0 };
   };
+  let most = reach * 8;
   const within = () => {
     const [a, b] = limit.round || [-Infinity, Infinity], [c, d] = limit.up || [-89, 89];
     if (limit.round) cam.round = clamp(cam.round > b + 180 ? cam.round - 360 : cam.round < a - 180 ? cam.round + 360 : cam.round, a, b);
-    cam.up = clamp(cam.up, Math.max(c, -89), Math.min(d, 89)); cam.dist = clamp(cam.dist, limit.near || reach / 50, limit.far || reach * 8);
+    cam.up = clamp(cam.up, Math.max(c, -89), Math.min(d, 89)); cam.dist = clamp(cam.dist, limit.near || reach / 50, limit.far || most);
   };
   let W = 1, H = 1, ratio = 1;
   /** The camera for one frame: a hair to the side within the pixel, and through the n-th spot of the lens. */
   const point = (n) => {
     const c = Math.cos(cam.up * RAD), tan = Math.tan((cam.fov * RAD) / 2);
     lens.position.set(c * Math.sin(cam.round * RAD), Math.sin(cam.up * RAD), c * Math.cos(cam.round * RAD)).multiplyScalar(cam.dist).add(cam.to); lens.up.set(0, 1, 0); lens.lookAt(cam.to);
-    lens.aspect = W / H; lens.fov = (2 * Math.atan(W >= H ? tan : tan / lens.aspect)) / RAD; lens.near = Math.max(cam.dist / 500, reach / 5000); lens.far = cam.dist + reach * 10; lens.updateProjectionMatrix(); lens.updateMatrixWorld(true);
+    lens.aspect = W / H; lens.fov = (2 * Math.atan(tan * Math.max(1, cam.aspect / lens.aspect))) / RAD; lens.near = Math.max(cam.dist / 500, reach / 5000); lens.far = cam.dist + reach * 10; lens.updateProjectionMatrix(); lens.updateMatrixWorld(true);
     if (!n) return;
     const e = lens.projectionMatrix.elements, [jx, jy] = spread(n, 1); e[8] += ((jx - 0.5) * 2) / W; e[9] += ((jy - 0.5) * 2) / H;
     if (cam.aperture && cam.focus) { const [a, b] = disk(spread(n, 2)), sx = (a * cam.aperture) / 2, sy = (b * cam.aperture) / 2; X.setFromMatrixColumn(lens.matrixWorld, 0); Y.setFromMatrixColumn(lens.matrixWorld, 1); lens.position.addScaledVector(X, sx).addScaledVector(Y, sy); lens.updateMatrixWorld(true); e[8] -= (e[0] * sx) / cam.focus; e[9] -= (e[5] * sy) / cam.focus; }
@@ -269,10 +292,19 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
   // Clips: each at a second of its own, so that one can be stopped, turned back or set by a view.
   const mixer = new T.AnimationMixer(model), clips = new Map();
   for (const c of file.animations) if (!clips.has(c.name)) clips.set(c.name, { clip: c, moves: new Set(c.tracks.map((t) => t.name)), action: mixer.clipAction(c), t: 0, go: 0, until: null, on: false });
+  // What a clip scales to nothing is off stage, and isn't worth a draw. A view of a camera that a clip moves goes along with it.
+  const tracks = new Set(file.animations.flatMap((c) => c.tracks.map((t) => t.name))), keyed = (o, what) => tracks.has(`${o.name}.${what}`) || tracks.has(`${o.uuid}.${what}`), scaled = [];
+  model.traverse((o) => { if (keyed(o, "scale")) scaled.push(o); });
+  const travels = (v) => { for (let o = v.camera && cameraOf(v.camera); o; o = o.parent) if (keyed(o, "position") || keyed(o, "quaternion")) return true; return false; };
+  let along = null;
+  // Views of cameras at seconds of one clip are the shots of a film, and playing the clip cuts from one to the next.
+  const cut = () => {
+    for (const [name, at] of Object.entries(along.at || {})) { const c = clips.get(name); if (!c?.go) continue; const next = views.filter((v) => v.camera && v.at?.[name] <= c.t).reduce((a, v) => (!a || v.at[name] > a.at[name] ? v : a), null); if (next && next.at[name] !== at) { along = next; press("Views", next.id); } }
+  };
   // Two clips that move the same thing would draw something between the two, so one goes off as the other comes on.
   const same = (c) => [...clips.values()].filter((o) => o !== c && o.on && [...o.moves].some((m) => c.moves.has(m)));
   const on = (c) => { for (const o of same(c)) { o.action.stop(); Object.assign(o, { t: 0, go: 0, until: null, on: false }); } c.on = true; plays.forEach((_, i) => mark(i)); };
-  const pose = () => { for (const c of clips.values()) if (c.on) { if (!c.action.isRunning()) c.action.play(); c.action.paused = false; c.action.time = c.t; c.action.timeScale = 0; } mixer.update(0); model.updateMatrixWorld(true); };
+  const pose = () => { for (const c of clips.values()) if (c.on) { if (!c.action.isRunning()) c.action.play(); c.action.paused = false; c.action.time = c.t; c.action.timeScale = 0; } mixer.update(0); for (const o of scaled) o.visible = !!(o.scale.x || o.scale.y || o.scale.z); model.updateMatrixWorld(true); };
   const tick = (dt) => {
     let moved = false;
     plays.forEach((p, i) => {
@@ -306,9 +338,10 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
   let level = 0.6, count = 0, moving = true, rested = 0, wantShadows = true, dead = false, raf = 0, seen = true, last = 0, way = null, cost = 8;
   const fresh = () => { moving = true; count = 0; rested = performance.now(); wantShadows = true; if (!raf && !dead && seen) raf = requestAnimationFrame(frame); };
   const one = (n) => {
+    if (!n) fit();
     all.forEach((l, k) => { if (l.gl.visible) { aim(l, k, n); if (l.gl.castShadow) { l.gl.shadow.needsUpdate = n > 0 || wantShadows; l.gl.shadow.radius = n ? 1 : l.soft || l.size ? 3 : 1.5; } } });
     around.value = n ? (sky ? BOUNCE : 0) : level; dome.intensity = 0;
-    if (n && sky) { sky.pick(n, D, dome.color); D.applyMatrix4(turnSky); dome.position.copy(middle).addScaledVector(D, reach * 2); dome.target.position.copy(middle); dome.intensity = (now.environment.strength ?? 1) * (1 - BOUNCE); }
+    if (n && sky) { sky.pick(n, D, dome.color); D.applyMatrix4(turnSky); dome.position.copy(ground.at).addScaledVector(D, reach * 3); dome.target.position.copy(ground.at); dome.intensity = (now.environment.strength ?? 1) * (1 - BOUNCE); }
     dome.shadow.needsUpdate = n > 0 && !!sky; wantShadows = false;
     point(n); gl.setRenderTarget(shot); gl.clear(); gl.render(stage, lens);
   };
@@ -316,8 +349,8 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
   function frame(t) {
     raf = 0; if (dead) return;
     const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
-    if (way) { const k = still ? 1 : Math.min(1, (t - way.t0) / 700), e = k * k * (3 - 2 * k); for (const p of ["round", "up", "dist", "fov", "focus", "aperture"]) cam[p] = way.a[p] + (way.b[p] - way.a[p]) * e; cam.to.lerpVectors(way.a.to, way.b.to, e); if (k === 1) way = null; moving = true; rested = t; }
-    if (tick(dt)) { pose(); moving = true; rested = t; wantShadows = true; }
+    if (way) { const k = still ? 1 : Math.min(1, (t - way.t0) / 700), e = k * k * (3 - 2 * k); for (const p of ["round", "up", "dist", "fov", "aspect", "focus", "aperture"]) cam[p] = way.a[p] + (way.b[p] - way.a[p]) * e; cam.to.lerpVectors(way.a.to, way.b.to, e); if (k === 1) way = null; moving = true; rested = t; }
+    if (tick(dt)) { pose(); if (along && !way) { cut(); Object.assign(cam, viewOf(along)); } moving = true; rested = t; wantShadows = true; }
     if (moving) {
       count = 0; one(0); add2.uniforms.was.value = sums[0].texture; add2.uniforms.now.value = shot.texture; add2.uniforms.keep.value = 0; run(add2, first);
       blend.uniforms.first.value = first.texture; blend.uniforms.sum.value = sums[0].texture; blend.uniforms.take.value = 0; run(blend, mean); paint(); pinned(); moving = false;
@@ -343,11 +376,12 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
   // What's pressed, turned and zoomed.
   function press(k, id) { box.querySelectorAll(`[data-k="${k}"] button`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === String(id)))); }
   const go = (v, soon) => {
+    // A clip goes to the view's second by itself where that's near, and at once where that's half a film away.
+    for (const [name, s] of Object.entries(v.at || {})) { const c = clips.get(name), to = Math.min(s, c?.clip.duration ?? 0); if (!c || (c.on && c.t === to && !c.go)) continue; on(c); if (soon || still || Math.abs(to - c.t) > 4 || !plays.some((p) => p.clip === name)) { c.t = to; c.go = 0; c.until = null; pose(); } else { c.until = to; c.go = to > c.t ? 1 : -1; } plays.forEach((_, i) => mark(i)); }
     const b = viewOf(v); if (!b) return;
-    if (!b.fov) b.fov = 40;
+    along = v.camera && (v.at || travels(v)) ? v : null; most = Math.max(reach * 8, b.dist);
     while (b.round - cam.round > 180) b.round -= 360; while (b.round - cam.round < -180) b.round += 360;
     if (soon || still) { Object.assign(cam, b); way = null; } else way = { t0: performance.now(), a: { ...cam, to: cam.to.clone() }, b };
-    for (const [name, s] of Object.entries(v.at || {})) { const c = clips.get(name), to = Math.min(s, c?.clip.duration ?? 0); if (!c || c.t === to) continue; on(c); if (soon || still || !plays.some((p) => p.clip === name)) { c.t = to; c.go = 0; pose(); } else { c.until = to; c.go = to > c.t ? 1 : -1; } }
     if (v.look && v.look !== look?.id) setLook(looks.find((l) => l.id === v.look));
     press("Views", v.id); fresh();
   };
@@ -356,12 +390,12 @@ export async function mountScene(root, { scene: said, title, poster, read, at = 
     const k = b.parentElement.dataset.k, id = b.dataset.id, of = (l) => l.find((x) => x.id === id);
     if (k === "Views") go(of(views)); else if (k === "Light") setLook(of(looks)); else if (k === "Versions") { variant = of(variants); wear(variant, look); press(k, id); fresh(); } else if (k === "Play") play(+id); else note(pins.indexOf(b));
   });
-  const free = () => { way = null; press("Views", null); within(); fresh(); }, held = new Map();
+  const free = () => { way = along = null; press("Views", null); within(); fresh(); }, held = new Map();
   let wide2 = 0, moved = 0;
   canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, [e.clientX, e.clientY]); wide2 = 0; moved = 0; });
   canvas.addEventListener("pointermove", (e) => {
     const p = held.get(e.pointerId); if (!p) return;
-    const dx = e.clientX - p[0], dy = e.clientY - p[1], k = Math.min(box.clientWidth, box.clientHeight); moved += Math.abs(dx) + Math.abs(dy);
+    const dx = e.clientX - p[0], dy = e.clientY - p[1], k = Math.min(box.clientHeight, box.clientWidth / cam.aspect); moved += Math.abs(dx) + Math.abs(dy);
     const slide = (x, y) => { if (said.orbit) return; const s = (2 * cam.dist * Math.tan((cam.fov * RAD) / 2)) / k; X.setFromMatrixColumn(lens.matrixWorld, 0); Y.setFromMatrixColumn(lens.matrixWorld, 1); cam.to.addScaledVector(X, -x * s).addScaledVector(Y, y * s).clamp(bounds.min, bounds.max); };
     held.set(e.pointerId, [e.clientX, e.clientY]);
     if (held.size === 2) { const [a, b] = [...held.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (wide2) cam.dist *= wide2 / Math.max(d, 1); wide2 = d; slide(dx / 2, dy / 2); } else if (e.shiftKey || e.buttons === 2) slide(dx, dy); else { cam.round -= (dx / k) * 160; cam.up += (dy / k) * 160; }
