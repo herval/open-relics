@@ -1,7 +1,7 @@
 {
   "name": "@open-relics/react",
-  "version": "0.1.0",
-  "description": "React readers for all seven Open Relics 1.0 types and opt-in draft quizzes.",
+  "version": "0.2.0",
+  "description": "React readers for all seven Open Relics 1.0 types, opt-in draft quizzes and a viewer for draft 3D models.",
   "author": "Herval Freire",
   "keywords": ["open-relics", "react", "artifacts", "dashboard"],
   "license": "MIT",
@@ -25,6 +25,23 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./model": {
+      "types": "./dist/model/viewer.d.ts",
+      "import": "./dist/model/viewer.js"
+    },
+    "./model/scene": {
+      "types": "./dist/model/scene.d.ts",
+      "import": "./dist/model/scene.js"
+    },
+    "./model/manifold": {
+      "types": "./dist/model/manifold.d.ts",
+      "import": "./dist/model/manifold.js"
+    },
+    "./model/manifold.wasm": "./dist/model/manifold.wasm",
+    "./model.css": {
+      "types": "./src/styles.d.ts",
+      "default": "./dist/model/viewer.css"
     },
     "./metric.css": {
       "types": "./src/styles.d.ts",
@@ -60,7 +77,7 @@
   },
   "scripts": {
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('../../LICENSE','dist/LICENSE')\"",
+    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('../../LICENSE','dist/LICENSE')\" && node build-model.mjs",
     "prepack": "npm run build",
     "demo": "npm run build && node demo/build.mjs",
     "test:browser": "npm run demo && node test/browser.mjs",
