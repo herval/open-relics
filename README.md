@@ -43,17 +43,24 @@ A package's type is its first marker file, in this order.
 
 ### Drafts
 
-These three types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also offers a draft quiz reader that a host can register explicitly.
+These four types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also offers a draft quiz reader that a host can register explicitly.
 
 | Type | Marker | What it holds |
 | --- | --- | --- |
 | Quiz | `quiz.json` | Questions and flashcards that the host asks and scores, with each viewer's answers as a row |
 | Motion | `motion.json` | Scenes (`scenes/<id>.svg` or `.html`) on one clock, with captions and audio, to play, scrub or export |
 | Design system | `design-system.json` | A brand's colors, type, spacing and radius in the [W3C community group's token format](https://www.designtokens.org/tr/2025.10/format/) (`design.tokens.json`, `design.resolver.json` for a second theme, and the same as `tokens.css`), how it's used (`README.md`), components with previews, fonts and logos |
+| 3D model | `model.json` | Something to make: parts, each an STL file with the recipe it was made by; where they go, what turns, what changes size, stress tests and build steps. Something to look at: a scene in a glTF 2.0 file (`.glb`) with its textures, materials, cameras and animations, and beside it the light glTF has no field for: surroundings, area lights, soft shadows, exposure, tone, fog, day and evening. Or both |
 
 A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
 
 Codex and other coding agents read an [`AGENTS.md`](https://agents.md) by themselves, so a system carries one that points at its rules, values and components, and a relic that follows a system has one that points at its copy. `node scripts/agents-md.mjs path/to/package` writes either.
+
+A 3D model's parts need nothing but their STL files to be drawn. Where a part has a recipe, a reader with a kernel for solids can make the part again as someone moves a size: [`examples/model/`](examples/model), a folding phone stand, and [`examples/model-table/`](examples/model-table), a bedside table to saw and screw together, do that with [Manifold](https://github.com/elalish/manifold) (Apache License 2.0), which each package carries. The scene is drawn with [three.js](https://threejs.org) (MIT License), which a package with one carries: [`examples/model-room/`](examples/model-room) is nothing but a scene, a bedside table by a window, in daylight and in the evening, in oak and in walnut, and the phone stand has one of itself on a desk. `node scripts/model-build.mjs path/to/package --viewer` writes a package's meshes and its viewer, and `node scripts/model-stress.mjs path/to/package` estimates how its parts bend under the loads its tests name. After a change to `scripts/model-viewer/` or to an example, `node scripts/model-build.mjs examples/model --viewer`, the same for `examples/model-table` and `examples/model-room`, and `node scripts/model-build.mjs --spec` copy both where they're used.
+
+`node scripts/model-import.mjs path/to/new/package plate-1.3mf plate-2.3mf --whole design.stl` makes a 3D model from 3MF files, such as those Claude's 3D Builds exports: one a print bed, with each part's name, color, walls and infill. A 3MF has the parts as they lie on the bed, so the STL file of the whole design, from the same version, says where each one goes. Sizes, joints, steps and tests aren't in those files.
+
+`node scripts/model-import.mjs path/to/package thing.blend` makes a scene from a Blender file, with your own Blender and the file's scripts off; `thing.glb` and `page.html`, a page made with three.js, work too. In a package that has parts, the scene goes beside them. A film keeps its cuts: each shot is a view, at its second of the one animation. The importer says what didn't come along: patterns made by nodes have to be baked first, and a page with shaders of its own stays a page.
 
 ### MCP Apps (draft)
 

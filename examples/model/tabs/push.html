@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Push the phone</title>
+<style>
+:root{--ground:#e4e9ec;--ink:#12181d;--soft:#4c5963;--panel:#fff;--line:#d3dadf;--go:#1557d6;--no:#c22f1c;--ok:#0f7a4b;--base:#2c6e75;--arm:#ff7438;--phone:#2b3238;color-scheme:light}
+:root[data-theme=dark]{--ground:#161c21;--ink:#e8edf0;--soft:#a4b0b9;--panel:#1f272d;--line:#36414a;--go:#7aa7ff;--no:#ff8b78;--ok:#5fd09a;--base:#3b8b94;--phone:#8b97a1;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;display:grid;grid-template-columns:1fr 340px;-webkit-font-smoothing:antialiased}
+svg{display:block;width:100%;height:100%;min-height:0;touch-action:none;cursor:ew-resize}
+.side{padding:8px 20px 20px 0;display:flex;flex-direction:column;gap:16px;overflow-y:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+h1{font-size:26px;line-height:1.15;margin:0 0 14px;letter-spacing:-.01em}h1.no{color:var(--no)}h1.ok{color:var(--ok)}
+dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:0}dt,dd{margin:0;padding:8px 0;border-top:1px solid var(--line)}dd{font-weight:600;font-variant-numeric:tabular-nums}.first{color:var(--no)}
+label{display:grid;grid-template-columns:1fr auto;margin-bottom:8px}output{font-weight:600;font-variant-numeric:tabular-nums}input{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--go)}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.side{padding:0;gap:0}.card{border-width:1px 0 0;border-radius:0;padding:14px 16px}.card+.card{padding-bottom:20px}h1{font-size:21px;margin-bottom:8px}dt,dd{padding:4px 0}label{margin-bottom:0}}
+</style>
+<svg viewBox="-150 -230 350 262" role="img" aria-label="The stand from the side, with a phone and a finger pushing"><defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--no)"/></marker></defs><g id="s"></g></svg>
+<div class="side"><div class="card"><h1 id="said" role="status"></h1><dl id="limits"></dl></div>
+<div class="card"><label>Push<output id="oF"></output><input id="F" type="range" min="0" max="6" step="0.1" value="0.5"></label><label>Lean<output id="oL"></output><input id="L" type="range" min="30" max="80" step="1" value="65"></label><label>Phone<output id="oM"></output><input id="M" type="range" min="120" max="350" step="5" value="200"></label><label>Thumb nut<output id="oT"></output><input id="T" type="range" min="50" max="500" step="10" value="250"></label></div></div>
+<script>
+// The stand from the side, y back and z up, in mm; forces in newtons. A push square into the screen, 140 mm up the phone.
+const $ = (id) => document.getElementById(id), g = 9.81, rad = Math.PI / 180;
+const theme = () => { const t = /theme=(light|dark)/.exec(location.hash)?.[1]; document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"); };
+theme(); addEventListener("hashchange", theme); matchMedia("(prefers-color-scheme:dark)").addEventListener("change", theme);
+const HINGE = [-34, 16.9], FOOT = 41, PHONE = { long: 150, thick: 12, from: 26, face: -1 }, GRIP = 0.6 /* rubber on a desk */, RUB = 0.3 /* PETG on PETG */;
+const FIXED = [[0.0696, -4.9], [0.0148, -34], [0.0008, 0]], ARM = { kg: 0.0416, at: [36.7, -1] }; // kg and where, from the parts' meshes
+const spot = ([a, b], t) => [HINGE[0] + a * Math.cos(t) - b * Math.sin(t), HINGE[1] + a * Math.sin(t) + b * Math.cos(t)];
+function limits(kg, lean, nut) {
+  const t = lean * rad, phone = spot([PHONE.from + PHONE.long / 2, PHONE.face + PHONE.thick / 2], t), arm = spot(ARM.at, t), hit = spot([PHONE.from + 140, PHONE.face + PHONE.thick], t);
+  const all = [...FIXED, [ARM.kg, arm[0]], [kg, phone[0]]], weight = all.reduce((s, [m]) => s + m * g, 0), keeps = all.reduce((s, [m, y]) => s + m * g * (FOOT - y), 0);
+  const tips = Math.sin(t) * hit[1] + Math.cos(t) * (hit[0] - FOOT), slides = Math.sin(t) - GRIP * Math.cos(t);
+  const holds = 2 * RUB * nut * 5 /* mm, the middle of the ring that rubs */, load = g * (kg * (phone[0] - HINGE[0]) + ARM.kg * (arm[0] - HINGE[0]));
+  return { hit, t, "Arm folds back": Math.max(0, (holds - load) / (PHONE.from + 140)), "Stand tips over": keeps <= 0 ? 0 : tips > 0 ? keeps / tips : Infinity, "Stand slides": slides > 0 ? (GRIP * weight) / slides : Infinity };
+}
+const pt = (q) => `${q[0].toFixed(2)} ${(-q[1]).toFixed(2)}`, path = (list) => `M${list.map(pt).join("L")}Z`;
+let shown = 0, raf = 0, last = "";
+function draw() {
+  raf = 0;
+  const F = +$("F").value, kg = +$("M").value / 1000, L = limits(kg, +$("L").value, +$("T").value), names = Object.keys(L).filter((k) => /^[A-Z]/.test(k)), first = names.reduce((a, b) => (L[b] < L[a] ? b : a)), goes = F > L[first] ? first : "";
+  $("oF").textContent = `${F.toFixed(1)} N`; $("oL").textContent = `${$("L").value}°`; $("oM").textContent = `${$("M").value} g`; $("oT").textContent = `${$("T").value} N`;
+  $("said").textContent = goes || "Stands"; $("said").className = goes ? "no" : "ok";
+  $("limits").innerHTML = names.sort((a, b) => L[a] - L[b]).map((k, i) => `<dt${i ? "" : ' class="first"'}>${k}</dt><dd${i ? "" : ' class="first"'}>${L[k] === Infinity ? "Never" : `${(Math.floor(L[k] * 10) / 10).toFixed(1)} N`}</dd>`).join("");
+  if (goes !== last) { if (goes) shown = 0; last = goes; }
+  const goal = goes ? 1 : 0, still = matchMedia("(prefers-reduced-motion:reduce)").matches; shown = still ? goal : shown + (goal - shown) * 0.12;
+  if (Math.abs(goal - shown) > 0.004) raf = requestAnimationFrame(draw); else shown = goal;
+  const lean = L.t - (goes === "Arm folds back" ? shown * Math.min(L.t, 32 * rad) : 0), all = goes === "Stand tips over" ? `rotate(${shown * 24} ${FOOT} 0)` : goes === "Stand slides" ? `translate(${shown * 34})` : "";
+  const a = (list) => path(list.map((q) => spot(q, lean))), hit = spot([PHONE.from + 140, PHONE.face + PHONE.thick], lean), l = 14 + F * 9, dir = [Math.sin(lean), -Math.cos(lean)], from = [hit[0] - dir[0] * l, hit[1] - dir[1] * l];
+  $("s").innerHTML = `<path d="M-150 0H200" stroke="var(--soft)" stroke-width="1"/><g transform="${all}">
+    <g fill="var(--phone)"><path d="${path([[-46, 0], [-36, 0], [-36, 2], [-46, 2]])}"/><path d="${path([[36, 0], [46, 0], [46, 2], [36, 2]])}"/></g>
+    <path fill="var(--base)" d="${path([[-52, 1.4], [52, 1.4], [52, 9.4], [-52, 9.4]])}${path([[-41, 9.4], [-27, 9.4], [-27, 17], [-41, 17]])}"/><circle cx="-34" cy="-16.9" r="7" fill="var(--base)"/>
+    <path fill="var(--phone)" d="${a([[26.3, -1], [176, -1], [176, 11], [26.3, 11]])}"/>
+    <path fill="var(--arm)" d="${a([[0, -7], [84, -7], [84, -1], [26, -1], [26, 11], [31, 16], [31, 18], [22, 18], [22, -1], [4, -1]])}"/><circle cx="-34" cy="-16.9" r="5.4" fill="var(--arm)"/><circle cx="-34" cy="-16.9" r="2" fill="var(--panel)"/>
+    ${F ? `<path d="M${pt(from)}L${pt(hit)}" stroke="var(--no)" stroke-width="3" marker-end="url(#tip)"/><text x="${from[0].toFixed(1)}" y="${(-from[1] - 7).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--no)">${F.toFixed(1)} N</text>` : ""}</g>`;
+}
+const again = () => { if (!raf) raf = requestAnimationFrame(draw); };
+document.querySelectorAll("input").forEach((i) => i.addEventListener("input", again));
+// Dragging in the picture pushes too.
+let from = null; const svg = document.querySelector("svg");
+svg.addEventListener("pointerdown", (e) => { from = [e.clientX, +$("F").value]; svg.setPointerCapture(e.pointerId); });
+svg.addEventListener("pointermove", (e) => { if (!from) return; $("F").value = from[1] + (e.clientX - from[0]) / 40; again(); });
+for (const k of ["pointerup", "pointercancel"]) svg.addEventListener(k, () => (from = null));
+draw();
+</script>

@@ -1,0 +1,200 @@
+{
+  "title": "Folding phone stand",
+  "poster": "poster.webp",
+  "units": "mm",
+  "params": [
+    { "id": "width", "label": "Width", "value": 76, "min": 60, "max": 100, "step": 1, "unit": "mm" },
+    { "id": "phone", "label": "Phone with case", "value": 12, "min": 9, "max": 18, "step": 0.5, "unit": "mm" },
+    { "id": "wall", "label": "Arm thickness", "value": 6, "min": 4, "max": 8, "step": 0.5, "unit": "mm" }
+  ],
+  "materials": {
+    "petg": { "name": "PETG", "density": 1.27, "stiffness": 2000, "strength": 30 },
+    "steel": { "name": "Steel", "density": 7.85 },
+    "brass": { "name": "Brass", "density": 8.5 },
+    "rubber": { "name": "Rubber", "density": 1.2 }
+  },
+  "parts": [
+    {
+      "id": "base",
+      "name": "Base",
+      "mesh": "parts/base.stl",
+      "color": "#2c6e75",
+      "material": "petg",
+      "make": "print",
+      "recipe": [
+        { "name": "Plate", "flat": { "rect": ["width", 104], "round": 14 }, "tall": 8 },
+        {
+          "name": "Hinge ears",
+          "on": "yz",
+          "flat": [{ "rect": [14, 9], "at": [-34, 11] }, { "circle": 14, "at": [-34, 15.5] }],
+          "tall": 8,
+          "at": [12.3, 0, 0],
+          "mirror": "x"
+        },
+        { "do": "cut", "name": "Bolt hole", "on": "yz", "flat": { "circle": 4.4, "at": [-34, 15.5] }, "tall": 60, "center": true },
+        { "do": "cut", "name": "Tray", "flat": { "rect": ["width - 14", 52], "round": 8, "at": [0, 19] }, "tall": 10, "at": [0, 0, 5] },
+        { "do": "cut", "name": "Wells for the feet", "flat": { "circle": 10.4, "at": ["width / 2 - 11", 41] }, "tall": 0.6, "mirror": "xy" }
+      ]
+    },
+    {
+      "id": "arm",
+      "name": "Arm",
+      "mesh": "parts/arm.stl",
+      "color": "#ff7438",
+      "material": "petg",
+      "make": "print",
+      "recipe": [
+        { "name": "Knuckle", "on": "yz", "flat": { "circle": 14 }, "tall": 24, "center": true },
+        {
+          "name": "Back",
+          "flat": [
+            { "poly": [[-12, 0], [12, 0], [12, 10], ["width / 2", 24], ["width / 2", 40], ["-width / 2", 40], ["-width / 2", 24], [-12, 10]] },
+            { "rect": ["width", 60], "round": 12, "at": [0, 54] }
+          ],
+          "tall": "wall",
+          "at": [0, 0, -7]
+        },
+        {
+          "name": "Ledge",
+          "on": "yz",
+          "flat": { "poly": [[22, -7], [26, -7], [26, "wall - 7 + phone"], [31, "wall - 2 + phone"], [31, "wall + phone"], [22, "wall + phone"]] },
+          "tall": "width",
+          "center": true
+        },
+        { "do": "cut", "name": "Window", "flat": { "rect": ["width - 30", 32], "round": 8, "at": [0, 56] }, "tall": 20, "at": [0, 0, -10] },
+        { "do": "cut", "name": "Gap for the cable", "flat": { "rect": [15, 20], "at": [0, 27] }, "tall": 60, "at": [0, 0, "wall - 7"] },
+        { "do": "cut", "name": "Bolt hole", "on": "yz", "flat": { "circle": 4.4 }, "tall": 60, "center": true }
+      ]
+    },
+    {
+      "id": "bolt",
+      "name": "M4 × 50 mm socket-head bolt",
+      "mesh": "parts/bolt.stl",
+      "color": "#aeb6bd",
+      "material": "steel",
+      "make": "buy",
+      "recipe": [
+        { "name": "Shank", "on": "yz", "flat": { "circle": 4 }, "tall": 50 },
+        { "name": "Head", "on": "yz", "flat": { "circle": 7 }, "tall": 4, "at": [-4, 0, 0] },
+        {
+          "do": "cut",
+          "name": "Socket",
+          "on": "yz",
+          "flat": { "poly": [[1.73, 0], [0.87, 1.5], [-0.87, 1.5], [-1.73, 0], [-0.87, -1.5], [0.87, -1.5]] },
+          "tall": 2,
+          "at": [-4, 0, 0]
+        }
+      ]
+    },
+    {
+      "id": "nut",
+      "name": "M4 knurled thumb nut",
+      "mesh": "parts/nut.stl",
+      "color": "#d3a63f",
+      "material": "brass",
+      "make": "buy",
+      "recipe": [
+        { "name": "Body", "on": "yz", "flat": { "circle": 14, "minus": { "circle": 4 } }, "tall": 8 },
+        { "do": "cut", "name": "Grip", "on": "yz", "flat": { "circle": 1.6, "at": [7.2, 0] }, "tall": 8, "repeat": { "count": 18, "about": "x" } }
+      ]
+    },
+    {
+      "id": "foot",
+      "name": "Stick-on rubber foot, 10 × 2 mm",
+      "mesh": "parts/foot.stl",
+      "color": "#2b2f33",
+      "material": "rubber",
+      "make": "buy",
+      "recipe": [{ "name": "Disc", "flat": { "circle": 10 }, "tall": 2 }]
+    }
+  ],
+  "places": [
+    { "id": "base", "part": "base", "at": [0, 0, 1.4] },
+    { "id": "arm", "part": "arm", "at": [0, -34, 16.9], "apart": [0, 0, 55] },
+    { "id": "bolt", "part": "bolt", "at": [-20.3, -34, 16.9], "apart": [-58, 0, 0] },
+    { "id": "nut", "part": "nut", "at": [20.3, -34, 16.9], "apart": [58, 0, 0] },
+    { "id": "foot-1", "part": "foot", "at": ["width / 2 - 11", 41, 0], "apart": [0, 0, -26] },
+    { "id": "foot-2", "part": "foot", "at": ["11 - width / 2", 41, 0], "apart": [0, 0, -26] },
+    { "id": "foot-3", "part": "foot", "at": ["width / 2 - 11", -41, 0], "apart": [0, 0, -26] },
+    { "id": "foot-4", "part": "foot", "at": ["11 - width / 2", -41, 0], "apart": [0, 0, -26] }
+  ],
+  "joints": [{ "id": "lean", "label": "Lean", "kind": "turn", "at": [0, -34, 16.9], "axis": [1, 0, 0], "moves": ["arm"], "min": 0, "max": 80, "value": 65 }],
+  "tests": [
+    {
+      "id": "press",
+      "title": "Press on the top edge",
+      "part": "arm",
+      "hold": [{ "label": "Knuckle", "at": [0, 0, 0], "reach": [12, 7, 7] }],
+      "push": [{ "label": "Finger", "at": [0, 83, "wall / 2 - 7"], "reach": [15, 1.2, 5], "force": [0, 0, -10] }],
+      "figures": [
+        { "of": "safety", "label": "Safety factor", "value": 5, "atLeast": 2 },
+        { "of": "peak", "label": "Peak stress", "value": 6, "unit": "MPa", "atMost": 30 },
+        { "of": "moves", "label": "Bend at the top", "value": 1.4, "unit": "mm", "atMost": 5 }
+      ],
+      "note": "Counts the arm as solid PETG. A print is weaker between layers. Bolt, base, heat and drops aren't in this test.",
+      "field": { "mesh": "tests/press.stl", "values": "tests/press.f32", "unit": "MPa", "max": 6 },
+      "with": { "width": 76, "phone": 12, "wall": 6 },
+      "by": "Open Relics model-stress, finite elements",
+      "on": "2026-12-25"
+    }
+  ],
+  "tabs": [{ "id": "push", "title": "Try", "file": "tabs/push.html" }],
+  "build": {
+    "tools": ["3D printer", "3 mm hex key"],
+    "steps": [
+      {
+        "title": "Print the base and the arm",
+        "text": "PETG, 0.2 mm layers, 4 walls, 30% infill. Both print flat on their backs, with no supports.",
+        "parts": ["base", "arm"]
+      },
+      {
+        "title": "Stick on the feet",
+        "text": "Turn the base over and press one foot into each well.",
+        "places": ["base", "foot-1", "foot-2", "foot-3", "foot-4"]
+      },
+      { "title": "Set the arm between the ears", "text": "Ledge up. If the knuckle is tight, sand the sides.", "places": ["arm"] },
+      { "title": "Push the bolt through", "text": "From the left, until the head meets the ear.", "places": ["bolt"] },
+      {
+        "title": "Spin on the thumb nut",
+        "text": "Tighten until the arm holds a phone at your angle. Loosen half a turn to fold.",
+        "places": ["nut"]
+      }
+    ]
+  },
+  "scene": {
+    "file": "scene.glb",
+    "environment": { "top": "#ebf4ff", "side": "#cfc8bd", "bottom": "#a99276", "strength": 0.62 },
+    "background": "#d9d4ca",
+    "tone": "neutral",
+    "exposure": 0,
+    "lights": [
+      { "id": "sun", "node": "Sun", "soft": 1.5 },
+      { "id": "lamp", "kind": "area", "at": [0.55, 0.62, 0.25], "to": [0.05, 0, 0], "size": [0.22, 0.12], "color": "#ffc48a", "strength": 0 }
+    ],
+    "looks": [
+      { "id": "day", "title": "Day", "materials": { "Glass": { "emissiveStrength": 0.9 } } },
+      {
+        "id": "night",
+        "title": "Night",
+        "environment": { "top": "#33405e", "side": "#2a3146", "bottom": "#1a1512", "strength": 0.35 },
+        "background": "#0e131d",
+        "tone": "agx",
+        "exposure": 1.2,
+        "bloom": 0.05,
+        "lights": { "sun": { "strength": 0 }, "lamp": { "strength": 9 } },
+        "materials": { "Glass": { "emissiveStrength": 0.55 } }
+      }
+    ],
+    "variants": [
+      { "id": "petrol", "title": "Petrol and orange" },
+      { "id": "black", "title": "All black", "materials": { "PETG petrol": { "color": "#1c1e21" }, "PETG orange": { "color": "#26282c" } } }
+    ],
+    "views": [
+      { "id": "desk", "title": "On the desk", "from": [-0.3, 0.25, 0.56], "to": [0.02, 0.07, 0], "fov": 26 },
+      { "id": "hinge", "title": "The hinge", "from": [-0.17, 0.075, 0.16], "to": [0, 0.018, 0.03], "fov": 26, "focus": 0.2, "aperture": 0.004 }
+    ],
+    "orbit": { "round": [-80, 80], "up": [3, 70], "near": 0.12, "far": 1.1 },
+    "play": [{ "clip": "Lean", "title": "Lean back", "loop": "back" }]
+  },
+  "source": { "file": "desk.html", "tool": "three.js 0.188.0" }
+}
