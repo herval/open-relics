@@ -29,10 +29,14 @@ export type TableProps = {
   /** Column index to bar percentages in the original input row order. */
   bars?: ReadonlyMap<number, readonly (number | null)[]>;
   empty?: ReactNode;
+  /** Rows to show at once. Default data.pageSize; without either, every row shows. */
+  pageSize?: number;
 };
 
-export function Table({ data, manualSort, bars, empty }: TableProps) {
+export function Table({ data, manualSort, bars, empty, pageSize = Number(data.pageSize) }: TableProps) {
   const [picked, setPicked] = useState<TableSort>();
+  // New data or a new sort starts at the first page: a page belongs to the rows it was picked in.
+  const [place, setPlace] = useState<{ rows: unknown; page: number }>();
   const raw = Array.isArray(data.rows) ? data.rows : [];
   const columns = Array.isArray(data.columns) && data.columns.length
     ? data.columns.filter(scalar)
@@ -56,13 +60,23 @@ export function Table({ data, manualSort, bars, empty }: TableProps) {
       return by.dir === "desc" ? -order : order;
     });
   }
-  const sort = manualSort ? manualSort.onSort : (col: number) =>
+  const sort = manualSort ? manualSort.onSort && ((col: number) => {
+    setPlace(undefined);
+    manualSort.onSort?.(col);
+  }) : (col: number) => {
+    setPlace(undefined);
     setPicked({ col, dir: col === by?.col && by.dir === "asc" ? "desc" : "asc" });
+  };
+  const size = pageSize >= 1 ? Math.floor(pageSize) : rows.length;
+  const pages = Math.ceil(rows.length / size);
+  const page = place && place.rows === data.rows ? Math.min(place.page, pages - 1) : 0;
+  const start = page * size;
+  const go = (to: number) => setPlace({ rows: data.rows, page: to });
   const numeric = columns.map((_, i) => i > 0 && rows.every(({ cells }) => {
     const v = cells[i];
     return v == null || v === "" || (scalar(v) && /^[\s$€£+−-]*[\d.,]+\s*[%kKmMbB]?$/.test(String(v)));
   }));
-  return (
+  const table = (
     <div className="or-scroll">
       <table>
         <thead>
@@ -84,12 +98,12 @@ export function Table({ data, manualSort, bars, empty }: TableProps) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ cells, id }) => (
+          {rows.slice(start, start + size).map(({ cells, id }) => (
             <tr key={id}>
               {cells.map((cell, i) => {
-                const size = bars?.get(i)?.[id];
-                const style = size != null && Number.isFinite(size)
-                  ? { "--or-bar": Math.min(100, Math.max(0, size)) + "%" } as CSSProperties
+                const bar = bars?.get(i)?.[id];
+                const style = bar != null && Number.isFinite(bar)
+                  ? { "--or-bar": Math.min(100, Math.max(0, bar)) + "%" } as CSSProperties
                   : undefined;
                 return (
                   <td key={i} data-numeric={numeric[i] || undefined} data-bar={style ? "" : undefined} style={style}>
@@ -102,5 +116,16 @@ export function Table({ data, manualSort, bars, empty }: TableProps) {
         </tbody>
       </table>
     </div>
+  );
+  if (pages <= 1) return table;
+  return (
+    <>
+      {table}
+      <div className="or-pages" role="group" aria-label="Pages">
+        <span role="status">{start + 1}–{Math.min(start + size, rows.length)} of {rows.length}</span>
+        <button type="button" disabled={!page} aria-label="Previous page" onClick={() => go(page - 1)}>‹</button>
+        <button type="button" disabled={page === pages - 1} aria-label="Next page" onClick={() => go(page + 1)}>›</button>
+      </div>
+    </>
   );
 }

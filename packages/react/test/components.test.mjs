@@ -4,7 +4,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   Chart, DashboardGrid, DashboardPanel, Diagram, Filter, groupPanels, HtmlPanel, LinkCard, List, MetricPanel,
-  Options, StatusBadge, Table, TaskList, Tasks, TextBlock,
+  DateRange, Options, readRange, StatusBadge, Table, TaskList, Tasks, TextBlock,
 } from "@open-relics/react";
 
 const render = (component, props) => renderToStaticMarkup(h(component, props));
@@ -61,6 +61,30 @@ test("object and array rows share sorting, bar positions and rich cells", () => 
   assert.match(manual, /aria-sort="ascending".*One.*Two/);
   assert.doesNotMatch(manual, /<button/);
   assert.equal(render(Table, { data: {}, empty: "No records" }), "No records");
+});
+
+test("a table shows its rows in pages only when it has more than one", () => {
+  const rows = Array.from({ length: 5 }, (_, i) => ["Row " + i, i]);
+  const data = { columns: ["Name", "Count"], rows, sort: "-Count" };
+  assert.doesNotMatch(render(Table, { data }), /or-pages/);
+  assert.doesNotMatch(render(Table, { data: { ...data, pageSize: 5 } }), /or-pages/);
+  for (const pageSize of [0, -1, "many", null]) assert.match(render(Table, { data: { ...data, pageSize } }), /Row 0/);
+  const html = render(Table, { data: { ...data, pageSize: 2 } });
+  assert.match(html, /Row 4.*Row 3/);
+  assert.doesNotMatch(html, /Row 2/);
+  assert.match(html.replaceAll("<!-- -->", ""), /1–2 of 5/);
+  const shaped = render(DashboardPanel, { panel: { id: "t", type: "table", shape: { pageSize: 3 } }, data });
+  assert.match(shaped.replaceAll("<!-- -->", ""), /1–3 of 5/);
+});
+
+test("a custom period is two real days in order, and named periods leave its button unpressed", () => {
+  assert.deepEqual(readRange("2026-12-01/2026-12-15"), ["2026-12-01", "2026-12-15"]);
+  assert.deepEqual(readRange("2026-12-01T09:00:00Z/2026-12-01T10:00:00Z"), ["2026-12-01", "2026-12-01"]);
+  for (const bad of [null, "7d", "2026-12-15/2026-12-01", "2026-02-30/2026-03-01", "2026-12-01/", "a/b"])
+    assert.equal(readRange(bad), undefined, String(bad));
+  assert.match(render(DateRange, { value: "7d" }), /aria-pressed="false"[^>]*>Custom</);
+  const picked = render(DateRange, { value: "2026-12-01/2026-12-15", locale: "en-US" });
+  assert.match(picked, /aria-pressed="true"[^>]*>Dec 1, 2026 – Dec 15, 2026</);
 });
 
 test("stack order and width follow the first occurrence, including a one-panel stack", () => {

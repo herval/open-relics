@@ -20,6 +20,7 @@ export { StatusBadge } from "./status.js";
 export { Diagram, type DiagramProps, type DiagramLayout } from "./diagram.js";
 export { MetricPanel, PanelBody as DashboardPanel, type DashboardPanelProps } from "./panels.js";
 export { DashboardGrid, Filter, groupPanels, type DashboardGridProps, type FilterProps } from "./layout.js";
+export { DateRange, readRange, type DateRangeProps } from "./range.js";
 export { TextBlock, HtmlPanel, type TextBlockProps, type HtmlPanelProps } from "./blocks.js";
 export { LinkCard, List, Options, Tasks, TaskList, type ListProps, type OptionsProps,
   type TaskListProps, type WidgetAction } from "./items.js";
