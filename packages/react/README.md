@@ -10,7 +10,7 @@ For a published version, run this command in your app.
 npm install @open-relics/react
 ```
 
-For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.1.0.tgz` with the generated file.
+For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.2.0.tgz` with the generated file.
 
 Import one stylesheet for the views you use.
 
@@ -19,6 +19,7 @@ Import one stylesheet for the views you use.
 | All artifact types | `@open-relics/react/styles.css` |
 | Dashboard widgets and metrics | `@open-relics/react/dashboard.css` |
 | Metric and Sparkline | `@open-relics/react/metric.css` |
+| 3D models (draft) | `@open-relics/react/model.css` |
 
 ## Try the readers from source
 
@@ -136,6 +137,43 @@ export function Report({ panels, decide }: { panels: Panel[], decide?: (panelId:
 The optional `onAction(action, index, label)` callback receives `ok`, `no`, `pick` or `unpick` for the original item index. Bind the panel ID in a closure when several panels accept actions. The host verifies access, saves the decision and supplies refreshed data. Controls stay disabled while the callback is pending. Only supply URL resolvers for origins and schemes the app allows.
 
 Theme an ancestor with `--or-accent`, `--or-text`, `--or-muted`, `--or-card`, `--or-border`, `--or-positive`, `--or-negative`, `--or-warning`, `--or-action` and `--or-on-action`. Named widget imports let bundlers omit the HTML and Markdown parsers when the app provides its own content.
+
+## Draw a 3D model
+
+A 3D model (`model.json`) is a draft type, so its fields and this entry can change in any release, and `RelicView` opens its `index.html` as a page. The viewer is a function, with no React in it: it fills an element that has a size.
+
+```tsx
+import { useEffect, useRef } from "react"
+import { mountModel } from "@open-relics/react/model"
+import "@open-relics/react/model.css"
+
+export function Model({ model, read }: { model: object, read: (path: string) => Promise<ArrayBuffer> }) {
+  const at = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const view = mountModel(at.current!, { model, read })
+    view.catch(console.error)
+    return () => { view.then((v) => v.destroy(), () => {}) }
+  }, [model, read])
+  return <div ref={at} style={{ height: 600 }} />
+}
+```
+
+`read(path)` gives a file of the package as an `ArrayBuffer`. Keep `model` and `read` the same object from one render to the next. A tab's page needs `frame(file)`, the address the host serves that page at, in the host's own sandbox.
+
+Three.js comes in only for a scene, from `@open-relics/react/model/scene`. To let someone change a part's size, pass `kernel`, which starts [Manifold](https://github.com/elalish/manifold):
+
+```ts
+import start from "@open-relics/react/model/manifold"
+
+const kernel = async () => {
+  const wasm = await fetch(manifoldUrl) // where the app serves @open-relics/react/model/manifold.wasm
+  const k = await start({ wasmBinary: new Uint8Array(await wasm.arrayBuffer()) })
+  k.setup()
+  return k
+}
+```
+
+Manifold's loader names Node's own modules for when it runs there, so tell a browser bundler to leave `node:*` alone. The package carries three.js 0.188.0 and meshoptimizer (MIT) and Manifold 4.0.0 (Apache License 2.0), each with its license, rather than depending on them.
 
 ## Connect an app
 

@@ -27,7 +27,7 @@ try {
   assert.equal(manifest.publishConfig.registry, "https://registry.npmjs.org/");
   assert.deepEqual(pack.bundled, []);
   for (const { path } of pack.files) {
-    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|src\/([\w-]+\.css|styles\.d\.ts))$/);
+    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|src\/([\w-]+\.css|styles\.d\.ts))$/);
   }
 
   const deps = manifest.devDependencies;
@@ -76,6 +76,12 @@ try {
       }`,
     metric: `import { Metric } from "@open-relics/react"
       export const Orders = () => <Metric value={0} series={[1, null, 0]} />`,
+    model: `import start from "@open-relics/react/model/manifold"
+      import { mountModel, type ModelOptions } from "@open-relics/react/model"
+      export const show = (at: HTMLElement, model: object, read: ModelOptions["read"]) => mountModel(at, {
+        model, read, kernel: async () => { const k = await start(); k.setup(); return k },
+        scene: () => import("@open-relics/react/model/scene"),
+      })`,
   };
   for (const [style, code] of Object.entries(entries)) {
     writeFileSync(join(app, style + ".tsx"), `import "@open-relics/react/${style === "widgets" ? "dashboard" : style}.css"\n` + code);
@@ -86,23 +92,42 @@ try {
     const html = renderToStaticMarkup(<><Metric value={42} /><RelicView files={{"doc.md": "# Delivered"}} /></>)
     if (officialReaders.length !== 7 || !html.includes("Delivered") || !html.includes("42")) throw Error(html)
   `);
+  // The 3D viewer loads by its public paths, and the kernel in the package starts with the .wasm beside it.
+  writeFileSync(join(app, "model-check.mjs"), `
+    import { readFileSync } from "node:fs"
+    import { fileURLToPath } from "node:url"
+    import start from "@open-relics/react/model/manifold"
+    import { mountModel } from "@open-relics/react/model"
+    import { mountScene } from "@open-relics/react/model/scene"
+    const k = await start({ wasmBinary: readFileSync(fileURLToPath(import.meta.resolve("@open-relics/react/model/manifold.wasm"))) })
+    k.setup()
+    if (typeof mountModel !== "function" || typeof mountScene !== "function" || Math.round(k.Manifold.cube([2, 3, 4]).volume()) !== 24) throw Error("The 3D viewer")
+  `);
   const entryPoints = Object.keys(entries).map((s) => s + ".tsx");
   const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
   const compile = [tsc, "--module", "nodenext", "--target", "es2022", "--jsx", "react-jsx", "--strict",
     "--noUncheckedSideEffectImports", "--outDir", "out", ...entryPoints, "server.tsx"];
   execFileSync(process.execPath, compile, { cwd: app, stdio: "inherit" });
   run(app, "out/server.js");
+  run(app, "model-check.mjs");
+  assert.match(readFileSync(join(installed, "dist/model/manifold.LICENSE"), "utf8"), /Apache License/);
+  assert.match(readFileSync(join(installed, "dist/model/three.js"), "utf8").slice(0, 2000), /The MIT License/);
 
   const result = await build({
     absWorkingDir: app, entryPoints, bundle: true, jsx: "automatic", format: "esm", platform: "browser",
-    minify: true, outdir: "build", write: false, metafile: true,
+    minify: true, outdir: "build", write: false, metafile: true, external: ["node:*"],
   });
-  for (const [entry, selector] of [["styles", ".or-reader"], ["dashboard", ".or-dashboard"], ["widgets", ".or-options-grid"], ["metric", ".or-metric"]]) {
+  for (const [entry, selector] of [["styles", ".or-reader"], ["dashboard", ".or-dashboard"], ["widgets", ".or-options-grid"], ["metric", ".or-metric"], ["model", ".mv"]]) {
     const css = result.outputFiles.find((f) => basename(f.path) === entry + ".css");
     assert.ok(css?.text.includes(selector), `Missing ${selector} in ${entry}.css`);
   }
 
   // Rendering individual widgets must not pull in the file readers or their parsers.
+  // And only an app that asks for the 3D viewer gets three.js and Manifold.
+  for (const entry of ["styles", "dashboard", "widgets", "metric"]) {
+    const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
+    for (const file of Object.keys(inputs)) assert.doesNotMatch(file, /dist\/model\//);
+  }
   for (const entry of ["metric", "widgets"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
     for (const [file, input] of Object.entries(inputs)) {

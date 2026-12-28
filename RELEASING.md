@@ -1,6 +1,6 @@
 # Release @open-relics/react
 
-Only the React workspace goes to npm. The root package stays private. An approved public release exposes the tarball to everyone, even if the source repository remains private. The release checklist below uses version `0.1.0` for the first release. Use a fresh version for each subsequent release.
+Only the React workspace goes to npm. The root package stays private. An approved public release exposes the tarball to everyone, even if the source repository remains private. The release checklist below uses version `0.2.0`. Use a fresh version for each release.
 
 ## Build a candidate
 
@@ -19,11 +19,11 @@ The check runs the validator, reader tests, examples and browser demo. The final
 
 - Confirm that `packages/react/package.json` and the matching entry in `package-lock.json` have the intended version. To change the version, run `npm version patch --workspace @open-relics/react --no-git-tag-version` or select the intended semver increment. Review the diff and run the checks again.
 - Inspect the contents of the exact archive. Expected files include compiled modules, declarations, styles, the MIT license, README and package manifest. Exclude app code, private examples, test fixtures, credentials and unrelated build files.
-- Test the same archive in Agent Book or Cerebro with `npm install /path/to/open-relics-react-0.1.0.tgz`. Keep the temporary file reference local.
+- Test the same archive in Agent Book or Cerebro with `npm install /path/to/open-relics-react-0.2.0.tgz`. Keep the temporary file reference local.
 
 ```sh
-tar -tzf open-relics-react-0.1.0.tgz
-npm publish ./open-relics-react-0.1.0.tgz --access public --dry-run
+tar -tzf open-relics-react-0.2.0.tgz
+npm publish ./open-relics-react-0.2.0.tgz --access public --dry-run
 ```
 
 ## Authorize and publish
@@ -33,8 +33,8 @@ Use an npm account with publication rights under the `@open-relics` user or orga
 After approval, [publish the reviewed archive](https://docs.npmjs.com/cli/v11/commands/npm-publish) to the public npm registry.
 
 ```sh
-npm publish ./open-relics-react-0.1.0.tgz --access public --registry https://registry.npmjs.org/
-npm view @open-relics/react@0.1.0 dist.integrity --registry https://registry.npmjs.org/
+npm publish ./open-relics-react-0.2.0.tgz --access public --registry https://registry.npmjs.org/
+npm view @open-relics/react@0.2.0 dist.integrity --registry https://registry.npmjs.org/
 ```
 
-Compare the registry integrity value with the one from the successful check. In each app, run `npm install --save-exact @open-relics/react@0.1.0`, confirm a clean `npm ci` succeeds and commit the app's manifest and lockfile together. If a release has a defect, pin the previous working version in affected consumers and publish a corrected version after review.
+Compare the registry integrity value with the one from the successful check. In each app, run `npm install --save-exact @open-relics/react@0.2.0`, confirm a clean `npm ci` succeeds and commit the app's manifest and lockfile together. If a release has a defect, pin the previous working version in affected consumers and publish a corrected version after review.
