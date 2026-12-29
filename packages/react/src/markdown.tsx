@@ -40,12 +40,12 @@ md.renderer.rules.text = (tokens, i) =>
     .replace(/(^|\s)(@[\w.-]+)/g, "$1<or-person>$2</or-person>")
     .replace(/\$([^$\n]+?)\$/g, "<or-math>$1</or-math>");
 
-function fenced(tag: Tag) {
+export function fenced(tag: Tag) {
   const code = tag.children.find(isTag);
   const kind = code?.attribs.class?.replace(/^language-/, "");
   return { kind, body: contents(tag).trimEnd() };
 }
-function choices(blocks: Tag[]) {
+export function choices(blocks: Tag[]) {
   const colors = new Map<string, string>();
   for (const block of blocks) {
     const { kind, body } = fenced(block);
@@ -60,7 +60,7 @@ function choices(blocks: Tag[]) {
   }
   return colors;
 }
-function parse(source: string, inline: boolean) {
+export function parse(source: string, inline: boolean) {
   if (inline) return parseHtml(md.renderInline(source));
   // Keep attribute lines separate from the preceding table or paragraph.
   let fence = "";

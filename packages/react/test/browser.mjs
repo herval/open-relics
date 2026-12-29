@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { build } from "esbuild";
+import { officeTest } from "./office-browser.mjs";
 
 const chrome = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
 const browser = await chromium.launch(chrome);
@@ -144,6 +145,7 @@ try {
   }
   await sheetTest(browser);
   await hostTest(browser);
+  await officeTest(browser);
   await drawTest(browser);
   await chartTest(browser);
 } finally {

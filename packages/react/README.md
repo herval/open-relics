@@ -138,6 +138,41 @@ The optional `onAction(action, index, label)` callback receives `ok`, `no`, `pic
 
 Theme an ancestor with `--or-accent`, `--or-text`, `--or-muted`, `--or-card`, `--or-border`, `--or-positive`, `--or-negative`, `--or-warning`, `--or-action` and `--or-on-action`. Named widget imports let bundlers omit the HTML and Markdown parsers when the app provides its own content.
 
+## Save as Word or PowerPoint
+
+A doc becomes a Word file and slides become a PowerPoint file, written to be edited there: headings are Word's headings, a table is a table, and a slide's text, shapes and drawings are PowerPoint's own rather than a picture of the slide. Each has an entry of its own, so an app that doesn't use one doesn't bundle it.
+
+```ts
+import { decodeFiles } from "@open-relics/react"
+import { docToDocx } from "@open-relics/react/docx"
+import { deckToPptx } from "@open-relics/react/pptx"
+
+async function save(upload: Record<string, string | Uint8Array>) {
+  const { files, assetUrl } = decodeFiles(upload)
+  const { name, type, bytes, lost } = files["deck.json"] === undefined
+    ? await docToDocx(files, { assetUrl })
+    : await deckToPptx(files, { assetUrl })
+  return { file: new File([bytes as BlobPart], name, { type }), lost }
+}
+```
+
+| Function | Runs in | What the file has |
+| --- | --- | --- |
+| `docToDocx` | A browser or Node | Headings, lists, to-dos to tick, tables with their widths, colors and merged cells, callouts, code, footnotes, formulas, links, pictures, dates and choices as Word's own controls. Tabs follow each other, each on a new page, and toggles are open. `page` is `"a4"` or `"letter"`; without it, the computer's region decides |
+| `deckToPptx` | A browser, which lays the slides out | Text with its fonts, lists and links, shapes, gradients, shadows, tables, SVG drawings, connectors, pictures, icons, page numbers, notes, steps, transitions and hidden slides. The deck's colors and fonts are the file's theme |
+
+`lost` names what the file doesn't have, by kind and path: a `picture` that can't be read, an `icon` the reader doesn't know, `media` and an `attachment` (their name stays), a `live` part (its title stays, or a still picture), a `diagram` or `formula` that's left as its source, and a `font` that comes with the package. Office files name their fonts, so a font has to be installed where the file is opened. Comments aren't in a Word file yet. On a slide, a skewed box comes out straight, and inner shadows, blend modes, masks over pictures or text, a first line's own style and the cut where a box hides part of its text aren't kept; `lost` doesn't name these.
+
+Pass `drawBlock(kind, source)` to have pictures in place of what neither format can hold. It's called with `"mermaid"` and a diagram's source, or `"live"` or `"embed"` and the HTML of a live part, and returns SVG text, a `Blob` or nothing.
+
+The same as a command, which takes a package's folder or its `.relic` or `.zip`:
+
+```sh
+npx --package @open-relics/react open-relics-export path/to/package
+```
+
+It writes `<title>.docx` or `<title>.pptx` in the current folder, or the file you name after the package, and says what was left out. `--page letter` sets a Word file's paper and `--force` writes over a file that's there. Slides are laid out by the Chrome, Chromium, Edge or Brave that's installed; `CHROME_PATH` picks another. The package stays on the computer. Only a font that a deck names from Google Fonts is fetched, to measure its lines. In this repository, `npm run export -- path/to/package` builds and runs the command.
+
 ## Draw a 3D model
 
 A 3D model (`model.json`) is a draft type, so its fields and this entry can change in any release, and `RelicView` opens its `index.html` as a page. The viewer is a function, with no React in it: it fills an element that has a size.

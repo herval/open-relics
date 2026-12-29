@@ -5,7 +5,8 @@ import walk from "css-tree/walker";
 import { asset } from "./files.js";
 import type { Files, Host } from "./registry.js";
 
-type Options = { files: Files; host?: Host; from?: string };
+/** `counters` lets page numbers through, for one who keeps them going from slide to slide. */
+type Options = { files: Files; host?: Host; from?: string; counters?: boolean };
 const functions =
   /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|(?:repeating-)?(?:linear|radial|conic)-gradient|calc|min|max|clamp|var|repeat|minmax|fit-content|translate[xyz]?|scale[xyz]?|rotate[xyz]?|skew[xy]?|matrix|polygon|circle|ellipse|inset|blur|drop-shadow|brightness|contrast|grayscale|opacity|saturate)$/i;
 
@@ -23,7 +24,9 @@ function declarations(list: Iterable<CssNode>, opts: Options) {
     if (node.type !== "Declaration" || !/^(?:--)?[a-z][a-z0-9-]*$/i.test(node.property)) continue;
     let ok = true;
     walk(node.value, (part) => {
-      if (part.type === "Raw" || (part.type === "Function" && !functions.test(part.name))) ok = false;
+      if (part.type === "Raw") ok = false;
+      if (part.type === "Function" && !functions.test(part.name) && !(opts.counters && /^counters?$/i.test(part.name)))
+        ok = false;
       if (part.type === "Url") {
         const url = cssAsset(part.value, opts);
         if (url) part.value = url;
