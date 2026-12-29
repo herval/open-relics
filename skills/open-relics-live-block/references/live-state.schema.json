@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "live-state.schema.json",
+  "title": "Live-block state — what readers set in live blocks",
+  "description": "Kept on the page, dashboard or doc that holds the blocks, by block id (a widget's or panel's id, a doc figure's file name). Not a version and not news. One block's value is up to 16 KB as JSON; all of one page's or doc's together up to 256 KB. Readers who can only view move a block for themselves; editors move it for everyone.",
+  "type": "object",
+  "propertyNames": { "type": "string", "minLength": 1, "maxLength": 400 },
+  "additionalProperties": {
+    "type": "object",
+    "required": ["v", "at"],
+    "properties": {
+      "v": { "description": "Any JSON value but null (null removes the entry). 16 KB at most." },
+      "at": { "description": "When it was set.", "type": "string", "format": "date-time" },
+      "by": { "description": "Who set it: a user id.", "type": "string", "maxLength": 80 }
+    },
+    "additionalProperties": false
+  }
+}

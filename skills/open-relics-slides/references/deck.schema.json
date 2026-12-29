@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "deck.schema.json",
+  "title": "deck.json — Slides",
+  "description": "Marks a package as Slides. Each slide is slides/<id>.html holding exactly one <section id=\"<id>\"> on a 1920×1080 canvas (1440×1080 for 4:3), with its speaker notes in an <aside>. deck.css holds the rules all slides share. Steps: elements with class=\"fragment\" (data-fragment-index orders them), shown one per click. A section's data-transition names its transition. A slide runs no script; live parts go in <x-embed>, framed apart. Paths in slides, deck.css and faces are from the package root. Up to 500 slides. Hosts supply the viewer; an index.html in the package is ignored.",
+  "type": "object",
+  "properties": {
+    "title": { "type": "string", "maxLength": 120 },
+    "order": {
+      "description": "Slide ids in order. Each must have slides/<id>.html. Slide files not named come after, sorted by name with numbers in order.",
+      "type": "array",
+      "maxItems": 500,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+      "uniqueItems": true
+    },
+    "size": { "description": "Default 16:9 (1920×1080). 4:3 is 1440×1080.", "enum": ["16:9", "4:3"] },
+    "format": { "description": "Set by decks that use deck.css and fragments. A deck with neither format nor deck.css is read as an older inline deck: styles in each slide, steps as data-build-in.", "type": ["string", "integer"] },
+    "faces": {
+      "description": "Fonts the slides use, by any key: a Google Fonts css2 stylesheet, or files of the package. Up to 32.",
+      "type": "object",
+      "maxProperties": 32,
+      "additionalProperties": { "$ref": "#/$defs/face" }
+    }
+  },
+  "$defs": {
+    "face": {
+      "type": "object",
+      "required": ["family"],
+      "properties": {
+        "family": { "type": "string", "pattern": "^\\p{L}[\\p{L}\\p{N} _-]*$", "maxLength": 60 },
+        "href": { "description": "A Google Fonts css2 address; hosts fetch it into _web/ at write time.", "type": "string", "pattern": "^https://fonts\\.googleapis\\.com/css2\\?[^\\s\"'<>]{1,1024}$" },
+        "src": { "description": "One file of the package (shorthand for files: [{ src }]).", "type": "string" },
+        "files": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "required": ["src"],
+            "properties": {
+              "src": { "type": "string", "maxLength": 400 },
+              "weight": { "type": "string", "maxLength": 20 },
+              "style": { "type": "string", "maxLength": 20 },
+              "stretch": { "type": "string", "maxLength": 20 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

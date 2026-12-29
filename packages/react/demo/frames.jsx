@@ -41,10 +41,11 @@ function signups(csv) {
   const [headers, ...lines] = csv.trim().split(/\r?\n/);
   const columns = headers.split(",");
   const rows = lines.map((line) => Object.fromEntries(line.split(",").map((v, i) => [columns[i], v])));
+  rows.columns = columns;
   let params = { plan: "all" };
   let redraw = () => {};
   window.dash = {
-    data: () => ({ status: "ok", data: { columns, rows } }),
+    data: () => ({ status: "ok", data: rows }),
     params: () => params,
     setParams(change) {
       params = { ...params, ...change };

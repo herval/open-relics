@@ -63,7 +63,8 @@ refuses("a widget with no type", "dashboard-grid", "dashboard.json", (d) => d.pa
 refuses("a chart whose data isn't a chart's", "dashboard-grid", "dashboard.json", (d) => d.panels.push({ id: "c", type: "chart", data: { series: "none" } }), /series/);
 refuses("a meter over 100", "dashboard-grid", "dashboard.json", (d) => (d.panels.find((p) => p.type === "table").data.rows[0][2] = { meter: 500 }), /cell|rows/);
 refuses("a date that isn't one", "sheet", "rows.json", (r) => (cellOf(r, "e").e = { date: "soon" }), /rows\.json/);
-refuses("a formula with no =", "sheet", "rows.json", (r) => (cellOf(r, "e").e = { formula: "SUM(A1)" }), /rows\.json/);
+refuses("a formula with no =", "sheet", "rows.json", (r) => (cellOf(r, "e").e = { formula: "SUM(A1)", value: 1 }), /rows\.json/);
+refuses("a formula with no value", "sheet", "rows.json", (r) => delete cellOf(r, "e").e.value, /the formula in "e" has no value/);
 // A limit nobody enforces is worse than none: these stay as they're written in 1.0.
 refuses("a word a filter's rule doesn't have", "dashboard-grid", "dashboard.json", (d) => (d.datasets.errors.source.rules.service.only = "api"), /additional properties/);
 refuses("a word a row's rule doesn't have", "page", "relic.json", (r) => (r.capabilities.db.rules[0].until = "noon"), /additional properties/);
