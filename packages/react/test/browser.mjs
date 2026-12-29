@@ -108,6 +108,20 @@ try {
       await click("Busy hours");
       await button("12 pm, Saturday 63, All days 46").waitFor();
       await check("sheet-hours");
+      await click("Edit");
+      const sheet = page.frameLocator("iframe[title=Sheet]");
+      const cell = (row, column) => sheet.locator(`[aria-rowindex="${row}"] > [aria-colindex="${column}"]`);
+      await cell(3, 2).click();
+      await page.keyboard.type("5200");
+      await page.keyboard.press("Enter");
+      await cell(9, 2).getByText("$28,600").waitFor();
+      await check("sheet-editor");
+      // Another sheet has an editor of its own.
+      await click("Sheet");
+      await cell(4, 5).getByText("$4,320.00").waitFor();
+      await click("Sheet with charts");
+      await click("Done");
+      await button("Jan, Planned $5,200, Actual $3,980").waitFor();
 
       await click("Whiteboard");
       await see("continue");

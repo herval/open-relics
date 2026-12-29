@@ -511,7 +511,7 @@ host.addEventListener("dblclick", (e) => {
 });
 host.addEventListener("click", (e) => {
   // When a box of the page around it had the keyboard, Firefox gives it to nothing in here.
-  if (!typing.on) host.focus({ preventScroll: true });
+  if (!typing.on && !isOpen()) host.focus({ preventScroll: true });
   const link = (e.target as Element).closest("a");
   if (link) return openLink(link.href);
   // A tick by the mouse: on the box itself.

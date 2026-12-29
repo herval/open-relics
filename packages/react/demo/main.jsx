@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RelicView, officialReaders, quiz } from "@open-relics/react";
 import { RelicEditor, editorOf } from "@open-relics/react/editor";
@@ -40,15 +40,31 @@ const host = {
   writeRow: (path, value) => rows.set(path, value),
 };
 
+// What the sheet editor calculates formulas with (build.mjs).
+let engine;
+const loadEngine = () =>
+  (engine ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "./build/engine.js";
+    script.onload = () => resolve(window.ENGINE);
+    script.onerror = () => reject(new Error("engine.js is missing: build the demo again."));
+    document.head.append(script);
+  }));
+
 function Demo() {
   const [active, select] = useState("dashboard-grid");
   const [draft, setDraft] = useState("");
   const [packages, keep] = useState(examples);
   const [editing, edit] = useState(false);
+  const [engineUrl, setEngine] = useState();
   const frame = active === "page" || active === "dashboard-html";
   const [, title] = titles[active];
   const files = packages[active];
   const editor = editorOf(files);
+  const sheet = editor === "sheet";
+  useEffect(() => {
+    if (editing && sheet) loadEngine().then(setEngine);
+  }, [editing, sheet]);
   return (
     <>
       <header>
@@ -72,8 +88,10 @@ function Demo() {
         </div>
       )}
       <div className="example" data-example={active}>
-        {editor && editing ? (
+        {editor && editing && (!sheet || engineUrl) ? (
           <RelicEditor
+            key={active}
+            engineUrl={engineUrl}
             files={files}
             onChange={(files) => keep((all) => ({ ...all, [active]: files }))}
             host={{ scope: active, openLink: (url) => window.open(url, "_blank", "noopener") }}
