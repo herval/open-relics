@@ -1,0 +1,180 @@
+/* What the editors share: their colors, light and dark, and what's put over them: menus, panels and a word said (ui.ts). */
+:root {
+  color-scheme: light;
+  --bg: #fff;
+  --ink: #16181d;
+  --soft: #5d6570;
+  --card: #fff;
+  --side: #f4f5f7;
+  --head: #eef0f3;
+  --line: #dfe3e8;
+  --hard: #c3cad2;
+  --wash: #1118270a;
+  --blue: #2f6feb;
+  --tint: #2f6feb14;
+  --red: #c93c37;
+  --pop: #fff;
+  --shade: 0 8px 28px #1c212833, 0 0 0 1px #1c212814;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #16191d;
+  --ink: #e8eaee;
+  --soft: #9aa4b0;
+  --card: #1d2126;
+  --side: #1d2126;
+  --head: #272c33;
+  --line: #333b45;
+  --hard: #49535f;
+  --wash: #ffffff0a;
+  --blue: #6ea0ff;
+  --tint: #6ea0ff24;
+  --red: #f47067;
+  --pop: #22272d;
+  --shade: 0 10px 30px #0009, 0 0 0 1px #ffffff1a;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    14px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+.ib {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.ib:is(:hover, :focus-visible) {
+  background: var(--tint);
+}
+.ib:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.ib[aria-pressed="true"] {
+  background: var(--blue);
+  color: var(--bg);
+}
+.pop {
+  position: fixed;
+  z-index: 20;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--pop);
+  box-shadow: var(--shade);
+}
+.menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+  padding: 5px;
+}
+.menu hr {
+  align-self: stretch;
+  margin: 5px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.mi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: 0;
+}
+.mi:is(:hover, :focus-visible) {
+  background: var(--tint);
+}
+.mi > span {
+  flex: 1;
+}
+.mi small {
+  color: var(--soft);
+  font-size: 13px;
+}
+.mi svg {
+  flex: none;
+  color: var(--soft);
+}
+.mi i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.mi i svg {
+  display: block;
+  color: var(--blue);
+}
+.mi.is-bad {
+  color: var(--red);
+}
+.mi.is-up {
+  gap: 4px;
+  padding-left: 4px;
+  color: var(--soft);
+  font-weight: 550;
+}
+#say {
+  position: fixed;
+  bottom: 52px;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  translate: -50%;
+  box-shadow: var(--shade);
+}
+#say button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .mi {
+    min-height: 42px;
+  }
+}

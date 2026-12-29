@@ -1,6 +1,6 @@
 # @open-relics/react
 
-Render Open Relics 1.0 packages in a React 19 app. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
+Render Open Relics 1.0 packages in a React 19 app, and let people edit whiteboards and slides. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
 
 ## Install
 
@@ -32,7 +32,7 @@ npm run validate
 npm run demo
 ```
 
-Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
+Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. **Edit** opens the editor of a whiteboard or slides. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
 
 Run `npm run test:browser --workspace @open-relics/react` to exercise all nine views offline. The tests use an installed Chrome. Set `CHROME_PATH` to select another Chromium executable.
 
@@ -67,6 +67,50 @@ function openUpload(upload: Record<string, string | Uint8Array>, host: Host) {
   return <RelicView files={files} host={{ ...host, assetUrl }} />
 }
 ```
+
+## Let people edit it
+
+`RelicEditor` edits a whiteboard's or slides' package, and shows any other type as `RelicView` does. `editorOf(files)` names the editor a package has, for a button that opens it.
+
+```tsx
+import { useState } from "react"
+import type { Files } from "@open-relics/react"
+import { RelicEditor } from "@open-relics/react/editor"
+import "@open-relics/react/styles.css"
+
+export function Board({ saved }: { saved: Files }) {
+  const [files, setFiles] = useState(saved)
+  return <RelicEditor files={files} onChange={setFiles} user="Ana" style={{ height: "80vh" }} />
+}
+```
+
+| Editor | What people can do |
+| --- | --- |
+| Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and go from page to page. An arrow stays on what it joins and goes round what's in its way |
+| Slides | Change words where they are, and speaker notes. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
+
+Both undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, and fields and elements it doesn't know stay where they are. Pages of a whiteboard, a slide's layout and pictures, and the deck's own CSS can't be changed in it yet. Of [the host's fields](#connect-an-app), it uses `scope`, `rows`, `assetUrl` and `openLink`.
+
+The editor runs in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, under 40 KB compressed for each editor, and loads when one opens. If your content security policy keeps a frame from having scripts of its own, serve the default export of `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML and give their addresses in `frameUrl(editor)`.
+
+### Save it
+
+`onChange(files, change)` gets the whole package with each change as it's made, and what you pass back as `files` is what the editor takes as saved. If that's something else than it gave you, somebody else changed it: their change shows, and what's being typed stays.
+
+When saving takes a while, return a promise. The editor then hands you one change at a time, the next with all that was made meanwhile, and tries again if the promise is rejected. Refuse a save over a version that isn't the newest, and pass on the newest instead: the editor puts the person's change on top of it and hands you both.
+
+```tsx
+const [relic, setRelic] = useState(loaded) // { files, version }: what's saved
+
+<RelicEditor files={relic.files} onChange={async (files) => {
+  const answer = await server.save(files, relic.version)
+  setRelic(answer.saved ? { files, version: answer.version } : await server.load())
+}} />
+```
+
+`change.paths` names the files to write, or to delete where `files` has none, and `encodeFiles(files, change.paths)` gives them as bytes for an archive or an upload. An app that keeps rows in a database and passes them as `host.rows` finds them in `change.rows`: `{ set }` holds the fields to merge into a row, where `{ "__delete__": true }` takes a field out, `{ put }` a whole row, and `null` deletes one. Pictures that people add are in `files` as `_blob/<id>.<ext>`, each a `data:` URL.
+
+The host decides who may edit: show `RelicView` to somebody who may not, and check it again on the server.
 
 ## Render a saved grid
 
@@ -264,7 +308,7 @@ function reports(artifactId: string, scope: string): Host {
 
 The server authenticates the viewer, checks access to the artifact and revision, resolves each requested dataset from the trusted definition, validates the filter rules and shapes results for each panel. Keep connector credentials and execution on the server. A missing panel result shows an unavailable state. A rejected batch offers a retry. Saved panels stay usable in both cases.
 
-The grid draws all twelve widget types. Tasks, approvals and option selections display saved state. The host shapes live results, including connector reductions and comparisons. Saved data supports `per` overrides and table `match`. Imported tool calls show the saved answer and timestamp. Unknown widgets stay in the model. Editing, syncing and archiving are host responsibilities.
+The grid draws all twelve widget types. Tasks, approvals and option selections display saved state. The host shapes live results, including connector reductions and comparisons. Saved data supports `per` overrides and table `match`. Imported tool calls show the saved answer and timestamp. Unknown widgets stay in the model. Editing a grid, syncing and archiving are host responsibilities.
 
 ## Opt into drafts
 

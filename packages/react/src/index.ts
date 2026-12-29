@@ -9,7 +9,7 @@ export { Markdown } from "./markdown.js";
 export { Whiteboard, whiteboard, readBoard } from "./whiteboard.js";
 export { Doc, doc } from "./doc.js";
 export { resolvePath } from "./files.js";
-export { decodeFiles } from "./decode.js";
+export { decodeFiles, encodeFiles } from "./decode.js";
 export { readDashboard, readGrid, savedData } from "./data.js";
 export type { Grid, HtmlDashboard, Panel } from "./data.js";
 export { Metric, Sparkline } from "./metric.js";

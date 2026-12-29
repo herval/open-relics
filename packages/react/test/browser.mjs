@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { build } from "esbuild";
+import { editorTest } from "./editor-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
 
 const chrome = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
@@ -113,6 +114,12 @@ try {
       // An arrow is its line and its head.
       assert.equal(await page.locator(".or-ink path").count(), 2);
       await check("whiteboard");
+      await click("Edit");
+      await page.frameLocator("iframe[title=Whiteboard]").getByText("Pay?").click();
+      await check("whiteboard-editor");
+      await page.keyboard.press("Delete");
+      await click("Done");
+      await page.getByText("Pay?").waitFor({ state: "detached" });
 
       await click("Doc");
       await page.locator(".or-toggle summary").click();
@@ -147,6 +154,7 @@ try {
   await sheetTest(browser);
   await hostTest(browser);
   await officeTest(browser);
+  await editorTest(browser);
   await drawTest(browser);
   await chartTest(browser);
 } finally {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RelicView, officialReaders, quiz } from "@open-relics/react";
+import { RelicEditor, editorOf } from "@open-relics/react/editor";
 import "@open-relics/react/styles.css";
 import { demoFrame, examples } from "./frames.jsx";
 
@@ -42,8 +43,12 @@ const host = {
 function Demo() {
   const [active, select] = useState("dashboard-grid");
   const [draft, setDraft] = useState("");
+  const [packages, keep] = useState(examples);
+  const [editing, edit] = useState(false);
   const frame = active === "page" || active === "dashboard-html";
   const [, title] = titles[active];
+  const files = packages[active];
+  const editor = editorOf(files);
   return (
     <>
       <header>
@@ -56,13 +61,31 @@ function Demo() {
           ))}
         </nav>
       </header>
-      {title && <h1>{title}</h1>}
+      {title && (
+        <div className="title">
+          <h1>{title}</h1>
+          {editor && (
+            <button type="button" className="or-button" onClick={() => edit(!editing)}>
+              {editing ? "Done" : "Edit"}
+            </button>
+          )}
+        </div>
+      )}
       <div className="example" data-example={active}>
-        <RelicView
-          files={examples[active]}
-          readers={readers}
-          host={{ ...host, scope: active, renderFrame: frame ? demoFrame : undefined, draftMessage: setDraft }}
-        />
+        {editor && editing ? (
+          <RelicEditor
+            files={files}
+            onChange={(files) => keep((all) => ({ ...all, [active]: files }))}
+            host={{ scope: active, openLink: (url) => window.open(url, "_blank", "noopener") }}
+            user="You"
+          />
+        ) : (
+          <RelicView
+            files={files}
+            readers={readers}
+            host={{ ...host, scope: active, renderFrame: frame ? demoFrame : undefined, draftMessage: setDraft }}
+          />
+        )}
         {active === "doc" && draft && (
           <textarea aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} />
         )}

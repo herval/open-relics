@@ -1,0 +1,149 @@
+// An editor works on a package as rows by path: a whiteboard's elements, a deck's slides, a sheet's rows, and the files that
+// say something about them. A change to them is a patch. It goes from the editor to the page its frame is in, which puts it
+// in the package's files, and the other way when something changed outside the editor.
+//
+// No DOM and no React here.
+
+export type Row = Record<string, unknown>;
+export type Rows = ReadonlyMap<string, unknown>;
+/**
+ * What happened to one row: some of its fields changed (`set`), it's new or another one (`put`), or it's gone (null).
+ * `over` is what it was when that happened: said of a file's text, which others may be changing at another place, and by
+ * what undoes a change.
+ */
+export type RowChange =
+  { readonly set: Row; readonly over?: Row } | { readonly put: unknown; readonly over?: string } | null;
+/** The rows that changed, by path. */
+export type RowChanges = Readonly<Record<string, RowChange>>;
+
+export const isObj = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
+/** In a row's place in `set`, takes a field out. */
+export const GONE = { __delete__: true } as const;
+export const isGone = (v: unknown): boolean => isObj(v) && v.__delete__ === true && Object.keys(v).length === 1;
+
+// A field, whatever it's called ("__proto__" too).
+export const put = (row: Row, key: string, value: unknown): Row =>
+  Object.defineProperty(row, key, { value, enumerable: true, configurable: true, writable: true });
+// The spec's merge: objects go into objects, GONE takes a field out, and anything else replaces what was there.
+export function merged(was: Row, set: Row): Row {
+  const out = { ...was };
+  for (const [key, value] of Object.entries(set)) {
+    if (isGone(value)) delete out[key];
+    else {
+      const had = Object.hasOwn(out, key) ? out[key] : undefined;
+      put(out, key, isObj(value) ? merged(isObj(had) ? had : {}, value) : value);
+    }
+  }
+  return out;
+}
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && same((a as Row)[key], (b as Row)[key]))
+  );
+}
+// What makes `now` of `was`: only the fields that differ.
+export function difference(was: Row, now: Row): Row {
+  const out: Row = {};
+  for (const key of Object.keys(was)) if (!Object.hasOwn(now, key)) put(out, key, GONE);
+  for (const [key, value] of Object.entries(now)) {
+    const had = Object.hasOwn(was, key) ? was[key] : undefined;
+    if (!same(had, value)) put(out, key, isObj(had) && isObj(value) ? difference(had, value) : value);
+  }
+  return out;
+}
+const changed = (was: unknown, now: unknown): RowChange => {
+  if (isObj(was) && isObj(now)) return { set: difference(was, now) };
+  return typeof was === "string" && typeof now === "string" ? { put: now, over: was } : { put: now };
+};
+// Where two texts differ: from the first letter that does to the last.
+function between(was: string, now: string): { from: number; to: number; text: string } {
+  const most = Math.min(was.length, now.length);
+  let from = 0;
+  while (from < most && was[from] === now[from]) from++;
+  let end = 0;
+  while (end < most - from && was[was.length - 1 - end] === now[now.length - 1 - end]) end++;
+  return { from, to: was.length - end, text: now.slice(from, now.length - end) };
+}
+// A text that two changed: both changes where they're apart, or null.
+export function woven(was: string, one: string, other: string): string | null {
+  if (one === other || other === was) return one;
+  if (one === was) return other;
+  const [a, b] = [between(was, one), between(was, other)].sort((x, y) => x.from - y.from || x.to - y.to);
+  if (a.to >= b.from) return null;
+  return was.slice(0, a.from) + a.text + was.slice(a.to, b.from) + b.text + was.slice(b.to);
+}
+
+// Rows with a patch in them. Those that didn't change are the same objects still.
+export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
+  const out = new Map(rows);
+  for (const [path, change] of Object.entries(patch)) {
+    const had = out.get(path);
+    if (!change) out.delete(path);
+    // One that's gone stays gone: whoever changed something in it hadn't heard.
+    else if ("set" in change) isObj(had) && out.set(path, merged(had, change.set));
+    else if (change.over == null || typeof change.put !== "string") out.set(path, change.put);
+    // Where the text isn't what it was changed from any more, what's there stays.
+    else if (typeof had === "string") out.set(path, woven(change.over, change.put, had) ?? had);
+  }
+  return out;
+}
+export function changesIn(was: Rows, now: Rows): RowChanges {
+  const out: Record<string, RowChange> = {};
+  for (const path of was.keys()) if (!now.has(path)) out[path] = null;
+  for (const [path, row] of now) if (!same(was.get(path), row)) out[path] = changed(was.get(path), row);
+  return out;
+}
+// The patch that undoes one made in `rows`: only what that changes, so what others changed since stays.
+export function undoing(rows: Rows, patch: RowChanges): RowChanges {
+  const now = applied(rows, patch);
+  const out: Record<string, RowChange> = {};
+  for (const path of Object.keys(patch)) {
+    const [had, has] = [rows.get(path), now.get(path)];
+    if (same(had, has)) continue;
+    const back = had === undefined ? null : changed(has, had);
+    out[path] = back && "set" in back ? { ...back, over: has as Row } : back;
+  }
+  return out;
+}
+
+/* ---------- a list of names that says an order ---------- */
+
+// `list` with those that `from` has and it lacks, each where it is there: after the one before it, or last.
+function withNames(list: readonly string[], from: readonly string[], wants: (name: string) => boolean): string[] {
+  const out = [...list];
+  const has = new Set(out);
+  from.forEach((name, i) => {
+    if (has.has(name) || !wants(name)) return;
+    const [before, after] = [from.slice(0, i).reverse(), from.slice(i + 1)];
+    const last = after.some((x) => has.has(x)) ? before.find((x) => has.has(x)) : out.at(-1);
+    out.splice(last === undefined ? 0 : out.indexOf(last) + 1, 0, name);
+    has.add(name);
+  });
+  return out;
+}
+const names = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((name): name is string => typeof name === "string") : [];
+// An undone order: as it was before the change that's undone (`change` puts that back), with what has been named since and
+// without what has gone since. `now`: the order there is. `there`: what a name may be of.
+export function orderBack(change: RowChange, now: readonly string[], there: (name: string) => boolean): RowChange {
+  if (!change || !("set" in change) || !Array.isArray(change.set.order)) return change;
+  const left = new Set(names(change.over?.order));
+  const then = names(change.set.order).filter((name) => there(name) || !left.has(name));
+  return { set: { ...change.set, order: withNames(then, now, (name) => there(name) && !left.has(name)) } };
+}
+// An order that somebody else made without hearing of ours: it names what was added here (`mine` is true), where `had` did,
+// and not what was taken out (false). Null: it's right as it is.
+export function orderMended(
+  now: readonly string[],
+  had: readonly string[],
+  mine: ReadonlyMap<string, boolean>,
+  there: (name: string) => boolean,
+): string[] | null {
+  const kept = now.filter((name) => mine.get(name) !== false || there(name));
+  const out = withNames(kept, had, (name) => mine.get(name) === true && there(name));
+  return same(out, now) ? null : out;
+}

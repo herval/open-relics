@@ -83,6 +83,14 @@ try {
         model, read, kernel: async () => { const k = await start(); k.setup(); return k },
         scene: () => import("@open-relics/react/model/scene"),
       })`,
+    editor: `import type { Files } from "@open-relics/react"
+      import { RelicEditor, editorOf, type EditorName, type RelicChange } from "@open-relics/react/editor"
+      import slides from "@open-relics/react/editor/slides"
+      import whiteboard from "@open-relics/react/editor/whiteboard"
+      export const pages: Record<EditorName, string> = { slides, whiteboard }
+      type Save = (files: Files, change: RelicChange) => Promise<void>
+      export const Edit = ({ files, save }: { files: Files, save: Save }) =>
+        <>{editorOf(files)} <RelicEditor files={files} onChange={save} /></>`,
     office: `import type { Files } from "@open-relics/react"
       import { docToDocx, type DocxOptions } from "@open-relics/react/docx"
       import { deckToPptx, type Lost, type OfficeFile } from "@open-relics/react/pptx"
@@ -93,7 +101,7 @@ try {
       }`,
   };
   for (const [style, code] of Object.entries(entries)) {
-    writeFileSync(join(app, style + ".tsx"), `import "@open-relics/react/${{ widgets: "dashboard", office: "styles" }[style] ?? style}.css"\n` + code);
+    writeFileSync(join(app, style + ".tsx"), `import "@open-relics/react/${{ widgets: "dashboard", editor: "styles", office: "styles" }[style] ?? style}.css"\n` + code);
   }
   writeFileSync(join(app, "server.tsx"), `
     import { renderToStaticMarkup } from "react-dom/server"
@@ -134,17 +142,21 @@ try {
     absWorkingDir: app, entryPoints, bundle: true, jsx: "automatic", format: "esm", platform: "browser",
     minify: true, outdir: "build", write: false, metafile: true, external: ["node:*"],
   });
-  for (const [entry, selector] of [["styles", ".or-reader"], ["dashboard", ".or-dashboard"], ["widgets", ".or-options-grid"], ["metric", ".or-metric"], ["model", ".mv"]]) {
+  for (const [entry, selector] of [["styles", ".or-reader"], ["dashboard", ".or-dashboard"], ["widgets", ".or-options-grid"], ["metric", ".or-metric"], ["model", ".mv"], ["editor", ".or-editor"]]) {
     const css = result.outputFiles.find((f) => basename(f.path) === entry + ".css");
     assert.ok(css?.text.includes(selector), `Missing ${selector} in ${entry}.css`);
   }
 
   // Rendering individual widgets must not pull in the file readers or their parsers.
-  // And only an app that asks for the 3D viewer gets three.js and Manifold, or for Office files what writes them.
+  // And only an app that asks for the 3D viewer gets three.js and Manifold, for Office files what writes them, or an editor.
   for (const entry of ["styles", "dashboard", "widgets", "metric"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
-    for (const file of Object.keys(inputs)) assert.doesNotMatch(file, /dist\/(model|office)\//);
+    for (const file of Object.keys(inputs)) assert.doesNotMatch(file, /dist\/(model|office|editor)\//);
   }
+  // An editor's page comes in when one opens.
+  const kinds = Object.keys(result.metafile.inputs).find((file) => file.endsWith("dist/editor/kinds.js"));
+  const late = result.metafile.inputs[kinds].imports.filter(({ kind }) => kind === "dynamic-import");
+  assert.deepEqual(late.map(({ path }) => basename(path)), ["whiteboard.js", "slides.js"]);
   for (const entry of ["metric", "widgets"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
     for (const [file, input] of Object.entries(inputs)) {

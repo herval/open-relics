@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { asset } from "../files.js";
+import { officialReaders, RelicView } from "../readers.js";
+import { selectMarker, type Files, type Host, type Reader } from "../registry.js";
+import { editors, type Editor, type EditorName } from "./kinds.js";
+import { Session, type RelicChange } from "./session.js";
+
+export type { EditorName } from "./kinds.js";
+export type { RowChange, RowChanges } from "./rows.js";
+export type { RelicChange } from "./session.js";
+
+export interface RelicEditorProps {
+  files: Files;
+  host?: Host;
+  /**
+   * Each change, as it's made. `files` is the whole package with it: keep it, and pass it back as `files`. What you pass
+   * that isn't what you were given is taken as somebody else's change, and shows in the editor.
+   *
+   * Return a promise when keeping it takes a while: the editor hands you the next change once that's done, with all that
+   * was made since. If somebody else saved first, pass theirs as `files`, and you get both. When it fails, the editor hands
+   * you the change again later.
+   */
+  onChange: (files: Files, change: RelicChange) => unknown;
+  /** Who is editing: the author of the sticky notes they add. */
+  user?: string;
+  theme?: "light" | "dark";
+  /** For types that have no editor, which it only shows. */
+  readers?: readonly Reader[];
+  /**
+   * Where an editor's page is, for an app whose content security policy doesn't let a frame have scripts of its own: serve
+   * the default export of `@open-relics/react/editor/whiteboard` and `…/slides` as HTML.
+   */
+  frameUrl?: (editor: EditorName) => string;
+  className?: string;
+  style?: CSSProperties;
+}
+
+const editorFor = (files: Files, readers = officialReaders) => {
+  const marker = selectMarker(files, readers);
+  return editors.find((editor) => editor.marker === marker);
+};
+/** The editor there is for a package: undefined when it can only be read. */
+export const editorOf = (files: Files, readers?: readonly Reader[]): EditorName | undefined =>
+  editorFor(files, readers)?.name;
+
+/** Edits a whiteboard's or slides' package, and shows any other as RelicView does. */
+export function RelicEditor(props: RelicEditorProps) {
+  const { files, host, readers = officialReaders } = props;
+  const editor = editorFor(files, readers);
+  if (!editor) return <RelicView files={files} host={host} readers={readers} />;
+  return <Frame key={editor.name + "\n" + (host?.scope ?? "")} editor={editor} {...props} />;
+}
+
+function Frame({
+  editor,
+  files,
+  host,
+  onChange,
+  user = "",
+  theme = "light",
+  frameUrl,
+  className,
+  style,
+}: RelicEditorProps & { editor: Editor }) {
+  const [page, setPage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [full, setFull] = useState(false);
+  const [nth, again] = useState(0);
+  const now = useRef({ host, onChange });
+  const [session] = useState(
+    () =>
+      new Session(editor, files, host?.rows, {
+        change: (next, change) => now.current.onChange(next, change),
+        open: (url) => now.current.host?.openLink?.(url),
+        url: (ref, all) => asset(ref, all, now.current.host),
+        full: setFull,
+      }),
+  );
+  const [broken, setBroken] = useState(session.broken);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const opened = useRef<HTMLIFrameElement>(null);
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const url = frameUrl?.(editor.name);
+
+  useEffect(() => {
+    now.current = { host, onChange };
+  });
+  useEffect(() => {
+    session.given(files, host?.rows);
+    setBroken(session.broken);
+  }, [session, files, host?.rows]);
+  useEffect(() => session.look({ theme, user }), [session, theme, user]);
+  useEffect(() => {
+    if (url !== undefined) return;
+    let on = true;
+    editor.page().then(
+      (m) => on && setPage(m.default),
+      () => on && setFailed(true),
+    );
+    return () => {
+      on = false;
+    };
+  }, [editor, url]);
+  // What was typed last may still be on its way when it's taken off the page.
+  useEffect(() => {
+    clearTimeout(closing.current);
+    return () => {
+      closing.current = setTimeout(() => session.close(), 1000);
+    };
+  }, [session]);
+
+  function loaded() {
+    const to = frame.current?.contentWindow;
+    if (!to) return;
+    // Another page in the same frame isn't the editor.
+    if (opened.current === frame.current) return again(nth + 1);
+    opened.current = frame.current;
+    const { port1, port2 } = new MessageChannel();
+    to.postMessage(session.open(port1, { theme, user }), "*", [port2]);
+  }
+  const alert = broken ? "Cannot open " + broken + "." : failed ? "Cannot load the editor." : "";
+  return (
+    <div
+      className={"or-reader or-editor" + (className ? " " + className : "")}
+      data-theme={theme}
+      data-full={full || undefined}
+      style={full ? undefined : style}
+    >
+      {alert ? (
+        <p role="alert">{alert}</p>
+      ) : (
+        (url ?? page) !== null && (
+          <iframe
+            key={nth}
+            ref={frame}
+            title={editor.name === "slides" ? "Slides" : "Whiteboard"}
+            // No origin of its own to share: what's in a package has no way to the app's page, whatever it says.
+            sandbox="allow-scripts allow-modals"
+            allow="fullscreen *"
+            referrerPolicy="no-referrer"
+            {...(url === undefined ? { srcDoc: page! } : { src: url })}
+            onLoad={loaded}
+          />
+        )
+      )}
+    </div>
+  );
+}
