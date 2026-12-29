@@ -818,13 +818,15 @@ export async function sheetTest(browser) {
     await on.done();
   }
 
-  // An app that keeps the rows itself: each change is one of the rows it's in, and the shape is a row too.
-  async function hosted() {
-    const shape = shapeOf(charts);
-    const rows = { "sheet/shape": shape };
+  const hostedRows = () => {
+    const rows = { "sheet/shape": shapeOf(charts) };
     for (const [tab, list] of Object.entries(rowsOf(charts)))
       list.forEach((row, i) => (rows[`${tab}/r${i + 1}`] = { at: `a${i}`, ...row }));
-    const files = { "sheet.json": charts["sheet.json"] };
+    return rows;
+  };
+  // An app that keeps the rows itself: each change is one of the rows it's in, and the shape is a row too.
+  async function hosted() {
+    const [files, rows] = [{ "sheet.json": charts["sheet.json"] }, hostedRows()];
     const on = await open("sheet-hosted", files, { rows });
     const { page, cell, menu, until, says } = on;
     const kept = (check, what) => until(async () => check(await page.evaluate(() => window.app.rows)), what);
@@ -860,6 +862,80 @@ export async function sheetTest(browser) {
       assert.equal(theirs.cells.month, "January");
       assert.deepEqual(rest, was);
     }, "Undone, but for theirs");
+    await on.done();
+  }
+
+  // The README's: its rows are in a database, and a change goes in when it's made of the newest ones. Once with the shape in
+  // a row, and once with it in its file.
+  async function saved(shape) {
+    const { "sheet/shape": its, ...rest } = hostedRows();
+    const files = { "sheet.json": charts["sheet.json"] };
+    const on = await open(`sheet-saved-${shape}`, files, {
+      rows: shape === "row" ? { "sheet/shape": its, ...rest } : rest,
+      server: true,
+    });
+    const { page, until, type, says } = on;
+    const kept = (check, what) =>
+      until(async (files) => {
+        const rows = await page.evaluate(() => window.app.rows);
+        check(rows, shape === "row" ? rows["sheet/shape"] : shapeOf(files));
+      }, what);
+    // Somebody else puts a row in, as their editor has it: what's under it goes down by one.
+    const others = (name, at, first) =>
+      page.evaluate(
+        ([name, at, first]) => {
+          const down = (all, column, n) => (n >= first ? `${column}${+n + 1}` : all);
+          const text = (value) => JSON.stringify(value);
+          const { files, rows } = window.app;
+          const [{ "sheet/shape": shape, ...rest }, own] = [rows, "sheet/shape" in rows];
+          const theirs = JSON.parse(text(rest), (key, value) =>
+            key === "formula" ? value.replace(/([A-Z]+)(\d+)/g, down) : value,
+          );
+          theirs[`budget/${name}`] = { at, cells: { month: name, planned: 100, actual: 50 } };
+          const now = JSON.parse(own ? text(shape) : files["sheet.json"], (key, value) =>
+            /^(x|y|range|merged)$/.test(key) ? JSON.parse(text(value).replace(/([A-Z]+)(\d+)/g, down)) : value,
+          );
+          if (own) window.app.set(files, { ...theirs, "sheet/shape": now });
+          else window.app.set({ "sheet.json": text(now) }, theirs);
+        },
+        [name, at, first],
+      );
+    await others("Bonus", "a2V", 4);
+    // Typed in what's on the page still, where that row isn't yet.
+    await type("C5", "4100");
+    await kept((now, { tabs: [{ charts, conditionalFormats }] }) => {
+      assert.equal(now["budget/Bonus"].cells.actual, 50);
+      assert.equal(now["budget/r5"].cells.actual, 4100);
+      assert.deepEqual(now["budget/r5"].cells.left, { formula: "=B6-C6", value: 500 });
+      assert.deepEqual(now["budget/r9"].cells.actual, { formula: "=SUM(C3:C9)", value: 25_730 });
+      assert.deepEqual([charts[0].x, conditionalFormats[0].range], ["A3:A9", "C3:C9"]);
+    }, "Both");
+    await says("A4", "Bonus");
+    // Refused once, it goes again with theirs in it, and what the two come to maybe after that.
+    const { saves, refused } = await page.evaluate(() => window.app);
+    assert.ok(refused === 1 && saves <= 2, `${saves} saves, ${refused} refused`);
+
+    // One that it's shown as it comes.
+    await others("Gift", "a4V", 7);
+    await page.evaluate(() => window.app.see());
+    await says("A7", "Gift");
+    await type("C8", "4200");
+    await kept((now) => {
+      assert.equal(now["budget/r6"].cells.actual, 4200);
+      assert.equal(now["budget/r6"].cells.left.formula, "=B8-C8");
+      assert.equal(now["budget/r9"].cells.actual.formula, "=SUM(C3:C10)");
+    }, "In the row that it was typed in");
+    // And one as the page is closed.
+    await on.cell("C4").click();
+    await page.keyboard.type("60");
+    await page.keyboard.press("Enter");
+    await others("Last", "a5V", 9);
+    await page.evaluate(() => window.hide());
+    await kept((now) => {
+      assert.equal(now["budget/Bonus"].cells.actual, 60);
+      assert.equal(now["budget/Last"].cells.actual, 50);
+      assert.equal(now["budget/r9"].cells.actual.formula, "=SUM(C3:C11)");
+    }, "As it's closed");
     await on.done();
   }
 
@@ -910,7 +986,8 @@ export async function sheetTest(browser) {
   }
 
   await Promise.all([typed(), moved(), menus(), tabs(), alike()]);
-  await Promise.all([together(), hosted(), around(), phone(), plain()]);
+  await Promise.all([together(), hosted(), saved("row"), saved("file")]);
+  await Promise.all([around(), phone(), plain()]);
   await Promise.all([found(), read(), scrolled()]);
   // One at a time: they have one clipboard.
   await merged();

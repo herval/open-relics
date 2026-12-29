@@ -44,7 +44,7 @@ export async function editorApp(browser) {
         import { Activity, StrictMode, useRef, useState } from "react";
         import { createRoot } from "react-dom/client";
         import { decodeFiles, encodeFiles, RelicView } from "@open-relics/react";
-        import { RelicEditor } from "@open-relics/react/editor";
+        import { mergeRows, RelicEditor } from "@open-relics/react/editor";
         // One that keeps rows in a database merges changes in, as the spec has it.
         function merged(row, set) {
           const out = { ...row };
@@ -80,53 +80,68 @@ export async function editorApp(browser) {
               else set(files);
             }} /></Activity></div>;
         }
-        // One that saves to a server, as the README has it: what it shows is what's saved.
+        // One that saves to a server, as the README has it. Files and rows go in together, over the version that the editor has,
+        // or not at all.
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const server = {
-          version: 1,
           bytes: {},
-          async save(id, version, paths, written) {
+          rows: undefined,
+          version: 1,
+          async save(id, version, change, written) {
             await wait(100);
-            if (version !== server.version) return { saved: false };
+            if (version !== server.version) {
+              app.refused++;
+              return { saved: false };
+            }
             app.saves++;
             const bytes = { ...server.bytes, ...written };
-            for (const path of paths) if (!(path in written)) delete bytes[path];
-            server.now(bytes);
+            for (const path of change.paths) if (!(path in written)) delete bytes[path];
+            server.now(bytes, server.rows && mergeRows(server.rows, change.rows));
             return { saved: true, version: server.version };
           },
           async load() {
             await wait(30);
-            return { files: app.files, version: server.version };
+            return server.newest();
           },
-          now(bytes) {
-            server.bytes = bytes;
-            app.files = decodeFiles(bytes).files;
-            server.version++;
+          newest: () => ({ ...decodeFiles(server.bytes), rows: server.rows, version: server.version }),
+          now(bytes, rows) {
+            Object.assign(server, { bytes, rows, version: server.version + 1 });
+            Object.assign(app, { files: decodeFiles(bytes).files, rows });
           },
         };
         function Saved({ id, loaded }) {
           const [relic, setRelic] = useState(loaded);
+          const newest = useRef(loaded);
           const version = useRef(loaded.version);
-          return <RelicEditor key={id} files={relic.files} host={{ scope: relic.version }} onChange={async (files, change) => {
-            const written = encodeFiles(files, change.paths);
-            const answer = await server.save(id, version.current, change.paths, written);
-            const newest = answer.saved ? { files, version: answer.version } : await server.load(id);
-            version.current = newest.version;
-            setRelic(newest);
-            return newest.files;
-          }} />;
+          function show(saved) {
+            if (saved.version > newest.current.version) setRelic(newest.current = saved);
+            return newest.current;
+          }
+          app.see = () => show(server.newest());
+          return <RelicEditor key={id} files={relic.files} host={{ rows: relic.rows, assetUrl: relic.assetUrl }}
+            onChange={async (files, change) => {
+              const written = encodeFiles(files, change.paths);
+              const answer = await server.save(id, version.current, change, written);
+              const rows = newest.current.rows && mergeRows(newest.current.rows, change.rows);
+              const saved = show(answer.saved
+                ? { ...newest.current, files, rows, version: answer.version }
+                : await server.load(id));
+              version.current = saved.version;
+              return saved;
+            }} />;
         }
         let root;
-        window.app = { changes: [], opened: [], saves: 0 };
+        window.app = { changes: [], opened: [], saves: 0, refused: 0 };
         window.show = (all, props = {}) => {
           const { files, assetUrl } = decodeFiles(all);
+          const { rows } = props;
           root = createRoot(document.getElementById("app"));
           if (props.server) {
-            server.bytes = encodeFiles(files);
-            Object.assign(app, { files, set: (files) => server.now(encodeFiles(files)) });
+            Object.assign(server, { bytes: encodeFiles(files), rows });
+            Object.assign(app, { files, rows, set: (files, rows) => server.now(encodeFiles(files), rows) });
           }
           root.render(<StrictMode>{props.server
-            ? <Saved id="plan" loaded={{ files, version: 1 }} />
+            ? <Saved id="plan" loaded={server.newest()} />
             : <App given={files} assetUrl={assetUrl} props={props} />}</StrictMode>);
         };
         window.hide = () => root.unmount();`,

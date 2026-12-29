@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { decodeFiles, encodeFiles } from "@open-relics/react";
-import { mergeRow, RelicEditor } from "@open-relics/react/editor";
+import { mergeRow, mergeRows, RelicEditor } from "@open-relics/react/editor";
 import { Store as Board } from "../dist/editor/frame/board/store.js";
 import { restacked } from "../dist/editor/frame/board/rules.js";
 import { added, moved, removed, Store as Deck } from "../dist/editor/frame/deck/store.js";
@@ -67,6 +67,11 @@ test("an app that keeps rows merges a change in one of them", () => {
   assert.equal(mergeRow("<p>One</p>", { put: "<p>Two</p>" }), "<p>Two</p>");
   assert.equal(mergeRow(row, null), undefined);
   assert.equal(mergeRow(undefined, { set }), undefined);
+  // All of a change's.
+  const rows = { "e/a": row, "e/b": { x: 1 }, "e/c": { x: 3 } };
+  const changes = { "e/a": { set: { x: 5 } }, "e/b": null, "e/d": { put: { x: 4 } }, "e/gone": { set: { x: 6 } } };
+  assert.deepEqual(mergeRows(rows, changes), { "e/a": { ...row, x: 5 }, "e/c": { x: 3 }, "e/d": { x: 4 } });
+  assert.deepEqual(rows["e/a"], row);
 });
 
 test("a JSON file keeps how it's written, whatever changes in it", () => {

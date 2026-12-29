@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { asset } from "../files.js";
 import { officialReaders, RelicView } from "../readers.js";
-import { selectMarker, type Files, type Host, type Reader } from "../registry.js";
+import { selectMarker, type Files, type Host, type Reader, type Rows } from "../registry.js";
 import { editors, type Editor, type EditorName } from "./kinds.js";
 import type { Engine } from "./messages.js";
+import { mergeRows as rowsWith, type RowChanges } from "./rows.js";
 import { Session, type RelicChange } from "./session.js";
 
 export type { EditorName } from "./kinds.js";
@@ -43,6 +44,10 @@ export interface RelicEditorProps {
   className?: string;
   style?: CSSProperties;
 }
+
+/** The rows that you keep, by path, with those of a change in them (`mergeRow`). */
+export const mergeRows = (rows: Rows, changes: RowChanges): Rows =>
+  Object.fromEntries(rowsWith(new Map(Object.entries(rows)), changes));
 
 const editorFor = (files: Files, readers = officialReaders) => {
   const marker = selectMarker(files, readers);
