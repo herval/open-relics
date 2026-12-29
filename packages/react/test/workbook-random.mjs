@@ -44,15 +44,19 @@ export function open(files, { app, calculator } = {}) {
     },
     engine: () => (calculator ? Promise.resolve({ script: "", wasm: new ArrayBuffer(0) }) : new Promise(() => {})),
     // It answers when it's told to.
-    worker: () => (worker = { onmessage: null, onerror: null, terminate() {}, postMessage: (m) => "wasm" in m || asked.push(m) }),
+    worker: () =>
+      (worker = { onmessage: null, onerror: null, terminate() {}, postMessage: (m) => "wasm" in m || asked.push(m) }),
   });
   let worker;
   const asked = [];
+  /** It has started, where there are formulas. */
+  const ready = () => new Promise(setImmediate);
   live.start(new Map(structuredClone(session.open(port, { theme: "light", user: "" }).rows)));
   const book = () => live.book;
   return {
     live,
     sent,
+    ready,
     book,
     files: () => session.files,
     /** What was said since this was last called. */
@@ -69,6 +73,8 @@ export function open(files, { app, calculator } = {}) {
         hear();
       }
     },
+    /** The app shows something else now: somebody else changed it. */
+    given: (files, rows) => (session.given(files, rows), hear()),
     undo: () => (live.undo(), hear()),
     redo: () => (live.redo(), hear()),
     /** A formula, as it's typed on a tab. */
@@ -100,7 +106,10 @@ function strays(was, now, edit) {
   const wrong = [];
   const moves = edit.kind.startsWith("move");
   const there = new Map(
-    now.shape.tabs.map((t) => [t.id, { rows: new Set(rowsIn(now, t.id).map((r) => r.id)), columns: new Set(t.columns.map((c) => c.id)) }]),
+    now.shape.tabs.map((t) => [
+      t.id,
+      { rows: new Set(rowsIn(now, t.id).map((r) => r.id)), columns: new Set(t.columns.map((c) => c.id)) },
+    ]),
   );
   for (const [at, { refs }] of before) {
     const has = after.get(at);
@@ -119,7 +128,10 @@ function strays(was, now, edit) {
       if (!left || !rows.length || !columns.length) return;
       const one = area.top === area.bottom && area.left === area.right;
       if (moves && !one) return;
-      for (const [what, ids] of [["rows", rows], ["columns", columns]]) {
+      for (const [what, ids] of [
+        ["rows", rows],
+        ["columns", columns],
+      ]) {
         const [want, got] = [ids.filter((id) => left[what].has(id)), ref[what]];
         const fresh = new Set(edit.kind.startsWith("insert") ? edit[what]?.map(({ id }) => id) : []);
         // To the end, whatever comes there.
@@ -170,9 +182,20 @@ export function hands(files, seed, steps, calculator) {
     if (what < 0.12) return null;
     if (what < 0.3) return formula(t);
     if (what < 0.65) return upTo(5000) - 500;
-    return pick(["Words", "=not one", true, { date: "2027-03-04" }, { markdown: "**So**" }, { number: 5, shown: "5 kg" }, "Late"]);
+    return pick([
+      "Words",
+      "=not one",
+      true,
+      { date: "2027-03-04" },
+      { markdown: "**So**" },
+      { number: 5, shown: "5 kg" },
+      "Late",
+    ]);
   };
-  const cellsOf = (t) => Object.fromEntries(t.columns.flatMap((c) => (chance() < 0.4 ? [[c.id, value(t)]] : [])).filter(([, v]) => v !== null));
+  const cellsOf = (t) =>
+    Object.fromEntries(
+      t.columns.flatMap((c) => (chance() < 0.4 ? [[c.id, value(t)]] : [])).filter(([, v]) => v !== null),
+    );
   function one() {
     const book = sheet.book();
     const { tabs } = book.shape;
@@ -185,7 +208,13 @@ export function hands(files, seed, steps, calculator) {
       for (const r of some(rows, 3)) for (const c of some(t.columns, 2)) cells.push([r.id, c.id, value(t)]);
       return { kind: "writeCells", tab, cells };
     }
-    if (what < 0.38) return { kind: "insertRows", tab, after: after(rows), rows: Array.from({ length: 1 + upTo(3) }, () => ({ id: fresh("r"), cells: chance() < 0.5 ? cellsOf(t) : {} })) };
+    if (what < 0.38)
+      return {
+        kind: "insertRows",
+        tab,
+        after: after(rows),
+        rows: Array.from({ length: 1 + upTo(3) }, () => ({ id: fresh("r"), cells: chance() < 0.5 ? cellsOf(t) : {} })),
+      };
     if (what < 0.48) return { kind: "deleteRows", tab, rows: some(ids, 3) };
     if (what < 0.58) return { kind: "moveRows", tab, rows: some(ids, 3), after: after(rows) };
     if (what < 0.63) {
@@ -193,11 +222,29 @@ export function hands(files, seed, steps, calculator) {
       return { kind: "orderRows", tab, rows: sortedBy(rows.slice(from), pick(columns), chance() < 0.5, book.locale) };
     }
     if (what < 0.66) return { kind: "setHeader", tab, rows: some(ids, 2), head: chance() < 0.5 };
-    if (what < 0.72) return { kind: "insertColumns", tab, after: after(t.columns), columns: Array.from({ length: 1 + upTo(2) }, () => ({ id: fresh("c") })) };
+    if (what < 0.72)
+      return {
+        kind: "insertColumns",
+        tab,
+        after: after(t.columns),
+        columns: Array.from({ length: 1 + upTo(2) }, () => ({ id: fresh("c") })),
+      };
     if (what < 0.77) return { kind: "deleteColumns", tab, columns: some(columns, 2) };
     if (what < 0.84) return { kind: "moveColumns", tab, columns: some(columns, 2), after: after(t.columns) };
-    if (what < 0.88) return { kind: "setColumn", tab, column: pick(columns), to: pick([{ width: 60 + upTo(200) }, { type: "number", format: "0.0" }, { type: null, format: null }]) };
-    if (what < 0.91) return { kind: "addTab", after: after(tabs), tab: { id: fresh("t"), name: `Tab ${++next}`, columns: [{ id: "a" }, { id: "b" }] }, rows: [{ id: "r1", cells: { a: upTo(9) } }] };
+    if (what < 0.88)
+      return {
+        kind: "setColumn",
+        tab,
+        column: pick(columns),
+        to: pick([{ width: 60 + upTo(200) }, { type: "number", format: "0.0" }, { type: null, format: null }]),
+      };
+    if (what < 0.91)
+      return {
+        kind: "addTab",
+        after: after(tabs),
+        tab: { id: fresh("t"), name: `Tab ${++next}`, columns: [{ id: "a" }, { id: "b" }] },
+        rows: [{ id: "r1", cells: { a: upTo(9) } }],
+      };
     if (what < 0.94) return { kind: "renameTab", tab, name: pick([`It's ${++next}`, `Name${++next}`, "R1"]) };
     if (what < 0.96) return { kind: "moveTabs", tabs: [tab], after: after(tabs) };
     if (what < 0.975) return { kind: "deleteTab", tab };

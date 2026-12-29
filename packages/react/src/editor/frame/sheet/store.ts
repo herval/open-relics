@@ -7,7 +7,7 @@
 import { Live, Refused } from "../live.js";
 import type { Of } from "../live.js";
 import type { Worked } from "../../calc/keeper.js";
-import { applied, changesIn, difference, GONE, isGone, isObj, merged, own, put } from "../../rows.js";
+import { applied, changesIn, difference, GONE, isGone, isObj, merged, only, own, put } from "../../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../../rows.js";
 import { bookOf, patchOf, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
 import type { Book } from "../../workbook/book.js";
@@ -92,6 +92,9 @@ export class Store extends Live<OfSheet> {
   #waits = false; // the page does, for more
   // Something was changed here that isn't calculated yet.
   #owes = false;
+  #made = false; // and the last of it wasn't undone
+  // The rows that were made for what a formula fills.
+  #spare = new Set<string>();
   constructor(of: OfSheet) {
     super(of);
     this.#calculator = new Calculator({
@@ -124,7 +127,8 @@ export class Store extends Live<OfSheet> {
 
   override start(rows: Rows): void {
     this.#worked.clear();
-    this.#owes = this.#waits = false;
+    this.#spare.clear();
+    this.#owes = this.#waits = this.#made = false;
     this.#news = true;
     super.start(rows);
     const { rows: tabs } = this.book;
@@ -152,15 +156,18 @@ export class Store extends Live<OfSheet> {
     if (!Object.keys(patch).length) return done;
     this.#keep();
     if (!this.edit(patch)) return null;
+    this.#made = true;
     for (const said of done.said) this.of.say(said, true);
     return done;
   }
   override undo(): string[] {
     if (this.undoes) this.#keep();
+    this.#made = false;
     return super.undo();
   }
   override redo(): string[] {
     if (this.redoes) this.#keep();
+    this.#made = false;
     return super.redo();
   }
   override take(patch: RowChanges, n: number): void {
@@ -170,7 +177,7 @@ export class Store extends Live<OfSheet> {
     if (Object.keys(change).length) this.#calculator.hear(change, this.rows, formulaIn(change));
   }
   protected override fit(rows: Rows, patch: RowChanges, back: boolean): RowChanges {
-    const out = back ? wholeCells(rows, patch) : patch;
+    const out = back ? this.#typedIn(rows, wholeCells(rows, patch)) : patch;
     const now = applied(rows, out);
     if (now.size > rows.size && now.size - 1 > ROWS_MAX)
       throw new Refused(`A sheet holds up to ${ROWS_MAX.toLocaleString("en")} rows.`);
@@ -179,6 +186,15 @@ export class Store extends Live<OfSheet> {
       if (fuller(change) && path !== SHAPE && bytes(now.get(path)) > ROW)
         throw new Refused("That's more than one row holds.");
     return out;
+  }
+  // A row that was made for a formula, and that somebody typed in since, stays when that's undone.
+  #typedIn(rows: Rows, patch: RowChanges): RowChanges {
+    if (!this.#spare.size) return patch;
+    const typed = (path: string): boolean => {
+      const row = rows.get(path);
+      return isObj(row) && isObj(row.cells) && Object.values(row.cells).some((cell) => !isSpill(cell));
+    };
+    return only(patch, (path) => patch[path] !== null || !this.#spare.has(path) || !typed(path));
   }
   protected override send(n: number, patch: RowChanges, was: Rows): void {
     this.#n = n;
@@ -210,7 +226,10 @@ export class Store extends Live<OfSheet> {
       if (room.length) {
         // The calculator hasn't heard of these.
         const was = this.book;
-        this.fix(patchOf(was, applyEdits(was, room).book));
+        const patch = patchOf(was, applyEdits(was, room).book);
+        for (const [path, change] of Object.entries(patch)) if (change && "put" in change) this.#spare.add(path);
+        if (this.#made) this.along(patch);
+        else this.fix(patch);
       } else if (last) this.#settled();
     }
     if (w.slow) this.of.say("That takes too long to calculate, so formulas have the values they had.", true);

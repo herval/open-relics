@@ -1,6 +1,7 @@
 // The editors, used by hand in Chrome: a change is in the files as it's made, and what wasn't changed is as it was written.
 import assert from "node:assert/strict";
-import { APP, drag, editorApp, LINE_END, lines, mac, rowsOf, validate } from "./editor-app.mjs";
+import { APP, drag, editorApp, LINE_END, lines, mac, rowsOf } from "./editor-app.mjs";
+import { validate } from "./packages.mjs";
 
 const dot = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",

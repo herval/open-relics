@@ -88,10 +88,13 @@ export const only = (patch: RowChanges, which: (path: string) => boolean): RowCh
   Object.fromEntries(Object.entries(patch).filter(([path]) => which(path)));
 /**
  * A row that you keep, with its change in `RelicChange.rows`: undefined when it's gone. One that's gone stays gone, whoever
- * changed something in it.
+ * changed something in it. A new one that's there already goes into that: it comes again when nothing showed that you have
+ * it, and somebody else may have changed something in it by then.
  */
 export const mergeRow = (row: unknown, change: RowChange): unknown =>
-  applied(new Map(row === undefined ? [] : [["", row]]), { "": change }).get("");
+  change && "put" in change && isObj(row) && isObj(change.put)
+    ? merged(row, change.put)
+    : applied(new Map(row === undefined ? [] : [["", row]]), { "": change }).get("");
 // The patch that undoes one made in `rows`: only what that changes, so what others changed since stays.
 export function undoing(rows: Rows, patch: RowChanges): RowChanges {
   const now = applied(rows, patch);

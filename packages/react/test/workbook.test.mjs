@@ -1,0 +1,335 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { applied } from "../dist/editor/rows.js";
+import { sortedBy } from "../dist/editor/workbook/edits.js";
+import { calculator } from "./calculator.mjs";
+import { example, validate, validateBut } from "./packages.mjs";
+import { hands, open } from "./workbook-random.mjs";
+
+const hear = calculator();
+const charts = example("sheet-charts", "sheet.json", "rows.json");
+const shapeOf = (files) => JSON.parse(files["sheet.json"]);
+const rowsOf = (files) => JSON.parse(files["rows.json"]);
+const lines = (was, now) => now.split("\n").filter((line) => !was.split("\n").includes(line));
+
+// What a tab says of its cells: each formula by its row's first words, and the cells of its formats and its charts.
+function said(files, tab = 0) {
+  const { id, columns, conditionalFormats = [], charts = [] } = shapeOf(files).tabs[tab];
+  const rows = rowsOf(files)[id];
+  const formulas = rows.flatMap(({ cells }) =>
+    columns.flatMap((c) => (cells[c.id]?.formula ? [`${cells[columns[0].id]} ${c.id} ${cells[c.id].formula}`] : [])),
+  );
+  return {
+    formulas,
+    formats: conditionalFormats.map((f) => f.range),
+    charts: charts.map((c) => [c.x, ...c.series.map((s) => s.values), c.at]),
+    merged: rows.flatMap((r, y) => Object.entries(r.merged ?? {}).map(([id, size]) => [y + 1, id, size])),
+  };
+}
+const budget = (kind, more) => ({ kind, tab: "budget", ...more });
+
+test("a sheet's files stay as they're written, but for what's changed", () => {
+  const odd = {
+    "sheet.json": `{"tabs":[{"id":"t","name":"It's","later":[1,  2],
+  "columns":[{"id":"a"},{"id":"b","later":true}],"conditionalFormats":[{"range":"b2:B3","when":{">":1},"style":{"bold":true}}]}],
+  "extra": 1.50}
+`,
+    "rows.json": `{"t": [{"cells":{"a":"Words","b":{"formula":"=sum( b2:b3 )","value":3}},"later":{"kept":  1}},
+    {"cells":{"b":1}}, {"cells":{"b":2.0,"gone":"kept"}} ],
+  "other": [{"cells":{}}], "else/r1": {"x":  1}}`,
+  };
+  for (const files of [charts, example("sheet", "sheet.json", "rows.json"), odd]) {
+    const sheet = open(files);
+    assert.deepEqual([sheet.files(), sheet.sent], [files, []], "Opened");
+    const { id } = shapeOf(files).tabs[0];
+    const [, , row] = sheet.book().rows.get(id);
+    // What's put in and taken out again leaves nothing.
+    sheet.edit({ kind: "insertRows", tab: id, after: row.id, rows: [{ id: "n1" }, { id: "n2" }] });
+    sheet.edit({ kind: "insertColumns", tab: id, after: null, columns: [{ id: "n" }] });
+    assert.notDeepEqual(sheet.files(), files);
+    sheet.edit({ kind: "deleteRows", tab: id, rows: ["n1", "n2"] });
+    sheet.edit({ kind: "deleteColumns", tab: id, columns: ["n"] });
+    assert.deepEqual(rowsOf(sheet.files()), rowsOf(files));
+    assert.deepEqual(shapeOf(sheet.files()), shapeOf(files));
+    while (sheet.live.undoes) sheet.undo();
+    assert.deepEqual(sheet.files(), files, "Undone");
+  }
+});
+
+test("formulas, charts, conditional formats and merged cells go with their cells", () => {
+  const start = said(charts);
+  const left = (rows, y = 3) => rows.map((month, i) => `${month} left =B${y + i}-C${y + i}`);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+  const totals = (from, to) =>
+    ["B", "C", "D"].map((x, i) => `Total ${["planned", "actual", "left"][i]} =SUM(${x}${from}:${x}${to})`);
+  assert.deepEqual(start, {
+    formulas: [...left(months), ...totals(3, 8)],
+    formats: ["C3:C8", "D3:D8", "A3:E8"],
+    charts: [["A3:A8", "B3:B8", "C3:C8", "F1:I9"]],
+    merged: [[1, "month", { columns: 5 }]],
+  });
+  const after = (...edits) => {
+    const sheet = open(charts);
+    sheet.edit(...edits);
+    validate(sheet.files());
+    const now = said(sheet.files());
+    const other = said(sheet.files(), 1);
+    assert.deepEqual(other, said(charts, 1), "The other tab");
+    while (sheet.live.undoes) sheet.undo();
+    assert.deepEqual(sheet.files(), charts, "Undone");
+    return now;
+  };
+
+  const among = after(budget("insertRows", { after: "r4", rows: [{ id: "new" }] }));
+  assert.deepEqual(among.charts, [["A3:A9", "B3:B9", "C3:C9", "F1:I10"]]);
+  assert.deepEqual(among.formats, ["C3:C9", "D3:D9", "A3:E9"]);
+  assert.deepEqual(among.formulas, [
+    ...left(["Jan", "Feb"]),
+    ...left(["Mar", "Apr", "May", "Jun"], 6),
+    ...totals(3, 9),
+  ]);
+  // After the last of them, it isn't one of them.
+  const under = after(budget("insertRows", { after: "r8", rows: [{ id: "new" }] }));
+  assert.deepEqual([under.charts, under.formats], [[["A3:A8", "B3:B8", "C3:C8", "F1:I10"]], start.formats]);
+  // The first and the last of them go.
+  const less = after(budget("deleteRows", { rows: ["r3", "r8"] }));
+  assert.deepEqual(less.charts, [["A3:A6", "B3:B6", "C3:C6", "F1:I7"]]);
+  assert.deepEqual(less.formulas, [...left(["Feb", "Mar", "Apr", "May"]), ...totals(3, 6)]);
+  // Moved among them, the range is the same, and what's in it isn't.
+  const moved = after(budget("moveRows", { rows: ["r3"], after: "r5" }));
+  assert.deepEqual([moved.charts, moved.formats], [start.charts, start.formats]);
+  assert.deepEqual(moved.formulas, [...left(["Feb", "Mar", "Jan", "Apr", "May", "Jun"]), ...totals(3, 8)]);
+  // Moved away from them, it's no more one of them.
+  assert.deepEqual(after(budget("moveRows", { rows: ["r9"], after: "r2" })).charts, [
+    ["A4:A9", "B4:B9", "C4:C9", "F1:I9"],
+  ]);
+  // Sorted, each formula is about its own row still.
+  const rows = open(charts).book().rows.get("budget").slice(2, 8);
+  const sorted = after(budget("orderRows", { rows: sortedBy(rows, "actual", true, "en-US") }));
+  assert.deepEqual(sorted.formulas, [...left(["Apr", "May", "Feb", "Mar", "Jan", "Jun"]), ...totals(3, 8)]);
+  assert.deepEqual(sorted.charts, start.charts);
+
+  // A column among them: the title is over it too.
+  const wider = after(budget("insertColumns", { after: "planned", columns: [{ id: "x" }] }));
+  assert.deepEqual(wider.charts, [["A3:A8", "B3:B8", "D3:D8", "G1:J9"]]);
+  assert.deepEqual([wider.formats, wider.merged], [["D3:D8", "E3:E8", "A3:F8"], [[1, "month", { columns: 6 }]]]);
+  assert.equal(wider.formulas[0], "Jan left =B3-D3");
+  // One that's gone takes what goes by it alone along, and what's left of a formula says so.
+  const fewer = after(budget("deleteColumns", { columns: ["planned"] }));
+  assert.deepEqual(fewer.charts, [["A3:A8", "B3:B8", "E1:H9"]]);
+  assert.deepEqual([fewer.formats, fewer.merged], [["C3:C8", "A3:D8"], [[1, "month", { columns: 4 }]]]);
+  assert.equal(fewer.formulas[0], "Jan left =#REF!-B3");
+  // The title goes on when its first column goes.
+  assert.deepEqual(after(budget("deleteColumns", { columns: ["month"] })).merged, [[1, "planned", { columns: 4 }]]);
+});
+
+test("a chart goes with its cells, and out of the way of what's typed", () => {
+  const sheet = open(charts);
+  const place = () => said(sheet.files()).charts[0]?.at(-1);
+  sheet.edit(budget("insertColumns", { after: "books", columns: ["f", "g", "h", "i"].map((id) => ({ id })) }));
+  assert.equal(place(), "F1:I9", "Over blank columns that there are now");
+  sheet.edit(budget("writeCells", { cells: [["r4", "g", "Typed"]] }));
+  assert.equal(place(), "F5:I13", "Under what's typed");
+  assert.equal(sheet.undo() ?? place(), "F1:I9");
+  sheet.edit(budget("deleteRows", { rows: ["r3", "r4", "r5", "r6", "r7", "r8"] }));
+  assert.deepEqual(
+    [place(), sheet.said()],
+    [undefined, ["The chart “February and April went over” went with its cells."]],
+  );
+  sheet.undo();
+  assert.equal(place(), "F1:I9");
+  // A header isn't one of a chart's numbers.
+  sheet.edit(budget("setHeader", { rows: ["r1", "r2", "r3"], head: true }));
+  assert.deepEqual(said(sheet.files()).charts[0].slice(0, 3), ["A4:A8", "B4:B8", "C4:C8"]);
+  validate(sheet.files());
+});
+
+test("a merged cell is moved whole, and comes apart for what's put under it", () => {
+  const sheet = open(charts);
+  const no = (message, ...edits) => assert.throws(() => sheet.edit(...edits), { message });
+  no(
+    "Columns A to E share a merged cell: move them together.",
+    budget("moveColumns", { columns: ["actual"], after: null }),
+  );
+  no("Rows 1 to 2 share a merged cell: move them together.", {
+    kind: "moveRows",
+    tab: "hours",
+    rows: ["r1"],
+    after: "r5",
+  });
+  no("Rows 1 to 2 share a merged cell, so no row goes between them.", {
+    kind: "moveRows",
+    tab: "hours",
+    rows: ["r5"],
+    after: "r1",
+  });
+  assert.deepEqual(sheet.files(), charts);
+  sheet.edit({ kind: "moveRows", tab: "hours", rows: ["r1", "r2"], after: "r4" });
+  assert.deepEqual(
+    said(sheet.files(), 1).merged.map(([y, ...one]) => [y, one[0]]),
+    [
+      [3, "day"],
+      [3, "h8"],
+      [3, "h12"],
+    ],
+  );
+  sheet.undo();
+  sheet.edit(budget("writeCells", { cells: [["r1", "left", "Typed"]] }));
+  assert.deepEqual(said(sheet.files()).merged, []);
+  assert.deepEqual(rowsOf(sheet.files()).budget[0].cells, {
+    month: "Harbor Coffee, first half of 2027",
+    left: "Typed",
+  });
+  validate(sheet.files());
+});
+
+test("whatever is done to a sheet, its files are valid, and undone it's as it was", () => {
+  const rich = {
+    "sheet.json": JSON.stringify({
+      tabs: [
+        {
+          ...{ id: "one", name: "One", frozen: { rows: 1 } },
+          columns: ["a", "b", "c", "d"].map((id) => ({ id })),
+          conditionalFormats: [
+            { range: "B2:C6", when: { ">": 5 }, style: { bold: true } },
+            { range: "A2:A5", scale: [{ color: "#ffffff" }, { color: "red" }] },
+          ],
+          charts: [{ id: "c", kind: "line", series: [{ values: "B2:B6" }, { values: "Two!A1:A3" }], at: "F2:I9" }],
+        },
+        { id: "two", name: "Two", columns: [{ id: "a" }, { id: "b" }, { id: "c" }] },
+      ],
+    }),
+    "rows.json": JSON.stringify({
+      one: [
+        { head: true, cells: { a: "Name", b: "N" }, merged: { b: { columns: 2 } } },
+        ...[4, 8, 2, 9, 6].map((n, i) => ({
+          cells: { a: `Row ${i}`, b: n, c: { formula: `=B${i + 2}*Two!$A$1`, value: n } },
+        })),
+        { cells: { a: "All", b: { formula: "=SUM(B2:B6)", value: 29 } }, merged: { b: { columns: 2, rows: 2 } } },
+        { cells: {} },
+      ],
+      two: [1, 2, 3].map((n) => ({ cells: { a: n, b: { formula: "=SUM(One!B:B)", value: 1 } } })),
+    }),
+  };
+  const all = [];
+  for (const files of [charts, rich])
+    for (let seed = 1; seed <= 12; seed++) {
+      const { sheet, states, wrong } = hands(files, seed, 40);
+      assert.deepEqual(wrong, [], `Seed ${seed}`);
+      all.push(...states.map(({ files }) => files));
+      const last = sheet.files();
+      while (sheet.live.undoes) sheet.undo();
+      assert.deepEqual(sheet.files(), files, `Seed ${seed}, undone`);
+      while (sheet.live.redoes) sheet.redo();
+      assert.deepEqual(rowsOf(sheet.files()), rowsOf(last), `Seed ${seed}, done again`);
+    }
+  assert.ok(all.length > 700, `${all.length} sheets`);
+  // A chart may be left with nothing to draw, by whoever clears its cells or makes them all headers.
+  const left = /holds no numbers|has a header row in it|has \d+ values? and \d+ labels?/;
+  validateBut(left, ...all.filter((_, i) => i % 3 === 0));
+});
+
+// One that's calculated, as it is in the page.
+async function calculated(files, more) {
+  const sheet = open(files, { calculator: hear, ...more });
+  await sheet.ready();
+  sheet.calculate();
+  return sheet;
+}
+const valuesIn = (files, tab, row) =>
+  Object.fromEntries(
+    Object.entries(rowsOf(files)[tab][row].cells).map(([id, cell]) => [id, cell?.formula ? cell.value : cell]),
+  );
+
+test("what formulas come to goes to the app with what made it so", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const sheet = await calculated(charts);
+  assert.deepEqual(sheet.sent, [], "Opened");
+  const type = (row, column, cell) => sheet.edit(budget("writeCells", { cells: [[row, column, cell]] }));
+  type("r4", "planned", 4300);
+  assert.deepEqual(sheet.sent, [], "It waits for what comes of it");
+  sheet.calculate();
+  assert.deepEqual([sheet.sent.length, sheet.sent[0].paths], [1, ["rows.json"]]);
+  // Each row is a line, and only what's other is another one.
+  assert.deepEqual(lines(charts["rows.json"], sheet.files()["rows.json"]), [
+    '    { "cells": { "month": "Feb", "planned": 4300, "actual": 4510, "left": { "formula": "=B4-C4", "value": -210 }, "books": "Closed" } },',
+    '    { "cells": { "month": "Total", "planned": { "formula": "=SUM(B3:B8)", "value": 27700 }, "actual": { "formula": "=SUM(C3:C8)", "value": 25970 }, "left": { "formula": "=SUM(D3:D8)", "value": 1730 } }, "style": { "fill": "gray" }, "styles": { "left": { "color": "green" } } }',
+  ]);
+  sheet.undo();
+  sheet.calculate();
+  assert.deepEqual([sheet.files(), sheet.sent.length], [charts, 2]);
+
+  // One that takes long goes by itself after a moment, and what comes of it after that.
+  type("r4", "planned", 4300);
+  t.mock.timers.tick(249);
+  assert.equal(sheet.sent.length, 2);
+  t.mock.timers.tick(1);
+  assert.equal(sheet.sent.length, 3);
+  assert.equal(valuesIn(sheet.files(), "budget", 8).planned, 27_600);
+  // Those made while it's worked out are one with what comes of them all.
+  type("r5", "planned", 4700);
+  type("r6", "planned", 4700);
+  sheet.calculate();
+  assert.equal(sheet.sent.length, 4);
+  assert.equal(valuesIn(sheet.files(), "budget", 8).planned, 27_900);
+  // Where nothing's calculated, nothing waits.
+  const plain = await calculated({
+    "sheet.json": charts["sheet.json"],
+    "rows.json": '{ "budget": [{ "cells": {} }] }',
+  });
+  plain.edit(budget("writeCells", { cells: [["r1", "month", "Words"]] }));
+  assert.equal(plain.sent.length, 1);
+  while (sheet.live.undoes) sheet.undo();
+  sheet.calculate();
+  assert.deepEqual(sheet.files(), charts);
+});
+
+test("a sheet that was saved with other values shows what they come to, and is changed by nobody who looks at it", async () => {
+  const off = { ...charts, "rows.json": charts["rows.json"].replace('"value": 27600', '"value": 1') };
+  const sheet = await calculated(off);
+  const total = (book) => book.rows.get("budget")[8].cells.planned.value;
+  assert.deepEqual([total(sheet.book()), sheet.sent], [27_600, []]);
+  // It's saved with whatever is changed here next, and isn't undone with that.
+  sheet.edit(budget("writeCells", { cells: [["r3", "month", "January"]] }));
+  sheet.calculate();
+  assert.deepEqual(
+    [sheet.sent.length, sheet.files()],
+    [1, { ...charts, "rows.json": charts["rows.json"].replace("Jan", "January") }],
+  );
+  sheet.undo();
+  sheet.calculate();
+  assert.deepEqual(sheet.files(), charts);
+});
+
+test("a formula that fills more than there is gets its rows and columns, and takes them along when it's undone", async () => {
+  const files = example("sheet", "sheet.json", "rows.json");
+  const sheet = await calculated(files);
+  const list = () => rowsOf(sheet.files()).t1;
+  const type = (row, column, text) =>
+    sheet.edit({
+      kind: "writeCells",
+      tab: "t1",
+      cells: [[row, column, { ...sheet.formula(text, "t1"), value: null }]],
+    });
+  type("r4", "e", "=SEQUENCE(3, 2)");
+  sheet.calculate();
+  assert.equal(sheet.sent.length, 1);
+  validate(sheet.files());
+  const { columns } = shapeOf(sheet.files()).tabs[0];
+  assert.deepEqual([columns.length, list().length], [6, 6]);
+  assert.deepEqual(list()[5].cells, { e: { spill: "E4", value: 5 }, [columns[5].id]: { spill: "E4", value: 6 } });
+  sheet.undo();
+  sheet.calculate();
+  assert.deepEqual(sheet.files(), files);
+  sheet.redo();
+  sheet.calculate();
+  assert.equal(list()[5].cells.e.value, 5);
+  // One of those that somebody else typed in since stays.
+  const other = open(sheet.files());
+  const { id } = other.book().rows.get("t1")[5];
+  other.edit({ kind: "writeCells", tab: "t1", cells: [[id, "a", "Theirs"]] });
+  sheet.given(other.files());
+  sheet.undo();
+  sheet.calculate();
+  assert.deepEqual([list().length, list()[4].cells], [5, { a: "Theirs" }]);
+});

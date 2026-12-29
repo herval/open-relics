@@ -98,18 +98,21 @@ const differing = (a: Files, b: Files): string[] =>
   [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((path) => a[path] !== b[path]);
 const isNone = (patch: RowChanges): boolean => !Object.keys(patch).length;
 const NONE: Rows = new Map();
-// Something else in each place that a patch changes something in: what there is now is a change from it, whatever it is.
+// Rows with something else in each place that a patch changes something in: what there is now is a change from it, whatever
+// it is. Of a new row that's in them already, only its own fields: others may have put more in it.
 const ELSE = Symbol();
-function other(patch: RowChanges): RowChanges {
-  const within = (value: unknown): unknown =>
-    isObj(value) && !isGone(value) && Object.keys(value).length
-      ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, within(inner)]))
-      : ELSE;
-  const rows = Object.entries(patch).map(([path, change]): [string, RowChange] => [
-    path,
-    change && "set" in change ? { set: within(change.set) as Row } : { put: ELSE },
-  ]);
-  return Object.fromEntries(rows);
+function unsure(rows: Rows, patch: RowChanges): Rows {
+  const within = (value: unknown, had: unknown): unknown => {
+    if (!isObj(value) || isGone(value) || (!isObj(had) && !Object.keys(value).length)) return ELSE;
+    const inner = Object.entries(value).map(([key, one]) => [key, within(one, isObj(had) ? own(had, key) : undefined)]);
+    return Object.fromEntries(inner);
+  };
+  const other = Object.entries(patch).map(([path, change]): [string, RowChange] => {
+    const had = rows.get(path);
+    const set = change && ("set" in change ? change.set : isObj(had) && change.put);
+    return [path, isObj(set) ? { set: within(set, had ?? {}) as Row } : { put: ELSE }];
+  });
+  return applied(rows, Object.fromEntries(other));
 }
 
 export class Session {
@@ -140,11 +143,13 @@ export class Session {
   #rounds = 0;
   // An app that says when it's done with a change (`#says`) gets them one at a time: what's changed while it's busy with one
   // goes with the next. `#base`: what it has, where that isn't what it shows. `#unsure`: what was in one that failed, which
-  // it may have all the same.
+  // it may have all the same. `#unseen`: rows of its own in one that it has, where it showed something else since, maybe from
+  // before that.
   #says = false;
   #busy: Busy | null = null;
   #base: Pick<State, "files" | "out"> | null = null;
   #unsure: { patch: RowChanges; paths: readonly string[] } | null = null;
+  #unseen: RowChanges = {};
   #fails = 0;
   #news = false; // others changed something since the last one went out
   #slow: ReturnType<typeof setTimeout> | undefined;
@@ -181,6 +186,7 @@ export class Session {
     clearTimeout(this.#held?.timer);
     this.#wake();
     this.#busy = this.#base = this.#unsure = this.#before = this.#held = null;
+    this.#unseen = {};
     try {
       this.#form = this.#kind.form?.(files, app) ?? new Plain(this.#kind, app);
       this.#now = this.#seen = this.#read(files, app);
@@ -260,6 +266,7 @@ export class Session {
     clearTimeout(this.#held?.timer);
     this.#held = null;
     this.#news = false;
+    this.#unseen = {};
     this.#again.clear();
     this.#went = this.#n;
     const to = this.#now;
@@ -287,6 +294,10 @@ export class Session {
       this.#unsure = well ? null : { patch, paths };
       const says = well && isObj(now) && typeof own(now, this.#kind.marker) === "string";
       const had = this.#base?.out ?? this.#seen.out;
+      const both = () => ({
+        files: this.#seen.files,
+        out: applied(applied(had, rows), this.#inFiles(had, this.#seen.out)),
+      });
       if (says) {
         const [before, { shown }] = [this.#before ?? this.#seen.files, busy];
         this.#before = null;
@@ -295,16 +306,14 @@ export class Session {
         this.#before = before;
         // Rows that it has itself aren't in these.
         busy.shown = shown || !this.#app;
+        if (!busy.shown) this.#base = both();
       }
       busy.done = well;
       // It has shown that one already, or is about to show what came of it.
       if (well && (busy.came || (says && !this.#app))) return this.#rest();
       const next = () => {
         // It keeps them, then, and shows no more than it did.
-        if (well && (!busy.shown || (says && !this.#of.there())))
-          this.#base = says
-            ? { files: this.#seen.files, out: applied(applied(had, rows), this.#inFiles(had, this.#seen.out)) }
-            : to;
+        if (well && (!busy.shown || (says && !this.#of.there()))) this.#base = says ? both() : to;
         this.#rest();
       };
       busy.timer = setTimeout(next, well ? SHOWN : Math.min(AGAIN, SHOWN * 2 ** this.#fails));
@@ -323,11 +332,12 @@ export class Session {
     clearTimeout(busy?.timer);
     this.#busy = null;
     const [had, not] = [this.#base ?? this.#seen, this.#unsure];
+    if (busy?.done && !busy.came && !this.#base) this.#unseen = only(busy.patch, (path) => !this.#form.fileOf(path));
     // With nobody there any more it doesn't try again: that one had all there is.
     if (not && this.#sent.at(-1)?.rows === this.#now.rows && !(this.#port && this.#of.there())) return;
     if (busy?.done && busy.shown) for (const one of this.#sent) one.over = true;
     else if (this.#sent.every((one) => one.over)) this.#waiting.settle(this.#seen.rows);
-    const patch = changesIn(not ? applied(had.out, other(not.patch)) : had.out, this.#now.out);
+    const patch = changesIn(unsure(had.out, not?.patch ?? this.#unseen), this.#now.out);
     const paths = [...new Set([...differing(had.files, this.#now.files), ...(not?.paths ?? [])])];
     if ((!paths.length && isNone(patch)) || this.#held) return;
     if (not || this.#may(waited)) this.#hand(patch, paths);
@@ -383,7 +393,11 @@ export class Session {
       if (!m.more) this.#release();
     } else if ("ask" in m) {
       const answer: Promise<unknown> =
-        m.op === "picture" ? this.#picture(m.value) : m.op === "engine" ? this.#of.engine() : this.#file(String(m.value));
+        m.op === "picture"
+          ? this.#picture(m.value)
+          : m.op === "engine"
+            ? this.#of.engine()
+            : this.#file(String(m.value));
       answer.then(
         (value) => this.#say({ answer: m.ask, value }, port),
         (e: Error) => this.#say({ answer: m.ask, error: e.message }, port),

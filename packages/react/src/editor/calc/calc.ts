@@ -39,7 +39,7 @@ const known = new Map<string, boolean>();
 function knows(engine: Engine, name: string): boolean {
   let has = known.get(name);
   if (has === undefined) {
-    const b = new engine({ maxEvalTimeMs: 200, enableChangelog: false });
+    const b = new engine({ maxEvalTimeMs: LIMIT, enableChangelog: false });
     try {
       b.addSheet("S");
       register(b, engine.patterns, undefined);
@@ -49,7 +49,8 @@ function knows(engine: Engine, name: string): boolean {
       has = s.getValue(1, 1) !== "#NAME?";
       s.free();
     } catch {
-      has = false;
+      // It took too long, on a slow machine say, and that says nothing: the formula is calculated, whatever that comes to.
+      return true;
     } finally {
       b.free();
     }

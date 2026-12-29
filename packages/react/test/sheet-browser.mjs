@@ -1,17 +1,10 @@
 // The sheet editor, used by hand in Chrome: what's typed, moved and picked is in the files, formulas are calculated as it is,
 // and charts, colors and merged cells go where their cells do.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { APP, drag, editorApp, lines, mac, rowsOf, validate } from "./editor-app.mjs";
+import { APP, drag, editorApp, lines, rowsOf } from "./editor-app.mjs";
+import { example, validate } from "./packages.mjs";
 
-const example = (name) =>
-  Object.fromEntries(
-    ["sheet.json", "rows.json"].map((path) => [
-      path,
-      readFileSync(new URL(`../../../examples/${name}/${path}`, import.meta.url), "utf8"),
-    ]),
-  );
-const charts = example("sheet-charts");
+const charts = example("sheet-charts", "sheet.json", "rows.json");
 const shapeOf = (files) => JSON.parse(files["sheet.json"]);
 
 // A sheet as it's drawn, in a page that has an editor or a reader: each cell by its row and column, and each chart.
@@ -83,7 +76,7 @@ export async function sheetTest(browser) {
       cell,
       letter: (x) => frame.locator(`.hd > .l:nth-child(${place(`${x}1`)[1] + 1})`),
       number: (row) => frame.locator(`[aria-rowindex="${row}"] > .g`),
-      at: (a1) => page.waitForFunction(() => true).then(() => assertAt(frame, a1)),
+      at: async (a1) => assert.equal(await frame.locator("#name").innerText(), a1),
       says: (a1, words) => cell(a1).getByText(words, { exact: true }).waitFor(),
       async type(a1, text) {
         await cell(a1).click();
@@ -95,14 +88,7 @@ export async function sheetTest(browser) {
         // One may say what it's at after its name.
         for (const name of items) await frame.locator('[role^="menuitem"]', { hasText: name }).first().click();
       },
-      undone: async (times) => {
-        await on.undo(times);
-        await on.until((now) => assert.deepEqual(now, on.first ?? {}), "Undone").catch(() => {});
-      },
     };
-  }
-  async function assertAt(frame, a1) {
-    assert.equal(await frame.locator("#name").innerText(), a1);
   }
   const same = (on, times, what = "Undone") =>
     on.undo(times).then(() => on.until((now) => assert.deepEqual(now, on.was), what));

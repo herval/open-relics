@@ -1,9 +1,6 @@
 // An app with an editor in it, for the editors' browser tests: what's changed there, it keeps.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -25,22 +22,6 @@ export const rowsOf = (files) => JSON.parse(files["rows.json"]);
 export function lines(was = "", now = "") {
   const [a, b] = [was.split("\n"), now.split("\n")];
   return { out: a.filter((line) => !b.includes(line)), in: b.filter((line) => !a.includes(line)) };
-}
-export function validate(files) {
-  const dir = mkdtempSync(join(tmpdir(), "open-relics-edited-"));
-  try {
-    for (const [path, value] of Object.entries(files)) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      const data = /^data:[^,]*;base64,(.*)$/s.exec(value);
-      writeFileSync(join(dir, path), data ? Buffer.from(data[1], "base64") : value);
-    }
-    const script = fileURLToPath(new URL("../../../scripts/validate.mjs", import.meta.url));
-    execFileSync(process.execPath, [script, dir], { stdio: "pipe" });
-  } catch (e) {
-    assert.fail(`The files it made aren't valid: ${e.stdout}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 }
 
 export async function drag(page, what, [dx, dy]) {

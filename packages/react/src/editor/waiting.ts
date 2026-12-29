@@ -99,9 +99,12 @@ export class Waiting {
       }
     if (later) return false;
     if (free && i < 0) return true;
-    // In what ours takes out, or puts another one in the place of.
-    for (let to = at.lastIndexOf(INTO); to > 0; to = at.lastIndexOf(INTO, to - 1))
-      if (this.of(at.slice(0, to)).length) return false;
+    // In what ours takes out, or puts another one in the place of. In a row or an object that ours only puts there, what
+    // never was one of ours is somebody else's.
+    for (let to = at.lastIndexOf(INTO); to > 0; to = at.lastIndexOf(INTO, to - 1)) {
+      const last = this.of(at.slice(0, to)).at(-1)?.value;
+      if (last !== undefined && !(i < 0 && (last === HERE || (isObj(last) && !isGone(last))))) return false;
+    }
     return true;
   }
   #within(set: Row, at: string): Row {
@@ -133,8 +136,9 @@ export class Waiting {
       } else {
         const heard = this.heard(path, HERE);
         const set = this.#within(change.put, path);
-        // One of ours that comes back, or one of theirs.
-        if (heard) out[path] = isObj(rows.get(path)) ? { set } : { put: merged({}, change.put) };
+        // One of ours that comes back, with what others put in it since, or one of theirs.
+        if (isObj(rows.get(path))) out[path] = { set };
+        else if (heard) out[path] = { put: merged({}, change.put) };
       }
     }
     return out;

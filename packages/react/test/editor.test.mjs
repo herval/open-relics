@@ -61,8 +61,10 @@ test("an app that keeps rows merges a change in one of them", () => {
   const row = { x: 1, later: { a: 1, b: { c: 2 } }, list: [1, 2] };
   const set = { x: 2, later: { b: { c: { __delete__: true }, d: 3 } }, list: [3] };
   assert.deepEqual(mergeRow(row, { set }), { x: 2, later: { a: 1, b: { d: 3 } }, list: [3] });
-  assert.deepEqual(mergeRow(row, { put: { x: 9 } }), { x: 9 });
   assert.deepEqual(mergeRow(undefined, { put: { x: 9 } }), { x: 9 });
+  // A new row may come twice, and somebody else have changed it by then.
+  assert.deepEqual(mergeRow({ x: 9, theirs: 1 }, { put: { x: 9, y: 2 } }), { x: 9, theirs: 1, y: 2 });
+  assert.equal(mergeRow("<p>One</p>", { put: "<p>Two</p>" }), "<p>Two</p>");
   assert.equal(mergeRow(row, null), undefined);
   assert.equal(mergeRow(undefined, { set }), undefined);
 });

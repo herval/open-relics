@@ -73,6 +73,16 @@ export class Live<To extends Of = Of> {
   fix(patch: RowChanges): void {
     this.#go(applied(this.rows, patch));
   }
+  /** What comes of the last one that was made here, and goes when that's undone. */
+  protected along(patch: RowChanges): void {
+    const now = applied(this.rows, patch);
+    const step = this.#undo.pop();
+    if (step) {
+      const before = applied(this.rows, step);
+      this.#undo.push(undoing(before, changesIn(before, now)));
+    }
+    this.#go(now);
+  }
   // -> the paths of the rows it changed.
   undo(): string[] {
     return this.#step(this.#undo, this.#redo);

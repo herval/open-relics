@@ -1,7 +1,7 @@
 // An editor's two ends (its frame, and the page that keeps the files), the app that has them, and somebody else who changes
 // the same package, taking turns in an order that a number decides.
 import { Live } from "../dist/editor/frame/live.js";
-import { applied } from "../dist/editor/rows.js";
+import { applied, mergeRow } from "../dist/editor/rows.js";
 import { Session } from "../dist/editor/session.js";
 
 const TEXT = "t/one.html";
@@ -17,7 +17,11 @@ const ROWS = {
   "e/a": { x: 0, y: 0, theirs: 0, deep: { mine: 0, theirs: 0 } },
   "e/b": { x: 0, y: 0, theirs: 0 },
 };
-const map = (rows) => new Map(Object.entries(rows));
+// Rows that an app has itself, with what's changed in them.
+function withRows(rows, patch) {
+  const now = Object.entries(patch).map(([path, change]) => [path, mergeRow(rows[path], change)]);
+  return Object.fromEntries(Object.entries({ ...rows, ...Object.fromEntries(now) }).filter(([, row]) => row));
+}
 const rowsIn = ({ files, rows }) => ({
   "m.json": JSON.parse(files["m.json"]),
   [TEXT]: files[TEXT],
@@ -25,7 +29,7 @@ const rowsIn = ({ files, rows }) => ({
 });
 
 // Each of the two has lines, fields and rows of their own, that the other one doesn't touch: all of it has to be there at
-// the end, as they left it.
+// the end, as they left it. And others put a field of theirs in the rows made here, which stays as long as the row does.
 const lineIn = (text, who) => new RegExp(`<p>${who}:(.*?)</p>`).exec(text)[1];
 const withLine = (text, who, words) => text.replace(new RegExp(`<p>${who}:.*?</p>`), `<p>${who}:${words}</p>`);
 const those = (rows, start) => Object.fromEntries(Object.entries(rows).filter(([path]) => path.startsWith(start)));
@@ -34,8 +38,10 @@ const mineIn = (rows) => ({
   title: rows["m.json"].title,
   a: [rows["e/a"].x, rows["e/a"].y, rows["e/a"].deep.mine, rows["e/a"].extra],
   b: [rows["e/b"].x, rows["e/b"].y],
-  rows: those(rows, "e/mine"),
+  rows: Object.fromEntries(Object.entries(those(rows, "e/mine")).map(([path, { x, y }]) => [path, { x, y }])),
 });
+// What others put in one of those: a field of the row's, and one of an object's in it.
+const intoIn = (row) => [row?.theirs, row?.more?.theirs];
 const theirsIn = (rows) => ({
   line: lineIn(rows[TEXT], "theirs"),
   note: rows["m.json"].note,
@@ -91,14 +97,18 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
 
   const show = () => open && session.given(rewrites ? { ...shown.files } : shown.files, shown.rows);
   const render = () => queues.render.length || queues.render.push(show);
-  const keep = (files, { paths, rows }) => {
+  // The latest change made here that the page has, that's in what's kept, and that took each row out.
+  let [sent, had] = [0, 0];
+  const outs = new Map();
+  const keep = (files, { paths, rows, n }) => {
+    had = n;
     const written = Object.entries(files).map(([path, text]) => [
       path,
       rewrites && path.endsWith(".json") ? rewritten(JSON.parse(text)) : text,
     ]);
     kept = {
       files: paths.length ? Object.fromEntries(written) : kept.files,
-      rows: hosted ? Object.fromEntries(applied(map(kept.rows), rows)) : undefined,
+      rows: hosted ? withRows(kept.rows, rows) : undefined,
       version: kept.version + (paths.length ? 1 : 0),
     };
   };
@@ -152,7 +162,7 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
   };
 
   const session = new Session(kind, start, kept.rows, {
-    change: (files, change) => apps[app](files, change),
+    change: (files, change) => apps[app](files, { ...change, n: sent }),
     open() {},
     full() {},
     url: () => undefined,
@@ -160,12 +170,16 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
   });
   const port = { postMessage: (m) => queues.frame.push(structuredClone(m)), close() {}, onmessage: null };
   const live = new Live({
-    send: (n, patch) => queues.page.push(structuredClone({ n, patch })),
+    send(n, patch) {
+      queues.page.push(structuredClone({ n, patch }));
+      for (const path of Object.keys(patch)) if (!patch[path]) outs.set(path, n);
+    },
     changed() {},
     say() {},
   });
   live.start(new Map(session.open(port, { theme: "light", user: "" }).rows));
 
+  const into = new Map(); // what others put in rows made here, by path
   let mine = mineIn(Object.fromEntries(live.rows));
   let theirs = theirsIn(rowsIn(kept));
   let [turn, flickers] = [0, 0];
@@ -182,7 +196,7 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
   };
   const make = (rows) => {
     const [own, what] = [Object.keys(those(rows, "e/mine")), chance()];
-    if (!own.length || what < 0.4) live.edit({ [`e/mine${++turn}`]: { put: { x: turn, y: 0 } } });
+    if (!own.length || what < 0.4) live.edit({ [`e/mine${++turn}`]: { put: { x: turn, y: 0, more: {} } } });
     else if (what < 0.7) live.edit({ [pick(own)]: null });
     else if (what < 0.9) live.edit({ [pick(own)]: { set: { y: ++turn } } });
     else live.edit({ "e/a": { set: { extra: rows["e/a"].extra ? { __delete__: true } : { k: ++turn } } } });
@@ -203,7 +217,9 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
     },
     page() {
       const m = queues.page.shift();
-      if (m) port.onmessage({ data: m });
+      if (!m) return;
+      sent = m.n;
+      port.onmessage({ data: m });
     },
     frame() {
       const m = queues.frame.shift();
@@ -222,7 +238,9 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
     },
     others() {
       // An app that keeps an older one has theirs out of it for a moment. They go on from one that has it all.
-      if (alone || !equal(theirsIn(rowsIn(kept)), theirs)) return;
+      const all_ = rowsIn(kept);
+      if (alone || !equal(theirsIn(all_), theirs) || [...into].some(([path, n]) => !equal(intoIn(all_[path]), n)))
+        return;
       let { files, rows } = kept;
       const [what, all] = [chance(), { ...(rows ?? JSON.parse(files["rows.json"])) }];
       if (what < 0.4) files = { ...files, [TEXT]: withLine(files[TEXT], "theirs", `${theirs.line}[${++turn}]`) };
@@ -235,8 +253,14 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
           // Where a save may go over a newer one, a row that they took out can come back.
           if (own.length && app === "server" && chance() < 0.4) delete all[pick(own)];
           else all[`e/theirs${++turn}`] = { theirs: turn };
-        } else if (what < 0.75) all["e/a"] = { ...all["e/a"], deep: { ...all["e/a"].deep, theirs: ++turn } };
-        else {
+        } else if (what < 0.7) all["e/a"] = { ...all["e/a"], deep: { ...all["e/a"].deep, theirs: ++turn } };
+        else if (what < 0.8) {
+          const path = pick(Object.keys(those(all, "e/mine")));
+          if (!path) return;
+          all[path] = { ...all[path], theirs: ++turn, more: { theirs: turn } };
+          // Where its being taken out is on its way, this goes with it, though the row may be put back later.
+          if (!(outs.get(path) > had)) into.set(path, [turn, turn]);
+        } else {
           const id = pick(["e/a", "e/b"]);
           all[id] = { ...all[id], theirs: ++turn };
         }
@@ -272,12 +296,16 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
     for (let i = 0; i < steps; i++) {
       const what = chance();
       acts[most.find(([to]) => what < to)[1]]();
+      // With the row it goes, whenever that's taken out here.
+      for (const path of into.keys()) if (!live.rows.has(path)) into.delete(path);
     }
     if (closes) {
       while (queues.page.length) acts.page();
       session.close();
       open = false;
       queues.frame = [];
+      // One that was taken out and put back may go to the app after they changed it, and it hears of nothing any more.
+      into.clear();
     }
     let turns = 0;
     const settle = () => {
@@ -298,8 +326,12 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
   const end = rowsIn(kept);
   return {
     // As each of them left it, and as it's kept.
-    left: { mine, theirs },
-    kept: { mine: mineIn(end), theirs: theirsIn(end) },
+    left: { mine, theirs, into: Object.fromEntries(into) },
+    kept: {
+      mine: mineIn(end),
+      theirs: theirsIn(end),
+      into: Object.fromEntries([...into.keys()].map((path) => [path, intoIn(end[path])])),
+    },
     editor: closes ? end : Object.fromEntries(live.rows),
     app: end,
     flickers,
