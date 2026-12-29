@@ -29,7 +29,7 @@ import { addressed } from "../../workbook/refs.js";
 import { blockFrom, shownIn } from "../../workbook/words.js";
 import type { Engine } from "../../messages.js";
 import { ask, listen, openLink, saveFile, send } from "../page.js";
-import { composes, draws, el, homeBy, icon, iconButton, isOpen, keyOf, say } from "../ui.js";
+import { byFinger, composes, draws, el, homeBy, icon, iconButton, isOpen, keyOf, say } from "../ui.js";
 import type { At } from "../ui.js";
 import { Change } from "./change.js";
 import type { Copied } from "./change.js";
@@ -509,11 +509,13 @@ host.addEventListener("dblclick", (e) => {
   const h = grid.hit(e.target);
   if (h?.what === "cell" && !change.ticks(h.line, h.x) && !(e.target as Element).closest("a")) typing.start();
 });
-// A tick by the mouse: on the box itself.
 host.addEventListener("click", (e) => {
+  // When a box of the page around it had the keyboard, Firefox gives it to nothing in here.
+  if (!typing.on) host.focus({ preventScroll: true });
   const link = (e.target as Element).closest("a");
   if (link) return openLink(link.href);
-  if ((e as PointerEvent).pointerType === "touch" || !(e.target as Element).closest(".tick")) return;
+  // A tick by the mouse: on the box itself.
+  if (byFinger() || !(e.target as Element).closest(".tick")) return;
   const h = grid.hit(e.target);
   if (h && change.ticks(h.line, h.x) && !grid.many) change.tick(grid.area);
 });

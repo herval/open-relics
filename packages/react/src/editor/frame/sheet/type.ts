@@ -72,7 +72,7 @@ export class Typing {
   #outlines = el("div", "outlines");
   #list = el("div");
   #choices: { items: HTMLElement[]; at: number } | null = null;
-  #ref: { at: number; to: number; from: Hit } | null = null; // the part that pressing a cell wrote
+  #ref: { at: number; to: number; from: Hit; tab: string } | null = null; // the part that pressing a cell wrote
   constructor(d: Does) {
     this.#d = d;
     Object.assign(this.#box, { id: "edit", hidden: true, rows: 1, spellcheck: false });
@@ -267,12 +267,15 @@ export class Typing {
     if (this.#ref) return t.selectionStart === this.#ref.to;
     return REF_AFTER.test(t.value.slice(0, t.selectionStart)) && !/^[\w$("]/.test(t.value.slice(t.selectionEnd));
   }
+  /** `first`: it isn't as far as this one from the one that was pressed before. */
   picks(h: Hit, first: boolean): boolean {
     if (!this.on || h.what === "all") return false;
     const t = this.#at();
-    if (first && !this.#names(t)) return false;
+    if (!this.#names(t)) return false;
     const { lines } = this.#d.grid.view;
-    const from = first || !this.#ref ? h : this.#ref.from;
+    const here = this.#d.tab();
+    const goes = !first && this.#ref?.tab === here.id && this.#ref.from.what === h.what;
+    const from = goes ? this.#ref!.from : h;
     const [top, bottom] = [from.line, h.line].map((line) => lines[line]?.y ?? line).sort((a, b) => a - b);
     const [left, right] = [from.x, h.x].sort((a, b) => a - b);
     const said =
@@ -281,12 +284,11 @@ export class Typing {
         : h.what === "row"
           ? `${top + 1}:${bottom + 1}`
           : rangeOf({ top, bottom, left, right });
-    const here = this.#d.tab();
     const name = here.id === this.on.tab ? "" : `${quoted(here.name)}!`;
     const [at, to] = this.#ref ? [this.#ref.at, this.#ref.to] : [t.selectionStart, t.selectionEnd];
     t.setRangeText(name + said, at, to, "end");
     (t === this.#box ? this.#d.bar : this.#box).value = t.value;
-    this.#ref = { at, to: at + name.length + said.length, from };
+    this.#ref = { at, to: at + name.length + said.length, from, tab: here.id };
     this.#size();
     this.#outline();
     return true;

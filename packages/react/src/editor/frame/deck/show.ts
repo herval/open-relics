@@ -4,7 +4,7 @@
 // →, space, a click or a swipe go on (a step of the slide first), ← goes back, N shows what the speaker says, Esc ends it.
 
 import { overPage } from "../page.js";
-import { el } from "../ui.js";
+import { byFinger, el } from "../ui.js";
 import { drawSlide } from "./slide.js";
 import type { Drawn, Look } from "./slide.js";
 import { notesOf } from "./source.js";
@@ -283,7 +283,7 @@ export function present(
       return;
     }
     // With a finger, the left of the screen goes back.
-    go((e as PointerEvent).pointerType === "touch" && e.clientX < innerWidth * 0.3 ? -1 : 1);
+    go(byFinger() && e.clientX < innerWidth * 0.3 ? -1 : 1);
   };
   let idle = 0;
   const wake = () => {

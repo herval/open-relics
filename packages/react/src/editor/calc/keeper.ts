@@ -13,7 +13,8 @@ import type { Came, Place } from "./calc.js";
 import type { Engine } from "./engine.js";
 
 /** `rows`: all of a sheet's. `patches`: what's changed since, in order; none: the clock has gone on. */
-export type ToCalculator = { n: number; rows: readonly [string, unknown][] } | { n: number; patches: readonly RowChanges[] };
+export type ToCalculator =
+  { n: number; rows: readonly [string, unknown][] } | { n: number; patches: readonly RowChanges[] };
 export interface Worked extends Came {
   /** What it has heard of. */
   n: number;

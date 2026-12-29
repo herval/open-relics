@@ -7,7 +7,7 @@
 
 import { Areas, cellOf, isHead, letters, meet, WIDTH, widthOf, within } from "../../workbook/cells.js";
 import type { Area, Cell, Column, SheetRow } from "../../workbook/cells.js";
-import { el } from "../ui.js";
+import { byFinger, el } from "../ui.js";
 
 /** A row as it's shown: its number, from 0, and what it has, or null for a blank one past the last. */
 export interface Line {
@@ -633,7 +633,7 @@ export class Grid {
       if (target.closest("a,button,input,textarea")) return;
       const from = this.hit(target);
       if (!from) return;
-      if (this.#draws.picks(from, true)) {
+      if (this.#draws.picks(from, !e.shiftKey)) {
         this.#drag = { ...start, way: "pick", from };
         return e.preventDefault();
       }
@@ -680,8 +680,7 @@ export class Grid {
     });
     addEventListener("pointercancel", () => this.stop());
     host.addEventListener("click", (e) => {
-      if ((e as PointerEvent).pointerType !== "touch" || (e.target as Element).closest("a,button,input,textarea,.size"))
-        return;
+      if (!byFinger() || (e.target as Element).closest("a,button,input,textarea,.size")) return;
       const h = this.hit(e.target);
       if (h && !this.#draws.tapped(h)) this.select(h);
     });
@@ -704,6 +703,8 @@ export class Grid {
     if (!to) return false;
     if (e.shiftKey) this.extend(to.line, to.x);
     else this.go(to.line, to.x);
+    // A frozen cell is in view wherever the others are.
+    if (e.key === "Home") this.host.scrollTo({ left: 0, ...(far ? { top: 0 } : {}) });
     return true;
   }
   // With ⌘, to the end of the cells that hold something, or to the next that does.

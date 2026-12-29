@@ -1,6 +1,7 @@
 // The sheet editor, used by hand in Chrome: what's typed, moved and picked is in the files, formulas are calculated as it is,
 // and charts, colors and merged cells go where their cells do.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { APP, drag, editorApp, lines, rowsOf } from "./editor-app.mjs";
 import { example, validate } from "./packages.mjs";
 
@@ -76,7 +77,7 @@ export async function sheetTest(browser) {
       cell,
       letter: (x) => frame.locator(`.hd > .l:nth-child(${place(`${x}1`)[1] + 1})`),
       number: (row) => frame.locator(`[aria-rowindex="${row}"] > .g`),
-      at: async (a1) => assert.equal(await frame.locator("#name").innerText(), a1),
+      at: (a1) => on.until(async () => assert.equal(await frame.locator("#name").innerText(), a1), "The cell it's at"),
       says: (a1, words) => cell(a1).getByText(words, { exact: true }).waitFor(),
       async type(a1, text) {
         await cell(a1).click();
@@ -314,13 +315,16 @@ export async function sheetTest(browser) {
     }, "Cut");
     await same(on, 2);
 
-    // A block from another app: numbers, dates and money as they'd be if they were typed.
-    await cell("A12").click();
-    await frame.locator("#grid").evaluate((el) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", 'Jul\t"5,100"\t$4,900\t=B12-C12\tOpen\r\n"Two\nlines"\t5%\r\n');
-      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    // A block copied somewhere else: numbers, dates and money as they'd be if they were typed.
+    await page.evaluate(() => {
+      const box = document.body.appendChild(document.createElement("textarea"));
+      box.value = 'Jul\t"5,100"\t$4,900\t=B12-C12\tOpen\n"Two\nlines"\t5%\n';
+      box.focus();
+      box.select();
     });
+    await press("ControlOrMeta+c");
+    await cell("A12").click();
+    await press("ControlOrMeta+v");
     await on.at("A12:E13");
     await until((now) => {
       const { month, planned, actual, left, books } = row(now, 12);
@@ -331,7 +335,7 @@ export async function sheetTest(browser) {
       // A column of dollars keeps how a percentage was said.
       assert.deepEqual([row(now, 13).month, row(now, 13).planned], ["Two\nlines", { number: 0.05, shown: "5%" }]);
       validate(now);
-    }, "Pasted from another app");
+    }, "Pasted from somewhere else");
     await same(on, 1);
 
     // The square at the corner goes on with what's there: a series, or a formula.
@@ -462,28 +466,234 @@ export async function sheetTest(browser) {
     await on.done();
   }
 
-  // Tabs, and a formula that names another's cells.
+  // A formula that names another tab's cells, as that's called something else, moved and taken out.
   async function tabs() {
     const on = await open("sheet-tabs", charts);
-    const { page, frame, cell, until, says } = on;
+    const { page, frame, cell, menu, until } = on;
     const { keyboard } = page;
-    const tab = (name) => frame.getByRole("tab", { name });
+    const tab = (name) => frame.getByRole("tab", { name, exact: true });
+    const names = (now) => shapeOf(now).tabs.map((t) => t.name);
+    const total = (now) => {
+      const { id } = shapeOf(now).tabs.find((t) => t.name === "Sheet3");
+      return Object.values(rowsOf(now)[id][0].cells)[0];
+    };
+    const rename = async (from, to) => {
+      await menu(tab(from), "Rename");
+      await frame.getByLabel("Name").fill(to);
+      await keyboard.press("Enter");
+    };
     await frame.getByRole("button", { name: "Add tab" }).click();
     await tab("Sheet3").waitFor();
     await cell("A1").click();
     await keyboard.type("=SUM(");
     await tab("Budget").click();
     await cell("B3").click();
-    await cell("B8")
-      .click({ modifiers: ["Shift"] })
-      .catch(() => {});
+    await cell("B8").click({ modifiers: ["Shift"] });
     await keyboard.press("Enter");
     await until((now) => {
-      const { tabs } = shapeOf(now);
-      const [row] = rowsOf(now)[tabs[2].id];
-      assert.match(Object.values(row.cells)[0].formula, /^=SUM\(Budget!B/);
+      assert.deepEqual(total(now), { formula: "=SUM(Budget!B3:B8)", value: 27_600 });
       validate(now);
     }, "A formula with another tab's cells");
+    await on.at("A2");
+
+    await rename("Budget", "Ana's plan");
+    await until((now) => {
+      assert.equal(total(now).formula, "=SUM('Ana''s plan'!B3:B8)");
+      validate(now);
+    }, "Renamed");
+    await rename("Sheet3", "BUSY hours");
+    await frame.getByText('There\'s a tab called "BUSY hours" already.').waitFor();
+    await menu(tab("Ana's plan"), "Move right");
+    await until((now) => assert.deepEqual(names(now), ["Busy hours", "Ana's plan", "Sheet3"]), "Moved");
+    await menu(tab("Ana's plan"), "Delete");
+    await until((now) => {
+      assert.deepEqual(names(now), ["Busy hours", "Sheet3"]);
+      assert.deepEqual(total(now), { formula: "=SUM(#REF!)", value: { error: "#REF!" } });
+      assert.ok(!("budget" in rowsOf(now)));
+      validate(now);
+    }, "Taken out");
+    await same(on, 5);
+    await on.done();
+  }
+
+  // Words are found wherever they are, a tab is kept as a CSV file, and its first rows are a header or aren't.
+  async function found() {
+    const on = await open("sheet-found", charts);
+    const { page, frame, cell, menu, number, until } = on;
+    const { keyboard } = page;
+    const finds = async (a1, said) => {
+      await frame.locator("#find").getByText(said, { exact: true }).waitFor();
+      await on.at(a1);
+    };
+    await cell("A1").click();
+    await keyboard.press("ControlOrMeta+f");
+    await keyboard.type("closed");
+    await finds("E3", "1 of 5");
+    await keyboard.press("Enter");
+    await finds("E4", "2 of 5");
+    await keyboard.press("Shift+Enter");
+    await keyboard.press("Shift+Enter");
+    await finds("E7", "5 of 5");
+    await frame.getByRole("searchbox", { name: "Find" }).fill("nobody");
+    await finds("E7", "None");
+    await keyboard.press("Escape");
+    await keyboard.press("ArrowDown");
+    await on.at("E8");
+
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      menu(frame.getByRole("tab", { name: "Budget" }), "Download CSV"),
+    ]);
+    assert.equal(file.suggestedFilename(), "Budget.csv");
+    const [title, head, first, ...rest] = readFileSync(await file.path(), "utf8").split("\r\n");
+    assert.deepEqual(
+      [title, head, first, rest.at(-2), rest.length],
+      [
+        '\ufeff"Harbor Coffee, first half of 2027",,,,',
+        "Month,Planned,Actual,Left,Books",
+        'Jan,"$4,200","$3,980",$220,Closed',
+        'Total,"$27,600","$25,970","$1,630",',
+        7,
+      ],
+    );
+    assert.deepEqual(await on.now(), on.was);
+
+    // What's in a header isn't in a chart's numbers.
+    const heads = (now) => rowsOf(now).budget.filter((r) => r.head).length;
+    await menu(number(3), "Header");
+    await until((now) => {
+      const [t] = shapeOf(now).tabs;
+      assert.deepEqual([heads(now), t.frozen, t.charts[0].x], [3, { rows: 3 }, "A4:A8"]);
+      validate(now);
+    }, "One more");
+    await menu(number(2), "Header");
+    await until((now) => {
+      assert.deepEqual([heads(now), shapeOf(now).tabs[0].frozen?.rows ?? 0], [0, 0]);
+      validate(now);
+    }, "None any more");
+    await same(on, 2);
+    await on.done();
+  }
+
+  // What's typed is a date, a time, a tick, money or a share when it reads as one, and a person is one that the sheet names.
+  async function read() {
+    const columns = [
+      { id: "any" },
+      { id: "when", type: "date" },
+      { id: "who", type: "person" },
+      { id: "n" },
+      { id: "m" },
+    ];
+    const files = {
+      "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "One", columns }] }),
+      "rows.json": JSON.stringify({ t: [{ cells: { who: { user: "u1", name: "Ana Prado" } } }, { cells: {} }] }),
+    };
+    const on = await open("sheet-read", files);
+    const { page, frame, cell, until, says } = on;
+    for (const [a1, text] of Object.entries({
+      ...{ A1: "4 March 2027 3:15 pm", A2: "3:15 pm", A3: "TRUE", A4: "'=1+1", A5: "4 March", A6: "1.5e3" },
+      ...{ B1: "3/4/27", B2: "2027-02-30", D1: "12.5%", D2: "7", E1: "$1,200.50", E2: "3 apples" },
+    }))
+      await on.type(a1, text);
+    await cell("C2").click();
+    await page.keyboard.type("pra");
+    await frame.getByRole("option", { name: "Ana Prado" }).waitFor();
+    await page.keyboard.press("Enter");
+    const year = new Date().getFullYear();
+    await until((now) => {
+      const { t } = rowsOf(now);
+      const column = (id) => t.map((r) => r.cells[id]).filter((v) => v !== undefined);
+      assert.deepEqual(column("any"), [
+        ...[{ dateTime: "2027-03-04T15:15:00" }, { time: "15:15:00" }, true, "=1+1", { date: `${year}-03-04` }, 1500],
+      ]);
+      assert.deepEqual(column("when"), [{ date: "2027-03-04" }, "2027-02-30"]);
+      assert.deepEqual(column("who"), Array(2).fill({ user: "u1", name: "Ana Prado" }));
+      assert.deepEqual(
+        [column("n"), column("m")],
+        [
+          [0.125, 0.07],
+          [1200.5, "3 apples"],
+        ],
+      );
+      assert.deepEqual(
+        shapeOf(now)
+          .tabs[0].columns.slice(3)
+          .map((c) => c.format),
+        ["0.0%", "$#,##0.00"],
+      );
+      validate(now);
+    }, "Typed");
+    await says("D2", "7.0%");
+    // The box has a cell as it was typed.
+    await cell("A4").dblclick();
+    assert.equal(await frame.locator("#edit").inputValue(), "'=1+1");
+    await page.keyboard.press("Escape");
+    await same(on, 13);
+    await on.done();
+  }
+
+  // A long sheet draws the rows in view: its header stays, a merged cell says its words for as long as some of it shows, and
+  // a chart goes with its cells.
+  async function scrolled() {
+    const columns = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map((id) => ({ id, width: 200 }));
+    const list = Array.from({ length: 3000 }, (_, i) =>
+      i ? { cells: { a: `Row ${i + 1}`, b: i + 1 } } : { head: true, cells: { a: "Name", b: "Number", j: "Last" } },
+    );
+    list[9] = { cells: { a: "Row 10", b: "Tall" }, merged: { b: { rows: 40 } } };
+    for (const row of list.slice(10, 49)) delete row.cells.b;
+    const sum = ((51 + 2999) * 2949) / 2;
+    list[2999].cells.b = { formula: "=SUM(B51:B2999)", value: sum };
+    const chart = { id: "c", kind: "line", x: "A51:A60", series: [{ values: "B51:B60" }], at: "D5:E14" };
+    const tab = { id: "t", name: "Long", frozen: { rows: 1, columns: 1 }, columns, charts: [chart] };
+    const files = { "sheet.json": JSON.stringify({ tabs: [tab] }), "rows.json": JSON.stringify({ t: list }) };
+    const on = await open("sheet-scrolled", files);
+    const { page, frame, cell, until, says } = on;
+    const grid = frame.locator("#grid");
+    const top = async (what) => (await what.boundingBox()).y;
+    const [head, own] = [await top(cell("A1")), await top(frame.locator(".chart"))];
+    await cell("A2").click();
+    // To a little under the merged cell's first row.
+    await grid.evaluate((el) => el.scrollTo(300, 36 * 20));
+    await until(async () => {
+      assert.ok(Math.abs((await top(frame.locator(".chart"))) - (own - 36 * 20)) < 2, "The chart went with its cells");
+      assert.equal(await top(cell("A1")), head);
+      const [words, first] = [frame.getByText("Tall", { exact: true }), await cell("A1").boundingBox()];
+      const box = await words.boundingBox();
+      assert.ok(box.y > first.y + first.height - 1 && box.y < 600, `The merged cell's words are at ${box.y}`);
+      assert.ok((await cell("A30").boundingBox()).x <= first.x + 1, "The first column stays");
+    }, "Scrolled");
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ControlOrMeta+ArrowUp");
+    await on.at("A3000");
+    await says("B3000", String(sum));
+    assert.equal(await top(cell("A1")), head);
+    assert.ok((await frame.locator(".r").count()) < 150, "Only what's in view is drawn");
+    await on.type("B3000", "12");
+    await until((now) => assert.equal(rowsOf(now).t[2999].cells.b, 12), "Typed at the end");
+    await page.keyboard.press("ControlOrMeta+Home");
+    await on.at("A1");
+    await cell("A2").waitFor();
+    await same(on, 1);
+    await on.done();
+  }
+
+  // On a page that says nothing of its charset, what's kept of a formula is read all the same.
+  async function plain() {
+    const on = await open("sheet-plain", charts, { engineUrl: "/engine.wasm" }, { plain: true });
+    assert.equal(await on.page.evaluate(() => document.characterSet), "windows-1252");
+    await on.menu(on.cell("B5"), "Insert row above");
+    await on.cell("B5").dblclick();
+    await on.page.keyboard.type("€1,000");
+    await on.page.keyboard.press("Enter");
+    await on.until((now) => {
+      const { budget } = rowsOf(now);
+      assert.deepEqual(budget[4].cells.planned, { number: 1000, shown: "€1,000" });
+      assert.deepEqual(budget[9].cells.planned, { formula: "=SUM(B3:B9)", value: 28_600 });
+      assert.equal(shapeOf(now).tabs[0].charts[0].x, "A3:A9");
+      validate(now);
+    }, "A row in between");
+    await same(on, 2);
     await on.done();
   }
 
@@ -699,7 +909,8 @@ export async function sheetTest(browser) {
   }
 
   await Promise.all([typed(), moved(), menus(), tabs(), alike()]);
-  await Promise.all([together(), hosted(), around(), phone()]);
+  await Promise.all([together(), hosted(), around(), phone(), plain()]);
+  await Promise.all([found(), read(), scrolled()]);
   // One at a time: they have one clipboard.
   await merged();
   await copied();

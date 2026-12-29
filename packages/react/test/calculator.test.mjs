@@ -18,7 +18,9 @@ function sheet(tabs, more = {}) {
   const cell = (v) => (typeof v === "string" && v.startsWith("=") ? { formula: v, value: null } : v);
   const rows = names.map((name, i) => [
     `t${i}`,
-    tabs[name].map((r) => ({ cells: Object.fromEntries(r.flatMap((v, x) => (v == null ? [] : [[`c${x}`, cell(v)]]))) })),
+    tabs[name].map((r) => ({
+      cells: Object.fromEntries(r.flatMap((v, x) => (v == null ? [] : [[`c${x}`, cell(v)]]))),
+    })),
   ]);
   const files = { "sheet.json": JSON.stringify(shape), "rows.json": JSON.stringify(Object.fromEntries(rows)) };
   let now = new SheetForm(files, undefined).read(files, undefined, []).rows;
@@ -54,7 +56,11 @@ function sheet(tabs, more = {}) {
       const written = Object.entries(cells).map(([address, v]) => {
         const [, x, y] = /^([A-Z]+)(\d+)$/.exec(address);
         const formula = typeof v === "string" && v.startsWith("=");
-        return [rowsIn(book, id)[y - 1].id, columns[columnAt(x)].id, formula ? { formula: kept(v, id, book), value: null } : v];
+        return [
+          rowsIn(book, id)[y - 1].id,
+          columns[columnAt(x)].id,
+          formula ? { formula: kept(v, id, book), value: null } : v,
+        ];
       });
       this.edit({ kind: "writeCells", tab: id, cells: written });
     },
@@ -138,7 +144,14 @@ test("a pattern that never ends elsewhere ends", () => {
 });
 
 test("a formula that fills cells fills them, and takes them back", () => {
-  const s = sheet({ Data: [[3, null, null], [1, null, null], [2, null, null], [null, null, null]] });
+  const s = sheet({
+    Data: [
+      [3, null, null],
+      [1, null, null],
+      [2, null, null],
+      [null, null, null],
+    ],
+  });
   s.type({ B1: "=SORT(A1:A3)" });
   assert.deepEqual([s.is("B1"), s.is("B2"), s.is("B3"), s.is("B4")], [1, 2, 3, null]);
   const { id, columns } = s.book().shape.tabs[0];
@@ -155,23 +168,49 @@ test("a formula that fills cells fills them, and takes them back", () => {
 });
 
 test("one that fills more than there is says how much it needs", () => {
-  const s = sheet({ Data: [[null, null], [null, null]] });
+  const s = sheet({
+    Data: [
+      [null, null],
+      [null, null],
+    ],
+  });
   s.type({ B2: "=SEQUENCE(3,2)" });
   assert.deepEqual(s.said().needs, [{ tab: "t0", rows: 4, columns: 3 }]);
   assert.equal(s.is("B2"), 1);
 });
 
 test("only what comes to something else is said", () => {
-  const s = sheet({ Costs: [[1, "=A1*2"], [10, "=A2*2"]], Sums: [["=SUM(Costs!B1:B2)", "=1+1"]] });
+  const s = sheet({
+    Costs: [
+      [1, "=A1*2"],
+      [10, "=A2*2"],
+    ],
+    Sums: [["=SUM(Costs!B1:B2)", "=1+1"]],
+  });
   s.type({ A1: 4 });
-  assert.deepEqual(s.said().cells.map(([tab, , column, cell]) => [tab, column, cell.value]).sort(), [["t0", "c1", 8], ["t1", "c0", 28]]);
+  assert.deepEqual(
+    s
+      .said()
+      .cells.map(([tab, , column, cell]) => [tab, column, cell.value])
+      .sort(),
+    [
+      ["t0", "c1", 8],
+      ["t1", "c0", 28],
+    ],
+  );
   assert.equal(s.is("A1", 1), 28);
   s.type({ A1: 4 });
   assert.deepEqual(s.said().cells, []);
 });
 
 test("rows and columns that move take their formulas along", () => {
-  const s = sheet({ Data: [[1, "=A1+A2"], [2, "=B1*10"], [3, null]] });
+  const s = sheet({
+    Data: [
+      [1, "=A1+A2"],
+      [2, "=B1*10"],
+      [3, null],
+    ],
+  });
   assert.deepEqual([s.is("B1"), s.is("B2")], [3, 30]);
   const { id } = s.book().shape.tabs[0];
   const [first, , third] = rowsIn(s.book(), id).map((r) => r.id);
@@ -190,7 +229,10 @@ test("a function that nothing here knows keeps the value it came with", () => {
   };
   const { rows } = new SheetForm(files, undefined).read(files, undefined, []);
   const { cells } = hear({ n: 1, rows: [...rows] });
-  assert.deepEqual(cells.map(([, , column, cell]) => [column, cell.value, cell.kept]).sort(), [["a", 12, true], ["b", 24, undefined]]);
+  assert.deepEqual(cells.map(([, , column, cell]) => [column, cell.value, cell.kept]).sort(), [
+    ["a", 12, true],
+    ["b", 24, undefined],
+  ]);
 });
 
 test("a random number stays until its own cell is written", () => {

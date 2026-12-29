@@ -158,10 +158,10 @@ export async function editorTest(browser) {
     assert.deepEqual(await frame.locator('[data-id="a"]').boundingBox(), a, "Where it was");
     // Dragged out and back to where it began, no arrow is made.
     await page.keyboard.press("a");
-    await page.mouse.move(x, y + 200);
+    await page.mouse.move(x, y + 120);
     await page.mouse.down();
-    await page.mouse.move(x + 60, y + 260, { steps: 4 });
-    await page.mouse.move(x, y + 200, { steps: 4 });
+    await page.mouse.move(x + 60, y + 180, { steps: 4 });
+    await page.mouse.move(x, y + 120, { steps: 4 });
     await page.mouse.up();
     await page.keyboard.press("Escape");
     assert.deepEqual(await on.now(), was);
@@ -624,7 +624,7 @@ one
     };
     await type("x", /planx<\/H1>/);
     await page.evaluate(() => window.app.setHidden(true));
-    await frame.locator("#stage").waitFor({ state: "hidden" });
+    await page.locator(".or-editor").waitFor({ state: "hidden" });
     await page.waitForTimeout(1300);
     await page.evaluate(() => window.app.setHidden(false));
     await frame.locator("#stage").waitFor();
@@ -633,8 +633,8 @@ one
   }
 
   async function untrusted() {
-    // Chrome says so where it stops something.
-    const on = await open("untrusted", hostile, {}, { allowed: /violates the following Content Security Policy/ });
+    // A browser says so where it stops something.
+    const on = await open("untrusted", hostile, {}, { allowed: /Content Security Policy/ });
     const { page, frame, until } = on;
     await first(on);
     const slide = frame.locator("#stage .sl");
@@ -656,7 +656,7 @@ one
     const row = frame.locator('#strip .th[data-id="b"] button');
     await row.click();
     await frame.locator("#at").getByText("2 / 2").waitFor();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 2; i++) {
       await page.keyboard.press("Tab");
       await page.keyboard.press("Enter");
     }

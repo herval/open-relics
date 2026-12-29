@@ -22,8 +22,7 @@ const rowsOf = (a: Arg): Scalar[][] =>
   Array.isArray(a) ? (Array.isArray(a[0]) ? (a as Scalar[][]) : [a as Scalar[]]) : [[a]];
 const flat = (args: Arg[]): Scalar[] => args.flatMap((a) => rowsOf(a).flat());
 const one = (a: Arg): Scalar => rowsOf(a)[0]?.[0] ?? null;
-const text = (v: Scalar): string =>
-  v == null ? "" : typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : String(v);
+const text = (v: Scalar): string => (v == null ? "" : typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : String(v));
 const num = (v: Scalar): number => (v == null || v === "" ? 0 : Number(v));
 const yes = (a: Arg, otherwise: boolean): boolean => {
   const v = a === undefined ? null : one(a);
@@ -147,7 +146,13 @@ const FUNCTIONS: Record<string, [least: number, most: number | null, fn: Fn]> = 
   REGEXREPLACE: [
     3,
     5,
-    each((v, pattern, by, _nth, fold) => tries(() => regex(pattern, fold).matcher(text(v)).replaceAll(text(one(by))))),
+    each((v, pattern, by, _nth, fold) =>
+      tries(() =>
+        regex(pattern, fold)
+          .matcher(text(v))
+          .replaceAll(text(one(by))),
+      ),
+    ),
   ],
   SPLIT: [
     2,
@@ -164,7 +169,14 @@ const FUNCTIONS: Record<string, [least: number, most: number | null, fn: Fn]> = 
       return parts.length ? [parts.map((p) => (/^\s*-?\d+(\.\d+)?\s*$/.test(p) ? Number(p) : p))] : null;
     },
   ],
-  JOIN: [2, null, (by, ...values) => flat(values).map(text).join(text(one(by)))],
+  JOIN: [
+    2,
+    null,
+    (by, ...values) =>
+      flat(values)
+        .map(text)
+        .join(text(one(by))),
+  ],
   ISEMAIL: [1, 1, each((v) => typeof v === "string" && /^[^\s@<>()[\],;:"]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v))],
   ISURL: [
     1,
@@ -234,7 +246,9 @@ const FUNCTIONS: Record<string, [least: number, most: number | null, fn: Fn]> = 
     3,
     (v, rows, cols) => {
       const [down, across] = [Math.max(1, num(one(rows))), Math.max(1, num(one(cols)))];
-      return rowsOf(v).slice(0, down).map((r) => r.slice(0, across));
+      return rowsOf(v)
+        .slice(0, down)
+        .map((r) => r.slice(0, across));
     },
   ],
   // SORTN(range, how many, what to do with ties, then a column and whether it goes up, as many as there are).

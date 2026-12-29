@@ -365,7 +365,7 @@ a {
   height: 16px;
   border: 1.5px solid var(--hard);
   border-radius: 4px;
-  vertical-align: middle;
+  vertical-align: -3px;
   cursor: pointer;
 }
 .tick.is-on {

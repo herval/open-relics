@@ -43,6 +43,11 @@ export const keyOf = (e: KeyboardEvent): string =>
 // One that's for what a keyboard is putting together (Japanese, Chinese), Safari's last one too, which says it's over.
 export const composes = (e: KeyboardEvent): boolean => e.isComposing || e.keyCode === 229;
 
+// Whether a finger pressed last. A click doesn't say so itself in Safari.
+let finger = false;
+addEventListener("pointerdown", (e) => (finger = e.pointerType === "touch"), true);
+export const byFinger = (): boolean => finger;
+
 /* ---------- a panel ---------- */
 
 export interface At {

@@ -36,7 +36,7 @@ export async function drag(page, what, [dx, dy]) {
 
 /** -> `open(name, files, props, page)`, for one that's open in a page of its own. */
 export async function editorApp(browser) {
-  const { outputFiles } = await build({
+  const app = {
     stdin: {
       resolveDir: fileURLToPath(new URL("./", import.meta.url)),
       loader: "jsx",
@@ -72,7 +72,7 @@ export async function editorApp(browser) {
           const host = { assetUrl, rows, openLink: (url) => app.opened.push(url) };
           if (reading) return <RelicView files={files} host={host} />;
           return <div style={{ display: unseen && "none" }}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
-            frameUrl={props.framed ? (name) => "/" + name : undefined}
+            frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={props.engineUrl}
             onChange={(files, change) => {
               app.changes.push(change);
               if (rows) setRows((rows) => kept(rows, change.rows));
@@ -135,10 +135,12 @@ export async function editorApp(browser) {
     bundle: true,
     write: false,
     jsx: "automatic",
-    format: "esm",
     define: { "process.env.NODE_ENV": '"development"' },
-  });
-  const script = outputFiles[0].text;
+    logOverride: { "empty-import-meta": "silent" },
+  };
+  const [script, old] = await Promise.all(
+    ["esm", "iife"].map(async (format) => (await build({ ...app, format })).outputFiles[0].text),
+  );
   const editors = Object.fromEntries(
     await Promise.all(
       ["whiteboard", "slides", "sheet"].map(async (name) => [
@@ -148,12 +150,13 @@ export async function editorApp(browser) {
     ),
   );
 
-  // `allowed`: errors that it's right for the console to have. `without`: a file that isn't there.
+  // `allowed`: errors that it's right for the console to have. `without`: a file that isn't there. `plain`: a page that says
+  // nothing of its charset, with a script of the kind there was before modules.
   async function open(
     name,
     files,
     props = {},
-    { width = 1200, height = 800, csp, allowed = /^$/, without, ...context } = {},
+    { width = 1200, height = 800, csp, allowed = /^$/, without, plain, ...context } = {},
   ) {
     const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
     page.setDefaultTimeout(8000);
@@ -167,7 +170,7 @@ export async function editorApp(browser) {
     // one no pointer in the last 90 pixels of a window that Playwright sized, so the editor ends above those.
     await page.route(`${APP}**`, (route) => {
       const { pathname } = new URL(route.request().url());
-      if (pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
+      if (pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: plain ? old : script });
       if (pathname === "/engine.wasm" && pathname !== without)
         return route.fulfill({ contentType: "application/wasm", path: engine });
       if (editors[pathname]) return route.fulfill({ contentType: "text/html", body: editors[pathname] });
@@ -175,10 +178,10 @@ export async function editorApp(browser) {
       return route.fulfill({
         contentType: "text/html",
         headers: csp ? { "content-security-policy": csp } : {},
-        body: `<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="data:,">
+        body: `<!doctype html><html lang="en">${plain ? "" : '<meta charset="utf-8">'}<link rel="icon" href="data:,">
           <meta name="viewport" content="width=device-width"><style>body { margin: 0; --rule: #ccc; font: 16px/1.4 system-ui }
           .or-editor { height: calc(100vh - 100px) }
-          ${styles}</style><div id="app"></div><script type="module" src="/app.js"></script>`,
+          ${styles}</style><div id="app"></div><script ${plain ? "defer" : 'type="module"'} src="/app.js"></script>`,
       });
     });
     await page.goto(APP);
