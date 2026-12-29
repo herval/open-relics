@@ -61,14 +61,15 @@ function rewritten(value) {
 
 /**
  * `app`: "state" keeps each change as it's handed over, and "late" a while after. "async" does at once, and says when it's
- * saved. "slow" only shows what's been saved. "server" is the README's: it saves over the version it has, and gives back
- * the newest when somebody else was first. Some of its answers get lost.
+ * saved. "slow" only shows what's been saved. "server" saves over the version it has, and gives back the newest when
+ * somebody else was first. Some of its answers get lost.
  *
  * `hosted`: it keeps the rows itself. `rewrites`: what it shows is read anew each time, with the JSON written its own way.
  * `alone`: nobody else changes anything. `closes`: the editor is taken off the page with its last changes on their way.
- * `says`: the server gives back the rows that it keeps, too.
+ * `says`: the server gives back the rows that it keeps, too. `whole`: and they go in with the files, over the version of
+ * both, or not at all. That's the README's.
  */
-export function simulate(seed, app, { hosted, rewrites, alone, closes, says } = {}, steps = 60) {
+export function simulate(seed, app, { hosted, rewrites, alone, closes, says, whole } = {}, steps = 60) {
   let n = seed * 7919 + 13;
   const chance = () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const pick = (list) => list[Math.floor(chance() * list.length)];
@@ -110,11 +111,17 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes, says } = 
     kept = {
       files: paths.length ? Object.fromEntries(written) : kept.files,
       rows: hosted ? withRows(kept.rows, rows) : undefined,
-      version: kept.version + (paths.length ? 1 : 0),
+      version: kept.version + (paths.length || whole ? 1 : 0),
     };
   };
   const showNow = () => {
     shown = kept;
+    render();
+  };
+  // It never shows an older one than it has.
+  const hears = (newest) => {
+    if (newest.version <= shown.version) return;
+    shown = newest;
     render();
   };
   let saving = 0;
@@ -148,12 +155,17 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes, says } = 
         const lost = closes ? 1 : chance();
         const fail = () => queues.app.push(() => done(1, new Error("No answer")));
         if (lost < 0.05) return fail();
-        if (version === kept.version || !change.paths.length) keep(files, change);
+        if (version === kept.version || (!whole && !change.paths.length)) keep(files, change);
         // Its rows go in whatever the files are.
-        else if (hosted) keep(files, { ...change, paths: [] });
+        else if (hosted && !whole) keep(files, { ...change, paths: [] });
         const newest = kept;
         if (lost < 0.1) return fail();
         queues.app.push(() => {
+          if (whole) {
+            hears(newest);
+            version = shown.version;
+            return done(0, { files: shown.files, rows: shown.rows });
+          }
           version = newest.version;
           if (newest.version >= shown.version) shown = { ...newest, rows: kept.rows };
           render();
@@ -268,7 +280,7 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes, says } = 
         if (hosted) rows = all;
         else files = { ...files, "rows.json": JSON.stringify(all, null, 2) };
       }
-      kept = { files, rows, version: kept.version + (files === kept.files ? 0 : 1) };
+      kept = { files, rows, version: kept.version + (files === kept.files && !whole ? 0 : 1) };
       theirs = theirsIn(rowsIn(kept));
       if (app !== "server") {
         shown = kept;
@@ -276,6 +288,7 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes, says } = 
       } else if (chance() < 0.6) {
         const newest = kept;
         queues.app.push(() => {
+          if (whole) return hears(newest);
           if (newest.version >= shown.version) shown = { ...newest, rows: kept.rows };
           render();
         });

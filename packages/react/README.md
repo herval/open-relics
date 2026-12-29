@@ -1,6 +1,6 @@
 # @open-relics/react
 
-Render Open Relics 1.0 packages in a React 19 app, and let people edit whiteboards and slides. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
+Render Open Relics 1.0 packages in a React 19 app, and let people edit sheets, whiteboards and slides. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
 
 ## Install
 
@@ -32,7 +32,7 @@ npm run validate
 npm run demo
 ```
 
-Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. **Edit** opens the editor of a whiteboard or slides. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
+Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. **Edit** opens the editor of a sheet, a whiteboard or slides. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
 
 Run `npm run test:browser --workspace @open-relics/react` to exercise all nine views offline. The tests use an installed Chrome. Set `CHROME_PATH` to select another Chromium executable.
 
@@ -70,7 +70,7 @@ function openUpload(upload: Record<string, string | Uint8Array>, host: Host) {
 
 ## Let people edit it
 
-`RelicEditor` edits a whiteboard's or slides' package, and shows any other type as `RelicView` does. `editorOf(files)` names the editor a package has, for a button that opens it.
+`RelicEditor` edits the package of a sheet, a whiteboard or slides, and shows any other type as `RelicView` does. `editorOf(files)` names the editor a package has, for a button that opens it.
 
 ```tsx
 import { useState } from "react"
@@ -86,38 +86,64 @@ export function Board({ saved }: { saved: Files }) {
 
 | Editor | What people can do |
 | --- | --- |
+| Sheet | Type words, numbers, dates and [formulas](#formulas), which are calculated as they're typed. Fill, copy, cut and paste cells, also from and to other spreadsheets. Sort and filter by a column, freeze and resize columns, and add, move and delete columns and rows. Set a column's type and format, and a dropdown's options. Find words, save a tab as CSV, and add, rename, reorder and delete tabs |
 | Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and go from page to page. An arrow stays on what it joins and goes round what's in its way |
 | Slides | Change words where they are, and speaker notes. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
 
-Both undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, and fields and elements it doesn't know stay where they are. Pages of a whiteboard, a slide's layout and pictures, and the deck's own CSS can't be changed in it yet. Of [the host's fields](#connect-an-app), it uses `rows`, `assetUrl` and `openLink`.
+All undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, and fields and elements it doesn't know stay where they are. A sheet's charts, colors, merged cells and conditional formats show while it's edited, and what they cover stays right when rows and columns are added, moved, sorted or deleted.
 
-The editor runs in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, under 40 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default export of `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML and give their addresses in `frameUrl(editor)`.
+What it can't change yet: those charts, colors, merged cells and conditional formats themselves, the pages of a whiteboard, a slide's layout and pictures, and the deck's own CSS. Of [the host's fields](#connect-an-app), it uses `rows`, `assetUrl` and `openLink`.
+
+The editor runs in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 24 to 60 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
+
+### Formulas
+
+A sheet's formulas are calculated in the browser by [Formualizer](https://github.com/PSU3D0/formualizer), in WebAssembly. It comes with this package too: another 4.5 MB compressed, which loads once somebody opens the editor on a sheet with a formula, or types the first one. Vite 8 and webpack put `engine.wasm` beside your app's scripts by themselves. For the dev server of Vite 7 and older, and for esbuild, give its address. In Vite, that's:
+
+```tsx
+import engineUrl from "@open-relics/react/editor/engine.wasm?url"
+
+<RelicEditor files={files} onChange={setFiles} engineUrl={engineUrl} />
+```
+
+Your page fetches it, so a `connect-src` in your policy has to allow that address. Where it can't be loaded, the editor says so, formulas keep the values they have, and nobody can add one. A formula with a function that it doesn't know, such as `IMPORTRANGE`, keeps its value too. `SPARKLINE` draws no line yet.
 
 ### Save it
 
 `onChange(files, change)` gets the files you passed with each change as it's made, and what you pass back as `files` is what the editor takes as saved. If that's something else than it gave you, somebody else changed it: their change shows, and what's being typed stays.
 
-When saving takes a while, return a promise. The editor then hands you one change at a time, the next with all that was made meanwhile, and tries again if the promise is rejected, for as long as it's on the page. Refuse a save over a version that isn't the newest, and return the newest files instead: the editor puts the person's change on top of them and hands you both.
+When saving takes a while, return a promise. The editor then hands you one change at a time, the next with all that was made meanwhile, and tries again if the promise is rejected, for as long as it's on the page. Refuse a save over a version that isn't the newest, and return what's saved instead: the editor puts the person's change on top of that and hands you both.
 
 ```tsx
-const [relic, setRelic] = useState(loaded) // { files, version }: what's saved
-const version = useRef(loaded.version)
+const [relic, setRelic] = useState(loaded) // what's saved: { files, assetUrl, version }
+const newest = useRef(loaded)
+const version = useRef(loaded.version) // of what the editor has
 
-<RelicEditor key={id} files={relic.files} onChange={async (files, change) => {
+// Call it, too, when you hear that somebody else saved.
+function show(saved) {
+  if (saved.version > newest.current.version) setRelic(newest.current = saved)
+  return newest.current
+}
+
+<RelicEditor key={id} files={relic.files} host={{ assetUrl: relic.assetUrl }} onChange={async (files, change) => {
   const written = encodeFiles(files, change.paths)
-  const answer = await server.save(id, version.current, change.paths, written)
-  const newest = answer.saved ? { files, version: answer.version } : await server.load(id)
-  version.current = newest.version
-  setRelic(newest)
-  return newest.files
+  const answer = await server.save(id, version.current, change, written)
+  const saved = show(answer.saved
+    ? { ...newest.current, files, version: answer.version }
+    : await server.load(id))
+  version.current = saved.version
+  return saved
 }} />
 ```
 
 - Give each package a `key` of its own, without its version. Under one key, the files of another package are somebody else's change to the first.
-- Keep the version in a ref, and set it only as you return those files. What was typed last can come just after the editor is taken off the page, when your component doesn't render any more. A version that's too old only gets the save refused, but one that's newer than what the editor has would write over somebody else's change.
+- Set the version only as you return what's saved. One that's too old only gets the save refused, and the editor hands you both at once. One that's newer than what the editor has would write over somebody else's change. Keep it in a ref: what was typed last can come just after the editor is taken off the page, when your component doesn't render any more.
+- Never go back to an older version than you have shown. An answer can come after you've heard of something newer, and somebody's change would go away for a moment.
 - Write the files that `change.paths` names, and delete those of them that `files` doesn't have. `encodeFiles(files, change.paths)` gives the bytes to write. The rest of the package stays as it is: `decodeFiles` leaves pictures and fonts out of `files`. Pictures that people add are in there, as `_blob/<id>.<ext>`, each a `data:` URL.
 
-An app that keeps rows in a database and passes them as `host.rows` finds the changed ones in `change.rows`, by path. `mergeRow(row, change)` gives a row with its change in it, or undefined when it's gone: `null` deletes a row, `{ put }` is a whole one, and the fields in `{ set }` go into the one that's there. Objects in it merge into objects, all the way in, and `{ "__delete__": true }` takes a field out. Rows don't go by the files' version: put a change into the rows as they are by then, also when you refuse the files that came with it.
+An app that keeps rows in a database and passes them as `host.rows` finds the changed ones in `change.rows`, by path. `mergeRow(row, change)` gives a row with its change in it, or undefined when it's gone: `null` deletes a row, `{ put }` is a whole one, and the fields in `{ set }` go into the one that's there. Objects in it merge into objects, all the way in, and `{ "__delete__": true }` takes a field out. `mergeRows(rows, changes)` does that for all of them.
+
+Save rows and files together, in one transaction and over one version, and have the rows in what's saved: `rows: mergeRows(newest.current.rows, change.rows)` beside `files` above, and in what `server.load` gives. This matters most for a sheet, where a formula, a chart or a merged cell names the cells of other rows: a change that goes into other rows than it was made of may name the wrong ones. A whiteboard's and slides' rows stand on their own, so an app may also put those into the rows as they are by then, whatever the version. What somebody typed in a sheet and what its formulas come to are one change, which comes up to a quarter of a second later.
 
 The host decides who may edit: show `RelicView` to somebody who may not, and check it again on the server.
 

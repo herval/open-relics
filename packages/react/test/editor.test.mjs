@@ -223,7 +223,10 @@ test("the editor and the app come to the same with all that both people did, who
       for (const more of [
         ...[{}, { alone: true }, { rewrites: true }],
         ...(app === "server"
-          ? [{ closes: true }, ...(hosted ? [{ says: true }, { says: true, closes: true }] : [])]
+          ? [
+              ...[{ closes: true }, { whole: true }, { whole: true, closes: true }],
+              ...(hosted ? [{ says: true }, { says: true, closes: true }] : []),
+            ]
           : []),
       ])
         for (let seed = 1; seed <= 100; seed++) {

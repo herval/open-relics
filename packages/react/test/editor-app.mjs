@@ -106,7 +106,7 @@ export async function editorApp(browser) {
           newest: () => ({ ...decodeFiles(server.bytes), rows: server.rows, version: server.version }),
           now(bytes, rows) {
             Object.assign(server, { bytes, rows, version: server.version + 1 });
-            Object.assign(app, { files: decodeFiles(bytes).files, rows });
+            Object.assign(app, { files: decodeFiles(bytes).files, rows, kept: bytes });
           },
         };
         function Saved({ id, loaded }) {
@@ -120,6 +120,7 @@ export async function editorApp(browser) {
           app.see = () => show(server.newest());
           return <RelicEditor key={id} files={relic.files} host={{ rows: relic.rows, assetUrl: relic.assetUrl }}
             onChange={async (files, change) => {
+              app.changes.push(change);
               const written = encodeFiles(files, change.paths);
               const answer = await server.save(id, version.current, change, written);
               const rows = newest.current.rows && mergeRows(newest.current.rows, change.rows);
@@ -138,7 +139,9 @@ export async function editorApp(browser) {
           root = createRoot(document.getElementById("app"));
           if (props.server) {
             Object.assign(server, { bytes: encodeFiles(files), rows });
-            Object.assign(app, { files, rows, set: (files, rows) => server.now(encodeFiles(files), rows) });
+            // With the bytes of what isn't text, which isn't in its files.
+            app.set = (files, rows, kept) => server.now({ ...kept, ...encodeFiles(files) }, rows);
+            Object.assign(app, { files, rows });
           }
           root.render(<StrictMode>{props.server
             ? <Saved id="plan" loaded={server.newest()} />

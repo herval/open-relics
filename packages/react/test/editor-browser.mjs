@@ -286,19 +286,22 @@ export async function editorTest(browser) {
     await on.done();
   }
 
-  async function pictures() {
-    const on = await open("picture", board);
-    const { page, frame, until, undo } = on;
-    const was = await first(on);
+  async function pictured({ page, frame, until }) {
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       frame.getByRole("button", { name: "Picture" }).click(),
     ]);
     await chooser.setFiles({ name: "dot.png", mimeType: "image/png", buffer: dot });
-    const now = await until((now) => {
+    return until((now) => {
       assert.ok(Object.values(rowsOf(now)).some((row) => row.type === "image"));
       return now;
     }, "A picture");
+  }
+  async function pictures() {
+    const on = await open("picture", board);
+    const { page, frame, until, undo } = on;
+    const was = await first(on);
+    const now = await pictured(on);
     const path = Object.keys(now).find((path) => /^_blob\/[0-9a-f]{32}\.png$/.test(path));
     validate(now);
     // As an app writes it to a disk.
@@ -315,6 +318,39 @@ export async function editorTest(browser) {
       .locator('image[href^="data:image/png"], img[src^="data:image/png"]')
       .first()
       .waitFor({ state: "attached" });
+    await on.done();
+  }
+
+  // Where somebody else was first, the picture is saved with theirs. What isn't text comes back by its address, and isn't
+  // written again.
+  async function kept() {
+    const on = await open("kept", board, { server: true });
+    const { page, frame, until } = on;
+    await first(on);
+    await page.evaluate(() => {
+      const { files } = window.app;
+      window.app.set({ ...files, "rows.json": files["rows.json"].replace('"continue"', '"go on"') });
+    });
+    const now = await pictured(on);
+    assert.match(now["rows.json"], /"go on"/);
+    const { path, bytes } = await page.evaluate(() => {
+      const [path] = Object.keys(window.app.kept).filter((path) => path.startsWith("_blob/"));
+      return { path, bytes: [...window.app.kept[path]] };
+    });
+    assert.ok(Buffer.from(bytes).equals(dot));
+    await page.evaluate(() => {
+      const { files, kept } = window.app;
+      const text = files["rows.json"].replace('"go on"', '"carry on"');
+      window.app.set({ ...files, "rows.json": text }, undefined, kept);
+      window.app.see();
+    });
+    await frame.getByText("carry on").first().waitFor();
+    await page.keyboard.press("ArrowDown");
+    const picture = (now) => Object.values(rowsOf(now)).find((row) => row.type === "image");
+    await until((then) => assert.ok(picture(then).y > picture(now).y), "Moved");
+    const { changes, there } = await page.evaluate(() => ({ ...window.app, there: Object.keys(window.app.kept) }));
+    assert.deepEqual([changes.at(-1).paths, there.includes(path)], [["rows.json"], true]);
+    await frame.locator('image[href^="data:image/png"]').first().waitFor({ state: "attached" });
     await on.done();
   }
 
@@ -734,7 +770,7 @@ one
     await other.done();
   }
 
-  await Promise.all([boards(), hands(), alike(), pictures(), hosted()]);
+  await Promise.all([boards(), hands(), alike(), pictures(), kept(), hosted()]);
   await Promise.all([slides(), bytes(), stepped(), presented(), hidden()]);
   await Promise.all([
     together("together", { late: 250 }),

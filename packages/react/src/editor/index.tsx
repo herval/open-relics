@@ -21,9 +21,9 @@ export interface RelicEditorProps {
    * needs an editor of its own: give each a `key`.
    *
    * Return a promise when keeping it takes a while: the editor hands you the next change once that's done, with all that
-   * was made since. Let it give the files as they're saved now: when somebody else was first, that's theirs, and you get
-   * both. When it fails, the editor hands you the change again later, for as long as it's on the page. What was typed last
-   * may come just after it's taken off.
+   * was made since. Let it give what's saved now: the files, or `{ files, rows }` when you keep the rows yourself. When
+   * somebody else was first, that's theirs, and you get both. When it fails, the editor hands you the change again later,
+   * for as long as it's on the page. What was typed last may come just after it's taken off.
    */
   onChange: (files: Files, change: RelicChange) => unknown;
   /** Who is editing: the author of the sticky notes they add. */
