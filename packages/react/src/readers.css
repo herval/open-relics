@@ -220,9 +220,13 @@
 }
 .or-annotation img,
 .or-element img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+.or-element img {
+  object-fit: cover;
 }
 .or-slide {
   width: 100%;
@@ -272,11 +276,18 @@
 .or-element :is(ul, ol) {
   padding-left: 1.3em;
 }
+.or-element:is([style*="center"], [style*="right"]) :is(ul, ol) {
+  padding-left: 0;
+  list-style-position: inside;
+}
 .or-element a {
   color: inherit;
 }
-.or-element[data-element="shape"] {
-  text-align: center;
+.or-element code {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 0.92em;
 }
 .or-element[data-element="shape"] svg {
   position: absolute;
@@ -288,12 +299,12 @@
 .or-element[data-element="shape"] > div {
   position: relative;
   display: grid;
-  align-content: center;
+  align-content: safe center;
   height: 100%;
-  padding: 8px 16px;
 }
 .or-element[data-element="note"] {
-  padding: 14px;
+  padding: 14px 16px;
+  border-radius: 3px;
   box-shadow: 0 3px 6px #263b3023;
   display: flex;
   flex-direction: column;
@@ -304,22 +315,37 @@
   opacity: 0.7;
 }
 .or-element[data-element="container"] {
-  border: 2px solid #a8b9b8;
-  border-radius: 14px;
-  padding: 12px 20px;
+  border: 1.5px solid #a8b9b8;
+  border-radius: 12px;
+}
+.or-element[data-element="container"] > strong {
+  position: absolute;
+  bottom: 100%;
+  left: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  padding-bottom: 5px;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .or-element[data-element="image"] {
   overflow: hidden;
+}
+.or-element[data-element="table"] {
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #64757580;
 }
 .or-element[data-element="table"] table {
   table-layout: fixed;
   width: 100%;
   border-collapse: collapse;
-  line-height: 1.5;
 }
 .or-element[data-element="table"] :is(th, td) {
-  padding: 7px 9px;
-  border: 1px solid #6475754d;
+  padding: 8px 12px;
+  box-shadow: inset 1px 1px #6475754d;
+  vertical-align: top;
 }
 .or-unknown {
   display: grid;
@@ -338,8 +364,10 @@
 .or-arrow-label {
   position: absolute;
   transform: translate(-50%, -50%);
-  padding: 2px 9px;
+  padding: 2px 6px;
+  font-size: 14px;
+  line-height: 1.35;
   white-space: nowrap;
-  background: var(--paper);
+  background: var(--or-workspace, #f2f5f3);
   border-radius: 5px;
 }

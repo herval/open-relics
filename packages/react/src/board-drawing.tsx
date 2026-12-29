@@ -1,95 +1,222 @@
-import { useId } from "react";
-import { point, type Item, type connector } from "./board-model.js";
-import { color, number, text } from "./files.js";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
+import {
+  linesIn,
+  PAINT,
+  weightOf,
+  type ArrowEl,
+  type El,
+  type ImageEl,
+  type Run,
+  type ShapeEl,
+  type StrokeEl,
+  type TableEl,
+} from "./board.js";
+import { boxOf } from "./board-model.js";
+import { drawn, type Path } from "./board-route.js";
+import { outline, room, strokeLine } from "./board-shape.js";
+import { color, hues, inks, lightness } from "./colors.js";
+import { asset, Link } from "./files.js";
+import type { Files, Host } from "./registry.js";
+import { place } from "./viewport.js";
 
-const paths = new Map([
-  ["diamond", "M50 0 L100 50 50 100 0 50Z"],
-  ["hexagon", "M20 0 H80 L100 50 80 100 H20 L0 50Z"],
-  ["parallelogram", "M20 0 H100 L80 100 H0Z"],
-  ["database", "M0 14 A50 14 0 0 1 100 14 V86 A50 14 0 0 1 0 86Z M0 14 A50 14 0 0 0 100 14"],
-  ["queue", "M14 0 H86 A14 50 0 0 1 86 100 H14 A14 50 0 0 1 14 0Z M86 0 A14 50 0 0 0 86 100"],
-  ["document", "M0 0 H100 V88 C72 57 30 118 0 90Z"],
-  ["cloud", "M20 89 C-5 87 -6 46 15 41 C13 20 32 2 51 17 C66 -4 93 10 89 40 C106 49 104 92 76 89Z"],
-  ["person", "M50 43 A20 20 0 1 1 50 3 A20 20 0 1 1 50 43 M10 98 C10 29 90 29 90 98Z"],
-]);
-export function Shape({ item }: { item: Item }) {
-  const kind = text(item.kind, "rounded");
-  const path = paths.get(kind);
+const fill = (name: string) => color(name, hues.green);
+const ink = (name: string) => color(name, inks.ink, true);
+// What words are in on a fill, when they don't say.
+const on = (name: string) => (name.startsWith("#") && lightness(name) <= 0.32 ? "#fff" : inks.ink);
+type Around = { files: Files; host?: Host };
+
+function Words({ text, ...around }: { text: string } & Around) {
+  const said = ({ text, bold, italic, code, link }: Run) => {
+    let run: ReactNode = code ? <code>{text}</code> : text;
+    if (italic) run = <em>{run}</em>;
+    if (bold) run = <strong>{run}</strong>;
+    return link ? (
+      <Link href={link} {...around}>
+        {run}
+      </Link>
+    ) : (
+      run
+    );
+  };
+  const line = (runs: Run[]) => runs.map((run, i) => <Fragment key={i}>{said(run)}</Fragment>);
+  const lines = linesIn(text);
+  // Items that follow each other are one list.
+  const kind = (i: number) => (!lines[i]?.item ? "p" : lines[i].item === "•" ? "ul" : "ol");
+  const starts = lines.flatMap((_, i) => (kind(i) !== "p" && i && kind(i - 1) === kind(i) ? [] : i));
+  return starts.map((start, n) => {
+    const List = kind(start);
+    if (List === "p") return <p key={start}>{lines[start].runs[0].text ? line(lines[start].runs) : <br />}</p>;
+    return (
+      <List key={start}>
+        {lines.slice(start, starts[n + 1]).map(({ item, runs }, i) => (
+          <li key={i} value={List === "ol" ? parseInt(item) : undefined}>
+            {line(runs)}
+          </li>
+        ))}
+      </List>
+    );
+  });
+}
+
+function Shape({ el, ...around }: { el: ShapeEl } & Around) {
+  const { path, over } = outline(el.kind, el.w, el.h);
+  const { top, right, bottom, left } = room(el.kind, el.w, el.h);
   return (
-    <svg
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      fill={item.hollow ? "none" : color(item.color, "#c6efd7")}
-      stroke={color(item.stroke, "#425258", true)}
-      strokeWidth={1.8}
-    >
-      {path ? (
-        <path d={path} vectorEffect="non-scaling-stroke" />
-      ) : kind === "ellipse" ? (
-        <ellipse cx={50} cy={50} rx={50} ry={50} vectorEffect="non-scaling-stroke" />
-      ) : (
-        <rect
-          width="100"
-          height="100"
-          rx={kind === "pill" ? 50 : kind === "rect" ? 0 : 9}
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
-    </svg>
+    <>
+      <svg
+        viewBox={`0 0 ${el.w} ${el.h}`}
+        aria-hidden="true"
+        fill={el.hollow ? "none" : fill(el.color)}
+        stroke={el.stroke ? ink(el.stroke) : "#425258"}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+      >
+        <path d={path} />
+        {over && <path d={over} fill="none" />}
+      </svg>
+      <div style={{ padding: `${top}px ${right}px ${bottom}px ${left}px` }}>
+        <Words text={el.text} {...around} />
+      </div>
+    </>
   );
 }
-export function Stroke({ item }: { item: Item }) {
-  if (!Array.isArray(item.points)) return null;
+
+function Table({ el, ...around }: { el: TableEl } & Around) {
   return (
-    <svg className="or-ink" width={1} height={1} aria-label="Pen stroke">
-      <polyline
-        points={item.points.map(point).join(" ")}
+    <table>
+      <colgroup>
+        {el.cols.map(({ id, w }) => (
+          <col key={id} style={{ width: w }} />
+        ))}
+      </colgroup>
+      <tbody>
+        {el.rows.map((row, i) => {
+          const Cell = el.head && !i ? "th" : "td";
+          const background = Cell === "td" ? "#fff" : el.color === "white" ? "#e5edea" : fill(el.color);
+          return (
+            <tr key={row.id}>
+              {el.cols.map(({ id }) => {
+                const own = el.fills[row.id]?.[id];
+                const style = { background: own ? fill(own) : background, textAlign: el.aligns[id] ?? el.align };
+                return (
+                  <Cell key={id} style={style}>
+                    <Words text={row.cells[id]} {...around} />
+                  </Cell>
+                );
+              })}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function Picture({ el, ...around }: { el: ImageEl } & Around) {
+  const src = asset(el.src, around.files, around.host);
+  if (!src) return <div className="or-unknown">{el.alt || "Image unavailable."}</div>;
+  // As much of it as fills the box, brought closer about the place that the crop says.
+  const at = el.crop && `${el.crop.x * 100}% ${el.crop.y * 100}%`;
+  const crop: CSSProperties | undefined =
+    el.crop && at ? { objectPosition: at, transform: `scale(${el.crop.zoom})`, transformOrigin: at } : undefined;
+  const image = <img src={src} alt={el.alt} draggable={false} style={crop} />;
+  return el.href ? (
+    <Link href={el.href} {...around}>
+      {image}
+    </Link>
+  ) : (
+    image
+  );
+}
+
+export function PenLine({ el }: { el: StrokeEl }) {
+  return (
+    <svg className="or-ink" width={1} height={1} role="img" aria-label="Pen line">
+      <path
+        d={strokeLine(el.points)}
         fill="none"
-        stroke={color(item.color, "#203034", true)}
-        strokeWidth={number(item.width, 3)}
+        stroke={ink(el.color)}
+        strokeWidth={el.width}
         strokeLinecap="round"
         strokeLinejoin="round"
-        opacity={item.brush === "highlighter" ? 0.34 : item.brush === "watercolor" ? 0.62 : 1}
+        opacity={PAINT[el.brush]}
+        style={el.brush === "highlighter" ? { mixBlendMode: "multiply" } : undefined}
       />
     </svg>
   );
 }
 
-export function Arrow({ item, line }: { item: Item; line: NonNullable<ReturnType<typeof connector>> }) {
-  const key = useId();
-  const ink = color(item.color, "#263740", true);
-  const heads = Array.isArray(item.heads)
-    ? item.heads
-    : [item.head === "both" ? "arrow" : "none", item.head === "none" ? "none" : "arrow"];
-  const marker = (head: unknown) =>
-    head === "none" ? undefined : "url(#" + key + (head === "circle" ? "dot" : "tip") + ")";
+export function Arrow({ el, path }: { el: ArrowEl; path: Path }) {
+  const { line, heads } = drawn(path, el.heads, el.weight);
+  const [left, top] = path.label;
   return (
     <>
-      <svg className="or-ink" width={1} height={1} aria-hidden="true">
-        <defs>
-          <marker id={key + "tip"} markerWidth="9" markerHeight="8" orient="auto-start-reverse" refX="8" refY="4">
-            <path fill={ink} d="M0 0 L8 4 0 8 2 4Z" />
-          </marker>
-          <marker id={key + "dot"} markerWidth="8" markerHeight="8" refX="4" refY="4">
-            <circle fill={ink} cx="4" cy="4" r="3" />
-          </marker>
-        </defs>
+      <svg className="or-ink" width={1} height={1} aria-hidden="true" stroke={ink(el.color)} strokeLinejoin="round">
         <path
-          d={line.d}
+          d={line}
           fill="none"
-          stroke={ink}
-          strokeWidth={number(item.weight, 2)}
-          strokeDasharray={item.dash ? "8 6" : undefined}
-          markerStart={marker(heads[0])}
-          markerEnd={marker(heads[1])}
+          strokeWidth={el.weight}
+          strokeLinecap="round"
+          strokeDasharray={el.dash ? `${el.weight * 3} ${el.weight * 3}` : undefined}
         />
+        {heads && <path d={heads} fill={ink(el.color)} />}
       </svg>
-      {text(item.label) && (
-        <span className="or-arrow-label" style={{ left: line.label[0], top: line.label[1], color: ink }}>
-          {text(item.label)}
+      {el.label && (
+        <span className="or-arrow-label" style={{ left, top }}>
+          {el.label}
         </span>
       )}
     </>
+  );
+}
+
+export function Element({ el, ...around }: { el: Exclude<El, ArrowEl | StrokeEl> } & Around) {
+  const turn = el.turn + (el.type === "note" ? el.tilt : 0);
+  const style: CSSProperties = { ...place(boxOf(el)), transform: turn ? `rotate(${turn}deg)` : undefined };
+  let body: ReactNode;
+  if ("align" in el) Object.assign(style, { fontSize: el.size, fontWeight: weightOf(el.size), textAlign: el.align });
+  if (el.type === "shape" || el.type === "note")
+    style.color = el.ink ? ink(el.ink) : on(el.type === "shape" && el.hollow ? "white" : el.color);
+  switch (el.type) {
+    case "shape":
+      body = <Shape el={el} {...around} />;
+      break;
+    case "note":
+      style.background = fill(el.color);
+      body = (
+        <>
+          <div>
+            <Words text={el.text} {...around} />
+          </div>
+          {el.author && <small>{el.author}</small>}
+        </>
+      );
+      break;
+    case "text":
+      style.color = ink(el.color);
+      // Each line as long as it is, when it doesn't say how wide it is.
+      if (!el.wrap) Object.assign(style, { width: "max-content", whiteSpace: "pre" });
+      style.height = undefined;
+      body = <Words text={el.text || el.hint} {...around} />;
+      break;
+    case "container":
+      // What's under it shows through.
+      style.background = `color-mix(in srgb, ${fill(el.color)} 25%, transparent)`;
+      body = el.text && <strong>{el.text}</strong>;
+      break;
+    case "table":
+      style.height = undefined;
+      body = <Table el={el} {...around} />;
+      break;
+    case "image":
+      body = <Picture el={el} {...around} />;
+      break;
+    default:
+      body = <div className="or-unknown">{el.name}</div>;
+  }
+  return (
+    <div className="or-element" data-element={el.type} style={style}>
+      {body}
+    </div>
   );
 }

@@ -1,7 +1,8 @@
 // The draft fields of a sheet that say how its cells look: merged cells, colors, and conditional formats.
 import type { CSSProperties } from "react";
+import { color as fillOf, contrast, mix } from "./colors.js";
 import { field, record } from "./data.js";
-import { color as fillOf, text } from "./files.js";
+import { text } from "./files.js";
 import { areaOf, cellNumber, cellText, unwrap, type Area, type Column, type Row, type Tab } from "./sheet-cells.js";
 
 /* ---------- colors ---------- */
@@ -23,21 +24,6 @@ const hue = (v: unknown) => (typeof v === "string" && Object.hasOwn(hues, v) ? h
 /** A color of the file's for a chart's line or bar. */
 export const markOf = (v: unknown) => (hex(v) ? v : hue(v)?.[1]);
 
-const channels = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-function mix(from: string, to: string, share: number) {
-  const other = channels(to);
-  const mixed = channels(from).map((c, i) => Math.round(c + (other[i] - c) * share));
-  return "#" + mixed.map((c) => c.toString(16).padStart(2, "0")).join("");
-}
-function contrast(a: string, b: string) {
-  const [low, high] = [a, b]
-    .map((color) => {
-      const [r, g, b] = channels(color).map((c) => (c <= 10 ? c / 3294.6 : ((c / 255 + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
-    })
-    .sort((x, y) => x - y);
-  return high / low;
-}
 // One of the three always reads (4.5:1), whatever the fill.
 const readable = (fill: string) => ["#1f302e", "#ffffff"].find((ink) => contrast(ink, fill) >= 4.5) ?? "#000000";
 

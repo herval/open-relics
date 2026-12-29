@@ -46,6 +46,15 @@ try {
     await close();
   }
 
+  // A pen line is one list of numbers, two by two, from its own place.
+  {
+    const { box, put, close } = await open("whiteboard");
+    const pen = { type: "stroke", x: 100, y: 50, points: [0, 0, 20, 10, 40, 0] };
+    assert.deepEqual(await put({ "board.json": { v: 1 }, "rows.json": { "elements/pen": pen } }), []);
+    assert.equal(await box.locator(".bd polyline").getAttribute("points"), "100,50 120,60 140,50");
+    await close();
+  }
+
   const { page, box, put, close } = await open("sheet-charts");
   const td = (address) => box.locator(`td[data-a="${address}"]`);
   const fill = (address) => td(address).evaluate((el) => getComputedStyle(el).backgroundColor);

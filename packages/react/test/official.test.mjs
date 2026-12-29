@@ -17,6 +17,7 @@ import {
   readDashboard,
   decodeFiles,
 } from "@open-relics/react";
+import { parseHtml, project } from "../dist/html.js";
 
 function example(name, base = new URL("../../../examples/" + name + "/", import.meta.url), prefix = "") {
   const files = {};
@@ -193,6 +194,19 @@ test("slides respect explicit then natural order, 4:3 format, steps and speaker 
   assert.doesNotMatch(html, /Private notes|bad\(\)/);
   assert.match(draw({ "deck.json": "{}", "slides/x.html": '<section id="y">Wrong</section>' }), /Cannot open slide x/);
 });
+test("what's in a slide's embed is for a frame of its own", () => {
+  const embed = '<x-embed title="Clock"><style>p{color:red}</style><aside>Not notes</aside><b>12:00</b></x-embed>';
+  const slide = (more) => `<section id="a"><style>p{color:teal}</style><p>Now</p>${embed}${more}</section>`;
+  const { styles } = project(parseHtml(slide("")), { files: {} });
+  assert.match(styles, /teal/);
+  assert.doesNotMatch(styles, /red/);
+  const files = (more) => ({ "deck.json": "{}", "slides/a.html": slide(more) });
+  assert.doesNotMatch(draw(files("")), /Notes<\/button>/);
+  assert.match(draw(files("<aside>Notes</aside>")), /Notes<\/button>/);
+  let given = "";
+  draw(files(""), { renderFrame: ({ html }) => ((given = html), null) });
+  assert.match(given, /color:red.*Not notes.*12:00/);
+});
 test("host rows override packaged rows, even when the snapshot is empty", () => {
   assert.match(draw(example("sheet"), { rows: {} }), /No rows/);
   assert.match(draw(example("whiteboard"), { rows: {} }), /No elements/);
@@ -263,7 +277,7 @@ test("board rows draw in depth order and keep future types and deleted pages sep
   const html = draw({ "board.json": json({ v: 1, order: ["first"] }) }, { rows });
   assert.ok(html.indexOf("future") < html.indexOf("Second") && html.indexOf("Second") < html.indexOf("Known"));
   assert.match(html, /Right/);
-  assert.match(html, /<polyline/);
+  assert.match(html, /d="M0 0Q1 8 4.5 8.5L8 9"/);
   assert.match(html, /More/);
   assert.doesNotMatch(html, /Old|Removed|Unrelated/);
   assert.equal(json(rows), before);

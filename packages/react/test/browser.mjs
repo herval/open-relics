@@ -110,7 +110,8 @@ try {
       await click("Whiteboard");
       await see("continue");
       await see("Cart");
-      assert.equal(await page.locator(".or-ink path[marker-end]").count(), 1);
+      // An arrow is its line and its head.
+      assert.equal(await page.locator(".or-ink path").count(), 2);
       await check("whiteboard");
 
       await click("Doc");

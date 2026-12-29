@@ -1,11 +1,14 @@
 import { useMemo, type ReactNode } from "react";
+import { color } from "./colors.js";
 import { record } from "./data.js";
+import { natural, resolvePath } from "./paths.js";
 import type { Files, Host, Rows } from "./registry.js";
+
+export { color, natural, resolvePath };
 
 export const text = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
 export const number = (value: unknown, fallback = 0) =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
-export const natural = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 export function jsonObject(source: string) {
   const data: unknown = JSON.parse(source);
   if (!record(data)) throw new Error("Expected a JSON object.");
@@ -25,32 +28,9 @@ export function useRows(files: Files, host?: Host) {
   }, [source, rows]);
 }
 
-// Paths passed to host code are always package relative. ../ is allowed in a
-// link only while resolving from a nested file and cannot escape the package.
-export function resolvePath(ref: string, from = ""): string | undefined {
-  let path;
-  try {
-    path = decodeURIComponent(ref.split(/[?#]/, 1)[0]);
-  } catch {
-    return;
-  }
-  if (!path || /[\\:\u0000-\u001f]/.test(path) || path.startsWith("//")) return;
-  const parts = path.startsWith("/") ? [] : from.split("/").slice(0, -1);
-  for (const name of path.split("/")) {
-    if (!name || name === ".") continue;
-    if (name === "..") {
-      if (!parts.length) return;
-      parts.pop();
-      continue;
-    }
-    if (name.startsWith(".") || name === "node_modules") return;
-    parts.push(name);
-  }
-  return parts.join("/") || undefined;
-}
-
 export function asset(ref: string, files: Files, host?: Host, from = "") {
   const image = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/=]+$/i;
+  const drawing = /^data:image\/svg\+xml;base64,[a-z0-9+/=]+$/i;
   if (image.test(ref)) return ref;
   // As a picture, an SVG runs no script and loads nothing. One written as text may have quotes, spaces and #.
   if (/^data:image\/svg\+xml[;,]/i.test(ref))
@@ -62,7 +42,7 @@ export function asset(ref: string, files: Files, host?: Host, from = "") {
     path = Object.keys(files).find((key) => key.startsWith(prefix)) ?? path;
   }
   const value = files[path];
-  if (typeof value === "string" && image.test(value)) return value;
+  if (typeof value === "string" && (image.test(value) || drawing.test(value))) return value;
   return host?.assetUrl?.(path);
 }
 
@@ -113,36 +93,4 @@ export function Link({
       {children}
     </a>
   );
-}
-
-const hues: Record<string, string> = {
-  white: "#ffffff",
-  gray: "#e4e8ea",
-  red: "#ffd5ce",
-  orange: "#ffdcbb",
-  yellow: "#fff0a3",
-  peach: "#ffdccb",
-  pink: "#ffdaec",
-  green: "#c6efd7",
-  teal: "#c6efef",
-  blue: "#cfdefd",
-  purple: "#e3d7fb",
-};
-const inks: Record<string, string> = {
-  ink: "#243336",
-  blue: "#2358a7",
-  green: "#186245",
-  purple: "#7444ab",
-  terracotta: "#a74932",
-  red: "#a43836",
-};
-export function color(value: unknown, fallback: string, ink = false) {
-  const map = ink ? inks : hues;
-  return typeof value === "string"
-    ? /^#[a-f0-9]{3,8}$/i.test(value)
-      ? value
-      : Object.hasOwn(map, value)
-        ? map[value]
-        : fallback
-    : fallback;
 }
