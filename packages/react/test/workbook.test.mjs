@@ -145,6 +145,35 @@ test("a chart goes with its cells, and out of the way of what's typed", () => {
   validate(sheet.files());
 });
 
+test("what's undone covers the rows that it did, whatever somebody else has changed since", () => {
+  const start = said(charts);
+  const lines = ({ charts }) => charts[0].slice(0, 3);
+  for (const theirs of [false, true]) {
+    const sheet = open(charts);
+    // A header goes among the numbers. The chart covers those after it: from the same row to the same one, further down.
+    sheet.edit(budget("moveRows", { rows: ["r2", "r3"], after: "r4" }));
+    const moved = said(sheet.files());
+    assert.deepEqual(lines(moved), ["A4:A8", "B4:B8", "C4:C8"]);
+    if (theirs) {
+      const other = open(sheet.files());
+      other.edit(budget("insertRows", { after: null, rows: [{ id: "x", cells: { month: "Theirs" } }] }));
+      sheet.given(other.files());
+    }
+    const down = (text) => text.replace(/\d+/g, (n) => Number(n) + (theirs ? 1 : 0));
+    for (const how of ["undo", "redo", "undo"]) {
+      sheet[how]();
+      const now = said(sheet.files());
+      const as = how === "redo" ? moved : start;
+      assert.deepEqual(
+        [lines(now), now.formats, now.formulas],
+        [lines(as), as.formats, as.formulas].map((all) => all.map(down)),
+      );
+    }
+    if (theirs) assert.equal(rowsOf(sheet.files()).budget[0].cells.month, "Theirs");
+    else assert.deepEqual(sheet.files(), charts);
+  }
+});
+
 test("a merged cell is moved whole, and comes apart for what's put under it", () => {
   const sheet = open(charts);
   const no = (message, ...edits) => assert.throws(() => sheet.edit(...edits), { message });

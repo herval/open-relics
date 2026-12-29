@@ -56,18 +56,20 @@ export function mergedOf(book: Book, tab: Tab): readonly Merged[] {
 
 /** What something names cells for: a conditional format, a chart's labels or numbers, or where a chart lies. */
 export type For = "format" | "labels" | "values" | "place";
-/** What there is in the place of a range now, or null when it's gone. */
-export type Says = (range: string, what: For) => string | null;
-const said = (v: unknown, what: For, say: Says): unknown => (typeof v === "string" ? (say(v, what) ?? undefined) : v);
+/** What there is in the place of a range now, or null when it's gone. `of`: the chart's or the format's name in its tab. */
+export type Says = (range: string, what: For, of: string) => string | null;
+const saidBy = (say: Says, of: string) => (v: unknown, what: For) =>
+  typeof v === "string" ? (say(v, what, of) ?? undefined) : v;
 
 /** With each of its ranges as `say` has it: the same chart when they all stay, null when it has nothing to show. */
-export function chartWith(chart: Row, say: Says): Row | null {
-  const [x, at] = [said(chart.x, "labels", say), said(chart.at, "place", say)];
+export function chartWith(chart: Row, say: Says, name = ""): Row | null {
+  const said = saidBy(say, name);
+  const [x, at] = [said(chart.x, "labels"), said(chart.at, "place")];
   let { series } = chart;
   if (Array.isArray(series)) {
     const now = series.flatMap((one: unknown) => {
       if (!isObj(one)) return [one];
-      const values = said(one.values, "values", say);
+      const values = said(one.values, "values");
       return values === undefined && one.values !== undefined
         ? []
         : values === one.values
@@ -85,15 +87,15 @@ export function chartWith(chart: Row, say: Says): Row | null {
     return null;
   return x === chart.x && at === chart.at && series === chart.series ? chart : withFields(chart, { x, series, at });
 }
-export const formatWith = (rule: Row, say: Says): Row | null => {
-  const range = said(rule.range, "format", say);
+export const formatWith = (rule: Row, say: Says, name = ""): Row | null => {
+  const range = saidBy(say, name)(rule.range, "format");
   return range === undefined && rule.range !== undefined ? null : range === rule.range ? rule : { ...rule, range };
 };
-function eachWith(list: unknown, to: (one: Row) => Row | null): unknown {
+function eachWith(list: unknown, to: (one: Row, name: string) => Row | null): unknown {
   if (!isKeyed(list)) return list;
   let same = true;
   const all = Object.entries(list).flatMap(([name, one]): [string, Row][] => {
-    const now = isThing(one) ? to(one) : null;
+    const now = isThing(one) ? to(one, name) : null;
     same &&= now === one;
     return now ? [[name, now]] : [];
   });
@@ -101,8 +103,8 @@ function eachWith(list: unknown, to: (one: Row) => Row | null): unknown {
 }
 /** A tab with each of its ranges as `say` has it. What a range that's gone was for leaves with it. */
 export function tabWith(tab: Tab, say: Says): Tab {
-  const conditionalFormats = eachWith(tab.conditionalFormats, (rule) => formatWith(rule, say));
-  const charts = eachWith(tab.charts, (chart) => chartWith(chart, say));
+  const conditionalFormats = eachWith(tab.conditionalFormats, (rule, name) => formatWith(rule, say, name));
+  const charts = eachWith(tab.charts, (chart, name) => chartWith(chart, say, name));
   return conditionalFormats === tab.conditionalFormats && charts === tab.charts
     ? tab
     : withFields(tab, { conditionalFormats, charts });

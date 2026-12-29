@@ -239,7 +239,7 @@ export class Store extends Live<OfSheet> {
   protected override fit(rows: Rows, patch: RowChanges, back: boolean, had?: Rows): RowChanges {
     let out = back ? this.#typedIn(rows, wholeCells(rows, patch)) : patch;
     let now: Rows = applied(rows, out);
-    const right = had ? mendedRows(now, [rows, had], []) : now;
+    const right = had ? mendedRows(now, [rows, had], [], true) : now;
     if (right !== now) [out, now] = [followed(changesIn(rows, right), rows, backIn(out)), right];
     if (now.size > rows.size && now.size - 1 > ROWS_MAX)
       throw new Refused(`A sheet holds up to ${ROWS_MAX.toLocaleString("en")} rows.`);

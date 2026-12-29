@@ -158,6 +158,8 @@ function rising(keys: readonly (string | undefined)[]): Set<number> {
   for (let i = ends.at(-1) ?? -1; i >= 0; i = before[i]) out.add(i);
   return out;
 }
+/** How many of a list's things may keep the places that they had. */
+export const staying = (had: readonly (string | undefined)[]): number => rising(had).size;
 /** Places for a list's things (cells.ts, `room`): the ones that they had, but for those that moved and those that are new. */
 export function placesFor(had: readonly (string | undefined)[]): string[] {
   const stay = rising(had);

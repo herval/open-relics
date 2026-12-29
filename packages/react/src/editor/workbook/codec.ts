@@ -12,7 +12,7 @@ import type { Form, Meant, Sent, State, Writer } from "../form.js";
 import { byId, JsonFile } from "../json.js";
 import { changesIn, isObj, only, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
-import { aligned, grouped, placesFor } from "./align.js";
+import { aligned, grouped, placesFor, staying } from "./align.js";
 import { apart, withBack } from "./apart.js";
 import { bodyOf, bookOf, inTurn, keyed, pathOf, rowsIn, SHAPE } from "./book.js";
 import type { Book, Keyed } from "./book.js";
@@ -98,20 +98,29 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[]): L
   const own = ownIds(list, (id) => isPath(`t/${id}`));
   const taken = new Set(own);
   const now = list.map((raw) => keyOf(raw.cells));
-  let best: { base: readonly SheetRow[]; to: readonly number[]; hits: number } | undefined;
+  interface Found {
+    base: readonly SheetRow[];
+    to: readonly number[];
+    hits: number;
+    stay?: number;
+  }
+  let best: Found | undefined;
+  // Of two that have the same rows, it's made of the one that has them in this order.
+  const stay = (one: Found) => (one.stay ??= staying(one.to.map((i) => one.base[i]?.at)));
   const known = [...new Set(bases)].map((base) => ({ base, ids: undefined as Set<string> | undefined }));
   const isOut = (id: string) => known.some((one) => !(one.ids ??= new Set(one.base.map((r) => r.id))).has(id));
   if (own.includes(undefined))
     for (const { base } of known) {
       const was = base.map((r) => keyOf(r.cells));
-      const found = aligned(was, now, {
+      const { to, hits } = aligned(was, now, {
         like: (i, j) => likeness(base[i].cells, list[j].cells),
         out: (i) => isOut(base[i].id),
         was: (i) => partsOf(base[i].cells),
         now: (j) => partsOf(list[j].cells),
       });
-      if (!best || found.hits > best.hits) best = { base, ...found };
-      if (found.hits === now.length && now.length === was.length) break;
+      const found: Found = { base, to, hits };
+      if (!best || hits > best.hits || (hits === best.hits && stay(found) > stay(best))) best = found;
+      if (hits === now.length && now.length === was.length && stay(found) === hits) break;
     }
   let n = 0;
   const fresh = (): string => {
