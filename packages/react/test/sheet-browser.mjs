@@ -797,8 +797,10 @@ export async function sheetTest(browser) {
       });
     });
     await says("A4", "Bonus");
-    const [box, over] = [await cell("C6").boundingBox(), await frame.locator("#edit").boundingBox()];
-    assert.ok(Math.abs(box.y - over.y) < 4, `The box is at ${over.y}, and its cell at ${box.y}`);
+    await until(async () => {
+      const [box, over] = [await cell("C6").boundingBox(), await frame.locator("#edit").boundingBox()];
+      assert.ok(Math.abs(box?.y - over?.y) < 4, `The box is at ${over?.y}, and its cell at ${box?.y}`);
+    }, "What's being typed goes with its cell");
     await page.keyboard.press("Enter");
     const now = await until((now) => {
       const { budget } = rowsOf(now);
