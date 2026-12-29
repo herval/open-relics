@@ -152,7 +152,7 @@ export function shadows(value: string): (Shadow & { spread: number })[] {
   return split(value).flatMap((one) => {
     const [, paint, places] = COLOR.exec(one) ?? [];
     if (!paint || /inset/.test(places) || !color(paint).alpha) return [];
-    const [x, y, blur, spread] = places.split(" ").map(px);
+    const [x, y, blur, spread = 0] = places.split(" ").map(px);
     return [{ x, y, blur, spread, color: color(paint) }];
   });
 }

@@ -75,6 +75,7 @@ const placed = {
       linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, #f00, #00f) border-box">Framed</div>
     <div style="left: 400px; top: 800px; width: 100px; height: 50px; outline: 6px solid #0f0; outline-offset: 4px"></div>
     <i style="left: 600px; top: 800px; width: 50px; height: 50px; background: red; mask: url(media/dot.png)"></i>
+    <i style="left: 600px; top: 900px; width: 50px; height: 50px; background: red; filter: drop-shadow(0 8px 20px #000)"></i>
     <ol style="left: 800px; top: 800px; width: 400px; columns: 2"><li>a</li><li>b</li><li>c</li><li>d</li></ol>
     <div style="left: 1300px; top: 500px">
       <ol><li>e<ol><li>f</li><li>g</li></ol></li><li>h</li></ol><ol><li>i</li></ol></div>
@@ -174,6 +175,7 @@ function checkPlaces(bytes) {
   assert.deepEqual(at(393).box, [393, 793, 114, 64]);
   assert.match(at(393).xml, /<a:ln w="38100".*00FF00/);
   assert.match(at(600, 800).xml, /^<p:pic>/);
+  assert.match(at(600, 900).xml, /<a:outerShdw blurRad="254000" dist="50800" dir="5400000"/);
   // PowerPoint counts a list's items, from the number that each column of it starts with, and those in it by themselves.
   const items = Array.from(slide.matchAll(/<a:p><a:pPr([^>]*)>(?:(?!<\/a:p>).)*?<a:buAutoNum ([^>]*)\/>.*?<a:t>(.)/g));
   assert.deepEqual(

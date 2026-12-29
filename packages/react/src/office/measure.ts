@@ -80,7 +80,10 @@ const ruleOf = (style: CSSStyleDeclaration, look: Look) =>
   lineOf(style.columnRuleWidth, style.columnRuleColor, style.columnRuleStyle, look);
 /** The shadow a shape can have, and those that are only a line around its box. */
 function around(style: CSSStyleDeclaration, { alpha, scale }: Look) {
-  const all = shadows(style.boxShadow).map((s) => ({
+  const [, dropped = ""] = /drop-shadow\(((?:[^()]|\([^()]*\))*)\)/.exec(style.filter) ?? [];
+  // The blur of a filter's shadow is how far it deviates, which is half of what a box's says.
+  const fallen = shadows(dropped).map((s) => ({ ...s, blur: s.blur * 2 }));
+  const all = [...shadows(style.boxShadow), ...fallen].map((s) => ({
     x: s.x * scale,
     y: s.y * scale,
     blur: s.blur * scale,
