@@ -66,8 +66,9 @@ function rewritten(value) {
  *
  * `hosted`: it keeps the rows itself. `rewrites`: what it shows is read anew each time, with the JSON written its own way.
  * `alone`: nobody else changes anything. `closes`: the editor is taken off the page with its last changes on their way.
+ * `says`: the server gives back the rows that it keeps, too.
  */
-export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, steps = 60) {
+export function simulate(seed, app, { hosted, rewrites, alone, closes, says } = {}, steps = 60) {
   let n = seed * 7919 + 13;
   const chance = () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const pick = (list) => list[Math.floor(chance() * list.length)];
@@ -156,7 +157,7 @@ export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, st
           version = newest.version;
           if (newest.version >= shown.version) shown = { ...newest, rows: kept.rows };
           render();
-          done(0, newest.files);
+          done(0, says ? { files: newest.files, rows: kept.rows } : newest.files);
         });
       }),
   };

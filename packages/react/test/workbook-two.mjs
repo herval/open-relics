@@ -85,17 +85,17 @@ export function wrong(files) {
 }
 
 /**
- * `app`: "server" saves over the version that an editor has, and gives it the newest when the other one was first. "state"
- * is one page with both of them on it. "rows" keeps the rows by path, puts each change into them as they are then, and tells
- * both. "checked" does so only with one that's made of the newest ones. `formulas`: whether what they name and come to has to
- * be right too.
+ * `app`: "server" saves over the version that an editor has, and gives it the newest when the other one was first. "saves"
+ * does the same with the rows by path. "state" is one page with both of them on it. "rows" keeps the rows by path, puts each
+ * change into them as they are then, and tells both. "checked" does so only with one that's made of the newest ones, and
+ * else fails. `formulas`: whether what they name and come to has to be right too.
  */
 export async function together(seed, app, { steps = 80, formulas = true } = {}) {
   const numbers = (n) => () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const chance = numbers(seed * 7919 + 13);
   const pick = (list) => list[Math.floor(chance() * list.length)];
 
-  const hosted = app === "rows" || app === "checked";
+  const hosted = ["rows", "checked", "saves"].includes(app);
   const files = hosted ? { "sheet.json": FILES["sheet.json"] } : FILES;
   let kept = { files, rows: hosted ? HOSTED : undefined, version: 1 };
   const queue = []; // the app's
@@ -121,24 +121,38 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
     const name = PEOPLE[i];
     const [page, frame, calc] = [[], [], []];
     let version = 1;
-    const save = {
-      server: (files, change) => ({
-        then(done) {
+    // The README's.
+    const saved = (now, said) => ({
+      then(done) {
+        queue.push(() => {
+          if (version === kept.version) {
+            kept = { ...now(), version: kept.version + 1 };
+            for (const one of people) if (one !== me) one.tell(kept);
+          }
+          const newest = kept;
           queue.push(() => {
-            if (!change.paths.length) problems.push(`${name} hands over nothing`);
-            else if (version === kept.version) {
-              kept = { files, version: kept.version + 1 };
-              for (const one of people) if (one !== me) one.tell(kept);
-            }
-            const newest = kept;
-            queue.push(() => {
-              version = Math.max(version, newest.version);
-              me.tell(newest, true);
-              done(newest.files);
-            });
+            version = newest.version;
+            me.tell(newest, true);
+            done(said(newest));
           });
-        },
-      }),
+        });
+      },
+    });
+    const save = {
+      server(files, change) {
+        if (!change.paths.length) problems.push(`${name} hands over nothing`);
+        return saved(
+          () => ({ files }),
+          (newest) => newest.files,
+        );
+      },
+      saves(_, change) {
+        if (!Object.keys(change.rows).length) problems.push(`${name} hands over nothing`);
+        return saved(
+          () => ({ files: kept.files, rows: mergedIn(kept.rows, change.rows) }),
+          (newest) => newest,
+        );
+      },
       state(files, change) {
         if (!change.paths.length) problems.push(`${name} hands over nothing`);
         kept = { files, version: kept.version + 1 };

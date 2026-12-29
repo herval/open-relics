@@ -32,7 +32,8 @@ export interface RelicChange {
   readonly rows: RowChanges;
 }
 export interface Of {
-  // A promise is done when the app is done with it: the next one waits for that. It may give the files as they're saved now.
+  // A promise is done when the app is done with it: the next one waits for that. It may give what's saved now: the files, or
+  // `{ files, rows }` where the app has the rows itself.
   change(files: Files, change: RelicChange): unknown;
   open(url: string): void;
   full(on: boolean): void;
@@ -82,6 +83,7 @@ interface Busy {
   patch: RowChanges;
   shown?: boolean; // something new since
   came?: boolean; // and all of the patch was in it
+  not?: boolean; // or it said what it has, without that
   done?: boolean; // well, or not
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -127,7 +129,7 @@ export class Session {
   #seen: State;
   #app: AppRows | undefined;
   // What it showed before it said by a promise what it has: it may show that again until it has caught up.
-  #before: Files | null = null;
+  #before: { files?: Files; app?: AppRows } = {};
   // Files that were read, or written here, with their rows: most of what the app shows is what it was given.
   #known: { of: State; app: AppRows | undefined }[] = [];
   // Its JSON files as they're written. `made`: there was none.
@@ -196,7 +198,8 @@ export class Session {
     clearTimeout(this.#held?.timer);
     clearTimeout(this.#guess);
     this.#wake();
-    this.#busy = this.#base = this.#unsure = this.#before = this.#held = null;
+    this.#busy = this.#base = this.#unsure = this.#held = null;
+    this.#before = {};
     this.#unseen = {};
     try {
       this.#form = this.#kind.form?.(files, app) ?? new Plain(this.#kind, app);
@@ -313,25 +316,28 @@ export class Session {
       this.#unsure = well ? null : { patch, paths };
       const last = this.#into.at(-1);
       if (!well && last?.n === one.n) last.failed = true;
-      const says = well && isObj(now) && typeof own(now, this.#kind.marker) === "string";
+      const says = this.#said(well ? now : undefined);
       const had = this.#base?.out ?? this.#seen.out;
       const both = () => ({
         files: this.#seen.files,
         out: applied(applied(had, rows), this.#inFiles(had, this.#seen.out)),
       });
       if (says) {
-        const [before, { shown }] = [this.#before ?? this.#seen.files, busy];
-        this.#before = null;
-        this.given(now as Files, this.#app);
+        const [{ files = this.#seen.files, app = this.#app }, { shown }] = [this.#before, busy];
+        this.#before = {};
+        this.given(says.files ?? this.#seen.files, says.rows ?? this.#app);
         if (this.#busy !== busy) return;
-        this.#before = before;
-        // Rows that it has itself aren't in these.
-        busy.shown = shown || !this.#app;
+        this.#before = { ...(says.files && { files }), ...(says.rows && { app }) };
+        // Rows that it has itself aren't in its files.
+        busy.shown = shown || !this.#app || !!says.rows;
         if (!busy.shown) this.#base = both();
+        // Somebody else was first.
+        busy.not = !!says.rows && !busy.came;
+        if (busy.not && last?.n === one.n) last.failed = true;
       }
       busy.done = well;
       // It has shown that one already, or is about to show what came of it.
-      if (well && (busy.came || (says && !this.#app))) return this.#rest();
+      if (well && (busy.came || busy.not || (says && !this.#app))) return this.#rest();
       const next = () => {
         // It keeps them, then, and shows no more than it did.
         if (well && (!busy.shown || (says && !this.#of.there()))) this.#base = says ? both() : to;
@@ -347,13 +353,23 @@ export class Session {
       },
     );
   }
+  // What the app says it has now.
+  #said(now: unknown): { files?: Files; rows?: AppRows } | null {
+    if (!isObj(now)) return null;
+    const isFiles = (v: unknown): v is Files => isObj(v) && typeof own(v, this.#kind.marker) === "string";
+    if (isFiles(now)) return { files: now };
+    const { files, rows } = now;
+    const says = { ...(isFiles(files) && { files }), ...(this.#app && isObj(rows) && { rows }) };
+    return Object.keys(says).length ? says : null;
+  }
   // The app is done with the last: here's what it doesn't have.
   #rest(waited = false): void {
     const busy = this.#busy;
     clearTimeout(busy?.timer);
     this.#busy = null;
     const [had, not] = [this.#base ?? this.#seen, this.#unsure];
-    if (busy?.done && !busy.came && !this.#base) this.#unseen = only(busy.patch, (path) => !this.#form.fileOf(path));
+    if (busy?.done && !busy.came && !busy.not && !this.#base)
+      this.#unseen = only(busy.patch, (path) => !this.#form.fileOf(path));
     // With nobody there any more it doesn't try again: that one had all there is.
     if (not && this.#sent.at(-1)?.rows === this.#now.rows && !(this.#port && this.#of.there())) return;
     if (busy?.done && busy.shown) for (const one of this.#sent) one.over = true;
@@ -512,8 +528,11 @@ export class Session {
 
   // It shows these files now: the ones it was handed, maybe a while ago, or some that others changed something in.
   given(files: Files, app: AppRows | undefined, anew = false): void {
-    if (this.#before && sameFiles(files, this.#before)) files = this.#seen.files;
-    else this.#before = null;
+    const before = this.#before;
+    if (before.files && sameFiles(files, before.files)) files = this.#seen.files;
+    else delete before.files;
+    if (before.app && same(app, before.app)) app = this.#app;
+    else delete before.app;
     if (files === this.#seen.files && app === this.#app && !anew) return;
     if (this.broken || !this.#form.fits(files, app)) return this.#anew(files, app);
     if (!this.#sent.length && app === this.#app && sameFiles(files, this.#seen.files)) {

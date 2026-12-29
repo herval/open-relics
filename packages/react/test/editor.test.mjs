@@ -215,7 +215,12 @@ test("a deck's slides are added, moved and taken out by name", () => {
 test("the editor and the app come to the same with all that both people did, whoever does what when", () => {
   for (const app of ["state", "late", "async", "slow", "server"])
     for (const hosted of [false, true])
-      for (const more of [{}, { alone: true }, { rewrites: true }, ...(app === "server" ? [{ closes: true }] : [])])
+      for (const more of [
+        ...[{}, { alone: true }, { rewrites: true }],
+        ...(app === "server"
+          ? [{ closes: true }, ...(hosted ? [{ says: true }, { says: true, closes: true }] : [])]
+          : []),
+      ])
         for (let seed = 1; seed <= 100; seed++) {
           const of = { hosted, ...more };
           const said = `simulate(${seed}, "${app}", ${JSON.stringify(of)})`;
@@ -226,19 +231,19 @@ test("the editor and the app come to the same with all that both people did, who
         }
 });
 
-// A session whose app answers when it's told to. `of`: more that the app does.
-function saved(files, of = {}) {
+// A session whose app answers when it's told to. `of`: more that the app does. `rows`: those that it keeps itself.
+function saved(files, of = {}, rows) {
   const [calls, said] = [[], []];
   const kind = {
     marker: "m.json",
     read: JSON.parse,
     file: (path) => (path === "m.json" ? "json" : path.startsWith("t/") ? "text" : undefined),
-    row: () => false,
+    row: (path) => path.startsWith("e/"),
   };
-  const session = new Session(kind, files, undefined, {
-    change: (files, { paths }) =>
+  const session = new Session(kind, files, rows, {
+    change: (files, { paths, rows }) =>
       new Promise((resolve, reject) => {
-        calls.push({ files, paths, resolve, reject });
+        calls.push({ files, paths, rows, resolve, reject });
       }),
     open() {},
     full() {},
@@ -328,6 +333,40 @@ test("a save gives the newest files when somebody else was first, and the editor
   await settled(calls[3], "resolve", calls[3].files);
   t.mock.timers.tick(60_000);
   assert.equal(calls.length, 4);
+});
+
+test("an app that keeps rows says what's saved too, and gets what isn't in that at once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const files = { "m.json": "{}" };
+  const start = { "e/a": { x: 1 }, "e/b": { x: 1 } };
+  let there = true;
+  const { session, calls, said, type } = saved(files, { there: () => there }, start);
+  type("e/a", { x: 2 });
+  assert.deepEqual([calls[0].paths, calls[0].rows], [[], { "e/a": { set: { x: 2 } } }]);
+  // Somebody else was first, and it took nothing of this one.
+  const theirs = { "e/a": { x: 1, y: 5 }, "e/b": { x: 5 } };
+  await settled(calls[0], "resolve", { files, rows: theirs, version: 2 });
+  assert.deepEqual(said.at(-1).patch, { "e/a": { set: { y: 5 } }, "e/b": { set: { x: 5 } } });
+  assert.deepEqual([calls.length, calls[1].rows], [2, { "e/a": { set: { x: 2 } } }], "At once");
+  // It may show what it had before that again, until it has caught up.
+  const heard = said.length;
+  session.given(files, structuredClone(start));
+  assert.equal(said.length, heard);
+  type("e/b", { x: 6 });
+  const both = { ...theirs, "e/a": { x: 2, y: 5 } };
+  await settled(calls[1], "resolve", { rows: both });
+  assert.deepEqual([calls.length, calls[2].rows], [3, { "e/b": { set: { x: 6 } } }], "What came since");
+  session.given(files, both);
+
+  // The same when it's off the page.
+  session.close();
+  there = false;
+  const last = { ...both, "e/c": { x: 7 } };
+  await settled(calls[2], "resolve", { rows: last });
+  assert.deepEqual([calls.length, calls[3].rows], [4, { "e/b": { set: { x: 6 } } }]);
+  await settled(calls[3], "resolve", { rows: { ...last, "e/b": { x: 6 } } });
+  t.mock.timers.tick(60_000);
+  assert.equal(calls.length, 4, "Nothing's left");
 });
 
 test("one that's off the page doesn't hand over again what couldn't be saved", async (t) => {
