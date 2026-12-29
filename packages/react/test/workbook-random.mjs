@@ -1,18 +1,20 @@
 // Somebody who does anything at all to a sheet: edits made at random, as the editor's frame makes them, through the page to
 // the package's files. What each formula names is held against what it named before.
-import { Live } from "../dist/editor/frame/live.js";
+import { Store } from "../dist/editor/frame/sheet/store.js";
 import { editors } from "../dist/editor/kinds.js";
 import { Session } from "../dist/editor/session.js";
-import { bookOf, patchOf, rowsIn } from "../dist/editor/workbook/book.js";
+import { rowsIn } from "../dist/editor/workbook/book.js";
 import { cellOf, isFormula, isHead, newId } from "../dist/editor/workbook/cells.js";
-import { applyEdits, EditError, sortedBy } from "../dist/editor/workbook/edits.js";
+import { sortedBy } from "../dist/editor/workbook/edits.js";
 import { mergedOf, chartsOf } from "../dist/editor/workbook/looks.js";
 import { addressed, kept, refsIn } from "../dist/editor/workbook/refs.js";
 
 export const kind = editors.find(({ name }) => name === "sheet");
 
-/** A sheet that's open: `edit` makes edits, and `files` is the package after them. */
-export function open(files, app) {
+/** Why a change can't be made. */
+class Said extends Error {}
+/** A sheet that's open: `edit` makes edits, and `files` is the package after them. `calculator`: calculator.mjs's `hear`. */
+export function open(files, { app, calculator } = {}) {
   let now = { files, rows: app };
   const session = new Session(kind, files, app, {
     change(files, change) {
@@ -21,7 +23,10 @@ export function open(files, app) {
     },
     open() {},
     full() {},
+    save() {},
+    engine: async () => ({ script: "", wasm: new ArrayBuffer(0) }),
     url: () => undefined,
+    there: () => true,
   });
   const sent = [];
   const port = { close() {}, onmessage: null, postMessage: (m) => queue.push(structuredClone(m)) };
@@ -29,31 +34,40 @@ export function open(files, app) {
   const hear = () => {
     for (let m = queue.shift(); m; m = queue.shift()) "patch" in m ? live.take(m.patch, m.has) : live.has(m.has);
   };
-  const live = new Live({
-    send: (n, patch) => port.onmessage({ data: structuredClone({ n, patch }) }),
+  const said = [];
+  const live = new Store({
+    send: (n, patch, first, more) => port.onmessage({ data: structuredClone({ n, patch, first, more }) }),
     changed() {},
-    say(message) {
-      throw new Error(message);
+    say(message, undo) {
+      if (!undo) throw new Said(message);
+      said.push(message);
     },
+    engine: () => (calculator ? Promise.resolve({ script: "", wasm: new ArrayBuffer(0) }) : new Promise(() => {})),
+    // It answers when it's told to.
+    worker: () => (worker = { onmessage: null, onerror: null, terminate() {}, postMessage: (m) => "wasm" in m || asked.push(m) }),
   });
+  let worker;
+  const asked = [];
   live.start(new Map(structuredClone(session.open(port, { theme: "light", user: "" }).rows)));
-  let had = live.rows;
-  const book = () => {
-    const made = bookOf(live.rows, had);
-    had = live.rows;
-    return made;
-  };
+  const book = () => live.book;
   return {
     live,
     sent,
     book,
     files: () => session.files,
+    /** What was said since this was last called. */
+    said: () => said.splice(0),
     edit(...edits) {
-      const was = book();
-      const { book: next, said } = applyEdits(was, edits);
-      live.edit(patchOf(was, next));
+      const done = live.make(edits);
       hear();
-      return said;
+      return done;
+    },
+    /** What formulas come to, once everything is calculated. */
+    calculate() {
+      for (let m = asked.shift(); m; m = asked.shift()) {
+        worker.onmessage({ data: structuredClone(calculator(structuredClone(m))) });
+        hear();
+      }
     },
     undo: () => (live.undo(), hear()),
     redo: () => (live.redo(), hear()),
@@ -119,7 +133,7 @@ function strays(was, now, edit) {
 }
 
 /** `steps` edits on `files`. -> each package on the way, what was wrong, and the sheet, still open. */
-export function hands(files, seed, steps) {
+export function hands(files, seed, steps, calculator) {
   let n = seed * 7919 + 13;
   const chance = () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const upTo = (most) => Math.floor(chance() * most);
@@ -130,7 +144,7 @@ export function hands(files, seed, steps) {
   };
   const id = (x) => x?.id;
   const after = (list) => (chance() < 0.15 ? null : (id(chance() < 0.3 ? list.at(-1) : pick(list)) ?? null));
-  const sheet = open(files);
+  const sheet = open(files, { calculator });
   let next = 0;
   const fresh = (prefix) => `${prefix}n${++next}`;
   const cellName = (t, more = 3) =>
@@ -196,7 +210,7 @@ export function hands(files, seed, steps) {
     try {
       sheet.edit(edit);
     } catch (e) {
-      if (!(e instanceof EditError)) throw Object.assign(e, { edit, states });
+      if (!(e instanceof Said)) throw Object.assign(e, { edit, states });
       continue;
     }
     const now = sheet.book();

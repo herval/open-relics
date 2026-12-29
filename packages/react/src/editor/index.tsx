@@ -3,6 +3,7 @@ import { asset } from "../files.js";
 import { officialReaders, RelicView } from "../readers.js";
 import { selectMarker, type Files, type Host, type Reader } from "../registry.js";
 import { editors, type Editor, type EditorName } from "./kinds.js";
+import type { Engine } from "./messages.js";
 import { Session, type RelicChange } from "./session.js";
 
 export type { EditorName } from "./kinds.js";
@@ -34,6 +35,11 @@ export interface RelicEditorProps {
    * the default export of `@open-relics/react/editor/whiteboard` and `…/slides` as HTML.
    */
   frameUrl?: (editor: EditorName) => string;
+  /**
+   * Where the engine is that calculates a sheet's formulas, for an app whose bundler doesn't put it beside its scripts:
+   * serve `@open-relics/react/editor/engine.wasm`. It's loaded once a sheet has a formula.
+   */
+  engineUrl?: string;
   className?: string;
   style?: CSSProperties;
 }
@@ -54,6 +60,20 @@ export function RelicEditor(props: RelicEditorProps) {
   return <Frame key={editor.name} editor={editor} {...props} />;
 }
 
+async function engineFrom(url?: string): Promise<Engine> {
+  // As bundlers look for it, to put it beside an app's scripts.
+  const at = url ?? new URL("./engine.wasm", import.meta.url).href;
+  const [{ default: script }, got] = await Promise.all([import("./calculator.js"), fetch(at)]);
+  if (!got.ok) throw new Error(`${at}: ${got.status}`);
+  return { script, wasm: await got.arrayBuffer() };
+}
+function keepFile(name: string, text: string): void {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
 function Frame({
   editor,
   files,
@@ -62,6 +82,7 @@ function Frame({
   user = "",
   theme = "light",
   frameUrl,
+  engineUrl,
   className,
   style,
 }: RelicEditorProps & { editor: Editor }) {
@@ -69,7 +90,7 @@ function Frame({
   const [failed, setFailed] = useState(false);
   const [full, setFull] = useState(false);
   const [nth, again] = useState(0);
-  const now = useRef({ host, onChange });
+  const now = useRef({ host, onChange, engineUrl });
   const frame = useRef<HTMLIFrameElement>(null);
   const opened = useRef<HTMLIFrameElement>(null);
   const [session] = useState(
@@ -79,6 +100,8 @@ function Frame({
         open: (url) => now.current.host?.openLink?.(url),
         url: (ref, all) => asset(ref, all, now.current.host),
         full: setFull,
+        save: keepFile,
+        engine: () => engineFrom(now.current.engineUrl),
         there: () => !!opened.current?.isConnected,
       }),
   );
@@ -88,7 +111,7 @@ function Frame({
 
   // With what's shown, and not a while after: a save may be done in between, and say what came later.
   useLayoutEffect(() => {
-    now.current = { host, onChange };
+    now.current = { host, onChange, engineUrl };
   });
   useLayoutEffect(() => {
     session.given(files, host?.rows);

@@ -2,16 +2,19 @@
 // port of its own for all they say to each other: the frame has no other way out.
 
 import type { RowChanges } from "../rows.js";
-import type { FromFrame, FromPage, Look } from "../messages.js";
+import type { Asked, FromFrame, FromPage, Look } from "../messages.js";
 
 let port: MessagePort | null = null;
 const asked = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
 let last = 0;
 const post = (m: FromFrame) => port?.postMessage(m);
-export const send = (n: number, patch: RowChanges): void => post({ n, patch });
+/** `first` and `more` as messages.ts has them. */
+export const send = (n: number, patch: RowChanges, first?: RowChanges, more?: boolean): void =>
+  post({ n, patch, ...(first ? { first } : {}), ...(more ? { more } : {}) });
 export const openLink = (url: string): void => post({ open: url });
+export const saveFile = (name: string, text: string): void => post({ save: name, text });
 export const overPage = (full: boolean): void => post({ full });
-export const ask = <T>(op: "picture" | "file", value: unknown): Promise<T> =>
+export const ask = <T>(op: Asked, value: unknown): Promise<T> =>
   new Promise((resolve, reject) => {
     asked.set(++last, { resolve: resolve as (v: unknown) => void, reject });
     post({ ask: last, op, value });

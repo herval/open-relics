@@ -17,10 +17,19 @@ export type FromPage =
   | { files: readonly string[] }
   | { answer: number; value?: unknown; error?: string };
 export type FromFrame =
-  // `first`: what's changed before the patch is, where it takes something out that would stay otherwise.
-  | { n: number; patch: RowChanges; first?: RowChanges }
+  // `first`: what's changed before the patch is, where it takes something out that would stay otherwise. `more`: what comes
+  // of it, a formula's value, is on its way, and the two are one change to the app.
+  | { n: number; patch: RowChanges; first?: RowChanges; more?: boolean }
   // `picture`: one to put in the package, -> its src. `file`: one of the package's by what names it, -> a data: URL or its
-  // bytes, or null. `open`: a link. `full`: it's shown over the whole page, or not any more.
-  | { ask: number; op: "picture" | "file"; value: unknown }
+  // bytes, or null. `engine`: what a sheet's formulas are calculated with, -> an Engine. `open`: a link. `save`: a file for
+  // whoever edits to keep. `full`: it's shown over the whole page, or not any more.
+  | { ask: number; op: Asked; value: unknown }
   | { open: string }
+  | { save: string; text: string }
   | { full: boolean };
+export type Asked = "picture" | "file" | "engine";
+export interface Engine {
+  // A worker's.
+  script: string;
+  wasm: ArrayBuffer;
+}

@@ -14,17 +14,17 @@ export interface Of {
   changed(): void;
   say(message: string): void;
 }
-export class Live {
+export class Live<To extends Of = Of> {
   rows: Rows = new Map();
+  protected readonly of: To;
   #page: Rows = this.rows; // as the page has them
-  #of: Of;
   #sent: [n: number, patch: RowChanges][] = []; // those that the page hasn't said it has
   #n = 0;
   #undo: RowChanges[] = [];
   #redo: RowChanges[] = [];
   #joined = "";
-  constructor(of: Of) {
-    this.#of = of;
+  constructor(of: To) {
+    this.of = of;
   }
   start(rows: Rows): void {
     this.rows = this.#page = rows;
@@ -32,7 +32,7 @@ export class Live {
     this.#undo = [];
     this.#redo = [];
     this.#joined = "";
-    this.#of.changed();
+    this.of.changed();
   }
   // A patch as the format has it be: a board's order names what's new on it, say. Throws a Refused when it can't be. `back`:
   // it undoes one, or does it again.
@@ -42,6 +42,10 @@ export class Live {
   // What's left to put right once something came from outside, which was made without ours. `was`: the rows before.
   protected mend(_was: Rows): RowChanges {
     return {};
+  }
+  // A change on its way to the page. `was`: the rows before.
+  protected send(n: number, patch: RowChanges, _was: Rows): void {
+    this.of.send(n, patch);
   }
   get undoes(): boolean {
     return this.#undo.length > 0;
@@ -62,8 +66,12 @@ export class Live {
     if (this.#undo.length > STEPS) this.#undo.shift();
     if (some || step) this.#redo = [];
     this.#joined = some ? join : "";
-    this.#of.changed();
+    this.of.changed();
     return true;
+  }
+  /** What comes of a change, and isn't one that somebody made: there's nothing to undo. */
+  fix(patch: RowChanges): void {
+    this.#go(applied(this.rows, patch));
   }
   // -> the paths of the rows it changed.
   undo(): string[] {
@@ -84,10 +92,10 @@ export class Live {
       const paths = Object.keys(back);
       if (!paths.length) continue;
       to.push(back);
-      this.#of.changed();
+      this.of.changed();
       return paths;
     }
-    this.#of.changed();
+    this.of.changed();
     return [];
   }
   // -> what undoes it.
@@ -97,18 +105,18 @@ export class Live {
       fit = this.fit(from, patch, again);
     } catch (e) {
       if (!(e instanceof Refused)) throw e;
-      this.#of.say(e.message);
+      this.of.say(e.message);
       return null;
     }
     this.#go(applied(from, fit));
     return undoing(from, fit);
   }
   #go(now: Rows): void {
-    const patch = changesIn(this.rows, now);
+    const [was, patch] = [this.rows, changesIn(this.rows, now)];
     this.rows = now;
     if (!Object.keys(patch).length) return;
     this.#sent.push([++this.#n, patch]);
-    this.#of.send(this.#n, patch);
+    this.send(this.#n, patch, was);
   }
 
   /* ---------- what the page says ---------- */
@@ -126,6 +134,6 @@ export class Live {
     this.#page = applied(this.#page, patch);
     this.rows = this.#sent.reduce((rows, [, mine]) => applied(rows, mine), this.#page);
     this.#go(applied(this.rows, this.mend(was)));
-    this.#of.changed();
+    this.of.changed();
   }
 }

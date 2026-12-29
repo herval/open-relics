@@ -6,7 +6,7 @@ import type { Files, Rows as AppRows } from "../registry.js";
 import { Plain, ROWS, Unreadable } from "./form.js";
 import type { Form, State } from "./form.js";
 import { JsonFile } from "./json.js";
-import type { FromFrame, FromPage, Look } from "./messages.js";
+import type { Engine, FromFrame, FromPage, Look } from "./messages.js";
 import { applied, changesIn, isGone, isObj, only, own, same } from "./rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "./rows.js";
 import { Waiting } from "./waiting.js";
@@ -36,6 +36,10 @@ export interface Of {
   change(files: Files, change: RelicChange): unknown;
   open(url: string): void;
   full(on: boolean): void;
+  // A file for whoever edits to keep, by its name.
+  save(name: string, text: string): void;
+  // What a sheet's formulas are calculated with.
+  engine(): Promise<Engine>;
   // Where the browser has a file from, by what names it in the package.
   url(ref: string, files: Files): string | undefined;
   // Whether the editor is on the page still.
@@ -64,6 +68,8 @@ const SHOWN = 1000; // ms
 const AGAIN = 30_000;
 // What an app with rows of its own didn't show of ours in this time, it won't.
 const LATE = 10_000;
+// What formulas come to goes to the app with the change that made it so, where that's worked out by then.
+const VALUES = 250;
 
 interface Handed extends State {
   n: number;
@@ -150,6 +156,8 @@ export class Session {
   #look: Look = { theme: "light", user: "" };
   #port: MessagePort | null = null;
   #last = 0; // the frame's last change
+  // What the app was handed last, while what's changed since waits for what comes of it.
+  #held: { was: State; timer: ReturnType<typeof setTimeout> } | null = null;
 
   constructor(kind: Kind, files: Files, app: AppRows | undefined, of: Of) {
     this.#kind = kind;
@@ -170,8 +178,9 @@ export class Session {
     this.#waiting.keep(() => false);
     this.#again.clear();
     clearTimeout(this.#busy?.timer);
+    clearTimeout(this.#held?.timer);
     this.#wake();
-    this.#busy = this.#base = this.#unsure = this.#before = null;
+    this.#busy = this.#base = this.#unsure = this.#before = this.#held = null;
     try {
       this.#form = this.#kind.form?.(files, app) ?? new Plain(this.#kind, app);
       this.#now = this.#seen = this.#read(files, app);
@@ -248,6 +257,8 @@ export class Session {
   // that it had.
   #hand(patch: RowChanges, paths: readonly string[]): void {
     this.#wake();
+    clearTimeout(this.#held?.timer);
+    this.#held = null;
     this.#news = false;
     this.#again.clear();
     this.#went = this.#n;
@@ -318,7 +329,7 @@ export class Session {
     else if (this.#sent.every((one) => one.over)) this.#waiting.settle(this.#seen.rows);
     const patch = changesIn(not ? applied(had.out, other(not.patch)) : had.out, this.#now.out);
     const paths = [...new Set([...differing(had.files, this.#now.files), ...(not?.paths ?? [])])];
-    if (!paths.length && isNone(patch)) return;
+    if ((!paths.length && isNone(patch)) || this.#held) return;
     if (not || this.#may(waited)) this.#hand(patch, paths);
   }
   // Whether the app gets another one with nothing changed here since the last.
@@ -326,6 +337,7 @@ export class Session {
     if (waited || ++this.#rounds <= ROUNDS) return true;
     const next = () => {
       this.#slow = undefined;
+      this.#release();
       if (this.#busy || !this.#port) return;
       if (this.#says) this.#rest(true);
       else this.#both(true);
@@ -356,6 +368,7 @@ export class Session {
     this.#say({ look });
   }
   close(): void {
+    this.#release();
     this.#port?.close();
     this.#port = null;
   }
@@ -367,15 +380,18 @@ export class Session {
       this.#last = m.n;
       this.#say({ has: m.n });
       this.#take(m.patch, m.first);
+      if (!m.more) this.#release();
     } else if ("ask" in m) {
-      const answer = m.op === "picture" ? this.#picture(m.value) : this.#file(String(m.value));
+      const answer: Promise<unknown> =
+        m.op === "picture" ? this.#picture(m.value) : m.op === "engine" ? this.#of.engine() : this.#file(String(m.value));
       answer.then(
         (value) => this.#say({ answer: m.ask, value }, port),
         (e: Error) => this.#say({ answer: m.ask, error: e.message }, port),
       );
     } else if ("open" in m) {
       if (/^(https?:\/\/|mailto:)/i.test(m.open)) this.#of.open(m.open);
-    } else if ("full" in m) this.#of.full(m.full === true);
+    } else if ("save" in m) this.#of.save(String(m.save), String(m.text));
+    else if ("full" in m) this.#of.full(m.full === true);
   }
   // Changed in the frame. `first`: what goes before that, and isn't there by itself.
   #take(patch: RowChanges, first: RowChanges = {}): void {
@@ -393,6 +409,14 @@ export class Session {
     this.#rounds = 0;
     this.#now = this.#written(was, rows, Object.keys(change));
     this.#waiting.add(change, ++this.#n, this.#went);
+    this.#held ??= { was, timer: setTimeout(() => this.#release(), VALUES) };
+  }
+  // What's waited goes to the app.
+  #release(): void {
+    if (!this.#held) return;
+    const { was, timer } = this.#held;
+    clearTimeout(timer);
+    this.#held = null;
     if (this.#busy) return;
     if (this.#says) this.#rest();
     else this.#hand(changesIn(was.out, this.#now.out), differing(was.files, this.#now.files));
@@ -434,6 +458,8 @@ export class Session {
     if (this.#before && sameFiles(files, this.#before)) files = this.#seen.files;
     else this.#before = null;
     if (files === this.#seen.files && app === this.#app) return;
+    // First what's been changed here, so that it's told from what others did.
+    this.#release();
     if (this.broken || !this.#form.fits(files, app)) return this.#anew(files, app);
     if (!this.#sent.length && app === this.#app && sameFiles(files, this.#seen.files)) {
       this.#seen = { ...this.#seen, files };
@@ -509,6 +535,7 @@ export class Session {
     clearTimeout(this.#off);
     if (!this.#app || !this.#n || isNone(this.#amiss())) return;
     this.#off = setTimeout(() => {
+      this.#release();
       const patch = this.#busy || !this.#port ? {} : this.#amiss();
       if (!isNone(patch) && this.#may(false)) this.#hand(patch, []);
     }, SHOWN);

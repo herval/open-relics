@@ -94,7 +94,9 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "formualizer": "0.17.1",
     "playwright-core": "1.58.2",
+    "re2js": "2.11.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "typescript": "^5.9.3"
