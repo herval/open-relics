@@ -43,7 +43,7 @@ import {
   rangeKept,
   shifted,
 } from "./refs.js";
-import type { Some } from "./refs.js";
+import type { Moved } from "./refs.js";
 import { tidied } from "./tidy.js";
 
 export type CellAt = readonly [row: string, column: string, cell: Cell | null];
@@ -238,10 +238,10 @@ class Work {
     }
   }
   // Rows or columns went from a tab, `less` of them, or away to another place in it.
-  #mended(was: Book, tab: string, less: { rows?: number; columns?: number }, moved?: Some): void {
+  #mended(was: Book, tab: string, less: { rows?: number; columns?: number }, moved?: Moved): void {
     const now = this.now;
     this.#refs((ref, own, _, what) => {
-      const left = mended(ref, own, was, now, moved);
+      const left = mended(ref, own, was, now, moved && [moved]);
       // A chart stays where it was when all of its cells are gone.
       if (what === "place" && left.includes(LOST)) return inPlace(ref, own, was, now);
       return placed(left, own, now, tab, -(less.rows ?? 0), -(less.columns ?? 0));

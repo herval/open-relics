@@ -608,7 +608,7 @@ listen({
     if (typing.on) typing.cancel();
     store.start(rows);
   },
-  take: (patch, n) => store.take(patch, n),
+  take: (patch, n, both) => store.take(patch, n, both),
   has: (n) => store.has(n),
   files() {},
   look() {},

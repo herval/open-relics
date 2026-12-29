@@ -32,6 +32,10 @@ export class Waiting {
     this.#free = free;
   }
 
+  /** Whether something is on its way. */
+  get some(): boolean {
+    return this.#rows.size > 0;
+  }
   of(at: string): readonly Value[] {
     return this.#rows.get(pathOf(at))?.get(at) ?? [];
   }

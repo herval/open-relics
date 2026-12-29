@@ -3,11 +3,11 @@
 // that, somebody else changed: it goes to the frame. No React and no DOM.
 
 import type { Files, Rows as AppRows } from "../registry.js";
-import { Plain, ROWS, Unreadable } from "./form.js";
-import type { Form, State } from "./form.js";
+import { CROSSED, Plain, ROWS, Unreadable } from "./form.js";
+import type { Form, Meant, State } from "./form.js";
 import { JsonFile } from "./json.js";
 import type { Engine, FromFrame, FromPage, Look } from "./messages.js";
-import { applied, changesIn, isGone, isObj, only, own, same } from "./rows.js";
+import { applied, changesIn, isGone, isObj, mergeRows, only, own, same } from "./rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "./rows.js";
 import { Waiting } from "./waiting.js";
 import { apart, woven } from "./weave.js";
@@ -135,11 +135,15 @@ export class Session {
   // What went to the app and hasn't been seen to come back, in its order: whole, and each field's values by themselves.
   #sent: Handed[] = [];
   #waiting = new Waiting((path) => !this.#form.fileOf(path));
-  // Rows that the app has itself, where it may not have put together what two changed at once.
+  // Of an app that has the rows itself: what it was handed of them and hasn't shown, and those of them where it may not have
+  // put together what two changed at once.
+  #into: { n: number; rows: RowChanges; time: number; of: State; failed?: boolean }[] = [];
   #again = new Set<string>();
-  #off: ReturnType<typeof setTimeout> | undefined;
+  #loose = false; // it puts a change into others than it was made of
+  #guess: ReturnType<typeof setTimeout> | undefined; // what it shows is looked at again
   #n = 0; // the changes made here
   #went = 0; // and those that the app got
+  #gave = 0; // when it got the last
   #rounds = 0;
   // An app that says when it's done with a change (`#says`) gets them one at a time: what's changed while it's busy with one
   // goes with the next. `#base`: what it has, where that isn't what it shows. `#unsure`: what was in one that failed, which
@@ -161,6 +165,11 @@ export class Session {
   #look: Look = { theme: "light", user: "" };
   #port: MessagePort | null = null;
   #last = 0; // the frame's last change
+  // What the frame was told and hasn't heard yet: the rows with that, and the last of its own in them. `#there`: what it has
+  // until then, and `#since`: its own in those.
+  #told: { rows: Rows; has: number }[] = [];
+  #there: Rows = NONE;
+  #since: { n: number; patch: RowChanges }[] = [];
   // What the app was handed last, while what's changed since waits for what comes of it.
   #held: { was: State; timer: ReturnType<typeof setTimeout> } | null = null;
 
@@ -181,9 +190,11 @@ export class Session {
     this.#json.clear();
     this.#sent = [];
     this.#waiting.keep(() => false);
+    this.#into = [];
     this.#again.clear();
     clearTimeout(this.#busy?.timer);
     clearTimeout(this.#held?.timer);
+    clearTimeout(this.#guess);
     this.#wake();
     this.#busy = this.#base = this.#unsure = this.#before = this.#held = null;
     this.#unseen = {};
@@ -265,17 +276,24 @@ export class Session {
     this.#wake();
     clearTimeout(this.#held?.timer);
     this.#held = null;
+    const to = this.#now;
+    // All of one that failed is in this one.
+    this.#into = this.#into.filter(({ failed }) => !failed);
+    const from = this.#unsure ? NONE : this.#into.length ? this.#has : (this.#base ?? this.#seen).out;
+    const rows = this.#form.handed(patch, to, from);
+    // It was undone before it went, say.
+    if (!paths.length && isNone(rows)) return this.#waiting.keep(({ n }) => n <= this.#went);
     this.#news = false;
     this.#unseen = {};
     this.#again.clear();
     this.#went = this.#n;
-    const to = this.#now;
+    this.#gave = Date.now();
     const letters = paths.reduce((sum, path) => sum + (to.files[path]?.length ?? 0), 0);
     const one: Handed = { n: this.#n, ...to, paths, letters };
     this.#sent.push(one);
+    if (this.#form.meant && !isNone(rows)) this.#into.push({ n: this.#n, rows, time: this.#gave, of: this.#seen });
     let all = this.#sent.reduce((sum, one) => sum + one.letters, 0);
     while (this.#sent.length > SENT || (all > LETTERS && this.#sent.length > 1)) all -= this.#sent.shift()!.letters;
-    const rows = this.#form.handed(patch, to.out);
     const busy: Busy = (this.#busy = { patch });
     let saved: unknown;
     try {
@@ -286,12 +304,15 @@ export class Session {
     this.#says = isPromise(saved);
     if (!isPromise(saved)) {
       this.#busy = null;
+      this.#loose = true;
       return;
     }
     const done = (well: boolean, now?: unknown) => {
       if (this.#busy !== busy) return;
       this.#fails = well ? 0 : this.#fails + 1;
       this.#unsure = well ? null : { patch, paths };
+      const last = this.#into.at(-1);
+      if (!well && last?.n === one.n) last.failed = true;
       const says = well && isObj(now) && typeof own(now, this.#kind.marker) === "string";
       const had = this.#base?.out ?? this.#seen.out;
       const both = () => ({
@@ -357,8 +378,7 @@ export class Session {
   }
   #wake(): void {
     clearTimeout(this.#slow);
-    clearTimeout(this.#off);
-    this.#slow = this.#off = undefined;
+    this.#slow = undefined;
   }
 
   /* ---------- the frame ---------- */
@@ -369,6 +389,8 @@ export class Session {
     this.#port = port;
     this.#look = look;
     this.#last = 0;
+    this.#told = [];
+    this.#since = [];
     port.onmessage = (e: MessageEvent) => this.#hear(e.data as FromFrame, port);
     return { rows: [...this.#now.rows], look };
   }
@@ -385,13 +407,27 @@ export class Session {
   #say(m: FromPage, port = this.#port): void {
     if (port === this.#port) port?.postMessage(m);
   }
+  // What makes `rows` of the ones that the frame has once it has heard all so far, `from`.
+  #tell(from: Rows, rows: Rows, m: FromPage): void {
+    if (!this.#port) return;
+    if (!this.#told.length) this.#there = from;
+    this.#told.push({ rows, has: this.#last });
+    this.#say(m);
+  }
+  #heard(): void {
+    const next = this.#told.shift();
+    if (!next) return;
+    this.#since = this.#told.length ? this.#since.filter(({ n }) => n > next.has) : [];
+    this.#there = this.#since.reduce((rows, { patch }) => applied(rows, patch), next.rows);
+  }
   #hear(m: FromFrame, port: MessagePort): void {
     if ("patch" in m) {
       this.#last = m.n;
       this.#say({ has: m.n });
       this.#take(m.patch, m.first);
       if (!m.more) this.#release();
-    } else if ("ask" in m) {
+    } else if ("heard" in m) this.#heard();
+    else if ("ask" in m) {
       const answer: Promise<unknown> =
         m.op === "picture"
           ? this.#picture(m.value)
@@ -414,12 +450,19 @@ export class Session {
     const mine = (all: RowChanges) => only(all, (path) => this.#form.takes(path));
     const start = isNone(first) ? was.rows : applied(was.rows, mine(first));
     const now = applied(start, mine(patch));
-    const rows = this.#form.mend?.(now, [start]) ?? now;
+    const had = [start];
+    // It was made without what's on its way there.
+    if (this.#told.length) {
+      this.#since.push({ n: this.#last, patch });
+      had.push((this.#there = applied(this.#there, patch)));
+    }
+    const rows = this.#form.mend?.(now, had) ?? now;
     const change = changesIn(was.rows, rows);
     // The frame hears of what it takes to put it right.
     const put = rows === now ? {} : changesIn(now, rows);
-    if (!isNone(put)) this.#say({ patch: put, has: this.#last });
+    if (!isNone(put)) this.#tell(now, rows, { patch: put, has: this.#last });
     if (isNone(change)) return;
+    this.#form.took?.(change, patch);
     this.#rounds = 0;
     this.#now = this.#written(was, rows, Object.keys(change));
     this.#waiting.add(change, ++this.#n, this.#went);
@@ -432,8 +475,8 @@ export class Session {
     clearTimeout(timer);
     this.#held = null;
     if (this.#busy) return;
-    if (this.#says) this.#rest();
-    else this.#hand(changesIn(was.out, this.#now.out), differing(was.files, this.#now.files));
+    if (this.#says) return this.#rest();
+    this.#hand(changesIn(was.out, this.#now.out), differing(was.files, this.#now.files));
   }
   async #picture(file: unknown): Promise<string> {
     if (!(file instanceof Blob)) throw new Error("That isn't a picture.");
@@ -468,43 +511,65 @@ export class Session {
   /* ---------- the app ---------- */
 
   // It shows these files now: the ones it was handed, maybe a while ago, or some that others changed something in.
-  given(files: Files, app: AppRows | undefined): void {
+  given(files: Files, app: AppRows | undefined, anew = false): void {
     if (this.#before && sameFiles(files, this.#before)) files = this.#seen.files;
     else this.#before = null;
-    if (files === this.#seen.files && app === this.#app) return;
-    // First what's been changed here, so that it's told from what others did.
-    this.#release();
+    if (files === this.#seen.files && app === this.#app && !anew) return;
     if (this.broken || !this.#form.fits(files, app)) return this.#anew(files, app);
     if (!this.#sent.length && app === this.#app && sameFiles(files, this.#seen.files)) {
       this.#seen = { ...this.#seen, files };
       return;
     }
+    const late = Date.now() - LATE;
+    if (!this.#busy) this.#into = this.#into.filter(({ time }) => time > late);
     let seen: State;
+    let meant: Meant | undefined;
     try {
       seen = this.#read(files, app);
+      const sent = this.#into.map(({ rows }) => rows);
+      if (app && (app !== this.#app || anew))
+        meant = this.#form.meant?.(seen, this.#seen, anew ? [] : sent, this.#loose);
+      if (meant) {
+        seen = meant.seen;
+        clearTimeout(this.#guess);
+        const again = () => this.#port && this.given(this.#seen.files, this.#app, true);
+        if (meant.until) this.#guess = setTimeout(again, Math.max(0, meant.until - Date.now()));
+      }
     } catch (e) {
       if (!(e instanceof Unreadable)) throw e;
       return this.#anew(files, app);
     }
     const was = this.#now;
-    const shown = changesIn(this.#seen.rows, seen.rows);
+    // Ours that are in it now. It may have put them into others than they were made of: whatever isn't ours is as it was
+    // before that.
+    const arrived = meant?.n ? this.#into.splice(0, meant.n) : [];
+    const came = arrived.at(-1)?.n ?? -1;
+    this.#loose ||= arrived.some(({ of }) => !isNone(changesIn(of.out, this.#seen.out)));
+    const without = meant?.without ?? seen.rows;
+    const shown = changesIn(this.#seen.rows, without);
     const back = this.#back(files, seen.rows, shown);
     const waiting = this.#waiting;
-    const late = Date.now() - LATE;
-    if (app) waiting.keep(({ n, time }, path) => !!this.#form.fileOf(path) || n > this.#went || time > late);
+    const mixed = waiting.some;
+    if (app)
+      waiting.keep(({ n, time }, path) => !!this.#form.fileOf(path) || (n > came && (n > this.#went || time > late)));
     waiting.came = 0;
     const others = only(shown, (path) => !back.files.has(this.#form.fileOf(path)));
-    const theirs = waiting.theirs(others, was.rows, (path, text) => this.#text(path, text));
+    const fit = this.#form.fit?.(others, this.#seen.rows, without, was.rows) ?? others;
+    const theirs = waiting.theirs(fit, was.rows, (path, text) => this.#text(path, text));
     // Only now: what else it shows may be from an older one of ours.
     const heard = waiting.came ? this.#sent.findIndex((one) => one.n >= waiting.came) : -1;
     this.#arrived(Math.max(back.last, heard));
     [this.#seen, this.#app] = [seen, app];
     const both = isNone(theirs) ? was.rows : applied(was.rows, theirs);
-    const rows = this.#form.mend?.(both, [was.rows, seen.rows]) ?? both;
+    const rows = this.#form.mend?.(both, [was.rows, without]) ?? both;
     const news = changesIn(was.rows, rows);
+    const mine = Object.keys(changesIn(seen.rows, rows));
     if (!isNone(news)) {
       this.#news = true;
-      this.#say({ patch: news, has: this.#last });
+      // Where it puts one into others than it was made of, whoever made this may not have had our last.
+      const crossed = this.#loose && Date.now() - this.#gave < CROSSED;
+      const both = mixed || mine.length || crossed ? { both: true } : {};
+      this.#tell(was.rows, rows, { patch: news, has: this.#last, ...both });
     }
     // What it takes to have both goes to the app as one of ours.
     const put = changesIn(both, rows);
@@ -514,53 +579,39 @@ export class Session {
     if (!back.same || !isNone(put)) {
       const refs = this.#others(files);
       if (refs.length) this.#say({ files: refs });
-      const mine = Object.keys(changesIn(seen.rows, rows));
-      this.#now = mine.length || this.#added.size ? this.#written(seen, rows, mine) : seen;
+      // What one says there may be another formula than it was meant to be.
+      this.#now = mine.length || this.#added.size || (meant && this.#loose) ? this.#written(seen, rows, mine) : seen;
     } else if (rows !== was.rows) this.#now = { files: was.files, rows, out: this.#form.out(rows) };
+    if (came >= 0)
+      for (const path of Object.keys(changesIn(this.#has, this.#now.out)))
+        if (!this.#form.fileOf(path)) this.#again.add(path);
+    // What waits for its values goes with theirs, once it does.
+    if (this.#held) this.#held.was = seen;
     if (this.#says) {
       this.#base = null;
       if (this.#busy) {
         this.#busy.shown = true;
-        this.#busy.came ||= isNone(changesIn(seen.out, applied(seen.out, this.#busy.patch)));
+        this.#busy.came ||=
+          (came >= 0 && !this.#into.length) || isNone(changesIn(seen.out, applied(seen.out, this.#busy.patch)));
       }
       if (!this.#busy || this.#busy.done) this.#rest();
       return;
     }
-    this.#both();
-    this.#later();
+    if (!this.#held) this.#both();
   }
   // Those of ours that are on their way were made without theirs, and would take that out: here's both. Rows that the app has
   // itself come by themselves, but for those where that isn't enough.
   #both(waited = false): void {
     const last = this.#sent.at(-1) ?? this.#seen;
     const since = differing(last.files, this.files);
-    const off = waited ? this.#amiss() : {};
-    const again =
-      this.#again.size || !isNone(off)
-        ? only(changesIn(this.#seen.out, this.#now.out), (path) => this.#again.has(path) || Object.hasOwn(off, path))
-        : {};
+    const again = this.#again.size ? only(changesIn(this.#has, this.#now.out), (path) => this.#again.has(path)) : {};
     if ((!since.length && isNone(again)) || !this.#may(waited)) return;
     const paths = since.length ? new Set([...differing(this.#seen.files, this.files), ...since]) : [];
     this.#hand({ ...this.#inFiles(last.out, this.#now.out), ...again }, [...paths]);
   }
-  // Those that the app has itself come one by one, and two people's changes to one text are the last one's: a formula may be
-  // left that names other cells than it did. Whoever changed something here writes it right, once no more come.
-  #later(): void {
-    clearTimeout(this.#off);
-    if (!this.#app || !this.#n || isNone(this.#amiss())) return;
-    this.#off = setTimeout(() => {
-      this.#release();
-      const patch = this.#busy || !this.#port ? {} : this.#amiss();
-      if (!isNone(patch) && this.#may(false)) this.#hand(patch, []);
-    }, SHOWN);
-  }
-  #amiss(): RowChanges {
-    const off = changesIn(this.#seen.out, this.#form.out(this.#seen.rows));
-    if (isNone(off)) return off;
-    return only(
-      changesIn(this.#seen.out, this.#now.out),
-      (path) => !this.#form.fileOf(path) && Object.hasOwn(off, path),
-    );
+  // The rows as the app has them once all of ours are in.
+  get #has(): Rows {
+    return this.#into.reduce((rows, one) => mergeRows(rows, one.rows), this.#seen.out);
   }
   // What's other in the rows that the files say.
   #inFiles(was: Rows, now: Rows): RowChanges {
@@ -575,6 +626,13 @@ export class Session {
     if (whole < 0 && !own.length) return { same: false, files: new Set(), last: -1 };
     const says = (one: Handed, path: string) => one.files[path] === files[path] || this.#saysSo(one, path, rows, shown);
     if (whole < 0) whole = this.#sent.findIndex((one) => sameFiles(one.files, files, (path) => says(one, path)));
+    // One that went again as it was has come with it: the same files later on are somebody else's.
+    while (
+      whole >= 0 &&
+      whole + 1 < this.#sent.length &&
+      sameFiles(this.#sent[whole].files, this.#sent[whole + 1].files)
+    )
+      whole++;
     if (whole >= 0) return { same: sameFiles(this.#sent[whole].files, files), files: new Set(own), last: whole };
     // Where only some are as one has them, that has come if they're what's other in it: a file may also be as it was before.
     const first = own.flatMap((path) => {
@@ -599,8 +657,10 @@ export class Session {
     this.#waiting.keep((one, path) => one.n > n || !this.#form.fileOf(path));
   }
   #anew(files: Files, app: AppRows | undefined): void {
+    this.#release();
+    const had = this.#now.rows;
     this.#start(files, app);
-    if (!this.broken) this.#say({ rows: [...this.#now.rows], look: this.#look });
+    if (!this.broken) this.#tell(had, this.#now.rows, { rows: [...this.#now.rows], look: this.#look });
   }
   // Those that the frame shows and has no row of, a picture or a font, that are other ones now: by what names them.
   #others(files: Files): string[] {

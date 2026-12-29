@@ -205,6 +205,12 @@ const keptSaid = (k: Kept): string => {
   return `«${k.tab == null ? "" : `${said(k.tab)}!`}${corner(k.a)}${k.b ? `:${corner(k.b)}` : ""}»`;
 };
 export const hasIds = (formula: string): boolean => formula.startsWith("=") && formula.includes("«");
+const RANGE = new RegExp("«[^«»]*:[^«»]*»");
+/** Whether something in it names more than one cell. */
+export const hasRange = (value: unknown): boolean =>
+  typeof value === "string"
+    ? RANGE.test(value)
+    : !!value && typeof value === "object" && Object.values(value).some(hasRange);
 // Each thing that a formula names, as `say` has it now.
 const eachOf = (formula: string, say: (k: Kept, as: string) => string): string =>
   formula.replace(IDS, (...m) => (m[0] === "««" ? "««" : say(keptIn(m as string[]), m[0] as string)));
@@ -242,18 +248,21 @@ export function addressed(formula: string, own: string, book: Places, open?: num
   }).replaceAll("««", "«");
 }
 
-/** Rows and columns by their ids, of one tab. */
-export interface Some {
+/** The ends that a range has now, by where its first and its last one were, or null when nothing's left of it. */
+export type Ends = (first: number, last: number) => readonly [string, string] | null;
+/** Rows and columns of one tab that were moved, by their ids. */
+export interface Moved {
   tab: string;
   rows?: ReadonlySet<string>;
   columns?: ReadonlySet<string>;
+  /** Those weren't moved together but sorted, say: a range is where it was then. */
+  ends?: { readonly rows?: Ends; readonly columns?: Ends };
 }
 /**
- * A formula whose rows, columns or tabs aren't all where they were: a range whose end was deleted, or was moved away
- * (`moved`), ends at what's left of it, and one with nothing left is #REF!. Blank ones are still numbered as they were
- * (`placed`).
+ * A formula whose rows, columns or tabs aren't all where they were: a range whose end was deleted, or was moved away, ends
+ * at what's left of it, and one with nothing left is #REF!. Blank ones are still numbered as they were (`placed`).
  */
-export function mended(formula: string, own: string, was: Places, now: Places, moved?: Some): string {
+export function mended(formula: string, own: string, was: Places, now: Places, moves: readonly Moved[] = []): string {
   if (!hasIds(formula)) return formula;
   return eachOf(formula, (k, as) => {
     const id = k.tab ?? own;
@@ -261,18 +270,17 @@ export function mended(formula: string, own: string, was: Places, now: Places, m
     if (!tab) return LOST;
     const from = { rows: rowsOf(before ? was : now, id), columns: (before ?? tab).columns };
     const to = { rows: indexOf(rowsOf(now, id)), columns: indexOf(tab.columns) };
-    const gone = {
-      rows: moved?.tab === id ? moved.rows : undefined,
-      columns: moved?.tab === id ? moved.columns : undefined,
-    };
+    const moved = moves.find((one) => one.tab === id);
     // Along one of the two: where a range starts and ends now, or null when nothing's left of it.
     const along = (what: "rows" | "columns", first: string, last: string): [string, string] | null => {
       const list = from[what];
       const has = (x: string) => !x || !!blankAt(x) || to[what].has(x);
-      const away = (x: string) => !!gone[what]?.has(x);
+      const away = (x: string) => !!moved?.[what]?.has(x);
       if (has(first) && has(last) && ((!away(first) && !away(last)) || first === last)) return [first, last];
       const place = (x: string, otherwise: number) => (!x || blankAt(x) ? otherwise : (indexOf(list).get(x) ?? -1));
       const [a, b] = [place(first, 0), place(last, list.length - 1)];
+      const ends = a < 0 || b < 0 ? null : moved?.ends?.[what]?.(a, b);
+      if (ends) return [first && !blankAt(first) ? ends[0] : first, last && !blankAt(last) ? ends[1] : last];
       const left = a < 0 || b < 0 ? [] : list.slice(a, b + 1).filter((x) => to[what].has(x.id) && !away(x.id));
       if (left.length)
         return [
@@ -318,6 +326,12 @@ export function placed(formula: string, own: string, now: Places, tab: string, r
     return keptSaid({ tab: k.tab, a: corner(k.a), b: k.b && corner(k.b) });
   });
 }
+/** Whether two are one formula, but for the blank rows or columns past the last one that it names, which are only numbered. */
+export const alikeButBlank = (a: string, b: string): boolean => {
+  const less = (formula: string) =>
+    eachOf(formula, (k, as) => ([k.a, k.b].some((x) => x && (blankAt(x.col) || blankAt(x.row))) ? LOST : as));
+  return a.includes("#") && less(a) !== a && eachOf(a, () => LOST) === eachOf(b, () => LOST);
+};
 /** A formula that names the same places in another workbook, whatever's there now. */
 export const inPlace = (formula: string, own: string, was: Places, now: Places): string =>
   hasIds(formula) ? kept(addressed(formula, own, was), own, now) : formula;

@@ -11,10 +11,14 @@ export type Rows = ReadonlyMap<string, unknown>;
 /**
  * What happened to one row: some of its fields changed (`set`), it's new or another one (`put`), or it's gone (null).
  * `over` is what it was when that happened: said of a file's text, which others may be changing at another place, and by
- * what undoes a change.
+ * what undoes a change. `when`: the cells of a sheet's whose formula nobody typed here, by their columns, each with that
+ * formula. A row that went took a cell from it, say, or it comes to something else: that goes only where the formula is
+ * this one still.
  */
 export type RowChange =
-  { readonly set: Row; readonly over?: Row } | { readonly put: unknown; readonly over?: string } | null;
+  | { readonly set: Row; readonly over?: Row; readonly when?: Readonly<Record<string, string>> }
+  | { readonly put: unknown; readonly over?: string }
+  | null;
 /** The rows that changed, by path. */
 export type RowChanges = Readonly<Record<string, RowChange>>;
 
@@ -63,6 +67,33 @@ const changed = (was: unknown, now: unknown): RowChange => {
   if (isObj(was) && isObj(now)) return { set: difference(was, now) };
   return typeof was === "string" && typeof now === "string" ? { put: now, over: was } : { put: now };
 };
+const formulaAt = (row: unknown, column: string): unknown => {
+  const cell = isObj(row) && isObj(row.cells) ? own(row.cells, column) : undefined;
+  return isObj(cell) ? cell.formula : undefined;
+};
+// Of a change to `row`, what goes there now.
+function going({ set, when }: { set: Row; when?: Readonly<Record<string, string>> }, row: Row): Row {
+  const off = Object.entries(when ?? {}).filter(([column, formula]) => formulaAt(row, column) !== formula);
+  if (!off.length || !isObj(set.cells)) return set;
+  const cells = { ...set.cells };
+  for (const [column] of off) delete cells[column];
+  return { ...set, cells };
+}
+/** `patch`, which is made of `rows`, where its cells go by their formulas as in the one that it comes of. */
+export function goingBy(from: RowChanges, rows: Rows, patch: RowChanges): RowChanges {
+  const out: Record<string, RowChange> = {};
+  for (const [path, change] of Object.entries(from)) {
+    const now = patch[path];
+    if (!change || !("set" in change) || !change.when || !now || !("set" in now) || !isObj(now.set.cells)) continue;
+    const when: Record<string, string> = {};
+    for (const column of Object.keys(change.when)) {
+      const formula = formulaAt(rows.get(path), column);
+      if (typeof formula === "string" && Object.hasOwn(now.set.cells, column)) put(when, column, formula);
+    }
+    if (Object.keys(when).length) out[path] = { ...now, when };
+  }
+  return Object.keys(out).length ? { ...patch, ...out } : patch;
+}
 // Rows with a patch in them. Those that didn't change are the same objects still.
 export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
   const out = new Map(rows);
@@ -70,7 +101,7 @@ export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
     const had = out.get(path);
     if (!change) out.delete(path);
     // One that's gone stays gone: whoever changed something in it hadn't heard.
-    else if ("set" in change) isObj(had) && out.set(path, merged(had, change.set));
+    else if ("set" in change) isObj(had) && out.set(path, merged(had, going(change, had)));
     else if (change.over == null || typeof change.put !== "string") out.set(path, change.put);
     // Where the words aren't what they were changed from any more, what's there stays.
     else if (typeof had === "string") out.set(path, woven(change.over, change.put, had));
@@ -89,12 +120,23 @@ export const only = (patch: RowChanges, which: (path: string) => boolean): RowCh
 /**
  * A row that you keep, with its change in `RelicChange.rows`: undefined when it's gone. One that's gone stays gone, whoever
  * changed something in it. A new one that's there already goes into that: it comes again when nothing showed that you have
- * it, and somebody else may have changed something in it by then.
+ * it, and somebody else may have changed something in it by then. A formula that only followed its cells (`when`) goes in
+ * where the one that it was is there still.
  */
 export const mergeRow = (row: unknown, change: RowChange): unknown =>
   change && "put" in change && isObj(row) && isObj(change.put)
     ? merged(row, change.put)
     : applied(new Map(row === undefined ? [] : [["", row]]), { "": change }).get("");
+/** The rows that an app keeps, with a patch in them. */
+export function mergeRows(rows: Rows, patch: RowChanges, merge = mergeRow): Map<string, unknown> {
+  const out = new Map(rows);
+  for (const [path, change] of Object.entries(patch)) {
+    const row = merge(out.get(path), change);
+    if (row === undefined) out.delete(path);
+    else out.set(path, row);
+  }
+  return out;
+}
 // The patch that undoes one made in `rows`: only what that changes, so what others changed since stays.
 export function undoing(rows: Rows, patch: RowChanges): RowChanges {
   const now = applied(rows, patch);
@@ -105,7 +147,7 @@ export function undoing(rows: Rows, patch: RowChanges): RowChanges {
     const back = had === undefined ? null : changed(has, had);
     out[path] = back && "set" in back ? { ...back, over: has as Row } : back;
   }
-  return out;
+  return goingBy(patch, now, out);
 }
 
 /* ---------- a list of names that says an order ---------- */

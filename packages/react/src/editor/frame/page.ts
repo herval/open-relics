@@ -22,7 +22,7 @@ export const ask = <T>(op: Asked, value: unknown): Promise<T> =>
 
 export interface Hears {
   start(rows: Map<string, unknown>): void;
-  take(patch: RowChanges, has: number): void;
+  take(patch: RowChanges, has: number, both?: boolean): void;
   has(n: number): void;
   files(refs: readonly string[]): void;
   look(look: Look): void;
@@ -50,7 +50,7 @@ export function listen(to: Hears): void {
       look(m.look);
       to.start(new Map(m.rows));
     } else if ("look" in m) look(m.look);
-    else if ("patch" in m) to.take(m.patch, m.has);
+    else if ("patch" in m) to.take(m.patch, m.has, m.both);
     else if ("files" in m) to.files(m.files);
     else to.has(m.has);
   };
@@ -58,7 +58,10 @@ export function listen(to: Hears): void {
     if (e.source !== parent || !e.ports[0]) return;
     removeEventListener("message", first);
     port = e.ports[0];
-    port.onmessage = (m) => hear(m.data as FromPage);
+    port.onmessage = ({ data }: MessageEvent<FromPage>) => {
+      if ("rows" in data || "patch" in data) post({ heard: true });
+      hear(data);
+    };
     hear(e.data as FromPage);
   });
 }

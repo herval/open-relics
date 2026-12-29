@@ -1,19 +1,22 @@
 // A sheet while it's edited: its rows as a workbook, the edits made in it, and what its formulas come to (calculator.ts).
 //
 // Values come a little after what they come of. Those of a change that's made here are saved with it, and aren't a step to
-// undo. Those that come of anything else (somebody else's change, the clock, or a sheet that says something else as it's
-// opened) are shown, and saved once something is changed here: nobody's sheet changes because it was looked at.
+// undo, and so are those that come of two people's changes together. Those that come of anything else (what somebody else
+// changed, the clock, or a sheet that says something else as it's opened) are shown, and saved once something is changed
+// here: nobody's sheet changes because it was looked at.
 
 import { Live, Refused } from "../live.js";
 import type { Of } from "../live.js";
 import type { Worked } from "../../calc/keeper.js";
 import { applied, changesIn, difference, GONE, isGone, isObj, merged, only, own, put } from "../../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../../rows.js";
-import { bookOf, patchOf, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
+import { bookOf, pathOf, patchOf, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
 import type { Book } from "../../workbook/book.js";
 import { COLUMNS_MAX, isFormula, isSpill, newId, ROWS_MAX, valueOf } from "../../workbook/cells.js";
 import { applyEdits, EditError } from "../../workbook/edits.js";
 import type { Done, Edit } from "../../workbook/edits.js";
+import { mendedRows } from "../../workbook/mend.js";
+import { hasRange } from "../../workbook/refs.js";
 import { valued } from "../../workbook/values.js";
 import type { CellAt } from "../../workbook/values.js";
 import { Calculator } from "./calculator.js";
@@ -21,6 +24,7 @@ import type { Port } from "./calculator.js";
 import type { Engine } from "../../messages.js";
 
 const ROW = 256 * 1024; // bytes
+const TURNS = 3;
 
 export interface OfSheet extends Of {
   /** `first` and `more` as messages.ts has them. */
@@ -66,8 +70,6 @@ function wholeCells(rows: Rows, patch: RowChanges): RowChanges {
       const [is, was] = [own(has, column), own(then, column)];
       if (!isObj(cell) || isGone(cell)) put(back, column, cell);
       else {
-        // Only what a formula names changed, and somebody else wrote something in its place since.
-        if (isFormula(was) && !isFormula(is) && !Object.hasOwn(cell, "value")) continue;
         const whole = isObj(was) ? merged(was, cell) : cell;
         put(back, column, isObj(is) ? difference(is, whole) : whole);
       }
@@ -76,6 +78,48 @@ function wholeCells(rows: Rows, patch: RowChanges): RowChanges {
   }
   return out;
 }
+const at = (path: string, column: string): string => `${path}\n${column}`;
+// The cells that somebody writes with these edits, or with one that's undone.
+function writtenIn(edits: readonly Edit[]): Set<string> {
+  const out = new Set<string>();
+  for (const edit of edits)
+    if (edit.kind === "writeCells") for (const [row, column] of edit.cells) out.add(at(pathOf(edit.tab, row), column));
+  return out;
+}
+function backIn(patch: RowChanges): Set<string> {
+  const out = new Set<string>();
+  for (const [path, change] of Object.entries(patch)) {
+    const when = change && "set" in change && change.when;
+    for (const column of Object.keys(cellsIn(change) ?? {}))
+      if (!when || !Object.hasOwn(when, column)) out.add(at(path, column));
+  }
+  return out;
+}
+// The others in a patch that have a formula: what that names is somewhere else, or gone.
+function followed(patch: RowChanges, rows: Rows, typed: ReadonlySet<string>): RowChanges {
+  const out: Record<string, RowChange> = { ...patch };
+  for (const [path, change] of Object.entries(patch)) {
+    const [row, cells] = [rows.get(path), cellsIn(change)];
+    if (!cells || !isObj(row) || !isObj(row.cells)) continue;
+    const when: Record<string, string> = {};
+    for (const [column, cell] of Object.entries(cells)) {
+      const had = own(row.cells, column);
+      if (isFormula(had) && isObj(cell) && !isGone(cell) && !typed.has(at(path, column)))
+        put(when, column, had.formula);
+    }
+    if (Object.keys(when).length) out[path] = { ...change!, when } as RowChange;
+  }
+  return out;
+}
+// Whether a change is more than what formulas came to.
+const isMore = (patch: RowChanges): boolean =>
+  Object.values(patch).some((change) => {
+    const cells = cellsIn(change);
+    if (!cells || Object.keys((change as { set: Row }).set).length > 1) return true;
+    return Object.values(cells).some(
+      (cell) => !isObj(cell) || Object.keys(cell).some((key) => !["value", "kept", "spill"].includes(key)),
+    );
+  });
 const bytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v)).length;
 
 export class Store extends Live<OfSheet> {
@@ -93,6 +137,7 @@ export class Store extends Live<OfSheet> {
   // Something was changed here that isn't calculated yet.
   #owes = false;
   #made = false; // and the last of it wasn't undone
+  #turns = 0; // values that were saved as others' came
   // The rows that were made for what a formula fills.
   #spare = new Set<string>();
   constructor(of: OfSheet) {
@@ -148,7 +193,7 @@ export class Store extends Live<OfSheet> {
       this.of.say(e.message);
       return null;
     }
-    const patch = patchOf(was, done.book);
+    const patch = followed(patchOf(was, done.book), this.rows, writtenIn(edits));
     if (this.stuck && newFormula(patch)) {
       this.of.say("What calculates formulas couldn't be loaded, so there can't be new ones.");
       return null;
@@ -170,15 +215,28 @@ export class Store extends Live<OfSheet> {
     this.#made = false;
     return super.redo();
   }
-  override take(patch: RowChanges, n: number): void {
+  override take(patch: RowChanges, n: number, both = false): void {
     const was = this.rows;
     super.take(patch, n);
     const change = changesIn(was, this.rows);
-    if (Object.keys(change).length) this.#calculator.hear(change, this.rows, formulaIn(change));
+    if (!Object.keys(change).length) return;
+    const comes = this.#calculator.hear(change, this.rows, formulaIn(change));
+    // What formulas come to with two people's changes is saved by whoever puts those together. For values alone only some
+    // times: with those that go by the clock, two editors would go on for ever.
+    if (isMore(change)) this.#turns = 0;
+    if (!comes || this.#owes || !(both || this.sends) || ++this.#turns > TURNS) return;
+    this.#owes = true;
+    this.#made = false;
   }
-  protected override fit(rows: Rows, patch: RowChanges, back: boolean): RowChanges {
-    const out = back ? this.#typedIn(rows, wholeCells(rows, patch)) : patch;
-    const now = applied(rows, out);
+  // A range that comes back is from one row to another as they were then: somebody else may have moved one since.
+  protected override wants(patch: RowChanges): boolean {
+    return hasRange(patch);
+  }
+  protected override fit(rows: Rows, patch: RowChanges, back: boolean, had?: Rows): RowChanges {
+    let out = back ? this.#typedIn(rows, wholeCells(rows, patch)) : patch;
+    let now: Rows = applied(rows, out);
+    const right = had ? mendedRows(now, [rows, had], []) : now;
+    if (right !== now) [out, now] = [followed(changesIn(rows, right), rows, backIn(out)), right];
     if (now.size > rows.size && now.size - 1 > ROWS_MAX)
       throw new Refused(`A sheet holds up to ${ROWS_MAX.toLocaleString("en")} rows.`);
     const fuller = (change: RowChange) => change && !("set" in change && !change.set.cells);
@@ -186,6 +244,12 @@ export class Store extends Live<OfSheet> {
       if (fuller(change) && path !== SHAPE && bytes(now.get(path)) > ROW)
         throw new Refused("That's more than one row holds.");
     return out;
+  }
+  // The page puts theirs together with what's on its way there once it has that. Until then a range may be the wrong way
+  // round here, and somebody may go on from it.
+  protected override mend(was: Rows): RowChanges {
+    const right = this.sends ? mendedRows(this.rows, [was, this.page], []) : this.rows;
+    return right === this.rows ? {} : followed(changesIn(this.rows, right), this.rows, new Set());
   }
   // A row that was made for a formula, and that somebody typed in since, stays when that's undone.
   #typedIn(rows: Rows, patch: RowChanges): RowChanges {
@@ -198,6 +262,7 @@ export class Store extends Live<OfSheet> {
   }
   protected override send(n: number, patch: RowChanges, was: Rows): void {
     this.#n = n;
+    if (!this.#fixing) this.#turns = 0;
     if (!this.#fixing) this.#owes = this.#calculator.hear(patch, this.rows, formulaIn(patch));
     this.#waits = this.#fixing?.more ?? this.#owes;
     this.of.send(n, patch, emptied(patch, was), this.#waits);

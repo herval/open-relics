@@ -5,6 +5,7 @@ import { sortedBy } from "../dist/editor/workbook/edits.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
 import { hands, open } from "./workbook-random.mjs";
+import { together } from "./workbook-two.mjs";
 
 const hear = calculator();
 const charts = example("sheet-charts", "sheet.json", "rows.json");
@@ -332,4 +333,17 @@ test("a formula that fills more than there is gets its rows and columns, and tak
   sheet.undo();
   sheet.calculate();
   assert.deepEqual([list().length, list()[4].cells], [5, { a: "Theirs" }]);
+});
+
+test("what two people change in one sheet at once stays, whoever's comes first", async () => {
+  // An app that puts a change into other rows than it was made of may have a formula name the cell that's there by then.
+  for (const [app, formulas] of Object.entries({ server: true, state: true, checked: true, rows: false })) {
+    const packages = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const { files, problems } = await together(seed, app, { formulas });
+      assert.deepEqual(problems, [], `${app}, ${seed}`);
+      packages.push(files);
+    }
+    validate(...packages);
+  }
 });

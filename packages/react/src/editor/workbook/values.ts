@@ -1,7 +1,7 @@
 // What formulas come to, put in a sheet's cells: by the calculator (../calc), which hears of each change a little after it's
 // made. So an answer goes only where its formula still is, and never over what somebody typed since.
 
-import { difference, GONE, own, put, same } from "../rows.js";
+import { difference, GONE, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { bookOf, pathOf, rowsIn, tabIn } from "./book.js";
 import type { Book } from "./book.js";
@@ -48,9 +48,9 @@ export function valued(rows: Rows, cells: Iterable<CellAt>): RowChanges {
       if (!under.has(id)) under.set(id, covered(book, tab));
       if (under.get(id)!.has(pathOf(row, column))) continue;
     }
-    const had = own(out as Row, path) as { set: { cells: Row } } | undefined;
-    if (had) put(had.set.cells, column, change);
-    else out[path] = { set: { cells: put({}, column, change) } };
+    const { set, when } = (out[path] ??= { set: { cells: {} }, when: {} }) as { set: { cells: Row }; when: Row };
+    put(set.cells, column, change);
+    if (isFormula(cell)) put(when, column, cell.formula);
   }
   return out;
 }

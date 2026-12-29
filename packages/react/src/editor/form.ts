@@ -8,6 +8,8 @@ import type { Row, RowChanges, Rows } from "./rows.js";
 import type { Kind } from "./session.js";
 
 export const ROWS = "rows.json";
+/** What two people change crosses on its way within this time. */
+export const CROSSED = 3000; // ms
 
 /** The package at one time: its files, its rows as they're edited, and those same rows as the format has them. */
 export interface State {
@@ -20,6 +22,16 @@ export interface Writer {
   json(path: string): JsonFile;
   /** undefined: there's none any more. */
   text(path: string, text: string | undefined): void;
+}
+/**
+ * What an app shows that has the rows itself, as it was meant: `n` of ours are in it, and `without` is it without those.
+ * `until`: when to look at it again, where that's a guess.
+ */
+export interface Meant {
+  readonly seen: State;
+  readonly n: number;
+  readonly without: Rows;
+  readonly until?: number;
 }
 export interface Form {
   /** Whether these are kept as the ones that it was made for: rows in a file, or by the app itself. */
@@ -39,10 +51,22 @@ export interface Form {
   open?(path: string, text: string, rows: Rows): JsonFile;
   /** What's left to put right where two changed something at once. `had`: each one's, before. */
   mend?(rows: Rows, had: readonly Rows[]): Rows;
+  /**
+   * What somebody else changed, `had` to `now`, without what only comes of it for a formula that's another one here (`ours`):
+   * they took the cells out that it named, say, while somebody typed over it.
+   */
+  fit?(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges;
   /** A row with lists in it, which the app has as the last to change it wrote them. */
   lump?(path: string): boolean;
-  /** Of a change to `out`, the rows as the app gets them by path. */
-  handed(patch: RowChanges, out: Rows): RowChanges;
+  /** Something was changed here, as the editor's frame `said`: some of that may only follow from the rest (`when`, rows.ts). */
+  took?(change: RowChanges, said: RowChanges): void;
+  /** Of a change to the rows in `out`, those that the app gets by path. `had`: what it has in `out`. */
+  handed(patch: RowChanges, now: State, had: Rows): RowChanges;
+  /**
+   * For an app that has the rows itself, where one says something of others: what it shows `now`. `sent`: ours since it
+   * showed `had`. `loose`: it puts a change into others than it was made of.
+   */
+  meant?(now: State, had: State, sent: readonly RowChanges[], loose: boolean): Meant;
 }
 
 export class Unreadable extends Error {}

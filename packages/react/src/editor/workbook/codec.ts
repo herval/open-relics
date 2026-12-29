@@ -7,19 +7,19 @@
 import type { Files, Rows as AppRows } from "../../registry.js";
 import { readShape } from "../../sheet-cells.js";
 import { field, text } from "../../data.js";
-import { objectIn, ROWS, Unreadable } from "../form.js";
-import type { Form, State, Writer } from "../form.js";
+import { CROSSED, objectIn, ROWS, Unreadable } from "../form.js";
+import type { Form, Meant, State, Writer } from "../form.js";
 import { byId, JsonFile } from "../json.js";
 import { changesIn, isObj, only, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { aligned, grouped, placesFor } from "./align.js";
+import { apart, withBack } from "./apart.js";
 import { bodyOf, bookOf, inTurn, keyed, pathOf, rowsIn, SHAPE } from "./book.js";
 import type { Book, Keyed } from "./book.js";
 import { inOrder, isFormula, isSpill, newId, PLACE } from "./cells.js";
 import type { SheetRow } from "./cells.js";
 import { bare, CELLS, chartWith, formatWith, tabSaid } from "./looks.js";
-import type { Says } from "./looks.js";
-import { mendedRows } from "./mend.js";
+import { fitted, followsIn, mendedRows } from "./mend.js";
 import { addressed, areaIn, isKept, kept, rangeAt, rangeKept, rangeSaid } from "./refs.js";
 import type { Places } from "./refs.js";
 
@@ -41,14 +41,27 @@ interface Had {
   rows: Rows;
   out: Rows;
   book: Book;
+  still: boolean; // everything is where it was then
 }
+const alike = (a: readonly { id: string }[], b: readonly { id: string }[]): boolean =>
+  a === b || (a.length === b.length && a.every(({ id }, i) => id === b[i].id));
+const stays = (was: Places, now: Places): boolean =>
+  alike(was.shape.tabs, now.shape.tabs) &&
+  was.shape.tabs.every(({ id, name, columns }, i) => {
+    const tab = now.shape.tabs[i];
+    return name === tab.name && alike(columns, tab.columns) && alike(was.rows.get(id) ?? [], now.rows.get(id) ?? []);
+  });
+// Whether a row says something of other cells, by where they are.
+const names = ({ cells, merged }: Row): boolean =>
+  isObj(merged) || (isObj(cells) && Object.values(cells).some((cell) => isFormula(cell) || isSpill(cell)));
 
 /* ---------- names ---------- */
 
 const keys = new WeakMap<object, string>();
-// What a row holds, however it's laid out. Formulas are left out: their addresses change with every row that's put in.
+// What a row holds, however it's laid out: "" for a blank one. Formulas are left out: their addresses change with every row
+// that's put in.
 function keyOf(cells: unknown): string {
-  if (!isObj(cells)) return "";
+  if (!isObj(cells) || !Object.keys(cells).length) return "";
   let key = keys.get(cells);
   if (key === undefined) {
     const all = Object.entries(cells).map(([id, cell]) => [id, isFormula(cell) || isSpill(cell) ? 0 : cell]);
@@ -68,6 +81,10 @@ function likeness(a: unknown, b: unknown): number {
   }
   return ids.size ? n / ids.size : 1;
 }
+const partsOf = (cells: unknown): string[] =>
+  isObj(cells)
+    ? Object.entries(cells).flatMap(([id, cell]) => (isFormula(cell) ? [] : [JSON.stringify([id, cell])]))
+    : [];
 const ownIds = (list: readonly Row[], fits: (id: string) => boolean): (string | undefined)[] => {
   const seen = new Set<string>();
   return list.map(({ id }) => {
@@ -85,7 +102,11 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[]): L
   if (own.includes(undefined))
     for (const base of new Set(bases)) {
       const was = base.map((r) => keyOf(r.cells));
-      const found = aligned(was, now, (i, j) => likeness(base[i].cells, list[j].cells));
+      const found = aligned(was, now, {
+        like: (i, j) => likeness(base[i].cells, list[j].cells),
+        was: (i) => partsOf(base[i].cells),
+        now: (j) => partsOf(list[j].cells),
+      });
       if (!best || found.hits > best.hits) best = { base, ...found };
       if (found.hits === now.length && now.length === was.length) break;
     }
@@ -98,15 +119,34 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[]): L
   };
   const ids = list.map((_, j) => {
     const [mine, at] = [own[j], best?.to[j] ?? -1];
-    if (mine !== undefined) return mine;
-    const had = at < 0 ? undefined : best!.base[at].id;
-    const id = had === undefined || taken.has(had) ? fresh() : had;
+    if (mine !== undefined || at < 0) return mine;
+    const { id } = best!.base[at];
+    if (taken.has(id)) return undefined;
     taken.add(id);
     return id;
   });
   const places = new Map((best?.base ?? bases[0] ?? []).map((r) => [r.id, r.at]));
-  const ats = placesFor(ids.map((id) => places.get(id)));
-  return list.map((raw, j) => ({ id: ids[j], at: ats[j], raw }));
+  // One that isn't in the likest, and is in another as it was: somebody took it out in between.
+  if (best && ids.includes(undefined))
+    for (const base of new Set(bases)) {
+      if (base === best.base) continue;
+      const left = new Map<string, SheetRow | null>();
+      for (const r of base) if (!taken.has(r.id)) left.set(keyOf(r.cells), left.has(keyOf(r.cells)) ? null : r);
+      now.forEach((says, j) => {
+        const r = ids[j] === undefined && says ? left.get(says) : undefined;
+        if (!r || taken.has(r.id)) return;
+        taken.add((ids[j] = r.id));
+        if (!places.has(r.id)) places.set(r.id, r.at);
+      });
+    }
+  const names = ids.map((id) => {
+    if (id !== undefined) return id;
+    const name = fresh();
+    taken.add(name);
+    return name;
+  });
+  const ats = placesFor(names.map((id) => places.get(id)));
+  return list.map((raw, j) => ({ id: names[j], at: ats[j], raw }));
 }
 // The things of a list by name: their own ids, those that they had, or new ones.
 function thingsOf(list: readonly Row[], prefix: string, bases: readonly unknown[]): Keyed {
@@ -143,13 +183,6 @@ function thingsOf(list: readonly Row[], prefix: string, bases: readonly unknown[
   const ats = placesFor(places);
   return keyed(list.map((one, i) => [names[i], { [PLACE]: ats[i], ...one }]));
 }
-const rangesIn = (one: Row, as: "charts" | "conditionalFormats"): string[] => {
-  const all: string[] = [];
-  const say: Says = (range) => (all.push(range), range);
-  if (as === "charts") chartWith(one, say);
-  else formatWith(one, say);
-  return all;
-};
 
 /* ---------- a sheet's files ---------- */
 
@@ -212,6 +245,10 @@ export class SheetForm implements Form {
     return had[1] && !Object.keys(changesIn(had[1], rows)).length ? rows : mendedRows(rows, had, this.#came);
   }
 
+  fit(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges {
+    return fitted(patch, had, now, ours);
+  }
+
   /* ---------- read ---------- */
 
   read(files: Files, app: AppRows | undefined, known: readonly State[]): { rows: Rows; out: Rows } {
@@ -225,7 +262,7 @@ export class SheetForm implements Form {
     } catch {
       throw new Unreadable(this.#shapeIn ?? SHAPE);
     }
-    const had = known.flatMap(({ rows, out }) => (rows.size ? [{ rows, out, book: bookOf(rows) }] : []));
+    const bases = known.flatMap(({ rows, out }) => (rows.size ? [{ rows, out, book: bookOf(rows) }] : []));
     const byPath = new Map<string, Listed[]>();
     for (const [path, raw] of Object.entries(given)) {
       if (path === SHAPE || !isObj(raw) || !isPath(path)) continue;
@@ -241,12 +278,13 @@ export class SheetForm implements Form {
           tab,
           named(
             list.filter(isObj),
-            had.map(({ book }) => rowsIn(book, tab)),
+            bases.map(({ book }) => rowsIn(book, tab)),
           ),
         );
     }
     this.#bare = new Set(tabs.flatMap(({ id }) => (Array.isArray(field(given, id)) || byPath.has(id) ? [] : [id])));
     const places: Places = { shape: { tabs }, rows: lists };
+    const had = bases.map((one) => ({ ...one, still: !!app && stays(one.book, places) }));
     const rows = new Map<string, unknown>();
     const made: [row: Row, said: Row, goes: boolean][] = [];
     rows.set(SHAPE, this.#shape(said as Row, places, had));
@@ -290,24 +328,17 @@ export class SheetForm implements Form {
     had: readonly Had[],
     made: [Row, Row, boolean][],
   ): Row {
-    // The app's own rows come one by one. A formula that's written as it was still means what it did: the row that was put in
-    // above its cells comes first, and what that makes of the formula after it.
-    const before = this.#app ? had.map(({ rows, out }) => [out.get(path), rows.get(path)] as const) : [];
-    for (const [was, row] of before) if (isObj(row) && same(was, raw)) return row;
-    const meant = (id: string, formula: string): string | undefined => {
-      for (const [was, row] of before) {
-        const cell = field(field(row, "cells"), id);
-        if (field(field(field(was, "cells"), id), "formula") === formula && isFormula(cell)) return cell.formula;
+    if (this.#app)
+      for (const { rows, out, still } of had) {
+        const row = rows.get(path);
+        if (isObj(row) && !this.#guessed.has(row) && same(out.get(path), raw) && (still || !names(raw))) return row;
       }
-      return undefined;
-    };
     let goes = false; // by where other cells are
     const cells: Row = {};
     for (const [id, cell] of Object.entries(isObj(raw.cells) ? raw.cells : {})) {
       let now = cell;
       if (isFormula(cell)) {
-        const formula = meant(id, cell.formula) ?? this.#kept(cell.formula, tab, `${path}\n${id}`, places);
-        now = { ...cell, formula };
+        now = { ...cell, formula: this.#kept(cell.formula, tab, `${path}\n${id}`, places) };
       } else if (isSpill(cell)) now = { ...cell, spill: rangeKept(cell.spill, tab, places) ?? cell.spill };
       goes ||= now !== cell;
       put(cells, id, now);
@@ -316,10 +347,7 @@ export class SheetForm implements Form {
     const row: Row = { ...rest, at, cells };
     if (isObj(raw.merged)) {
       const merged: Row = {};
-      for (const [id, size] of Object.entries(raw.merged)) {
-        const was = before.find(([was]) => same(field(field(was, "merged"), id), size))?.[1];
-        put(merged, id, field(field(was, "merged"), id) ?? this.#merged(size, id, tab, path, places));
-      }
+      for (const [id, size] of Object.entries(raw.merged)) put(merged, id, this.#merged(size, id, tab, path, places));
       row.merged = merged;
       goes = true;
     }
@@ -347,7 +375,7 @@ export class SheetForm implements Form {
   }
   #shape(said: Row, places: Places, had: readonly Had[]): Row {
     if (!this.#shapeIn) {
-      const known = had.find(({ out }) => same(out.get(SHAPE), said))?.rows.get(SHAPE);
+      const known = had.find(({ out, still }) => still && same(out.get(SHAPE), said))?.rows.get(SHAPE);
       if (isObj(known)) return known;
     }
     const bases = had.map(({ rows }) => field(rows.get(SHAPE), "tabs"));
@@ -358,39 +386,21 @@ export class SheetForm implements Form {
   }
   #tab(said: Row, places: Places, had: readonly Had[]): Row {
     const id = said.id as string;
-    const was = had.flatMap(({ rows, out }) => {
-      const tab = field(field(rows.get(SHAPE), "tabs"), id);
-      const tabs = this.#shapeIn ? undefined : field(out.get(SHAPE), "tabs");
-      const raw: unknown = Array.isArray(tabs) ? tabs.find((one) => field(one, "id") === id) : undefined;
-      return isObj(tab) ? [{ tab, raw }] : [];
-    });
+    const was = had.map(({ rows }) => field(field(rows.get(SHAPE), "tabs"), id)).filter(isObj);
     const now: Row = { ...said };
     now.columns = thingsOf(
       said.columns as Row[],
       "c",
-      was.map(({ tab }) => tab.columns),
+      was.map((tab) => tab.columns),
     );
     for (const key of ["conditionalFormats", "charts"] as const) {
       const all = said[key];
       if (!Array.isArray(all) || !all.length || !all.every(isObj)) continue;
       const as = key === "charts" ? chartWith : formatWith;
-      const list = all.map((one) => {
-        // As with a formula: cells that are written as they were are the ones that they were.
-        const meant = new Map<string, string>();
-        for (const { tab, raw } of was) {
-          const [before, ids] = [field(raw, key), inTurn(tab[key])];
-          if (!Array.isArray(before)) continue;
-          const i = before.findIndex((x) => same(x, one) || (one.id !== undefined && field(x, "id") === one.id));
-          if (i < 0 || !ids[i]) continue;
-          const to = rangesIn(ids[i][1], key);
-          rangesIn(before[i] as Row, key).forEach((range, at) => meant.has(range) || meant.set(range, to[at]));
-        }
-        return as(one, (range) => meant.get(range) ?? this.#range(range, id, places))!;
-      });
       now[key] = thingsOf(
-        list,
+        all.map((one) => as(one, (range) => this.#range(range, id, places))!),
         key === "charts" ? "chart" : "format",
-        was.map(({ tab }) => tab[key]),
+        was.map((tab) => tab[key]),
       );
     }
     return now;
@@ -402,21 +412,75 @@ export class SheetForm implements Form {
     return ids;
   }
 
+  meant(now: State, had: State, sent: readonly RowChanges[], loose: boolean): Meant {
+    const { n, rows, back } = apart(now, had, sent);
+    const seen = loose ? { ...now, rows: this.#asTyped(now, had, !n) } : now;
+    if (loose) this.#since(now.out, had.out);
+    const until = this.#doubts.size
+      ? Math.min(...[...this.#doubts].map((at) => this.#fresh.get(at) ?? 0)) + CROSSED
+      : undefined;
+    if (!rows) return { seen, n, without: n ? had.rows : seen.rows, until };
+    // What's remembered is how the app has them.
+    const [odd, aside, bare, came] = [new Map(this.#odd), new Map(this.#aside), this.#bare, [...this.#came]];
+    try {
+      const read = { files: now.files, ...this.read(now.files, Object.fromEntries(rows), [had]) };
+      return { seen, n, without: withBack(loose ? this.#asTyped(read, had) : read.rows, had.rows, back), until };
+    } finally {
+      [this.#odd, this.#aside, this.#bare, this.#came] = [odd, aside, bare, came];
+    }
+  }
+  // The formulas that are other ones since a moment, by their row's path and their column. Whoever moves something then may
+  // not know of them, so one that's written as it was means what it did, until whoever knows of both says it right. Where
+  // that's not up to us (`theirs`) it's a guess: nothing is written there, and after a while it's what it says.
+  #fresh = new Map<string, number>();
+  #doubts = new Set<string>();
+  #guessed = new WeakSet<object>();
+  #asTyped(now: State, had: State, theirs?: boolean): Rows {
+    let out: Map<string, unknown> | undefined;
+    let follows: ReturnType<typeof followsIn> | undefined;
+    for (const [at, time] of this.#fresh) {
+      const [path, id] = at.split("\n");
+      const cellIn = (rows: Rows) => field(field(rows.get(path), "cells"), id);
+      const [is, was, says, said] = [cellIn(now.rows), cellIn(had.rows), cellIn(now.out), cellIn(had.out)];
+      const old = time <= Date.now() - CROSSED;
+      const isGuess =
+        !old &&
+        isFormula(is) &&
+        isFormula(was) &&
+        is.formula !== was.formula &&
+        field(says, "formula") === field(said, "formula");
+      if (isGuess) follows ??= followsIn(bookOf(had.rows), bookOf(now.rows, had.rows));
+      if (!isGuess || follows!(was.formula, is.formula, path)) {
+        if (theirs !== undefined) this.#doubts.delete(at);
+        if (old) this.#fresh.delete(at);
+        continue;
+      }
+      if (theirs) this.#doubts.add(at);
+      const row = (out ?? now.rows).get(path) as Row;
+      const cells = put({ ...(row.cells as Row) }, id, { ...is, formula: was.formula });
+      const guess = { ...row, cells };
+      this.#guessed.add(guess);
+      (out ??= new Map(now.rows)).set(path, guess);
+    }
+    return out ?? now.rows;
+  }
+  #since(now: Rows, had: Rows): void {
+    for (const [path, change] of Object.entries(changesIn(had, now))) {
+      const cells = field(now.get(path), "cells");
+      if (!change || path === SHAPE || !isObj(cells)) continue;
+      for (const [id, cell] of Object.entries(cells)) {
+        const was = field(field(had.get(path), "cells"), id);
+        if (isFormula(cell) && field(was, "formula") !== cell.formula) this.#fresh.set(`${path}\n${id}`, Date.now());
+      }
+    }
+  }
+
   /* ---------- written ---------- */
 
   // The first book that had everything where it is in this one: the same one as long as nothing moves.
   #places(book: Book): Book {
-    const alike = (a: readonly { id: string }[], b: readonly { id: string }[]) =>
-      a === b || (a.length === b.length && a.every(({ id }, i) => id === b[i].id));
-    const { tabs } = book.shape;
-    const known = this.#where.find(
-      (was) =>
-        was.shape.tabs === tabs ||
-        (alike(was.shape.tabs, tabs) &&
-          was.shape.tabs.every(({ name, columns }, i) => name === tabs[i].name && alike(columns, tabs[i].columns))),
-    );
-    const same = known && tabs.every(({ id }) => alike(rowsIn(known, id), rowsIn(book, id))) ? known : undefined;
-    if (same) return same;
+    const known = this.#where.find((was) => stays(was, book));
+    if (known) return known;
     this.#where.unshift(book);
     if (this.#where.length > 6) this.#where.pop();
     return book;
@@ -558,21 +622,45 @@ export class SheetForm implements Form {
       }
     return new JsonFile(text, has, (thing) => (isObj(thing) ? this.#names.get(thing) : undefined) ?? byId(thing));
   }
+  // The cells whose formula was typed here since the app was handed the last, by their row's path and their column.
+  #typed = new Set<string>();
+  took(change: RowChanges, said: RowChanges): void {
+    if (!this.#app) return;
+    for (const [path, one] of Object.entries(change)) {
+      const [cells, from] = [field(one && ("set" in one ? one.set : one.put), "cells"), said[path]];
+      const when = from && "set" in from ? from.when : undefined;
+      for (const column of isObj(cells) ? Object.keys(cells) : [])
+        if (!when || !Object.hasOwn(when, column)) this.#typed.add(`${path}\n${column}`);
+    }
+  }
   // Whole cells: an app that puts a value in a cell which somebody else has typed in would have one with a value of nothing.
   // The rows of a list in a file have no paths.
-  handed(patch: RowChanges, out: Rows): RowChanges {
+  handed(patch: RowChanges, now: State, had: Rows): RowChanges {
     if (!this.#app) return {};
+    const typed = this.#typed;
+    this.#typed = new Set();
+    const cellIn = (rows: Rows, path: string, id: string) => field(field(rows.get(path), "cells"), id);
     const whole = ([path, change]: [string, RowChange]): [string, RowChange] => {
       if (!change || !("set" in change) || !isObj(change.set.cells)) return [path, change];
-      const row = field(out.get(path), "cells");
       const cells: Row = {};
+      const when: Record<string, string> = {};
       for (const [id, cell] of Object.entries(change.set.cells)) {
-        const now = field(row, id);
-        put(cells, id, isObj(cell) && (isFormula(now) || isSpill(now)) ? { ...cell, ...now } : cell);
+        const is = cellIn(now.out, path, id);
+        const mine = typed.has(`${path}\n${id}`);
+        if (this.#doubts.has(`${path}\n${id}`) && !mine) continue;
+        put(cells, id, isObj(cell) && (isFormula(is) || isSpill(is)) ? { ...cell, ...is } : cell);
+        // Its cells are somewhere else, or come to something else: nobody typed it.
+        const was = cellIn(had, path, id);
+        if (isFormula(was) && isFormula(is) && !mine) put(when, id, was.formula);
       }
-      return [path, { ...change, set: { ...change.set, cells } }];
+      const { cells: _, ...rest } = change.set;
+      const set = Object.keys(cells).length ? { ...rest, cells } : rest;
+      return [path, Object.keys(when).length ? { ...change, set, when } : { ...change, set }];
     };
-    return Object.fromEntries(Object.entries(only(patch, (path) => !this.fileOf(path))).map(whole));
+    const all = Object.entries(only(patch, (path) => !this.fileOf(path))).map(whole);
+    return Object.fromEntries(
+      all.filter(([, change]) => !change || !("set" in change) || Object.keys(change.set).length),
+    );
   }
 }
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;

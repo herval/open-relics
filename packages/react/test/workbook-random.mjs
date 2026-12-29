@@ -32,7 +32,13 @@ export function open(files, { app, calculator } = {}) {
   const port = { close() {}, onmessage: null, postMessage: (m) => queue.push(structuredClone(m)) };
   const queue = [];
   const hear = () => {
-    for (let m = queue.shift(); m; m = queue.shift()) "patch" in m ? live.take(m.patch, m.has) : live.has(m.has);
+    for (let m = queue.shift(); m; m = queue.shift()) {
+      if (!("patch" in m)) live.has(m.has);
+      else {
+        port.onmessage({ data: { heard: true } });
+        live.take(m.patch, m.has);
+      }
+    }
   };
   const said = [];
   const live = new Store({

@@ -9,22 +9,31 @@ export function grouped<T>(all: Map<string, T[]>, name: string): T[] {
   return list;
 }
 
+/** Two of a list's things: how much of them is the same, from 0 to 1, and what each says, to find it by. */
+export interface Likeness {
+  like(i: number, j: number): number;
+  was(i: number): readonly string[];
+  now(j: number): readonly string[];
+}
+const LEAST = 0.3; // of one between the same two still
+const AWAY = 0.5; // and of one that went somewhere else
+const PAIRS = 40_000; // that are looked at one by one
+const COMMON = 8; // what more than these say doesn't tell them apart
+
 /**
  * Two lists of what things say, the one before and the one now. -> for each of those now, which one it was (-1: none), and
- * how many say the same still. `like`: how much of two is the same, from 0 to 1, for one that something changed in.
+ * how many say the same still. One that says nothing ("") is only told by where it is.
  */
 export function aligned(
   was: readonly string[],
   now: readonly string[],
-  like: (i: number, j: number) => number,
+  likeness: Likeness,
 ): { to: number[]; hits: number } {
   const to: number[] = new Array(now.length).fill(-1);
   const taken = new Set<number>();
-  let hits = 0;
   const pair = (i: number, j: number) => {
     to[j] = i;
     taken.add(i);
-    hits++;
   };
   const most = Math.min(was.length, now.length);
   let head = 0;
@@ -35,11 +44,11 @@ export function aligned(
     pair(was.length - tail, now.length - tail);
   }
   const ends = [was.length - tail, now.length - tail];
-  if (head === ends[0] || head === ends[1]) return { to, hits };
+  if (head === ends[0] || head === ends[1]) return { to, hits: taken.size };
   // Those that are there once, wherever they went.
   const once = (list: readonly string[], end: number) => {
     const at = new Map<string, number>();
-    for (let i = head; i < end; i++) at.set(list[i], at.has(list[i]) ? -1 : i);
+    for (let i = head; i < end; i++) if (list[i]) at.set(list[i], at.has(list[i]) ? -1 : i);
     return at;
   };
   const [before, after] = [once(was, ends[0]), once(now, ends[1])];
@@ -52,40 +61,78 @@ export function aligned(
   for (let j = head; j < ends[1]; j++) beside(j, 1);
   for (let j = ends[1] - 1; j >= head; j--) beside(j, -1);
   const left = new Map<string, number[]>();
-  for (let i = ends[0] - 1; i >= head; i--) if (!taken.has(i)) grouped(left, was[i]).push(i);
+  for (let i = ends[0] - 1; i >= head; i--) if (was[i] && !taken.has(i)) grouped(left, was[i]).push(i);
   for (let j = head; j < ends[1]; j++) {
     const i = to[j] < 0 ? left.get(now[j])?.pop() : undefined;
     if (i !== undefined) pair(i, j);
   }
-  const found = hits;
-  // One that something changed in is between the same two still.
-  for (let j = head; j < ends[1]; j++) {
-    if (to[j] >= 0) continue;
-    let end = j;
-    while (end < ends[1] && to[end] < 0) end++;
-    const from = j ? to[j - 1] + 1 : 0;
-    const until = end < now.length ? to[end] : was.length;
-    const free: number[] = [];
-    for (let i = from; i < was.length && (until > from ? i < until : !taken.has(i)); i++)
-      if (!taken.has(i)) free.push(i);
-    const big = free.length * (end - j) > 40_000;
-    for (let at = 0; j < end; j++) {
-      const rest = end - j;
-      let best = free.length - at === rest ? at : -1; // as many as there were
-      if (!big && best < 0) {
-        let most = 0.3;
-        for (let k = at; k < free.length; k++) {
-          const much = like(free[k], j);
-          if (much > most) [best, most] = [k, much];
-        }
-      }
-      if (best < 0) continue;
-      pair(free[best], j);
-      at = best + 1;
-    }
-    j--;
+  const hits = taken.size;
+  // Those that something changed in: the likest first, and of some that are as like, the one that's where it was.
+  const free: number[] = [];
+  for (let i = head; i < ends[0]; i++) if (!taken.has(i)) free.push(i);
+  for (const [i, j] of likest(to, [head, ends[1]], was, free, likeness)) if (to[j] < 0 && !taken.has(i)) pair(i, j);
+  // And those with nothing the same, where there are as many as there were between the same two: one that was blank, or
+  // that says one thing. A row that says other things altogether is another row.
+  const other = (i: number, j: number): boolean => {
+    const [had, has] = [likeness.was(i).length, likeness.now(j).length];
+    return had > 0 && has > 0 && had + has > 2;
+  };
+  for (const { from, to: until, first, last } of gaps(to, [head, ends[1]], was.length)) {
+    const between: number[] = [];
+    for (let i = first; i < was.length && (last > first ? i < last : !taken.has(i)); i++)
+      if (!taken.has(i)) between.push(i);
+    if (between.length !== until - from) continue;
+    between.forEach((i, n) => other(i, from + n) || pair(i, from + n));
   }
-  return { to, hits: found };
+  // A blank one whose neighbours went somewhere else is where it was, from the start or from the end.
+  for (let j = head; j < ends[1]; j++)
+    for (const i of [j, j + was.length - now.length])
+      if (to[j] < 0 && !now[j] && was[i] === "" && !taken.has(i)) pair(i, j);
+  return { to, hits };
+}
+// Each run of those that were nowhere before, with the two that it's between: `first` is after the one, and `last` is the
+// other.
+function* gaps(
+  to: readonly number[],
+  [head, end]: readonly number[],
+  length: number,
+): Generator<{ from: number; to: number; first: number; last: number }> {
+  for (let j = head; j < end; j++) {
+    if (to[j] >= 0) continue;
+    let until = j;
+    while (until < end && to[until] < 0) until++;
+    yield { from: j, to: until, first: j ? to[j - 1] + 1 : 0, last: until < to.length ? to[until] : length };
+    j = until;
+  }
+}
+function likest(
+  to: readonly number[],
+  within: readonly number[],
+  says: readonly string[],
+  free: readonly number[],
+  { like, was, now }: Likeness,
+): [i: number, j: number][] {
+  const open = [...gaps(to, within, says.length)];
+  const count = open.reduce((sum, one) => sum + one.to - one.from, 0);
+  let of = (_: number): Iterable<number> => free;
+  if (count * free.length > PAIRS) {
+    const saying = new Map<string, number[]>();
+    for (const i of free) for (const says of was(i)) grouped(saying, says).push(i);
+    of = (j) =>
+      new Set(now(j).flatMap((says) => ((saying.get(says)?.length ?? 9e9) > COMMON ? [] : saying.get(says)!)));
+  }
+  const all: { i: number; j: number; much: number; far: number }[] = [];
+  for (const { from, to: until, first, last } of open)
+    for (let j = from; j < until; j++)
+      for (const i of of(j)) {
+        const between = i >= first && i < last;
+        const much = like(i, j);
+        if (between ? much <= LEAST : much < AWAY || !says[i]) continue;
+        const far = Math.min(Math.abs(i - first - (j - from)), Math.abs(last - i - (until - j)));
+        all.push({ i, j, much: between ? much + 0.1 : much, far });
+      }
+  all.sort((a, b) => b.much - a.much || a.far - b.far || a.j - b.j || a.i - b.i);
+  return all.map(({ i, j }) => [i, j]);
 }
 
 // Which of these go up as they are: as many as there can be.
