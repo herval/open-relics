@@ -136,6 +136,7 @@ try {
     }
   }
   await hostTest(browser);
+  await drawTest(browser);
   await chartTest(browser);
 } finally {
   await browser.close();
@@ -242,6 +243,93 @@ async function hostTest(browser) {
   assert.deepEqual(unexpected, []);
   await page.close();
   console.log("Host callbacks, scope isolation and static preview passed");
+}
+
+async function drawTest(browser) {
+  const bundle = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      loader: "jsx",
+      contents: `
+        import { createRoot } from "react-dom/client";
+        import { RelicView } from "@open-relics/react";
+        import "@open-relics/react/styles.css";
+        const root = createRoot(document.querySelector("main"));
+        window.draw = (files) => root.render(<RelicView files={files} />);
+      `,
+    },
+    bundle: true,
+    write: false,
+    outdir: "out",
+    jsx: "automatic",
+  });
+  const page = await browser.newPage({ offline: true });
+  const unexpected = [];
+  page.on("pageerror", (e) => unexpected.push(e.message));
+  page.on("request", (r) => /^data:/.test(r.url()) || unexpected.push(r.url()));
+  page.setDefaultTimeout(4000);
+  await page.setContent("<main></main>");
+  for (const { path, text: content } of bundle.outputFiles) {
+    if (path.endsWith(".css")) await page.addStyleTag({ content });
+    else await page.addScriptTag({ content });
+  }
+  const draw = (files) => page.evaluate((files) => window.draw(files), files);
+  const style = (text, name) => page.getByText(text).evaluate((el, name) => getComputedStyle(el)[name], name);
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10'><rect width='20' height='10' fill='#f00'/></svg>";
+
+  // What deck.css says reaches the slide: a color named on :root, a rule for a child, a picture behind the words.
+  // A style on the element itself still wins.
+  await draw({
+    "deck.json": '{"order":["a"]}',
+    "deck.css": `:root { --ink: #f00; color: #00f } body { font-style: italic }
+      .stop { position: absolute; top: 400px; width: 400px; height: 200px }
+      .stop > p { color: var(--ink) }
+      .photo { background-image: url(media/dot.png) }
+      .way { border: 9px solid #0f0 }`,
+    "media/dot.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "slides/a.html": `<section id="a">
+      <x-shape class="stop" style="left: 100px"><p>Quay</p></x-shape>
+      <x-shape class="stop" style="left: 1420px"><p style="color: #0f0">Island</p></x-shape>
+      <x-connector class="way" x1="500" y1="500" x2="900" y2="500"></x-connector>
+      <x-connector class="way" x1="50%" y1="50%" x2="1420px" y2="50%"></x-connector>
+      <p>Words</p><p class="photo">Photo</p></section>`,
+  });
+  assert.equal(await style("Quay", "color"), "rgb(255, 0, 0)");
+  assert.equal(await style("Island", "color"), "rgb(0, 255, 0)");
+  assert.equal(await style("Words", "color"), "rgb(0, 0, 255)");
+  assert.equal(await style("Words", "fontStyle"), "italic");
+  assert.match(await style("Photo", "backgroundImage"), /^url\("data:image\/png;base64,/);
+
+  // Each line is where its numbers say, in px or %, and its border doesn't frame the slide.
+  const lines = await page.locator("section[id=a]").evaluate((section) => {
+    const slide = section.getBoundingClientRect(), scale = 1920 / slide.width;
+    return [...section.querySelectorAll("line")].map((line) => {
+      const { left, top, width } = line.getBoundingClientRect();
+      const at = [left - slide.left, top - slide.top, width].map((n) => Math.round((n * scale) / 5) * 5);
+      return [...at, getComputedStyle(line.ownerSVGElement).borderTopWidth];
+    });
+  });
+  assert.deepEqual(lines, [
+    [500, 500, 400, "0px"],
+    [960, 540, 460, "0px"],
+  ]);
+
+  // An SVG inside the file draws, as base64 and as text with quotes and # in it.
+  const picture = { type: "image", y: 0, w: 200, h: 100 };
+  await draw({
+    "board.json": '{"v":1}',
+    "rows.json": JSON.stringify({
+      "elements/a": { ...picture, x: 0, src: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64") },
+      "elements/b": { ...picture, x: 300, src: "data:image/svg+xml," + svg },
+    }),
+  });
+  await page.waitForFunction(() => {
+    const drawn = [...document.querySelectorAll(".or-board img")];
+    return drawn.length === 2 && drawn.every((img) => img.complete && img.naturalWidth);
+  });
+  assert.deepEqual(unexpected, []);
+  await page.close();
+  console.log("Deck styles, slide connectors and embedded SVG passed");
 }
 
 async function chartTest(browser) {
