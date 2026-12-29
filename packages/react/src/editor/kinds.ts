@@ -1,10 +1,12 @@
 // The types that have an editor: what each has of its package, and the page that goes in its frame.
 
 import { readBoard } from "../board-model.js";
+import { readSheet } from "../sheet.js";
 import { readDeck } from "../slides.js";
 import type { Kind } from "./session.js";
+import { isPath, SheetForm } from "./workbook/codec.js";
 
-export type EditorName = "whiteboard" | "slides";
+export type EditorName = "whiteboard" | "slides" | "sheet";
 export interface Editor extends Kind {
   name: EditorName;
   page(): Promise<{ default: string }>;
@@ -29,5 +31,14 @@ export const editors: readonly Editor[] = [
     },
     row: () => false,
     page: () => import("./slides.js"),
+  },
+  {
+    name: "sheet",
+    marker: "sheet.json",
+    read: readSheet,
+    file: (path) => (path === "sheet.json" ? "json" : undefined),
+    row: isPath,
+    form: (files, app) => new SheetForm(files, app),
+    page: () => import("./sheet.js"),
   },
 ];

@@ -42,6 +42,7 @@ export function merged(was: Row, set: Row): Row {
 export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === (b as unknown[]).length && a.every((x, i) => same(x, (b as unknown[])[i]));
   const keys = Object.keys(a);
   return (
     keys.length === Object.keys(b).length &&
@@ -78,10 +79,13 @@ export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
 }
 export function changesIn(was: Rows, now: Rows): RowChanges {
   const out: Record<string, RowChange> = {};
+  if (was === now) return out;
   for (const path of was.keys()) if (!now.has(path)) out[path] = null;
   for (const [path, row] of now) if (!same(was.get(path), row)) out[path] = changed(was.get(path), row);
   return out;
 }
+export const only = (patch: RowChanges, which: (path: string) => boolean): RowChanges =>
+  Object.fromEntries(Object.entries(patch).filter(([path]) => which(path)));
 /**
  * A row that you keep, with its change in `RelicChange.rows`: undefined when it's gone. One that's gone stays gone, whoever
  * changed something in it.

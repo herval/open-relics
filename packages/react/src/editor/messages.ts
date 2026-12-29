@@ -17,7 +17,8 @@ export type FromPage =
   | { files: readonly string[] }
   | { answer: number; value?: unknown; error?: string };
 export type FromFrame =
-  | { n: number; patch: RowChanges }
+  // `first`: what's changed before the patch is, where it takes something out that would stay otherwise.
+  | { n: number; patch: RowChanges; first?: RowChanges }
   // `picture`: one to put in the package, -> its src. `file`: one of the package's by what names it, -> a data: URL or its
   // bytes, or null. `open`: a link. `full`: it's shown over the whole page, or not any more.
   | { ask: number; op: "picture" | "file"; value: unknown }

@@ -1,0 +1,101 @@
+// How a package's files are rows by path while it's edited, and those rows files again. A whiteboard's and a deck's are there
+// as they stand. A sheet's aren't (workbook/codec.ts).
+
+import type { Files, Rows as AppRows } from "../registry.js";
+import type { JsonFile } from "./json.js";
+import { isObj, only } from "./rows.js";
+import type { Row, RowChanges, Rows } from "./rows.js";
+import type { Kind } from "./session.js";
+
+export const ROWS = "rows.json";
+
+/** The package at one time: its files, its rows as they're edited, and those same rows as the format has them. */
+export interface State {
+  readonly files: Files;
+  readonly rows: Rows;
+  readonly out: Rows;
+}
+/** Where rows are written: a file is there as it is, to change some of it. One that there isn't is made. */
+export interface Writer {
+  json(path: string): JsonFile;
+  /** undefined: there's none any more. */
+  text(path: string, text: string | undefined): void;
+}
+export interface Form {
+  /** Whether these are kept as the ones that it was made for: rows in a file, or by the app itself. */
+  fits(files: Files, app: AppRows | undefined): boolean;
+  /** Throws an Unreadable. `known`: what the app may have made these of, the likeliest first. */
+  read(files: Files, app: AppRows | undefined, known: readonly State[]): Pick<State, "rows" | "out">;
+  out(rows: Rows): Rows;
+  /** The file that a row is in, or undefined for one that the app keeps. */
+  fileOf(path: string): string | undefined;
+  /** A file that has rows. */
+  holds(file: string): boolean;
+  /** One that the editor may change. */
+  takes(path: string): boolean;
+  /** `was`: the rows that the files have. `paths`: those that are other ones now. */
+  write(rows: Rows, was: Rows, paths: readonly string[], to: Writer): void;
+  /** A JSON file as it's written, where its lists have things that go by something else than their id. */
+  open?(path: string, text: string, rows: Rows): JsonFile;
+  /** What's left to put right where two changed something at once. `had`: each one's, before. */
+  mend?(rows: Rows, had: readonly Rows[]): Rows;
+  /** A row with lists in it, which the app has as the last to change it wrote them. */
+  lump?(path: string): boolean;
+  /** Of a change to `out`, the rows as the app gets them by path. */
+  handed(patch: RowChanges, out: Rows): RowChanges;
+}
+
+export class Unreadable extends Error {}
+export function objectIn(files: Files, path: string): Row {
+  try {
+    const value: unknown = JSON.parse(files[path]);
+    if (isObj(value)) return value;
+  } catch {}
+  throw new Unreadable(path);
+}
+
+export class Plain implements Form {
+  #kind: Kind;
+  #app: boolean;
+  constructor(kind: Kind, app: AppRows | undefined) {
+    this.#kind = kind;
+    this.#app = !!app;
+  }
+  fits(_files: Files, app: AppRows | undefined): boolean {
+    return !!app === this.#app;
+  }
+  read(files: Files, app: AppRows | undefined): { rows: Rows; out: Rows } {
+    const rows = new Map<string, unknown>();
+    for (const path of Object.keys(files)) {
+      const as = this.#kind.file(path);
+      if (as) rows.set(path, as === "json" ? objectIn(files, path) : files[path]);
+    }
+    const all = app ?? (Object.hasOwn(files, ROWS) ? objectIn(files, ROWS) : {});
+    for (const [path, row] of Object.entries(all)) if (this.#kind.row(path)) rows.set(path, row);
+    return { rows, out: rows };
+  }
+  out(rows: Rows): Rows {
+    return rows;
+  }
+  fileOf(path: string): string | undefined {
+    return this.#kind.file(path) ? path : this.#app ? undefined : ROWS;
+  }
+  holds(file: string): boolean {
+    return this.fileOf(file) === file;
+  }
+  takes(path: string): boolean {
+    const as = this.#kind.file(path);
+    return as ? as !== "shown" : this.#kind.row(path);
+  }
+  handed(patch: RowChanges): RowChanges {
+    return only(patch, (path) => !this.#kind.file(path));
+  }
+  write(rows: Rows, _was: Rows, paths: readonly string[], to: Writer): void {
+    for (const path of paths) {
+      const [row, as] = [rows.get(path), this.#kind.file(path)];
+      if (as === "json") to.json(path).all(isObj(row) ? row : {});
+      else if (as) to.text(path, typeof row === "string" ? row : undefined);
+      else if (!this.#app) to.json(ROWS).set(path, row);
+    }
+  }
+}
