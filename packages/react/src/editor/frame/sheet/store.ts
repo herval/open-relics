@@ -100,8 +100,7 @@ export class Store extends Live<OfSheet> {
       worked: (w, last) => this.#answer(w, last),
       failed: () => {
         this.#settled();
-        of.say("What calculates formulas couldn't be loaded, so they keep the values they have.");
-        of.changed();
+        of.changed(); // to say so, for as long as it's so: `stuck`
       },
     });
   }

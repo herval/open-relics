@@ -104,6 +104,7 @@ const grid: Grid = new Grid(host, {
     over.style.height = `${host.clientHeight}px`;
     typing.place();
     corners();
+    if (charts.unsized && host.clientWidth) drawCharts();
   },
   picks: (h, first) => typing.picks(h, first),
   drop: (what, a, to) => change.drop(what, a, to),
@@ -241,7 +242,11 @@ function drawTabs(): void {
     b.setAttribute("aria-selected", String(on));
     b.dataset.tab = t.id;
     b.onpointerdown = (e) => typing.on && !on && typing.away() && e.preventDefault();
-    b.onclick = () => (on ? menus.tab(placeOf(b), t.id) : open(t.id));
+    b.onclick = () => {
+      if (on) return menus.tab(placeOf(b), t.id);
+      open(t.id);
+      if (!typing.on) host.focus({ preventScroll: true });
+    };
     b.ondblclick = () => rename(t.id);
     b.oncontextmenu = (e) => {
       e.preventDefault();

@@ -185,9 +185,12 @@ export class Typing {
     const [left, top] = [Number.parseFloat(b.style.left) || 0, Number.parseFloat(b.style.top) || 0];
     b.style.maxWidth = `${Math.max(120, host.clientWidth - left - 4)}px`;
     b.style.maxHeight = `${Math.max(60, host.clientHeight - top - 4)}px`;
+    // As wide as its lines, up to the grid's edge, where they go on in the next.
+    b.style.whiteSpace = "pre";
     b.style.width = "0";
     b.style.height = "0";
     b.style.width = `${b.scrollWidth + 4}px`;
+    b.style.whiteSpace = "";
     b.style.height = `${b.scrollHeight + 2}px`;
   }
 

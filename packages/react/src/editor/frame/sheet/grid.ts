@@ -441,8 +441,10 @@ export class Grid {
   #mark(c: HTMLElement, line: number, x: number): void {
     const { at, area, many } = this.#picked;
     const on = at.line === line && at.x === x;
-    c.classList.toggle("is-at", on);
-    c.classList.toggle("is-sel", many && within(this.#whole({ line, x }), area));
+    // Of a column that's selected, a title over several isn't.
+    const has = within(this.#whole({ line, x }), area);
+    c.classList.toggle("is-at", on && has);
+    c.classList.toggle("is-sel", many && has);
     if (on) {
       c.id = "at";
       c.setAttribute("aria-selected", "true");
@@ -481,12 +483,12 @@ export class Grid {
     const to = this.#next(this.#from, down, right);
     this.go(to.line, to.x);
   }
+  // Where there's none, the same place, which may be any of a merged cell's.
   #next(p: Place, down: number, right: number): Place {
     const a = this.#whole(p);
-    return {
-      line: down > 0 ? a.bottom + 1 : down < 0 ? a.top - 1 : p.line,
-      x: right > 0 ? a.right + 1 : right < 0 ? a.left - 1 : p.x,
-    };
+    const line = down > 0 ? a.bottom + 1 : down < 0 ? a.top - 1 : p.line;
+    const x = right > 0 ? a.right + 1 : right < 0 ? a.left - 1 : p.x;
+    return this.view.lines[line] && this.view.columns[x] ? { line, x } : p;
   }
   #moved(show: Place | null): void {
     this.#selected = null;
@@ -626,7 +628,6 @@ export class Grid {
       if (size) {
         const x = Number(size.parentElement!.dataset.x);
         this.#drag = { ...start, way: "size", from: { line: 0, x, what: "letter" }, width: this.width(x) };
-        host.setPointerCapture(e.pointerId);
         return e.preventDefault();
       }
       if (target.closest("a,button,input,textarea")) return;
@@ -646,7 +647,11 @@ export class Grid {
     addEventListener("pointermove", (e) => {
       const d = this.#drag;
       if (!d) return;
-      if (d.way === "size") return this.#draws.resize(d.from.x, wide(d, e), false);
+      if (d.way === "size") {
+        // Not as it's pressed: twice there is something else.
+        if (!host.hasPointerCapture(e.pointerId)) host.setPointerCapture(e.pointerId);
+        return this.#draws.resize(d.from.x, wide(d, e), false);
+      }
       if (!(e.buttons & 1)) return void this.stop();
       if (d.way === "move") {
         if (d.gap == null && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;

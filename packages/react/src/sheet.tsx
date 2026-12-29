@@ -4,6 +4,7 @@ import { color, jsonObject, number, text, useRows } from "./files.js";
 import { Markdown, unmarked } from "./markdown.js";
 import { defineReader, type Files, type Host, type Rows } from "./registry.js";
 import {
+  cellNumber,
   cellSource,
   cellText,
   letters,
@@ -184,7 +185,7 @@ function Cells({
             <Tag
               key={column.id}
               data-selected={selected}
-              data-number={typeof unwrap(value) === "number"}
+              data-number={cellNumber(value) !== null}
               data-look={!!look?.background || undefined}
               data-last={last(r + down - 1, i + across - 1)}
               colSpan={across > 1 ? across : undefined}

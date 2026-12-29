@@ -44,6 +44,8 @@ export function saidBook(book: Book): SaidBook {
 export const chartsIn = (book: Book, tab: Tab): SheetChart[] => chartsOf(readerTab(book, tab));
 
 export class Charts {
+  /** Drawn while the frame had no size, as one that isn't in view yet has none: they have to be drawn again. */
+  unsized = false;
   #layer: HTMLElement;
   #drawn = new Map<string, Drawn>();
   constructor(layer: HTMLElement) {
@@ -75,6 +77,7 @@ export class Charts {
     }
     for (const { box } of this.#drawn.values()) box.remove();
     this.#drawn = now;
+    this.unsized = [...now.values()].some(({ said }) => !said);
   }
 }
 // As sheet-charts.tsx and chart.tsx have it for the reader, without what a pointer finds there.
@@ -133,5 +136,5 @@ function drawn(
     svg.append(Drawing({ model: m, data: drawing.data }) as unknown as Node);
     area.append(svg);
   }
-  return { box, said };
+  return { box, said: box.offsetWidth ? said : "" };
 }
