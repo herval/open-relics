@@ -66,7 +66,8 @@ export function aligned(
     const from = j ? to[j - 1] + 1 : 0;
     const until = end < now.length ? to[end] : was.length;
     const free: number[] = [];
-    for (let i = from; i < was.length && (until > from ? i < until : !taken.has(i)); i++) if (!taken.has(i)) free.push(i);
+    for (let i = from; i < was.length && (until > from ? i < until : !taken.has(i)); i++)
+      if (!taken.has(i)) free.push(i);
     const big = free.length * (end - j) > 40_000;
     for (let at = 0; j < end; j++) {
       const rest = end - j;

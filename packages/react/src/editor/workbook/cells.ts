@@ -80,14 +80,14 @@ export function optionsOf(c: Partial<Column> | null | undefined): readonly Optio
 }
 export const colorOf = (v: unknown): string | undefined =>
   typeof v === "string" && ((HUES as readonly string[]).includes(v) || /^#[0-9a-f]{6}$/i.test(v)) ? v : undefined;
-const held = (v: unknown, most: number): number =>
-  typeof v === "number" && v > 0 ? Math.min(most, Math.floor(v)) : 0;
+const held = (v: unknown, most: number): number => (typeof v === "number" && v > 0 ? Math.min(most, Math.floor(v)) : 0);
 /** How many rows and columns a tab holds in place. */
 export const frozenOf = (t: Tab): { rows: number; columns: number } =>
   isObj(t.frozen) ? { rows: held(t.frozen.rows, 50), columns: held(t.frozen.columns, 20) } : { rows: 0, columns: 0 };
 export const localeOf = (shape: Shape): string => {
   try {
-    if (typeof shape.locale === "string") return Intl.getCanonicalLocales(shape.locale.replaceAll("_", "-"))[0] ?? "en-US";
+    if (typeof shape.locale === "string")
+      return Intl.getCanonicalLocales(shape.locale.replaceAll("_", "-"))[0] ?? "en-US";
   } catch {}
   return "en-US";
 };
@@ -236,6 +236,25 @@ export const meet = (a: Area, b: Area): boolean =>
   a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom;
 export const within = (inner: Area, outer: Area): boolean =>
   inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
+/** Which of some areas a place is in, where no two of them overlap. */
+export class Areas<T extends { readonly area: Area }> {
+  readonly all: readonly T[];
+  #near = new Map<number, T[]>(); // by row, 64 at a time
+  constructor(all: readonly T[]) {
+    this.all = all;
+    for (const one of all)
+      for (let n = one.area.top >> 6; n <= one.area.bottom >> 6; n++) {
+        const some = this.#near.get(n);
+        if (some) some.push(one);
+        else this.#near.set(n, [one]);
+      }
+  }
+  at(row: number, column: number): T | undefined {
+    return this.#near
+      .get(row >> 6)
+      ?.find(({ area: a }) => row >= a.top && row <= a.bottom && column >= a.left && column <= a.right);
+  }
+}
 
 /* ---------- order ---------- */
 

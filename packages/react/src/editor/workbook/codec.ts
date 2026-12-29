@@ -281,7 +281,15 @@ export class SheetForm implements Form {
     if (said !== (typeof raw === "string" ? raw : JSON.stringify(raw))) this.#odd.set(at, { kept: ids, said, raw });
     else if (this.#odd.size) this.#odd.delete(at);
   }
-  #row(raw: Row, at: string, tab: string, path: string, places: Places, had: readonly Had[], made: [Row, Row, boolean][]): Row {
+  #row(
+    raw: Row,
+    at: string,
+    tab: string,
+    path: string,
+    places: Places,
+    had: readonly Had[],
+    made: [Row, Row, boolean][],
+  ): Row {
     // The app's own rows come one by one. A formula that's written as it was still means what it did: the row that was put in
     // above its cells comes first, and what that makes of the formula after it.
     const before = this.#app ? had.map(({ rows, out }) => [out.get(path), rows.get(path)] as const) : [];

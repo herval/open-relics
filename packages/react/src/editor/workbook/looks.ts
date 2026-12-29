@@ -58,8 +58,7 @@ export function mergedOf(book: Book, tab: Tab): readonly Merged[] {
 export type For = "format" | "labels" | "values" | "place";
 /** What there is in the place of a range now, or null when it's gone. */
 export type Says = (range: string, what: For) => string | null;
-const said = (v: unknown, what: For, say: Says): unknown =>
-  typeof v === "string" ? (say(v, what) ?? undefined) : v;
+const said = (v: unknown, what: For, say: Says): unknown => (typeof v === "string" ? (say(v, what) ?? undefined) : v);
 
 /** With each of its ranges as `say` has it: the same chart when they all stay, null when it has nothing to show. */
 export function chartWith(chart: Row, say: Says): Row | null {
@@ -69,13 +68,20 @@ export function chartWith(chart: Row, say: Says): Row | null {
     const now = series.flatMap((one: unknown) => {
       if (!isObj(one)) return [one];
       const values = said(one.values, "values", say);
-      return values === undefined && one.values !== undefined ? [] : values === one.values ? [one] : [{ ...one, values }];
+      return values === undefined && one.values !== undefined
+        ? []
+        : values === one.values
+          ? [one]
+          : [{ ...one, values }];
     });
     if (!now.length && series.length) return null;
     if (now.length !== series.length || now.some((one, i) => one !== (series as unknown[])[i])) series = now;
   }
   // Where nothing says what's along the bottom of a scatter, it has nothing to draw.
-  if ((x === undefined && chart.x !== undefined && chart.kind === "scatter") || (at === undefined && chart.at !== undefined))
+  if (
+    (x === undefined && chart.x !== undefined && chart.kind === "scatter") ||
+    (at === undefined && chart.at !== undefined)
+  )
     return null;
   return x === chart.x && at === chart.at && series === chart.series ? chart : withFields(chart, { x, series, at });
 }
@@ -104,7 +110,8 @@ export function tabWith(tab: Tab, say: Says): Tab {
 /** The columns that a conditional format looks at. */
 export function columnsTested(rule: Row): string[] {
   const tests = [rule.when].flat().filter(isObj);
-  return tests.flatMap((test) => [test.column, ...Object.values(test).map((v) => (isObj(v) ? v.column : undefined))])
+  return tests
+    .flatMap((test) => [test.column, ...Object.values(test).map((v) => (isObj(v) ? v.column : undefined))])
     .filter((id): id is string => typeof id === "string");
 }
 
@@ -128,9 +135,19 @@ export const bare = (one: Row): Row => withFields(one, { [PLACE]: undefined });
 export function tabSaid(tab: Tab, say: Says): Row {
   const out: Row = {};
   for (const [key, value] of Object.entries(tabWith(tab, say))) {
-    if (key === "columns") put(out, key, tab.columns.map((c) => bare(c as unknown as Row)));
+    if (key === "columns")
+      put(
+        out,
+        key,
+        tab.columns.map((c) => bare(c as unknown as Row)),
+      );
     else if (!isKeyed(value)) put(out, key, value);
-    else if (Object.keys(value).length) put(out, key, inTurn(value).map(([, one]) => bare(one)));
+    else if (Object.keys(value).length)
+      put(
+        out,
+        key,
+        inTurn(value).map(([, one]) => bare(one)),
+      );
   }
   return bare(out);
 }

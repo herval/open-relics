@@ -27,7 +27,9 @@ const patterns = dirname(dirname(fileURLToPath(import.meta.resolve("re2js"))));
       {
         name: "engine",
         setup: (on) =>
-          on.onResolve({ filter: /formualizer_wasm\.js$/ }, () => ({ path: join(engine, "pkg/formualizer_wasm_bg.js") })),
+          on.onResolve({ filter: /formualizer_wasm\.js$/ }, () => ({
+            path: join(engine, "pkg/formualizer_wasm_bg.js"),
+          })),
       },
     ],
   });
@@ -46,8 +48,23 @@ const patterns = dirname(dirname(fileURLToPath(import.meta.resolve("re2js"))));
   writeFileSync(join(here, "dist/editor/engine.LICENSE"), licenses.join(`\n${"-".repeat(80)}\n\n`));
 }
 
-const pages = { whiteboard: "board", slides: "deck" };
-for (const [name, folder] of Object.entries(pages)) {
+// What a reader and an editor both draw is JSX, and a frame has no React: there it makes the drawing itself.
+const drawing = {
+  name: "drawing",
+  setup: (on) =>
+    on.onResolve({ filter: /^react(-dom)?(\/|$)/ }, ({ path, importer }) =>
+      path === "react/jsx-runtime"
+        ? { path: join(here, "dist/editor/frame/jsx.js") }
+        : { errors: [{ text: `${importer} has ${path}, and an editor's frame has no React.` }] },
+    ),
+};
+const pages = [
+  { name: "whiteboard", folder: "board", title: "Whiteboard" },
+  { name: "slides", folder: "deck", title: "Slides" },
+  // Its calculator is a worker, of a script that the app gives it, and WebAssembly.
+  { name: "sheet", folder: "sheet", title: "Sheet", runs: "'wasm-unsafe-eval'", workers: "worker-src blob:" },
+];
+for (const { name, folder, title, runs, workers } of pages) {
   const { outputFiles } = await build({
     absWorkingDir: here,
     entryPoints: [`dist/editor/frame/${folder}/main.js`, `src/editor/frame/${folder}/${folder}.css`],
@@ -60,6 +77,7 @@ for (const [name, folder] of Object.entries(pages)) {
     charset: "utf8",
     target: ["chrome120", "firefox121", "safari17"],
     legalComments: "none",
+    plugins: [drawing],
   });
   const text = (ending) => outputFiles.find((file) => file.path.endsWith(ending)).text.trim();
   // In a page, <!-- in a string or a pattern would be read as HTML's.
@@ -68,7 +86,8 @@ for (const [name, folder] of Object.entries(pages)) {
   // Only this script runs, so nothing that's in a package can, and nothing is loaded from anywhere.
   const policy = [
     "default-src 'none'",
-    `script-src 'sha256-${createHash("sha256").update(script).digest("base64")}'`,
+    `script-src 'sha256-${createHash("sha256").update(script).digest("base64")}'${runs ? ` ${runs}` : ""}`,
+    ...(workers ? [workers] : []),
     "style-src 'unsafe-inline'",
     "img-src data: blob:",
     "font-src data: blob:",
@@ -80,7 +99,7 @@ for (const [name, folder] of Object.entries(pages)) {
     '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${policy}">` +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    `<title>${name === "slides" ? "Slides" : "Whiteboard"}</title><style>${style}</style></head>` +
+    `<title>${title}</title><style>${style}</style></head>` +
     `<body><script>${script}</script></body></html>\n`;
   writeFileSync(
     join(here, `dist/editor/${name}.js`),

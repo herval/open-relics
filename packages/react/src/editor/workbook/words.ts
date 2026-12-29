@@ -108,7 +108,8 @@ export function numberFrom(s: string, locale: string): { n: number; format?: str
   if (after) t = t.slice(0, after.index);
   const between = group === "\u202f" || group === "\u00a0" ? " " : group;
   const grouped = t.includes(between);
-  if (grouped && !new RegExp(`^\\d{1,3}(\\${between}\\d{2,3})*\\${between}\\d{3}(\\${point}\\d*)?$`).test(t)) return null;
+  if (grouped && !new RegExp(`^\\d{1,3}(\\${between}\\d{2,3})*\\${between}\\d{3}(\\${point}\\d*)?$`).test(t))
+    return null;
   t = t.split(between).join("");
   if (point !== ".") {
     if (t.includes(".")) return null;
@@ -131,7 +132,12 @@ export function numberFrom(s: string, locale: string): { n: number; format?: str
  * What somebody typed, as a cell holds it in a column: =… is a formula, 'x the words x, and the rest what it reads as.
  * Nothing clears one. `format`: the look that a number was typed with.
  */
-export function typed(text: string, col: Look, locale: string, now = new Date()): { cell: Cell | null; format?: string } {
+export function typed(
+  text: string,
+  col: Look,
+  locale: string,
+  now = new Date(),
+): { cell: Cell | null; format?: string } {
   if (text.startsWith("'")) return { cell: text.slice(1) || null };
   const t = text.trim();
   if (!t) return { cell: null };
@@ -161,7 +167,10 @@ export function optionNamed(col: Look, text: string): string | null {
   };
   const one = find(text);
   if (one || col?.several !== true) return one;
-  const all = text.split(",").filter((x) => x.trim()).map(find);
+  const all = text
+    .split(",")
+    .filter((x) => x.trim())
+    .map(find);
   return all.length && all.every((x) => x) ? [...new Set(all)].join(", ") : null;
 }
 /** A cell as somebody types it, which typed() makes the same one of. A formula has its addresses already. */
@@ -171,7 +180,8 @@ export function asTyped(c: Cell | null | undefined, col: Look, locale: string): 
   const v = valueOf(c);
   const hundredth = (n: number) => `${plainNumber(Number((n * 100).toPrecision(15)), locale)}%`;
   const looks = formatOf(col);
-  if (typeof v === "number") return /%/.test(looks ?? "") && !isDateFormat(looks) ? hundredth(v) : plainNumber(v, locale);
+  if (typeof v === "number")
+    return /%/.test(looks ?? "") && !isDateFormat(looks) ? hundredth(v) : plainNumber(v, locale);
   if (v && typeof v === "object" && !Array.isArray(v)) {
     if ("number" in v) return /%$/.test(v.shown) ? hundredth(v.number) : plainNumber(v.number, locale);
     if ("markdown" in v) return v.markdown;

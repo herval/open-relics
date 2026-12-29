@@ -110,7 +110,8 @@ function piecesOf(formula: string): Piece[] {
   return out;
 }
 const PLAIN = /^[\p{L}_][\p{L}\p{N}_]*$/u;
-const quoted = (name: string): string =>
+/** A tab's name as a formula has it. */
+export const quoted = (name: string): string =>
   PLAIN.test(name) && !/^[A-Za-z]{1,3}\d+$/.test(name) && !/^(true|false|r|c|r\d*c\d*)$/i.test(name)
     ? name
     : `'${name.replace(/'/g, "''")}'`;
@@ -147,10 +148,10 @@ export function kept(formula: string, own: string, book: Places): string {
   if (!formula.startsWith("=")) return formula;
   return piecesOf(formula)
     .map(({ piece: p, at, to }) => {
-      if (typeof p === "string") return p.replace(/«/g, "««");
+      if (typeof p === "string") return p.replaceAll("«", "««");
       const tab = p.tab == null ? tabOf(book, own) : tabCalled(book, p.tab);
       // A tab there isn't: as it's written, which comes to #REF!.
-      if (!tab) return formula.slice(at, to).replace(/«/g, "««");
+      if (!tab) return formula.slice(at, to).replaceAll("«", "««");
       const rows = rowsOf(book, tab.id);
       const name = (list: readonly Named[], i: number) => (list[i] ? said(list[i].id) : `#${i + 1}`);
       const corner = (x: End) =>
@@ -159,9 +160,15 @@ export function kept(formula: string, own: string, book: Places): string {
       // Its corners the right way round, so what's between them is.
       let { a, b } = p;
       if (b && a.row != null && b.row != null && a.row > b.row)
-        [a, b] = [{ ...a, row: b.row, rowHeld: b.rowHeld }, { ...b, row: a.row, rowHeld: a.rowHeld }];
+        [a, b] = [
+          { ...a, row: b.row, rowHeld: b.rowHeld },
+          { ...b, row: a.row, rowHeld: a.rowHeld },
+        ];
       if (b && a.col != null && b.col != null && a.col > b.col)
-        [a, b] = [{ ...a, col: b.col, colHeld: b.colHeld }, { ...b, col: a.col, colHeld: a.colHeld }];
+        [a, b] = [
+          { ...a, col: b.col, colHeld: b.colHeld },
+          { ...b, col: a.col, colHeld: a.colHeld },
+        ];
       return `«${p.tab == null ? "" : `${said(tab.id)}!`}${corner(a)}${b ? `:${corner(b)}` : ""}»`;
     })
     .join("");
@@ -179,14 +186,15 @@ interface Kept {
   a: Corner;
   b: Corner | null;
 }
-const IDS =
-  /««|«(?:([\w~-]+)!)?(\$?)([\w#~-]*)(?:\.(\$?)([\w#~-]+))?(?::(\$?)([\w#~-]*)(?:\.(\$?)([\w#~-]+))?)?»/g;
+// Made of strings, as what they find is: a page that says no charset reads « as other letters, in a pattern as in a string,
+// but a bundler may have escaped it in the strings alone.
+const CORNER = String.raw`(\$?)([\w#~-]*)(?:\.(\$?)([\w#~-]+))?`;
+const IDS = new RegExp(`««|«(?:([\\w~-]+)!)?${CORNER}(?::${CORNER})?»`, "g");
+const ONE = new RegExp("^«[^«»]*»$");
 const keptIn = (m: ArrayLike<string | undefined>): Kept => ({
   tab: m[1] == null ? null : meant(m[1]),
   a: { col: meant(m[3] ?? ""), colHeld: !!m[2], row: meant(m[5] ?? ""), rowHeld: !!m[4] },
-  b: m[0]!.includes(":")
-    ? { col: meant(m[7] ?? ""), colHeld: !!m[6], row: meant(m[9] ?? ""), rowHeld: !!m[8] }
-    : null,
+  b: m[0]!.includes(":") ? { col: meant(m[7] ?? ""), colHeld: !!m[6], row: meant(m[9] ?? ""), rowHeld: !!m[8] } : null,
 });
 // The number of a blank row or column, from 1, or 0 for one that has an id. No id that's said has a # in it.
 const blankAt = (id: string): number => (/^#\d+$/.test(id) ? Number(id.slice(1)) : 0);
@@ -253,7 +261,10 @@ export function mended(formula: string, own: string, was: Places, now: Places, m
     if (!tab) return LOST;
     const from = { rows: rowsOf(before ? was : now, id), columns: (before ?? tab).columns };
     const to = { rows: indexOf(rowsOf(now, id)), columns: indexOf(tab.columns) };
-    const gone = { rows: moved?.tab === id ? moved.rows : undefined, columns: moved?.tab === id ? moved.columns : undefined };
+    const gone = {
+      rows: moved?.tab === id ? moved.rows : undefined,
+      columns: moved?.tab === id ? moved.columns : undefined,
+    };
     // Along one of the two: where a range starts and ends now, or null when nothing's left of it.
     const along = (what: "rows" | "columns", first: string, last: string): [string, string] | null => {
       const list = from[what];
@@ -322,7 +333,7 @@ export function rangeKept(range: unknown, own: string, book: Places): string | n
   if (a.col == null || a.row == null || (tab != null && !tabCalled(book, tab))) return null;
   return kept(`=${range}`, own, book).slice(1);
 }
-export const isKept = (range: unknown): range is string => typeof range === "string" && /^«[^«»]*»$/.test(range);
+export const isKept = (range: unknown): range is string => typeof range === "string" && ONE.test(range);
 /** The range as a file has it, or null when what it names is gone. */
 export function rangeSaid(range: string, own: string, book: Places): string | null {
   const out = addressed(`=${range}`, own, book).slice(1);

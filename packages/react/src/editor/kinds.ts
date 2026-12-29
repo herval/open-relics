@@ -9,11 +9,13 @@ import { isPath, SheetForm } from "./workbook/codec.js";
 export type EditorName = "whiteboard" | "slides" | "sheet";
 export interface Editor extends Kind {
   name: EditorName;
+  title: string;
   page(): Promise<{ default: string }>;
 }
 export const editors: readonly Editor[] = [
   {
     name: "whiteboard",
+    title: "Whiteboard",
     marker: "board.json",
     read: readBoard,
     file: (path) => (path === "board.json" ? "json" : undefined),
@@ -22,6 +24,7 @@ export const editors: readonly Editor[] = [
   },
   {
     name: "slides",
+    title: "Slides",
     marker: "deck.json",
     read: readDeck,
     file(path) {
@@ -34,6 +37,7 @@ export const editors: readonly Editor[] = [
   },
   {
     name: "sheet",
+    title: "Sheet",
     marker: "sheet.json",
     read: readSheet,
     file: (path) => (path === "sheet.json" ? "json" : undefined),

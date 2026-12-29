@@ -90,7 +90,11 @@ function trimmed(range: unknown, own: string, book: Book): string | null {
   const at = isKept(range) ? areaIn(range, own, book) : null;
   if (!at || at.area.left !== at.area.right || (!at.open && at.area.top === at.area.bottom)) return null;
   const rows = rowsIn(book, at.tab);
-  let [best, from, heads]: [best: [from: number, to: number] | null, from: number, heads: number] = [null, at.area.top, 0];
+  let [best, from, heads]: [best: [from: number, to: number] | null, from: number, heads: number] = [
+    null,
+    at.area.top,
+    0,
+  ];
   for (let y = at.area.top; y <= at.area.bottom + 1; y++) {
     if (y <= at.area.bottom && !isHead(rows[y])) continue;
     if (y <= at.area.bottom) heads++;
@@ -133,7 +137,9 @@ class Filled {
   constructor(book: Book, tab: Tab) {
     this.#rows = rowsIn(book, tab.id);
     this.#tab = tab;
-    this.#merged = mergedOf(book, tab).filter(({ area, column }) => valueOf(cellOf(this.#rows[area.top], column)) !== null);
+    this.#merged = mergedOf(book, tab).filter(
+      ({ area, column }) => valueOf(cellOf(this.#rows[area.top], column)) !== null,
+    );
   }
   /** The rows that hold something in a column. */
   in(x: number): ReadonlySet<number> {
@@ -164,7 +170,10 @@ function placeFor(a: Area, filled: Filled, others: readonly Area[], columns: num
     !filled.under(at(top, left)) && !others.some((other) => meet(other, at(top, left)));
   let best: { place: Area; far: number } | undefined;
   // The nearest columns first.
-  const all = Array.from({ length: Math.min(COLUMNS_MAX - width, Math.max(a.left, columns) + 1) + 1 }, (_, left) => left);
+  const all = Array.from(
+    { length: Math.min(COLUMNS_MAX - width, Math.max(a.left, columns) + 1) + 1 },
+    (_, left) => left,
+  );
   all.sort((x, y) => Math.abs(x - a.left) - Math.abs(y - a.left) || y - x);
   for (const left of all.slice(0, 80)) {
     const across = Math.abs(left - a.left) * COLUMN;
@@ -197,7 +206,13 @@ function apart(was: readonly Book[], now: Book, id: string): Book {
     const others = areas.filter((_, n) => n < i);
     if ((!filled.under(area) && !others.some((other) => meet(other, area))) || lay(name)) return;
     const most = Math.max(rowsIn(now, id).length, ...areas.map(({ bottom }) => bottom + 1));
-    areas[i] = placeFor(area, filled, areas.filter((_, n) => n !== i), tab.columns.length, most);
+    areas[i] = placeFor(
+      area,
+      filled,
+      areas.filter((_, n) => n !== i),
+      tab.columns.length,
+      most,
+    );
     tab = withChart(tab, name, { ...chart, at: rangeAt(areas[i], id, now) });
   });
   return tab === tabIn(now, id) ? now : withTab(now, tab);

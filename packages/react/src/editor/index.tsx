@@ -32,7 +32,7 @@ export interface RelicEditorProps {
   readers?: readonly Reader[];
   /**
    * Where an editor's page is, for an app whose content security policy doesn't let a frame have scripts of its own: serve
-   * the default export of `@open-relics/react/editor/whiteboard` and `…/slides` as HTML.
+   * the default exports of `@open-relics/react/editor/whiteboard`, `…/slides` and `…/sheet` as HTML.
    */
   frameUrl?: (editor: EditorName) => string;
   /**
@@ -52,7 +52,7 @@ const editorFor = (files: Files, readers = officialReaders) => {
 export const editorOf = (files: Files, readers?: readonly Reader[]): EditorName | undefined =>
   editorFor(files, readers)?.name;
 
-/** Edits a whiteboard's or slides' package, and shows any other as RelicView does. */
+/** Edits the package of a sheet, a whiteboard or slides, and shows any other as RelicView does. */
 export function RelicEditor(props: RelicEditorProps) {
   const { files, host, readers = officialReaders } = props;
   const editor = editorFor(files, readers);
@@ -163,7 +163,7 @@ function Frame({
           <iframe
             key={nth}
             ref={frame}
-            title={editor.name === "slides" ? "Slides" : "Whiteboard"}
+            title={editor.title}
             // No origin of its own to share: what's in a package has no way to the app's page, whatever it says.
             sandbox="allow-scripts allow-modals"
             allow="fullscreen *"

@@ -129,7 +129,10 @@ export class Store extends Live<OfSheet> {
     this.#news = true;
     super.start(rows);
     const { rows: tabs } = this.book;
-    this.#calculator.start(rows, [...tabs.values()].some((list) => list.some((r) => hasFormula(r.cells))));
+    this.#calculator.start(
+      rows,
+      [...tabs.values()].some((list) => list.some((r) => hasFormula(r.cells))),
+    );
   }
   /** Makes edits: all of them, as one to undo, or none. -> what came of them, or null when it can't be. */
   make(edits: readonly Edit[]): Done | null {
@@ -232,7 +235,8 @@ export class Store extends Live<OfSheet> {
       const right = Math.min(columns, COLUMNS_MAX) - on.columns.length;
       const fresh = (n: number, prefix: string) => Array.from({ length: n }, () => ({ id: newId(prefix) }));
       if (down > 0) edits.push({ kind: "insertRows", tab, after: list.at(-1)?.id ?? null, rows: fresh(down, "r") });
-      if (right > 0) edits.push({ kind: "insertColumns", tab, after: on.columns.at(-1)!.id, columns: fresh(right, "c") });
+      if (right > 0)
+        edits.push({ kind: "insertColumns", tab, after: on.columns.at(-1)!.id, columns: fresh(right, "c") });
       have += Math.max(0, down);
     }
     return edits;

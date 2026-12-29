@@ -103,7 +103,12 @@ const FIELDS: { readonly [K in Of]?: readonly string[] } = {
 const kindsOf = (cell: unknown): Of[] => (isObj(cell) ? KINDS.filter((kind) => Object.hasOwn(cell, kind)) : []);
 // A cell that two changed is one's or the other's. `before`: as it was before the last change. `theirs`: as whoever made
 // that has it, where that's known.
-function whole(cell: Cell | undefined, before: Cell | undefined, theirs: Cell | undefined, sure: boolean): Cell | undefined {
+function whole(
+  cell: Cell | undefined,
+  before: Cell | undefined,
+  theirs: Cell | undefined,
+  sure: boolean,
+): Cell | undefined {
   if (!isObj(cell) || Array.isArray(cell)) return cell;
   const kinds = kindsOf(cell);
   // What fills a cell doesn't go over what somebody typed there.
@@ -214,7 +219,8 @@ function rowWith(
     if (isFormula(cell)) {
       const formula = say(cell.formula, tab);
       if (formula !== cell.formula) put((cells ??= { ...r.cells }), id, { ...cell, formula });
-    } else if (isSpill(cell) && isKept(cell.spill) && range(cell.spill, tab) === null) delete (cells ??= { ...r.cells })[id];
+    } else if (isSpill(cell) && isKept(cell.spill) && range(cell.spill, tab) === null)
+      delete (cells ??= { ...r.cells })[id];
   }
   let merged: Row | undefined;
   if (isObj(r.merged))

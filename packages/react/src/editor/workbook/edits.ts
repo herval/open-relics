@@ -30,7 +30,19 @@ import {
 import type { Cell, Cells, Column, NewColumn, NewTab, SheetRow, Tab, Value } from "./cells.js";
 import { CELLS, columnsTested, mergedOf, tabWith } from "./looks.js";
 import type { For, Merged } from "./looks.js";
-import { addressed, indexOf, inPlace, isKept, kept, LOST, mended, placed, rangeAt, rangeKept, shifted } from "./refs.js";
+import {
+  addressed,
+  indexOf,
+  inPlace,
+  isKept,
+  kept,
+  LOST,
+  mended,
+  placed,
+  rangeAt,
+  rangeKept,
+  shifted,
+} from "./refs.js";
 import type { Some } from "./refs.js";
 import { tidied } from "./tidy.js";
 
@@ -207,7 +219,8 @@ class Work {
         if (!isObj(size) || !isKept(size[CELLS])) continue;
         const now = say(`=${size[CELLS]}`, "merged");
         if (now === null || now.includes(LOST)) delete (merged ??= { ...r.merged })[id];
-        else if (now.slice(1) !== size[CELLS]) put((merged ??= { ...r.merged }), id, { ...size, [CELLS]: now.slice(1) });
+        else if (now.slice(1) !== size[CELLS])
+          put((merged ??= { ...r.merged }), id, { ...size, [CELLS]: now.slice(1) });
       }
     if (!cells && !merged) return r;
     return withFields(r, {
@@ -273,7 +286,10 @@ class Work {
       if (y > bottom || x > right || (y === top && x === left)) continue;
       const from = rows[top];
       const to = t.columns[x].id;
-      const size = { ...(from.merged as Record<string, Row>)[column], [CELLS]: rangeAt({ ...area, top: y, left: x }, tab, this.now) };
+      const size = {
+        ...(from.merged as Record<string, Row>)[column],
+        [CELLS]: rangeAt({ ...area, top: y, left: x }, tab, this.now),
+      };
       const cell = cellOf(from, column);
       const style = isObj(from.styles) && Object.hasOwn(from.styles, column) ? from.styles[column] : undefined;
       const at = new Set([column]);
@@ -313,7 +329,10 @@ class Work {
         this.#handedOn(e.tab, { rows: gone });
         const before = this.now;
         const list = rowsIn(before, e.tab);
-        this.#set(e.tab, list.filter((_, y) => !gone.has(y)));
+        this.#set(
+          e.tab,
+          list.filter((_, y) => !gone.has(y)),
+        );
         return this.#mended(before, e.tab, { rows: gone.size });
       }
       case "moveRows": {
@@ -332,7 +351,9 @@ class Work {
         return this.#order(was, e.tab, e.rows);
       case "setHeader": {
         const rows = [...rowsIn(was, this.#tab(e.tab).id)];
-        const changed = this.#places(indexOf(rowsIn(was, e.tab)), e.rows, "row").filter((y) => isHead(rows[y]) !== e.head);
+        const changed = this.#places(indexOf(rowsIn(was, e.tab)), e.rows, "row").filter(
+          (y) => isHead(rows[y]) !== e.head,
+        );
         for (const y of changed) rows[y] = withFields(rows[y], { head: e.head || undefined });
         if (changed.length) this.#set(e.tab, rows);
         return;
@@ -390,7 +411,10 @@ class Work {
       case "addTab": {
         const { tabs } = was.shape;
         if (tabs.length >= TABS_MAX) no(`A sheet has up to ${TABS_MAX} tabs.`);
-        const wrong = nameProblem(e.tab.name, tabs.map((t) => t.name));
+        const wrong = nameProblem(
+          e.tab.name,
+          tabs.map((t) => t.name),
+        );
         if (wrong) no(wrong);
         const i = this.#after(indexOf(tabs), e.after, "tab");
         const columns = columnsPlaced(e.tab.columns.map((c) => ({ ...c, [PLACE]: "" })));
@@ -401,7 +425,10 @@ class Work {
       case "renameTab": {
         const t = this.#tab(e.tab);
         const name = e.name.trim();
-        const wrong = nameProblem(name, was.shape.tabs.filter((x) => x !== t).map((x) => x.name));
+        const wrong = nameProblem(
+          name,
+          was.shape.tabs.filter((x) => x !== t).map((x) => x.name),
+        );
         if (wrong) no(wrong);
         this.#change(withFields(t, { name }));
         return this.#named(name);
@@ -446,7 +473,8 @@ class Work {
     for (const { area } of this.#merged(tab)) {
       if (area.top === area.bottom) continue;
       for (let y = area.top; y <= area.bottom; y++)
-        if (sorted.has(y)) no(`Rows ${area.top + 1} to ${area.bottom + 1} share a merged cell, so they can't be sorted.`);
+        if (sorted.has(y))
+          no(`Rows ${area.top + 1} to ${area.bottom + 1} share a merged cell, so they can't be sorted.`);
     }
     const next = [...rows];
     const down = new Map<string, number>(); // how far each row went
@@ -481,7 +509,9 @@ class Work {
       const was = Object.hasOwn(line, column) ? (line[column] as Cell) : undefined;
       // One that names a blank cell may name a row that's there since.
       const blank = isFormula(given) && given.formula.includes("#");
-      const cell = blank ? { ...given, formula: inPlace(given.formula, t.id, this.now, this.now) } : given || (given === "" ? null : given);
+      const cell = blank
+        ? { ...given, formula: inPlace(given.formula, t.id, this.now, this.now) }
+        : given || (given === "" ? null : given);
       if (cell == null ? was == null || isSpill(was) : isSpill(cell) || alike(was, cell)) continue;
       const wrong = cell == null ? null : cellProblem(cell);
       if (wrong) no(`"${t.name}" can't hold that: ${wrong}.`);
