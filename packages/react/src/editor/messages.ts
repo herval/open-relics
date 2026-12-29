@@ -13,8 +13,8 @@ export type FromPage =
   | { look: Look }
   | { patch: RowChanges; has: number }
   | { has: number }
-  // Files that aren't rows changed: a picture, a font.
-  | { files: true }
+  // Files that aren't rows are other ones now: a picture, a font. By what names them.
+  | { files: readonly string[] }
   | { answer: number; value?: unknown; error?: string };
 export type FromFrame =
   | { n: number; patch: RowChanges }

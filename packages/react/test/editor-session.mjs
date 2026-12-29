@@ -18,187 +18,290 @@ const ROWS = {
   "e/b": { x: 0, y: 0, theirs: 0 },
 };
 const map = (rows) => new Map(Object.entries(rows));
-// Words that one adds to a line of their own.
-const add = (text, who, word) => text.replace(new RegExp(`(<p>${who}:.*?)</p>`), `$1${word}</p>`);
-const words = (text) => String(text).match(/\[\w+\]/g) ?? [];
+const rowsIn = ({ files, rows }) => ({
+  "m.json": JSON.parse(files["m.json"]),
+  [TEXT]: files[TEXT],
+  ...(rows ?? JSON.parse(files["rows.json"])),
+});
+
+// Each of the two has lines, fields and rows of their own, that the other one doesn't touch: all of it has to be there at
+// the end, as they left it.
+const lineIn = (text, who) => new RegExp(`<p>${who}:(.*?)</p>`).exec(text)[1];
+const withLine = (text, who, words) => text.replace(new RegExp(`<p>${who}:.*?</p>`), `<p>${who}:${words}</p>`);
+const those = (rows, start) => Object.fromEntries(Object.entries(rows).filter(([path]) => path.startsWith(start)));
+const mineIn = (rows) => ({
+  lines: ["one", "two"].map((who) => lineIn(rows[TEXT], who)),
+  title: rows["m.json"].title,
+  a: [rows["e/a"].x, rows["e/a"].y, rows["e/a"].deep.mine, rows["e/a"].extra],
+  b: [rows["e/b"].x, rows["e/b"].y],
+  rows: those(rows, "e/mine"),
+});
+const theirsIn = (rows) => ({
+  line: lineIn(rows[TEXT], "theirs"),
+  note: rows["m.json"].note,
+  a: [rows["e/a"].theirs, rows["e/a"].deep.theirs],
+  b: rows["e/b"].theirs,
+  rows: those(rows, "e/theirs"),
+});
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// JSON as PostgreSQL gives it back: the short names first.
+function rewritten(value) {
+  if (Array.isArray(value)) return `[${value.map(rewritten).join(", ")}]`;
+  if (!value || typeof value !== "object") return JSON.stringify(value);
+  const keys = Object.keys(value).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  return `{${keys.map((key) => `${JSON.stringify(key)}: ${rewritten(value[key])}`).join(", ")}}`;
+}
 
 /**
- * `app`: "state" keeps each change as it's handed over. "async" does too, and says when it's saved. "slow" only shows what's
- * been saved. "server" saves against the version it showed, and shows what's there when somebody else was first; some of its
- * answers get lost. `hosted`: it keeps the rows itself.
+ * `app`: "state" keeps each change as it's handed over, and "late" a while after. "async" does at once, and says when it's
+ * saved. "slow" only shows what's been saved. "server" is the README's: it saves over the version it has, and gives back
+ * the newest when somebody else was first. Some of its answers get lost.
+ *
+ * `hosted`: it keeps the rows itself. `rewrites`: what it shows is read anew each time, with the JSON written its own way.
+ * `alone`: nobody else changes anything. `closes`: the editor is taken off the page with its last changes on their way.
  */
-export function simulate(seed, app, hosted = false, steps = 50) {
+export function simulate(seed, app, { hosted, rewrites, alone, closes } = {}, steps = 60) {
   let n = seed * 7919 + 13;
   const chance = () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const pick = (list) => list[Math.floor(chance() * list.length)];
 
   const start = {
-    "m.json": '{ "v": 1, "title": "T" }',
-    [TEXT]: "<p>mine:</p>\n<p>theirs:</p>\n",
+    "m.json": '{ "v": 1, "title": "T", "note": "N" }',
+    [TEXT]: "<p>one:</p>\n<p>theirs:</p>\n<p>two:</p>\n",
     ...(hosted ? {} : { "rows.json": JSON.stringify(ROWS, null, 2) }),
   };
-  // What there is where it's kept, and what the app shows of it.
+  // What there is where it's kept, what the app shows of it, and the version that it saves over.
   let kept = { files: start, rows: hosted ? ROWS : undefined, version: 1 };
   let shown = kept;
-  let given = kept.version;
-  const show = () => {
-    given = shown.version;
-    session.given(shown.files, shown.rows);
-  };
+  let version = 1;
+  let open = true;
 
-  const [toApp, toPage, toFrame, timers] = [[], [], [], []];
-  const now = [globalThis.setTimeout, globalThis.clearTimeout];
+  const queues = { page: [], frame: [], app: [], render: [], timers: [] };
+  const now = [globalThis.setTimeout, globalThis.clearTimeout, globalThis.reportError];
   globalThis.setTimeout = (act, ms) => {
     const timer = { act, ms };
-    timers.push(timer);
+    queues.timers.push(timer);
     return timer;
   };
-  globalThis.clearTimeout = (timer) => timers.includes(timer) && timers.splice(timers.indexOf(timer), 1);
+  globalThis.clearTimeout = (timer) => {
+    queues.timers = queues.timers.filter((one) => one !== timer);
+  };
+  globalThis.reportError = () => {};
 
-  let saving = 0;
-  function change(files, { paths, rows }) {
-    const keep = () => {
-      const all = hosted ? Object.fromEntries(applied(map(kept.rows), rows)) : undefined;
-      kept = { files: paths.length ? files : kept.files, rows: all, version: kept.version + (paths.length ? 1 : 0) };
+  const show = () => open && session.given(rewrites ? { ...shown.files } : shown.files, shown.rows);
+  const render = () => queues.render.length || queues.render.push(show);
+  const keep = (files, { paths, rows }) => {
+    const written = Object.entries(files).map(([path, text]) => [
+      path,
+      rewrites && path.endsWith(".json") ? rewritten(JSON.parse(text)) : text,
+    ]);
+    kept = {
+      files: paths.length ? Object.fromEntries(written) : kept.files,
+      rows: hosted ? Object.fromEntries(applied(map(kept.rows), rows)) : undefined,
+      version: kept.version + (paths.length ? 1 : 0),
     };
-    const base = given;
-    if (app === "state") {
-      keep();
-      shown = kept;
-      toApp.push(show);
-      return undefined;
-    }
+  };
+  const showNow = () => {
+    shown = kept;
+    render();
+  };
+  let saving = 0;
+  function saved(act) {
     if (++saving > 1) throw new Error("It was handed one while it was saving another");
     let settle;
-    const done = (well) => {
+    const done = (how, value) => {
       saving--;
-      settle[well ? 0 : 1](new Error("No answer"));
+      settle[how](value);
     };
-    if (app !== "server") {
-      if (app === "async") {
-        keep();
-        shown = kept;
-        toApp.push(show);
-      }
-      toApp.push(() => {
-        if (app === "slow") keep();
-        shown = kept;
-        for (const act of chance() < 0.5 ? [show, () => done(true)] : [() => done(true), show]) act();
-      });
-    } else
-      toApp.push(() => {
-        const lost = chance();
-        if (lost < 0.05) return toApp.push(() => done(false));
-        // Its rows go in one by one, whatever the files are.
-        if (base === kept.version || !paths.length) keep();
-        else if (hosted) kept = { ...kept, rows: Object.fromEntries(applied(map(kept.rows), rows)) };
-        const there = kept;
-        if (lost < 0.1) return toApp.push(() => done(false));
-        toApp.push(() => {
-          if (there.version >= shown.version) shown = { ...there, rows: kept.rows };
-          for (const act of chance() < 0.5 ? [show, () => done(true)] : [() => done(true), show]) act();
-        });
-      });
-    return { then: (well, not) => void (settle = [well, not]) };
+    queues.app.push(() => act(() => done(0), done));
+    return { then: (...both) => void (settle = both) };
   }
+  const apps = {
+    state(files, change) {
+      keep(files, change);
+      showNow();
+    },
+    late: (files, change) => void queues.app.push(() => apps.state(files, change)),
+    async(files, change) {
+      apps.state(files, change);
+      return saved((done) => done());
+    },
+    slow: (files, change) =>
+      saved((done) => {
+        const both = [() => apps.state(files, change), done];
+        for (const act of chance() < 0.5 ? both : both.reverse()) act();
+      }),
+    server: (files, change) =>
+      saved((_, done) => {
+        const lost = closes ? 1 : chance();
+        const fail = () => queues.app.push(() => done(1, new Error("No answer")));
+        if (lost < 0.05) return fail();
+        if (version === kept.version || !change.paths.length) keep(files, change);
+        // Its rows go in whatever the files are.
+        else if (hosted) keep(files, { ...change, paths: [] });
+        const newest = kept;
+        if (lost < 0.1) return fail();
+        queues.app.push(() => {
+          version = newest.version;
+          if (newest.version >= shown.version) shown = { ...newest, rows: kept.rows };
+          render();
+          done(0, newest.files);
+        });
+      }),
+  };
 
-  const session = new Session(kind, start, kept.rows, { change, open() {}, full() {}, url: () => undefined });
-  const port = { postMessage: (m) => toFrame.push(structuredClone(m)), close() {}, onmessage: null };
-  const live = new Live({ send: (n, patch) => toPage.push(structuredClone({ n, patch })), changed() {}, say() {} });
+  const session = new Session(kind, start, kept.rows, {
+    change: (files, change) => apps[app](files, change),
+    open() {},
+    full() {},
+    url: () => undefined,
+    there: () => open,
+  });
+  const port = { postMessage: (m) => queues.frame.push(structuredClone(m)), close() {}, onmessage: null };
+  const live = new Live({
+    send: (n, patch) => queues.page.push(structuredClone({ n, patch })),
+    changed() {},
+    say() {},
+  });
   live.start(new Map(session.open(port, { theme: "light", user: "" }).rows));
 
-  const [theirs, lost] = [[], []];
-  let turn = 0;
+  let mine = mineIn(Object.fromEntries(live.rows));
+  let theirs = theirsIn(rowsIn(kept));
+  let [turn, flickers] = [0, 0];
+  const type = (rows) => {
+    const [text, who] = [rows[TEXT], pick(["one", "two"])];
+    const had = lineIn(text, who);
+    const words = had && chance() < 0.3 ? had.slice(0, -1) : had + "abcdefghij"[++turn % 10];
+    live.edit({ [TEXT]: { put: withLine(text, who, words) } }, chance() < 0.7 ? `typed ${who}` : "");
+  };
+  const change = () => {
+    const id = pick(["e/a", "e/b"]);
+    if (id === "e/a" && chance() < 0.3) live.edit({ [id]: { set: { deep: { mine: pick([0, ++turn]) } } } });
+    else live.edit({ [id]: { set: { [pick(["x", "y"])]: pick([0, 1, ++turn]) } } });
+  };
+  const make = (rows) => {
+    const [own, what] = [Object.keys(those(rows, "e/mine")), chance()];
+    if (!own.length || what < 0.4) live.edit({ [`e/mine${++turn}`]: { put: { x: turn, y: 0 } } });
+    else if (what < 0.7) live.edit({ [pick(own)]: null });
+    else if (what < 0.9) live.edit({ [pick(own)]: { set: { y: ++turn } } });
+    else live.edit({ "e/a": { set: { extra: rows["e/a"].extra ? { __delete__: true } : { k: ++turn } } } });
+  };
   const acts = {
     mine() {
-      const what = chance();
-      const text = live.rows.get(TEXT);
-      if (what < 0.5) live.edit({ [TEXT]: { put: add(text, "mine", `[m${++turn}]`) } }, chance() < 0.7 ? "typed" : "");
-      else if (what < 0.6) live.edit({ "m.json": { set: { title: `T${++turn}` } } });
-      else {
-        const set = chance() < 0.3 ? { deep: { mine: ++turn } } : { [pick(["x", "y"])]: pick([0, 1, ++turn]) };
-        live.edit({ [pick(["e/a", "e/b"])]: { set } });
-      }
+      const [what, rows] = [chance(), Object.fromEntries(live.rows)];
+      if (what < 0.45) type(rows);
+      else if (what < 0.55) live.edit({ "m.json": { set: { title: `T${++turn}` } } });
+      else if (what < 0.85) change();
+      else make(rows);
+      mine = mineIn(Object.fromEntries(live.rows));
     },
-    undo: () => (chance() < 0.5 ? live.undo() : live.redo()),
+    undo() {
+      if (chance() < 0.5) live.undo();
+      else live.redo();
+      mine = mineIn(Object.fromEntries(live.rows));
+    },
     page() {
-      const m = toPage.shift();
+      const m = queues.page.shift();
       if (m) port.onmessage({ data: m });
     },
     frame() {
-      const m = toFrame.shift();
-      if (m && "patch" in m) {
-        const had = words(live.rows.get(TEXT));
-        live.take(m.patch, m.has);
-        const has = words(live.rows.get(TEXT));
-        lost.push(...had.filter((word) => !has.includes(word)));
-      } else if (m) live.has(m.has);
+      const m = queues.frame.shift();
+      if (!m) return;
+      if ("patch" in m) live.take(m.patch, m.has);
+      else if ("has" in m) live.has(m.has);
+      // Nothing that they typed or moved goes away, not even for a moment.
+      if (!equal(mineIn(Object.fromEntries(live.rows)), mine)) flickers++;
     },
-    app: () => toApp.shift()?.(),
-    later() {
-      const timer = timers.sort((a, b) => a.ms - b.ms).shift();
+    app: () => queues.app.shift()?.(),
+    render: () => queues.render.shift()?.(),
+    again: () => rewrites && render(),
+    timers() {
+      const timer = queues.timers.sort((a, b) => a.ms - b.ms).shift();
       timer?.act();
     },
     others() {
-      const word = `[t${++turn}]`;
+      // An app that keeps an older one has theirs out of it for a moment. They go on from one that has it all.
+      if (alone || !equal(theirsIn(rowsIn(kept)), theirs)) return;
       let { files, rows } = kept;
-      if (chance() < 0.5) {
-        // An app that keeps an older one has theirs out of it for a moment. They go on from one that has it all.
-        if (theirs.some((word) => !files[TEXT].includes(word))) return;
-        theirs.push(word);
-        files = { ...files, [TEXT]: add(files[TEXT], "theirs", word) };
+      const [what, all] = [chance(), { ...(rows ?? JSON.parse(files["rows.json"])) }];
+      if (what < 0.4) files = { ...files, [TEXT]: withLine(files[TEXT], "theirs", `${theirs.line}[${++turn}]`) };
+      else if (what < 0.5) {
+        const m = { ...JSON.parse(files["m.json"]), note: `N${++turn}` };
+        files = { ...files, "m.json": JSON.stringify(m) };
       } else {
-        const all = rows ?? JSON.parse(files["rows.json"]);
-        const id = pick(Object.keys(all));
-        const row = chance() < 0.3 ? { deep: { ...all[id].deep, theirs: turn } } : { theirs: turn };
-        const next = { ...all, [id]: { ...all[id], ...row } };
-        if (hosted) rows = next;
-        else files = { ...files, "rows.json": JSON.stringify(next, null, 2) };
+        const own = Object.keys(theirs.rows);
+        if (what < 0.65) {
+          // Where a save may go over a newer one, a row that they took out can come back.
+          if (own.length && app === "server" && chance() < 0.4) delete all[pick(own)];
+          else all[`e/theirs${++turn}`] = { theirs: turn };
+        } else if (what < 0.75) all["e/a"] = { ...all["e/a"], deep: { ...all["e/a"].deep, theirs: ++turn } };
+        else {
+          const id = pick(["e/a", "e/b"]);
+          all[id] = { ...all[id], theirs: ++turn };
+        }
+        if (hosted) rows = all;
+        else files = { ...files, "rows.json": JSON.stringify(all, null, 2) };
       }
       kept = { files, rows, version: kept.version + (files === kept.files ? 0 : 1) };
-      const hear = () => {
+      theirs = theirsIn(rowsIn(kept));
+      if (app !== "server") {
         shown = kept;
         show();
-      };
-      if (app !== "server") hear();
-      else if (chance() < 0.5) toApp.push(hear);
+      } else if (chance() < 0.6) {
+        const newest = kept;
+        queues.app.push(() => {
+          if (newest.version >= shown.version) shown = { ...newest, rows: kept.rows };
+          render();
+        });
+      }
     },
   };
+  const most = [
+    [0.3, "mine"],
+    [0.35, "undo"],
+    [0.5, "page"],
+    [0.65, "frame"],
+    [0.68, "timers"],
+    [0.78, "app"],
+    [0.87, "render"],
+    [0.9, "again"],
+    [1, "others"],
+  ];
   try {
     for (let i = 0; i < steps; i++) {
       const what = chance();
-      const act = [
-        [0.35, "mine"],
-        [0.4, "undo"],
-        [0.6, "page"],
-        [0.75, "frame"],
-        [0.77, "later"],
-        [0.9, "app"],
-        [1, "others"],
-      ].find(([most]) => what < most)[1];
-      acts[act]();
+      acts[most.find(([to]) => what < to)[1]]();
+    }
+    if (closes) {
+      while (queues.page.length) acts.page();
+      session.close();
+      open = false;
+      queues.frame = [];
     }
     let turns = 0;
     const settle = () => {
-      while (toPage.length || toFrame.length || toApp.length || timers.length) {
-        if (++turns > 3000) throw new Error("It goes on and on");
-        if (toPage.length || toFrame.length || toApp.length) acts[pick(["page", "frame", "app"])]();
-        else acts.later();
+      for (;;) {
+        const left = ["page", "frame", "app", "render"].filter((name) => queues[name].length);
+        if (!left.length && !queues.timers.length) return;
+        if (++turns > 4000) throw new Error("It goes on and on");
+        acts[left.length ? pick(left) : "timers"]();
       }
     };
     settle();
     // It hears of what others did at last.
-    shown = kept;
-    show();
+    showNow();
     settle();
   } finally {
-    [globalThis.setTimeout, globalThis.clearTimeout] = now;
+    [globalThis.setTimeout, globalThis.clearTimeout, globalThis.reportError] = now;
   }
-  const { files, rows } = kept;
+  const end = rowsIn(kept);
   return {
-    editor: Object.fromEntries(live.rows),
-    app: { "m.json": JSON.parse(files["m.json"]), [TEXT]: files[TEXT], ...(rows ?? JSON.parse(files["rows.json"])) },
-    // Words that went out of the frame without anybody taking them out, and somebody else's that aren't anywhere.
-    lost: [...lost, ...theirs.filter((word) => !files[TEXT].includes(word))],
+    // As each of them left it, and as it's kept.
+    left: { mine, theirs },
+    kept: { mine: mineIn(end), theirs: theirsIn(end) },
+    editor: closes ? end : Object.fromEntries(live.rows),
+    app: end,
+    flickers,
   };
 }

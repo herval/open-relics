@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { asset } from "../files.js";
 import { officialReaders, RelicView } from "../readers.js";
 import { selectMarker, type Files, type Host, type Reader } from "../registry.js";
@@ -6,6 +6,7 @@ import { editors, type Editor, type EditorName } from "./kinds.js";
 import { Session, type RelicChange } from "./session.js";
 
 export type { EditorName } from "./kinds.js";
+export { mergeRow } from "./rows.js";
 export type { RowChange, RowChanges } from "./rows.js";
 export type { RelicChange } from "./session.js";
 
@@ -13,12 +14,14 @@ export interface RelicEditorProps {
   files: Files;
   host?: Host;
   /**
-   * Each change, as it's made. `files` is the whole package with it: keep it, and pass it back as `files`. What you pass
-   * that isn't what you were given is taken as somebody else's change, and shows in the editor.
+   * Each change, as it's made. `files` is what you passed with the change in it: keep it, and pass it back as `files`. What
+   * you pass that isn't what you were given is taken as somebody else's change, and shows in the editor. Another package
+   * needs an editor of its own: give each a `key`.
    *
    * Return a promise when keeping it takes a while: the editor hands you the next change once that's done, with all that
-   * was made since. If somebody else saved first, pass theirs as `files`, and you get both. When it fails, the editor hands
-   * you the change again later.
+   * was made since. Let it give the files as they're saved now: when somebody else was first, that's theirs, and you get
+   * both. When it fails, the editor hands you the change again later, for as long as it's on the page. What was typed last
+   * may come just after it's taken off.
    */
   onChange: (files: Files, change: RelicChange) => unknown;
   /** Who is editing: the author of the sticky notes they add. */
@@ -48,7 +51,7 @@ export function RelicEditor(props: RelicEditorProps) {
   const { files, host, readers = officialReaders } = props;
   const editor = editorFor(files, readers);
   if (!editor) return <RelicView files={files} host={host} readers={readers} />;
-  return <Frame key={editor.name + "\n" + (host?.scope ?? "")} editor={editor} {...props} />;
+  return <Frame key={editor.name} editor={editor} {...props} />;
 }
 
 function Frame({
@@ -62,11 +65,13 @@ function Frame({
   className,
   style,
 }: RelicEditorProps & { editor: Editor }) {
-  const [page, setPage] = useState<string | null>(null);
+  const [page, setPage] = useState<{ srcDoc: string } | { src: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const [full, setFull] = useState(false);
   const [nth, again] = useState(0);
   const now = useRef({ host, onChange });
+  const frame = useRef<HTMLIFrameElement>(null);
+  const opened = useRef<HTMLIFrameElement>(null);
   const [session] = useState(
     () =>
       new Session(editor, files, host?.rows, {
@@ -74,38 +79,40 @@ function Frame({
         open: (url) => now.current.host?.openLink?.(url),
         url: (ref, all) => asset(ref, all, now.current.host),
         full: setFull,
+        there: () => !!opened.current?.isConnected,
       }),
   );
   const [broken, setBroken] = useState(session.broken);
-  const frame = useRef<HTMLIFrameElement>(null);
-  const opened = useRef<HTMLIFrameElement>(null);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const url = frameUrl?.(editor.name);
 
-  useEffect(() => {
+  // With what's shown, and not a while after: a save may be done in between, and say what came later.
+  useLayoutEffect(() => {
     now.current = { host, onChange };
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     session.given(files, host?.rows);
     setBroken(session.broken);
   }, [session, files, host?.rows]);
   useEffect(() => session.look({ theme, user }), [session, theme, user]);
+  // Not before it's on a page: a frame that a server wrote may have loaded by the time somebody listens for that.
   useEffect(() => {
-    if (url !== undefined) return;
+    if (url !== undefined) return setPage({ src: url });
     let on = true;
     editor.page().then(
-      (m) => on && setPage(m.default),
+      (m) => on && setPage({ srcDoc: m.default }),
       () => on && setFailed(true),
     );
     return () => {
       on = false;
     };
   }, [editor, url]);
-  // What was typed last may still be on its way when it's taken off the page.
+  // What was typed last may still be on its way when it's taken off the page. One that's only hidden, by React's Activity,
+  // goes on.
   useEffect(() => {
     clearTimeout(closing.current);
     return () => {
-      closing.current = setTimeout(() => session.close(), 1000);
+      closing.current = setTimeout(() => opened.current?.isConnected || session.close(), 1000);
     };
   }, [session]);
 
@@ -129,7 +136,7 @@ function Frame({
       {alert ? (
         <p role="alert">{alert}</p>
       ) : (
-        (url ?? page) !== null && (
+        page && (
           <iframe
             key={nth}
             ref={frame}
@@ -138,7 +145,7 @@ function Frame({
             sandbox="allow-scripts allow-modals"
             allow="fullscreen *"
             referrerPolicy="no-referrer"
-            {...(url === undefined ? { srcDoc: page! } : { src: url })}
+            {...page}
             onLoad={loaded}
           />
         )

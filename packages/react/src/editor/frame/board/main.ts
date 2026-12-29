@@ -233,8 +233,8 @@ listen({
   },
   take: (patch, n) => store.take(patch, n),
   has: (n) => store.has(n),
-  files() {
-    forgetPictures();
+  files(refs) {
+    forgetPictures(refs);
     drawing.pictures();
   },
   look: (look) => void (user = look.user),

@@ -137,7 +137,8 @@ function list(): void {
 function newRow(id: string): HTMLElement {
   const row = el("div", "th");
   row.dataset.id = id;
-  row.innerHTML = '<span class="th-n"></span><button type="button" class="th-b"><span class="th-s"></span></button>';
+  row.innerHTML =
+    '<span class="th-n"></span><button type="button" class="th-b"><span class="th-s" inert></span></button>';
   row.querySelector("button")!.onclick = () => pick(id);
   near.observe(row);
   drag(row);
@@ -371,8 +372,8 @@ listen({
   start: (rows) => store.start(rows),
   take: (patch, n) => store.take(patch, n),
   has: (n) => store.has(n),
-  files() {
-    forget();
+  files(refs) {
+    forget(refs);
     looked = "";
     changed();
   },

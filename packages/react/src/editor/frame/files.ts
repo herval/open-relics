@@ -27,8 +27,13 @@ export function fetched(ref: string): Promise<string | null> {
 }
 // Those asked for so far are here.
 export const arrived = (): Promise<unknown> => Promise.all(coming.values());
-// They're others now, maybe.
-export function forget(): void {
-  had.clear();
-  coming.clear();
+// They're others now.
+export function forget(refs: readonly string[]): void {
+  for (const ref of refs) {
+    // What has loaded it goes on showing it.
+    const url = had.get(ref);
+    if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+    had.delete(ref);
+    coming.delete(ref);
+  }
 }

@@ -1,7 +1,7 @@
 // A JSON file with some of it changed, and the rest as it was written: an element that's moved on a whiteboard is one line in
 // its rows.json, whoever wrote that and however it's laid out. What's put back is where it was, as it was written.
 
-import { isObj, same } from "./rows.js";
+import { isObj, own, same } from "./rows.js";
 
 // An object's text in pieces: { and what's before it, the space before its first member and before another, its members, and
 // } with what's round it.
@@ -131,7 +131,7 @@ function put(p: Pieces, key: string, value: unknown, s: Style): boolean {
   if (m.written && same(JSON.parse(m.written), value)) m.value = m.written;
   else if (isObj(had) && isObj(value)) {
     if (typeof m.value === "string") m.value = piecesOf(m.value, s);
-    for (const k of new Set([...Object.keys(had), ...Object.keys(value)])) put(m.value, k, value[k], s);
+    for (const k of new Set([...Object.keys(had), ...Object.keys(value)])) put(m.value, k, own(value, k), s);
   } else m.value = printed(value, textOf(m), m.before ?? p.first, s);
   return true;
 }

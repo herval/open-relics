@@ -89,26 +89,35 @@ export function Board({ saved }: { saved: Files }) {
 | Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and go from page to page. An arrow stays on what it joins and goes round what's in its way |
 | Slides | Change words where they are, and speaker notes. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
 
-Both undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, and fields and elements it doesn't know stay where they are. Pages of a whiteboard, a slide's layout and pictures, and the deck's own CSS can't be changed in it yet. Of [the host's fields](#connect-an-app), it uses `scope`, `rows`, `assetUrl` and `openLink`.
+Both undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, and fields and elements it doesn't know stay where they are. Pages of a whiteboard, a slide's layout and pictures, and the deck's own CSS can't be changed in it yet. Of [the host's fields](#connect-an-app), it uses `rows`, `assetUrl` and `openLink`.
 
-The editor runs in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, under 40 KB compressed for each editor, and loads when one opens. If your content security policy keeps a frame from having scripts of its own, serve the default export of `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML and give their addresses in `frameUrl(editor)`.
+The editor runs in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, under 40 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default export of `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML and give their addresses in `frameUrl(editor)`.
 
 ### Save it
 
-`onChange(files, change)` gets the whole package with each change as it's made, and what you pass back as `files` is what the editor takes as saved. If that's something else than it gave you, somebody else changed it: their change shows, and what's being typed stays.
+`onChange(files, change)` gets the files you passed with each change as it's made, and what you pass back as `files` is what the editor takes as saved. If that's something else than it gave you, somebody else changed it: their change shows, and what's being typed stays.
 
-When saving takes a while, return a promise. The editor then hands you one change at a time, the next with all that was made meanwhile, and tries again if the promise is rejected. Refuse a save over a version that isn't the newest, and pass on the newest instead: the editor puts the person's change on top of it and hands you both.
+When saving takes a while, return a promise. The editor then hands you one change at a time, the next with all that was made meanwhile, and tries again if the promise is rejected, for as long as it's on the page. Refuse a save over a version that isn't the newest, and return the newest files instead: the editor puts the person's change on top of them and hands you both.
 
 ```tsx
 const [relic, setRelic] = useState(loaded) // { files, version }: what's saved
+const version = useRef(loaded.version)
 
-<RelicEditor files={relic.files} onChange={async (files) => {
-  const answer = await server.save(files, relic.version)
-  setRelic(answer.saved ? { files, version: answer.version } : await server.load())
+<RelicEditor key={id} files={relic.files} onChange={async (files, change) => {
+  const written = encodeFiles(files, change.paths)
+  const answer = await server.save(id, version.current, change.paths, written)
+  const newest = answer.saved ? { files, version: answer.version } : await server.load(id)
+  version.current = newest.version
+  setRelic(newest)
+  return newest.files
 }} />
 ```
 
-`change.paths` names the files to write, or to delete where `files` has none, and `encodeFiles(files, change.paths)` gives them as bytes for an archive or an upload. An app that keeps rows in a database and passes them as `host.rows` finds them in `change.rows`: `{ set }` holds the fields to merge into a row, where `{ "__delete__": true }` takes a field out, `{ put }` a whole row, and `null` deletes one. Pictures that people add are in `files` as `_blob/<id>.<ext>`, each a `data:` URL.
+- Give each package a `key` of its own, without its version. Under one key, the files of another package are somebody else's change to the first.
+- Keep the version in a ref, and set it only as you return those files. What was typed last can come just after the editor is taken off the page, when your component doesn't render any more. A version that's too old only gets the save refused, but one that's newer than what the editor has would write over somebody else's change.
+- Write the files that `change.paths` names, and delete those of them that `files` doesn't have. `encodeFiles(files, change.paths)` gives the bytes to write. The rest of the package stays as it is: `decodeFiles` leaves pictures and fonts out of `files`. Pictures that people add are in there, as `_blob/<id>.<ext>`, each a `data:` URL.
+
+An app that keeps rows in a database and passes them as `host.rows` finds the changed ones in `change.rows`, by path. `mergeRow(row, change)` gives a row with its change in it, or undefined when it's gone: `null` deletes a row, `{ put }` is a whole one, and the fields in `{ set }` go into the one that's there. Objects in it merge into objects, all the way in, and `{ "__delete__": true }` takes a field out.
 
 The host decides who may edit: show `RelicView` to somebody who may not, and check it again on the server.
 

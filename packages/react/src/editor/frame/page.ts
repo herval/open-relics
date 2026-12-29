@@ -21,9 +21,17 @@ export interface Hears {
   start(rows: Map<string, unknown>): void;
   take(patch: RowChanges, has: number): void;
   has(n: number): void;
-  files(): void;
+  files(refs: readonly string[]): void;
   look(look: Look): void;
 }
+// A link in what's shown would take the frame itself somewhere, whatever its own rules say: whoever shows it opens it.
+for (const press of ["click", "auxclick"])
+  addEventListener(
+    press,
+    (e) => e.composedPath().some((x) => x instanceof Element && /^(a|area)$/.test(x.localName)) && e.preventDefault(),
+    true,
+  );
+
 export function listen(to: Hears): void {
   const look = (l: Look) => {
     document.documentElement.dataset.theme = l.theme;
@@ -40,7 +48,7 @@ export function listen(to: Hears): void {
       to.start(new Map(m.rows));
     } else if ("look" in m) look(m.look);
     else if ("patch" in m) to.take(m.patch, m.has);
-    else if ("files" in m) to.files();
+    else if ("files" in m) to.files(m.files);
     else to.has(m.has);
   };
   addEventListener("message", function first(e) {

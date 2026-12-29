@@ -37,10 +37,10 @@ async function look(src: string): Promise<({ url: string } & Size) | null> {
   const img = url && (await opened(url).catch(() => null));
   return url && img ? { url, ...sizeOf(img) } : null;
 }
-// They're others now, maybe.
-export function forgetPictures(): void {
-  forget();
-  known.clear();
+// They're others now.
+export function forgetPictures(refs: readonly string[]): void {
+  forget(refs);
+  for (const ref of refs) known.delete(ref);
 }
 
 const opened = (url: string) =>

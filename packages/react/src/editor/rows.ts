@@ -4,6 +4,8 @@
 //
 // No DOM and no React here.
 
+import { woven } from "./weave.js";
+
 export type Row = Record<string, unknown>;
 export type Rows = ReadonlyMap<string, unknown>;
 /**
@@ -21,7 +23,8 @@ export const isObj = (v: unknown): v is Row => !!v && typeof v === "object" && !
 export const GONE = { __delete__: true } as const;
 export const isGone = (v: unknown): boolean => isObj(v) && v.__delete__ === true && Object.keys(v).length === 1;
 
-// A field, whatever it's called ("__proto__" too).
+// A field, whatever it's called ("__proto__" and "constructor" too).
+export const own = (row: Row, key: string): unknown => (Object.hasOwn(row, key) ? row[key] : undefined);
 export const put = (row: Row, key: string, value: unknown): Row =>
   Object.defineProperty(row, key, { value, enumerable: true, configurable: true, writable: true });
 // The spec's merge: objects go into objects, GONE takes a field out, and anything else replaces what was there.
@@ -30,7 +33,7 @@ export function merged(was: Row, set: Row): Row {
   for (const [key, value] of Object.entries(set)) {
     if (isGone(value)) delete out[key];
     else {
-      const had = Object.hasOwn(out, key) ? out[key] : undefined;
+      const had = own(out, key);
       put(out, key, isObj(value) ? merged(isObj(had) ? had : {}, value) : value);
     }
   }
@@ -50,7 +53,7 @@ export function difference(was: Row, now: Row): Row {
   const out: Row = {};
   for (const key of Object.keys(was)) if (!Object.hasOwn(now, key)) put(out, key, GONE);
   for (const [key, value] of Object.entries(now)) {
-    const had = Object.hasOwn(was, key) ? was[key] : undefined;
+    const had = own(was, key);
     if (!same(had, value)) put(out, key, isObj(had) && isObj(value) ? difference(had, value) : value);
   }
   return out;
@@ -59,24 +62,6 @@ const changed = (was: unknown, now: unknown): RowChange => {
   if (isObj(was) && isObj(now)) return { set: difference(was, now) };
   return typeof was === "string" && typeof now === "string" ? { put: now, over: was } : { put: now };
 };
-// Where two texts differ: from the first letter that does to the last.
-function between(was: string, now: string): { from: number; to: number; text: string } {
-  const most = Math.min(was.length, now.length);
-  let from = 0;
-  while (from < most && was[from] === now[from]) from++;
-  let end = 0;
-  while (end < most - from && was[was.length - 1 - end] === now[now.length - 1 - end]) end++;
-  return { from, to: was.length - end, text: now.slice(from, now.length - end) };
-}
-// A text that two changed: both changes where they're apart, or null.
-export function woven(was: string, one: string, other: string): string | null {
-  if (one === other || other === was) return one;
-  if (one === was) return other;
-  const [a, b] = [between(was, one), between(was, other)].sort((x, y) => x.from - y.from || x.to - y.to);
-  if (a.to >= b.from) return null;
-  return was.slice(0, a.from) + a.text + was.slice(a.to, b.from) + b.text + was.slice(b.to);
-}
-
 // Rows with a patch in them. Those that didn't change are the same objects still.
 export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
   const out = new Map(rows);
@@ -86,8 +71,8 @@ export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
     // One that's gone stays gone: whoever changed something in it hadn't heard.
     else if ("set" in change) isObj(had) && out.set(path, merged(had, change.set));
     else if (change.over == null || typeof change.put !== "string") out.set(path, change.put);
-    // Where the text isn't what it was changed from any more, what's there stays.
-    else if (typeof had === "string") out.set(path, woven(change.over, change.put, had) ?? had);
+    // Where the words aren't what they were changed from any more, what's there stays.
+    else if (typeof had === "string") out.set(path, woven(change.over, change.put, had));
   }
   return out;
 }
@@ -97,6 +82,12 @@ export function changesIn(was: Rows, now: Rows): RowChanges {
   for (const [path, row] of now) if (!same(was.get(path), row)) out[path] = changed(was.get(path), row);
   return out;
 }
+/**
+ * A row that you keep, with its change in `RelicChange.rows`: undefined when it's gone. One that's gone stays gone, whoever
+ * changed something in it.
+ */
+export const mergeRow = (row: unknown, change: RowChange): unknown =>
+  applied(new Map(row === undefined ? [] : [["", row]]), { "": change }).get("");
 // The patch that undoes one made in `rows`: only what that changes, so what others changed since stays.
 export function undoing(rows: Rows, patch: RowChanges): RowChanges {
   const now = applied(rows, patch);
