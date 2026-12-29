@@ -19,8 +19,6 @@ export interface Look {
   sheet: CSSStyleSheet;
   // Those that a slide itself raises: page numbers, which go on from one to the next.
   counters: string[];
-  // deck.css says how its steps come in.
-  steps: boolean;
 }
 
 const sheet = (css: string): CSSStyleSheet => {
@@ -38,9 +36,10 @@ x-icon{flex:none;width:48px;height:48px}
 x-connector{display:block;flex:none;border:3px solid;border-color:transparent!important;pointer-events:none}
 x-connector[x1]{position:absolute;inset:0}
 img[data-or-gone]{background:repeating-conic-gradient(#8883 0 25%,#8881 0 50%) 0 0/32px 32px}
+/* A step isn't there before its click, unless the deck gives it a look of its own. */
+.fragment{opacity:0;transition:opacity .35s}
+.fragment.visible{opacity:1}
 `);
-// A step with no look of its own before its click: not there yet.
-const steps = sheet(".fragment{opacity:0;transition:opacity .35s}.fragment.visible{opacity:1}");
 // Drawn still, on the page and in print, and for someone with Reduce Motion: each as its rules leave it.
 const still = sheet("*,*::before,*::after{animation:none!important;transition:none!important}");
 const editing = sheet(`
@@ -104,12 +103,7 @@ const faceCss = (f: Face): string =>
 const fonts = document.createElement("style");
 document.head.append(fonts);
 export function lookOf(deck: Deck): Look {
-  const look: Look = {
-    size: deck.size,
-    sheet: new CSSStyleSheet(),
-    counters: [],
-    steps: /\.fragment\b/.test(deck.css),
-  };
+  const look: Look = { size: deck.size, sheet: new CSSStyleSheet(), counters: [] };
   const faces = deck.faces.map(faceCss).join("");
   withFiles(`${faces}${onSlide(deck.css, deck.size)}`, (css) => {
     fonts.textContent = rulesIn(look.sheet, css, look.counters).reverse().join("\n");
@@ -123,7 +117,11 @@ const WAS = "data-or-was-";
 function put(el: Element, name: string, value: string | null): void {
   const had = el.getAttribute(name);
   if (had === value) return;
-  if (!el.hasAttribute(WAS + name)) el.setAttribute(WAS + name, had === null ? "" : `=${had}`);
+  try {
+    if (!el.hasAttribute(WAS + name)) el.setAttribute(WAS + name, had === null ? "" : `=${had}`);
+  } catch {
+    return; // A name that only a slip in the HTML makes ("=x"), which does nothing.
+  }
   if (value === null) el.removeAttribute(name);
   else el.setAttribute(name, value);
 }
@@ -200,14 +198,7 @@ export function drawSlide(
   if (!from) section.innerHTML = '<p style="margin:120px;font-size:48px">This slide can\'t be opened.</p>';
   put(section, "hidden", null);
   const own = dress(section, look, live);
-  tree.adoptedStyleSheets = [
-    base,
-    ...(look.steps ? [] : [steps]),
-    look.sheet,
-    ...own,
-    ...(live ? [] : [still]),
-    ...(edit ? [editing] : []),
-  ];
+  tree.adoptedStyleSheets = [base, look.sheet, ...own, ...(live ? [] : [still]), ...(edit ? [editing] : [])];
   // What counts pages starts where the slide before leaves off. It takes a box, which the two round the section don't have.
   const count = document.createElement("or-count");
   count.style.cssText = "display:block;width:100%;height:100%";

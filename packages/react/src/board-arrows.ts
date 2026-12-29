@@ -21,15 +21,15 @@ function endAt(by: ReadonlyMap<string, Placed>, end: End): At | null {
   return { box: on.el.type === "text" ? { x: x - 6, y: y - 4, w: w + 12, h: h + 8 } : on.box };
 }
 /**
- * The way of each arrow that has both its ends there, by its id. `key` is what it was made from: `had` may give the one it
- * was before when that's the same.
+ * The way of each arrow that has both its ends there, by its id. `key` is what it was made from: one of `had`, those there
+ * were before, is the same again while that is.
  */
 export function arrowsOf(
   items: readonly Placed[],
-  had: (id: string, key: string) => Path | undefined = () => undefined,
+  had?: ReadonlyMap<string, { path?: Path; key?: string }>,
 ): Map<string, { path: Path; key: string }> {
   const by = new Map(items.map((item) => [item.el.id, item]));
-  const solid = items.filter((item) => SOLID.has(item.el.type));
+  const solid = items.filter((item) => SOLID.has(item.el.type)).map(({ el, box }) => ({ id: el.id, box }));
   // The sides arrows leave and enter each by, as they're worked out: a later one doesn't leave where one comes in.
   const used = { out: new Map<string, Side[]>(), in: new Map<string, Side[]>() };
   const taken = (way: "out" | "in", end: End) => (typeof end === "string" && used[way].get(end)) || [];
@@ -40,11 +40,11 @@ export function arrowsOf(
     if (el.type !== "arrow") continue;
     const [from, to] = [endAt(by, el.from), endAt(by, el.to)];
     if (!from || !to) continue;
-    const others = solid.filter((item) => item.el.id !== el.from && item.el.id !== el.to).map((item) => item.box);
-    const round = el.bends || el.bow !== null ? [] : inWay(from, to, others);
+    const round = el.bends || el.bow !== null ? [] : inWay(from, to, solid, [el.from, el.to]);
     const busy: [Side[], Side[]] = [taken("in", el.from), taken("out", el.to)];
-    const key = JSON.stringify([from, to, round, busy]);
-    const path = had(el.id, key) ?? route(el, from, to, round, busy);
+    const key = JSON.stringify([from, to, round, busy, el.fromSide, el.toSide, el.bends, el.bow, el.bowAt]);
+    const was = had?.get(el.id);
+    const path = (was?.key === key && was.path) || route(el, from, to, round, busy);
     use("out", el.from, path.sides[0]);
     use("in", el.to, path.sides[1]);
     out.set(el.id, { path, key });

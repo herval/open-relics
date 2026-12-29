@@ -30,16 +30,16 @@ import {
   without,
 } from "./change.js";
 import type { Guide } from "./change.js";
-import { on as inkOn, fill, ink } from "./colors.js";
+import { cellLook, on as inkOn, ink } from "./colors.js";
 import { isImage, taken } from "./picture.js";
 import type { Point, Rect, Side } from "../../../board-route.js";
 import type { Kind } from "../../../board-shape.js";
-import { around, hit, holds, itemOf, joins, meets } from "./scene.js";
+import { about, around, hit, holds, itemOf, joins, meets } from "./scene.js";
 import type { Item, Scene } from "./scene.js";
 import type { Store } from "./store.js";
 import type { Typed, Typing } from "./type.js";
 import type { Press, View } from "./view.js";
-import { say, unsaid } from "../ui.js";
+import { keyOf, say, unsaid } from "../ui.js";
 
 export type Tool = "select" | "shape" | "note" | "text" | "container" | "arrow" | "table" | "pen";
 export const WIDTHS = { Thin: 3, Medium: 6, Thick: 12 } as const;
@@ -74,6 +74,7 @@ export class Hands {
   #a: Around;
   #last = { id: "", at: 0 };
   #typed = 0;
+  #nudged = 0;
   #colors: Record<string, string> = { shape: "blue", note: "yellow", container: "white" };
   #copied: { text: string; what: [string, Data][]; times: number } | null = null;
   constructor(a: Around) {
@@ -258,20 +259,18 @@ export class Hands {
       return this.#drag(from, (to) => {
         this.target = joins(this.#a.scene(), to, typeof other === "string" ? [other, item.id] : [item.id]);
         const end = this.target?.id || spot(to);
+        // Not to where its other end is.
+        if (String(end) === String(other)) return {};
         return changed([[item.id, { [name]: end, [`${name}Side`]: GONE, bends: GONE }]]);
       });
     }
     if (name.startsWith("col:"))
       return this.#drag(from, (to) => columnPulled(item, Number(name.slice(4)), to[0] - from[0]));
-    return this.#drag(from, (to, e) =>
-      resized(
-        item,
-        name,
-        to[0] - from[0],
-        to[1] - from[1],
-        e.shiftKey || item.el.type === "note" || item.el.type === "image",
-      ),
-    );
+    return this.#drag(from, (to, e) => {
+      // Of one that's turned, along its own sides.
+      const [dx, dy] = about([0, 0], [to[0] - from[0], to[1] - from[1]], -item.el.turn);
+      return resized(item, name, dx, dy, e.shiftKey || item.el.type === "note" || item.el.type === "image");
+    });
   }
 
   /* ---------- new ones ---------- */
@@ -291,6 +290,7 @@ export class Hands {
         // Let go over what it came out of: none is made.
         if (!this.target && start && joins(this.#a.scene(), to, [id])?.id === start.id) return {};
         const ends = { from: start?.id || spot(from), to: this.target?.id || spot(to) };
+        if (String(ends.from) === String(ends.to)) return {};
         return added([[id, this.#on({ type: "arrow", ...ends, ...(side ? { fromSide: side } : {}) })]]);
       },
       { after: (done) => done && this.#made(id) },
@@ -504,7 +504,7 @@ export class Hands {
       this.cell = at;
       const [row, col] = [el.rows[at.row], el.cols[at.col]];
       if (!row || !col) return;
-      const tint = el.fills[row.id]?.[col.id];
+      const look = cellLook(el, at.row, at.col);
       start({
         text: row.cells[col.id],
         box: () => {
@@ -514,7 +514,8 @@ export class Hands {
           return r < 0 || c < 0 ? cellBox(i, at.row, at.col) : cellBox(t, r, c);
         },
         align: el.aligns[col.id] || el.align,
-        ground: tint ? fill(tint) : "var(--card)",
+        color: look.ink,
+        ground: look.fill,
         steps: true,
         typed: (text) => set({ rows: { [row.id]: { [col.id]: text } } }),
         ended: (_, how) => {
@@ -559,9 +560,11 @@ export class Hands {
   stack(to: "front" | "back"): void {
     this.do(restacked(this.board, new Set(this.#loose.map((i) => i.id)), to));
   }
-  nudge(dx: number, dy: number): void {
+  // `on`: the key is held, and it's all one edit.
+  nudge(dx: number, dy: number, on = false): void {
     const s = this.#a.scene();
-    this.do(moved(s, along(s, this.picked), dx, dy));
+    if (!on) this.#nudged++;
+    this.do(moved(s, along(s, this.picked), dx, dy), undefined, `nudge ${this.#nudged}`);
   }
   back(which: "undo" | "redo"): void {
     const paths = this.#a.store[which]();
@@ -581,7 +584,7 @@ export class Hands {
 
   key(e: KeyboardEvent): boolean {
     const far = e.metaKey || e.ctrlKey;
-    const k = e.key.toLowerCase();
+    const k = keyOf(e);
     this.#last.id = "";
     if (e.altKey) return false;
     if (far) {
@@ -606,6 +609,7 @@ export class Hands {
       this.nudge(
         k === "arrowleft" ? -step : k === "arrowright" ? step : 0,
         k === "arrowup" ? -step : k === "arrowdown" ? step : 0,
+        e.repeat,
       );
     else if (k === "]" && this.picked.size) this.stack("front");
     else if (k === "[" && this.picked.size) this.stack("back");

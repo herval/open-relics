@@ -82,7 +82,7 @@ const plain = (html: string) =>
     .replace(/<br\b[^>]*>|<\/(p|h[1-6]|li|div|td|th|tr)>/gi, " ")
     .replace(/<[^>]*>/g, "")
     .replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, e: string) => {
-      if (e[0] !== "#") return NAMED[e.toLowerCase()] ?? all;
+      if (e[0] !== "#") return Object.hasOwn(NAMED, e.toLowerCase()) ? NAMED[e.toLowerCase()] : all;
       const n = /^#x/i.test(e) ? Number.parseInt(e.slice(2), 16) : Number.parseInt(e.slice(1), 10);
       return n > 31 && n < 0x110000 ? String.fromCodePoint(n) : " ";
     })

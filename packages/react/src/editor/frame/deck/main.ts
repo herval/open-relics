@@ -4,10 +4,10 @@
 
 import { arrived, forget } from "../files.js";
 import { listen, openLink, send } from "../page.js";
-import { draws, homeBy, iconButton, isOpen, menu, say, el } from "../ui.js";
-import { editWords, freshId, newSlide, wordsAt } from "./edit.js";
+import { draws, homeBy, iconButton, isOpen, keyOf, menu, say, el } from "../ui.js";
+import { again, editWords, freshId, newSlide, wordsAt } from "./edit.js";
 import type { Words } from "./edit.js";
-import { present, presenting } from "./show.js";
+import { linked, present, presenting } from "./show.js";
 import { dress, drawSlide, lookOf } from "./slide.js";
 import type { Drawn, Look } from "./slide.js";
 import { slideName } from "./rules.js";
@@ -299,45 +299,63 @@ stage.addEventListener("click", (e) => {
   const [hit] = path;
   if (!shown?.slide || !(hit instanceof Element)) return;
   const box = wordsAt(hit, shown.drawn.section);
-  if (box && box !== words?.box) type(box, { x: e.clientX, y: e.clientY });
+  if (box && box !== words?.box) type(box, e.clientX, e.clientY);
 });
 // A press anywhere else ends it, a link's too.
 stage.addEventListener("auxclick", (e) => e.preventDefault());
-function type(box: HTMLElement, where: { x: number; y: number } | null): void {
+function type(on: HTMLElement, x: number, y: number): void {
   words?.end();
+  let box = on;
+  if (shown!.of.html !== htmlOf(shown!.of.id)) {
+    // Somebody else changed it while others of its words were typed: these are found in it as it is now.
+    const { of, drawn: was } = shown!;
+    draw();
+    const { slide, drawn } = shown?.of.id === of.id ? shown : {};
+    const at = slide && drawn!.host.shadowRoot!.elementFromPoint(x, y);
+    const found = slide && (again(on, was.section, drawn!.section) ?? (at && wordsAt(at, drawn!.section)));
+    if (!found) return;
+    box = found;
+  }
   const [{ of, drawn }, join] = [shown!, `words ${++typed}`];
   let latest = of.html;
   let others = false; // somebody else changed something in the slide meanwhile
-  words = editWords(drawn, box, where, {
-    html: () => htmlOf(of.id),
-    write(html) {
-      others ||= htmlOf(of.id) !== latest;
-      const kept = store.edit(rewritten(of.id, html), join);
-      if (kept) latest = html;
-      return kept;
+  words = editWords(
+    drawn,
+    box,
+    { x, y },
+    {
+      html: () => htmlOf(of.id),
+      write(html) {
+        others ||= htmlOf(of.id) !== latest;
+        const kept = store.edit(rewritten(of.id, html), join);
+        if (kept) latest = html;
+        return kept;
+      },
+      done(lost, now) {
+        words = null;
+        if (lost) say("Somebody else changed those words.");
+        else if (!others && htmlOf(of.id) === latest && shown?.drawn === drawn) {
+          // As it's kept, with the rest of the slide as it's drawn already: what ended this may be a press on some of it.
+          const copy = now.cloneNode(true) as Element;
+          dress(copy, look, false);
+          box.replaceChildren(...copy.childNodes);
+          const s = deck.slides[place];
+          shown = { ...shown, of: s, slide: sectionFor(s) };
+        }
+        setTimeout(draw, 300);
+      },
     },
-    done(lost, now) {
-      words = null;
-      if (lost) say("Somebody else changed those words.");
-      else if (!others && htmlOf(of.id) === latest && shown?.drawn === drawn) {
-        // As it's kept, with the rest of the slide as it's drawn already: what ended this may be a press on some of it.
-        const copy = now.cloneNode(true) as Element;
-        dress(copy, look, false);
-        box.replaceChildren(...copy.childNodes);
-        const s = deck.slides[place];
-        shown = { ...shown, of: s, slide: sectionFor(s) };
-      }
-      setTimeout(draw, 300);
-    },
-  });
+  );
 }
 function follow(href: string): void {
   if (!href.startsWith("#")) return openLink(href);
-  const [, n, name] = /^#(?:slide-(\d+)|(.*))$/.exec(href)!;
-  const id = n ? deck.slides[Number(n) - 1]?.id : name;
-  if (id) pick(id);
+  pick(deck.slides[linked(href, ids())]?.id ?? "");
 }
-notes.addEventListener("focus", () => typed++);
+notes.addEventListener("focus", () => {
+  typed++;
+  // Under the slide as it is now, whatever was typed in it last.
+  if (deck) draw();
+});
 notes.addEventListener("input", () => {
   if (!shown?.slide) return;
   const html = withNotes(shown.of.html, notes.value);
@@ -353,7 +371,7 @@ document.addEventListener("keydown", (e) => {
   if (presenting() || isOpen() || e.defaultPrevented) return;
   const on = e.composedPath()[0];
   if (on instanceof HTMLTextAreaElement || (on instanceof HTMLElement && on.isContentEditable)) return;
-  const key = e.key.toLowerCase();
+  const key = keyOf(e);
   if ((e.metaKey || e.ctrlKey) && (key === "z" || key === "y")) {
     e.preventDefault();
     return step(key === "y" || e.shiftKey ? "redo" : "undo");

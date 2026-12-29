@@ -22,6 +22,7 @@ export const LARGEST = 8000;
 const BENDS_MAX = 12;
 export const GROUPS_MAX = 8;
 export const COLUMN = { min: 48, max: 800, new: 160 };
+const CELLS_MAX = 20_000; // of one table: a small row can say it has millions, and those past this aren't drawn
 
 export type Data = Record<string, unknown>;
 const ID = /^(?!\.{1,40}$)[A-Za-z0-9_.~:@+-]{1,40}$/;
@@ -188,6 +189,9 @@ const end = (v: unknown): End | null =>
     : Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n))
       ? [num(v[0], 0), num(v[1], 0)]
       : null;
+// What it says by names that are anybody's, "constructor" too.
+const named = <T>(list: Iterable<readonly [string, T]>): Record<string, T> =>
+  Object.assign(Object.create(null), Object.fromEntries(list));
 // A table's columns or rows in order: by their `at`, then by name.
 const inOrder = (v: unknown): [string, Data][] =>
   Object.entries(isObj(v) ? v : {})
@@ -243,7 +247,7 @@ export function elementFrom(id: string, d: unknown): El | null {
     };
   }
   const at = { x: num(d.x, 0), y: num(d.y, 0) };
-  const [w, h] = SIZE[d.type] || [200, 120];
+  const [w, h] = SIZE[d.type] ?? [200, 120];
   const box = (): Box => ({
     ...at,
     w: num(d.w, w, SMALLEST, LARGEST),
@@ -297,24 +301,25 @@ export function elementFrom(id: string, d: unknown): El | null {
       hint: str(d.placeholder, 200),
     };
   if (d.type === "table") {
-    const cols = inOrder(d.cols).map(([k, c]) => ({ id: k, w: num(c.w, COLUMN.new, COLUMN.min, COLUMN.max) }));
-    const rows = inOrder(d.rows).map(([k, r]) => ({
-      id: k,
-      cells: Object.fromEntries(cols.map((c) => [c.id, typeof r[c.id] === "number" ? String(r[c.id]) : str(r[c.id])])),
-    }));
+    const cols = inOrder(d.cols)
+      .slice(0, CELLS_MAX)
+      .map(([k, c]) => ({ id: k, w: num(c.w, COLUMN.new, COLUMN.min, COLUMN.max) }));
+    const rows = inOrder(d.rows)
+      .slice(0, Math.max(1, Math.floor(CELLS_MAX / cols.length)))
+      .map(([k, r]) => ({
+        id: k,
+        cells: named(cols.map((c) => [c.id, typeof r[c.id] === "number" ? String(r[c.id]) : str(r[c.id])])),
+      }));
     if (!cols.length || !rows.length) return null;
-    const aligns = Object.fromEntries(
+    const aligns = named(
       Object.entries(isObj(d.aligns) ? d.aligns : {}).filter((x): x is [string, Align] =>
         ALIGNS.includes(x[1] as Align),
       ),
     );
-    const fills = Object.fromEntries(
+    const fills = named(
       Object.entries(isObj(d.fills) ? d.fills : {})
         .filter((x): x is [string, Data] => isObj(x[1]))
-        .map(([r, of]) => [
-          r,
-          Object.fromEntries(Object.entries(of).flatMap(([c, v]) => (fillOf(v) ? [[c, fillOf(v)]] : []))),
-        ]),
+        .map(([r, of]) => [r, named(Object.entries(of).flatMap(([c, v]) => (fillOf(v) ? [[c, fillOf(v)]] : [])))]),
     );
     return {
       ...any,
@@ -370,25 +375,29 @@ const cropOf = (v: unknown): Crop | null =>
         y: num(v.y, 0.5, 0, 1),
       })
     : null;
-const OTHER: Record<string, string> = {
-  image: "Picture",
-  stroke: "Pen line",
-  sticker: "Sticker",
-  html: "Embed",
-  timer: "Timer",
-  link: "Link",
-};
+const OTHER = named(
+  Object.entries({
+    image: "Picture",
+    stroke: "Pen line",
+    sticker: "Sticker",
+    html: "Embed",
+    timer: "Timer",
+    link: "Link",
+  }),
+);
 // How large one is that doesn't say.
-const SIZE: Record<string, [w: number, h: number]> = {
-  shape: [180, 120],
-  note: [180, 180],
-  container: [400, 300],
-  image: [200, 140],
-  sticker: [56, 56],
-  html: [400, 300],
-  timer: [200, 80],
-  link: [320, 56],
-};
+const SIZE = named<[w: number, h: number]>(
+  Object.entries({
+    shape: [180, 120],
+    note: [180, 180],
+    container: [400, 300],
+    image: [200, 140],
+    sticker: [56, 56],
+    html: [400, 300],
+    timer: [200, 80],
+    link: [320, 56],
+  }),
+);
 // What one that isn't drawn is called on its box: "Picture: the new logo".
 export function nameOf(d: Data): string {
   const what = OTHER[String(d.type)] || `${String(d.type)[0]?.toUpperCase() || "?"}${String(d.type).slice(1, 40)}`;
@@ -448,8 +457,8 @@ export function pagesOf(b: Board): BoardPage[] {
   const here = said.filter(([, p]) => p.gone !== true);
   if (!said.some(([id]) => id === FIRST)) here.unshift([FIRST, { at: -Infinity }]);
   const ids = new Set(here.map(([id]) => id));
-  const at = (p: Data) => (typeof p.at === "number" ? p.at : Infinity);
-  here.sort(([a, x], [b, y]) => (at(x) === at(y) ? natural(a, b) : at(x) - at(y)));
+  const at = (id: string, p: Data) => (typeof p.at === "number" ? p.at : id === FIRST ? -Infinity : Infinity);
+  here.sort(([a, x], [b, y]) => (at(a, x) === at(b, y) ? natural(a, b) : at(a, x) - at(b, y)));
   const out: BoardPage[] = [];
   const add = (under: string, deep: number) => {
     for (const [id, p] of here) {

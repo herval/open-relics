@@ -71,6 +71,36 @@ test("an arrow is on the page of what it joins, and one with an end missing isn'
   assert.doesNotMatch(draw({ a: box(0, 0), x: arrow }), /Joins/);
 });
 
+test("the first page is the one that opens: p1, unless others are put before it", () => {
+  const elements = { a: box(0, 0, { text: "One" }), b: box(0, 0, { text: "Two", page: "p2" }) };
+  const first = (pages) => /<p>(One|Two)<\/p>/.exec(draw(elements, { "board/pages": { pages } }))[1];
+  assert.equal(first({ p2: { name: "Refunds", at: 1 } }), "One");
+  assert.equal(first({ p1: { name: "Overview" }, p2: { name: "Refunds", at: 1 } }), "One");
+  assert.equal(first({ p1: { name: "Overview", at: 2 }, p2: { name: "Refunds", at: 1 } }), "Two");
+});
+
+test("no element takes the board down, whatever it says", () => {
+  // From a place to itself.
+  assert.equal(only(draw({ x: { type: "arrow", from: [9, 9], to: [9, 9], heads: ["none", "none"] } })), "M9 9L9 9");
+  const over = { a: box(0, 0), b: box(0, 60), x: { type: "arrow", from: "a", to: "b", bends: ["v"] } };
+  assert.equal(lines(draw(over)).length, 1);
+  // By a name that every object in JavaScript has.
+  for (const type of ["constructor", "toString", "valueOf"])
+    assert.match(draw({ a: { type, x: 0, y: 0 } }), /width:200px;height:120px"><div class="or-unknown">/);
+  const table = (cols, rows, more) => draw({ t: { type: "table", x: 0, y: 0, cols, rows, ...more } });
+  const odd = table(
+    { constructor: {} },
+    { r1: {}, toString: { constructor: "Here" } },
+    { fills: { r1: { b: "red" } } },
+  );
+  assert.equal(odd.match(/<t[hd] /g).length, 2);
+  assert.match(odd, /<p>Here<\/p>/);
+  // One of sixteen million cells, in 100 KB: its first rows.
+  const many = Object.fromEntries(Array.from({ length: 4000 }, (_, i) => ["n" + i, {}]));
+  const first = table(many, many);
+  assert.deepEqual([first.match(/<t[hd] /g).length, first.match(/<tr>/g).length], [20_000, 5]);
+});
+
 test("words on a whiteboard are only what the format says they are", () => {
   const html = draw({
     a: box(0, 0, { text: "**From** $10k to $20k @ana\n[[as it is]] `code`\n\n- one\n- *two*\n3. three" }),
@@ -100,5 +130,16 @@ test("each element is as large and in the color that the format gives it", () =>
   assert.equal(fill("url(x)"), fill("green"));
   // Words that read on a dark fill of its own.
   assert.match(draw({ a: box(0, 0, { color: "#102030", text: "Hi" }) }), /color:#fff"/);
+  const rows = { r1: { a: "Head" }, r2: { a: "Dark", b: "Light" } };
+  const table = {
+    type: "table",
+    ...at,
+    color: "#102030",
+    cols: { a: {}, b: {} },
+    rows,
+    fills: { r2: { a: "#102030" } },
+  };
+  const inks = [...draw({ table }).matchAll(/<t[hd] style="[^"]*;color:([^;"]+)/g)].map(([, ink]) => ink);
+  assert.deepEqual(inks, ["#fff", "#fff", "#fff", "#243336"]);
   assert.match(draw({ a: { type: "hologram", ...at } }), /or-unknown">Hologram</);
 });

@@ -30,6 +30,8 @@ interface Step {
   order: number;
   // With the one before it: fragments of one index, and a build that goes by itself.
   joins: boolean;
+  // Off, while it's on its way.
+  stop?: () => void;
 }
 const FROM: Record<string, Keyframe> = {
   fade: {},
@@ -64,6 +66,7 @@ function stepsOf(section: HTMLElement): Steps {
   return {
     n: groups.length - 1,
     to(k, moving) {
+      for (const s of all) s.stop?.();
       const first = new Map<HTMLElement, boolean>();
       for (const s of all) if (s.how && !first.has(s.el)) first.set(s.el, s.out);
       for (const [x, on] of first) there(x, on);
@@ -87,11 +90,17 @@ function stepsOf(section: HTMLElement): Steps {
 function build(s: Step, wait: number, there: (x: HTMLElement, on: boolean) => void): void {
   const far = { ...FROM[s.how], opacity: 0 };
   const easing = s.out ? "ease-in" : s.how === "pop" ? "cubic-bezier(.3,1.5,.5,1)" : "ease-out";
-  setTimeout(() => {
+  let move: Animation | undefined;
+  const timer = setTimeout(() => {
     if (!s.out) there(s.el, true);
-    const move = s.el.animate(s.out ? [{ opacity: 1 }, far] : [far, {}], { duration: 420, easing });
+    move = s.el.animate(s.out ? [{ opacity: 1 }, far] : [far, {}], { duration: 420, easing });
     if (s.out) move.onfinish = () => there(s.el, false);
   }, wait);
+  s.stop = () => {
+    clearTimeout(timer);
+    if (move) move.onfinish = null;
+    move?.cancel();
+  };
 }
 
 /* ---------- from one slide to the next ---------- */
@@ -99,7 +108,7 @@ function build(s: Step, wait: number, there: (x: HTMLElement, on: boolean) => vo
 function swap(was: Drawn, now: Drawn, how: string, back: boolean): void {
   const gone = () => was.host.remove();
   const t = { duration: 480, easing: "cubic-bezier(.4,0,.2,1)" };
-  if (still() || !how) return gone();
+  if (still() || !how || how === "none") return gone();
   if (how === "push" || how === "slide") {
     const [a, b] = back ? ["100%", "-100%"] : ["-100%", "100%"];
     now.host.animate([{ transform: `translateX(${b})` }, { transform: "none" }], t);
@@ -146,6 +155,12 @@ function swap(was: Drawn, now: Drawn, how: string, back: boolean): void {
 
 /* ---------- the show ---------- */
 
+// The slide that a link goes to: by its id, or by its place ("#slide-3").
+export function linked(href: string, ids: readonly string[]): number {
+  const name = href.slice(1);
+  const at = ids.indexOf(name);
+  return at < 0 ? Number(/^slide-(\d+)$/.exec(name)?.[1] ?? 0) - 1 : at;
+}
 let on = false;
 export const presenting = (): boolean => on;
 // `end` hears which one it ended at, and `open` of a link to somewhere else.
@@ -257,9 +272,14 @@ export function present(
     const link = path.find((x): x is Element => x instanceof Element && x.localName === "a" && x.hasAttribute("href"));
     if (link) {
       const href = link.getAttribute("href")!;
-      const to = /^#(?:slide-(\d+)|(.+))$/.exec(href);
-      if (!to) open(href);
-      else jump(to[1] ? Number(to[1]) - 1 : slides.findIndex((s) => s.id === to[2]));
+      if (!href.startsWith("#")) open(href);
+      else
+        jump(
+          linked(
+            href,
+            slides.map((s) => s.id),
+          ),
+        );
       return;
     }
     // With a finger, the left of the screen goes back.

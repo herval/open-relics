@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, type CSSProperties, type ReactNode } from "react";
 import {
   linesIn,
   PAINT,
@@ -23,9 +23,11 @@ const fill = (name: string) => color(name, hues.green);
 const ink = (name: string) => color(name, inks.ink, true);
 // What words are in on a fill, when they don't say.
 const on = (name: string) => (name.startsWith("#") && lightness(name) <= 0.32 ? "#fff" : inks.ink);
-type Around = { files: Files; host?: Host };
+/** What the board's words and pictures are from. Not a prop of each: a full board has 3,000 elements. */
+export const Around = createContext<{ files: Files; host?: Host }>({ files: {} });
 
-function Words({ text, ...around }: { text: string } & Around) {
+function Words({ text }: { text: string }) {
+  const around = useContext(Around);
   const said = ({ text, bold, italic, code, link }: Run) => {
     let run: ReactNode = code ? <code>{text}</code> : text;
     if (italic) run = <em>{run}</em>;
@@ -58,7 +60,7 @@ function Words({ text, ...around }: { text: string } & Around) {
   });
 }
 
-function Shape({ el, ...around }: { el: ShapeEl } & Around) {
+function Shape({ el }: { el: ShapeEl }) {
   const { path, over } = outline(el.kind, el.w, el.h);
   const { top, right, bottom, left } = room(el.kind, el.w, el.h);
   return (
@@ -75,13 +77,13 @@ function Shape({ el, ...around }: { el: ShapeEl } & Around) {
         {over && <path d={over} fill="none" />}
       </svg>
       <div style={{ padding: `${top}px ${right}px ${bottom}px ${left}px` }}>
-        <Words text={el.text} {...around} />
+        <Words text={el.text} />
       </div>
     </>
   );
 }
 
-function Table({ el, ...around }: { el: TableEl } & Around) {
+function Table({ el }: { el: TableEl }) {
   return (
     <table>
       <colgroup>
@@ -92,15 +94,19 @@ function Table({ el, ...around }: { el: TableEl } & Around) {
       <tbody>
         {el.rows.map((row, i) => {
           const Cell = el.head && !i ? "th" : "td";
-          const background = Cell === "td" ? "#fff" : el.color === "white" ? "#e5edea" : fill(el.color);
           return (
             <tr key={row.id}>
               {el.cols.map(({ id }) => {
                 const own = el.fills[row.id]?.[id];
-                const style = { background: own ? fill(own) : background, textAlign: el.aligns[id] ?? el.align };
+                const name = own ?? (Cell === "th" ? el.color : "white");
+                const style: CSSProperties = {
+                  background: Cell === "th" && name === "white" && !own ? "#e5edea" : fill(name),
+                  color: on(name),
+                  textAlign: el.aligns[id] ?? el.align,
+                };
                 return (
                   <Cell key={id} style={style}>
-                    <Words text={row.cells[id]} {...around} />
+                    <Words text={row.cells[id]} />
                   </Cell>
                 );
               })}
@@ -112,7 +118,8 @@ function Table({ el, ...around }: { el: TableEl } & Around) {
   );
 }
 
-function Picture({ el, ...around }: { el: ImageEl } & Around) {
+function Picture({ el }: { el: ImageEl }) {
+  const around = useContext(Around);
   const src = asset(el.src, around.files, around.host);
   if (!src) return <div className="or-unknown">{el.alt || "Image unavailable."}</div>;
   // As much of it as fills the box, brought closer about the place that the crop says.
@@ -170,23 +177,29 @@ export function Arrow({ el, path }: { el: ArrowEl; path: Path }) {
   );
 }
 
-export function Element({ el, ...around }: { el: Exclude<El, ArrowEl | StrokeEl> } & Around) {
+export function Element({ el }: { el: Exclude<El, ArrowEl | StrokeEl> }) {
   const turn = el.turn + (el.type === "note" ? el.tilt : 0);
-  const style: CSSProperties = { ...place(boxOf(el)), transform: turn ? `rotate(${turn}deg)` : undefined };
+  const style: CSSProperties & { "--or-bold"?: number } = {
+    ...place(boxOf(el)),
+    transform: turn ? `rotate(${turn}deg)` : undefined,
+  };
   let body: ReactNode;
-  if ("align" in el) Object.assign(style, { fontSize: el.size, fontWeight: weightOf(el.size), textAlign: el.align });
+  if ("align" in el) {
+    const weights = { fontWeight: weightOf(el.size), "--or-bold": weightOf(el.size, true) };
+    Object.assign(style, { fontSize: el.size, textAlign: el.align, ...weights });
+  }
   if (el.type === "shape" || el.type === "note")
     style.color = el.ink ? ink(el.ink) : on(el.type === "shape" && el.hollow ? "white" : el.color);
   switch (el.type) {
     case "shape":
-      body = <Shape el={el} {...around} />;
+      body = <Shape el={el} />;
       break;
     case "note":
       style.background = fill(el.color);
       body = (
         <>
           <div>
-            <Words text={el.text} {...around} />
+            <Words text={el.text} />
           </div>
           {el.author && <small>{el.author}</small>}
         </>
@@ -197,7 +210,7 @@ export function Element({ el, ...around }: { el: Exclude<El, ArrowEl | StrokeEl>
       // Each line as long as it is, when it doesn't say how wide it is.
       if (!el.wrap) Object.assign(style, { width: "max-content", whiteSpace: "pre" });
       style.height = undefined;
-      body = <Words text={el.text || el.hint} {...around} />;
+      body = <Words text={el.text || el.hint} />;
       break;
     case "container":
       // What's under it shows through.
@@ -206,10 +219,10 @@ export function Element({ el, ...around }: { el: Exclude<El, ArrowEl | StrokeEl>
       break;
     case "table":
       style.height = undefined;
-      body = <Table el={el} {...around} />;
+      body = <Table el={el} />;
       break;
     case "image":
-      body = <Picture el={el} {...around} />;
+      body = <Picture el={el} />;
       break;
     default:
       body = <div className="or-unknown">{el.name}</div>;

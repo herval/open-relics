@@ -128,18 +128,21 @@ export function sceneOf(board: Board, page: string, was: Scene | null = null): S
     by.set(id, item);
     items.push(item);
   }
-  const arrows = arrowsOf(items, (id, key) => {
-    const had = was?.by.get(id);
-    return had && had.data === by.get(id)!.data && had.key === key ? had.path : undefined;
-  });
+  const arrows = arrowsOf(items, was?.by);
   items.forEach((item, n) => {
     const arrow = arrows.get(item.id);
-    if (!arrow) return;
+    if (!arrow) {
+      // What it joined has gone from the page.
+      if (item.path) by.set(item.id, (items[n] = itemOf(item.id, item.data)!));
+      return;
+    }
     const { path } = arrow;
     const had = was?.by.get(item.id);
     const points = [...path.points, ...(path.curve ? [path.label] : [])];
     items[n] =
-      had?.path === path ? had : { ...item, ...arrow, box: around(points.map(([x, y]) => ({ x, y, w: 0, h: 0 })))! };
+      had?.path === path && had.data === item.data
+        ? had
+        : { ...item, ...arrow, box: around(points.map(([x, y]) => ({ x, y, w: 0, h: 0 })))! };
     by.set(item.id, items[n]);
   });
   return { page, items: items.filter((i) => i.el.type !== "arrow" || i.path), by };

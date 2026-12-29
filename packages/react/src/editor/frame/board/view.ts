@@ -88,12 +88,13 @@ export class View {
     if (!this.#down.size) this.moving = false;
     this.#host.classList.remove("is-dragged");
   }
-  // Escape, while something's dragged: it goes back.
+  // Escape, while something's dragged: it goes back, and the rest of the drag does nothing.
   stop(): boolean {
     const on = this.#on;
-    this.#on = null;
-    on?.press.cancel?.();
-    return !!on;
+    if (!on) return false;
+    this.#on = { id: on.id, press: {} };
+    on.press.cancel?.();
+    return true;
   }
 
   at(e: { clientX: number; clientY: number }): Point {

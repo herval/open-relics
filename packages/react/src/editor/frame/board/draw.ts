@@ -3,7 +3,7 @@
 
 import { PAINT, nameOf, plain, weightOf } from "../../../board.js";
 import type { ImageEl } from "../../../board.js";
-import { edge, fill, ink, marker, on, wash } from "./colors.js";
+import { cellLook, edge, fill, ink, marker, on, wash } from "./colors.js";
 import { inInk, pictureSize, pictureUrl } from "./picture.js";
 import type { Size } from "./picture.js";
 import { drawn, middle } from "../../../board-route.js";
@@ -11,24 +11,35 @@ import { outline, roundRect, strokeLine } from "../../../board-shape.js";
 import { PAD } from "./scene.js";
 import type { Item, Scene } from "./scene.js";
 import { setText } from "./text.js";
-import type { Set as Lines } from "./text.js";
+import type { Bit, Set as Lines } from "./text.js";
 
 const n = (v: number): string => String(Math.round(v * 100) / 100);
 const esc = (s: string): string =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
 
+// Letters written from the right: Hebrew, Arabic and others.
+const LEFTWARD = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 // Words already set out, from a place.
 export function wordsSvg(t: Lines, x: number, y: number, color: string, cls = ""): string {
   let out = "";
+  const look = (b: Bit) =>
+    `font-size="${n(b.code ? t.size * 0.92 : t.size)}" font-weight="${weightOf(t.size, b.bold)}"${b.code ? ' class="mono"' : b.italic ? ' font-style="italic"' : ""}${b.link ? ' text-decoration="underline"' : ""}`;
+  const linked = (b: Bit, svg: string) => (b.link ? `<a data-link="${esc(b.link)}" tabindex="-1">${svg}</a>` : svg);
   for (const l of t.lines) {
+    const place = (b: Bit) => `x="${n(x + b.x)}" y="${n(y + l.y)}"`;
+    // One text, whose runs go where the browser has them: only the dot or number of an item is where it always is.
+    if (l.bits.some((b) => LEFTWARD.test(b.text))) {
+      const [mark] = l.bits;
+      const rest = l.item ? l.bits.slice(1) : l.bits;
+      if (l.item) out += `<text ${place(mark)} ${look(mark)}>${esc(mark.text)}</text>`;
+      out += `<text ${place(rest[0])}>${rest.map((b) => linked(b, `<tspan ${look(b)}>${esc(b.text)}</tspan>`)).join("")}</text>`;
+      continue;
+    }
     for (const b of l.bits) {
       if (!b.text.trim()) continue;
-      const size = b.code ? t.size * 0.92 : t.size;
-      const look = `${b.code ? ' class="mono"' : b.italic ? ' font-style="italic"' : ""}`;
-      const text = `<text x="${n(x + b.x)}" y="${n(y + l.y)}" font-size="${n(size)}" font-weight="${weightOf(t.size, b.bold)}"${look}${b.link ? ' text-decoration="underline"' : ""}>${esc(b.text)}</text>`;
       if (b.code)
         out += `<rect x="${n(x + b.x - 2)}" y="${n(y + l.y - t.size * 0.95)}" width="${n(b.w + 4)}" height="${n(t.size * 1.28)}" rx="3" class="code"/>`;
-      out += b.link ? `<a data-link="${esc(b.link)}" tabindex="-1">${text}</a>` : text;
+      out += linked(b, `<text ${place(b)} ${look(b)}>${esc(b.text)}</text>`);
     }
   }
   return out && `<g fill="${color}"${cls ? ` class="${cls}"` : ""}>${out}</g>`;
@@ -96,12 +107,13 @@ function uprightSvg(i: Item, size: (src: string) => Size | "lost" | null): strin
     const { xs, ys, cells } = i.grid!;
     const at = (v: number, from: number) => n(v - from);
     const clip = `t-${esc(i.id)}`;
-    const tint = (c: string, y: number, x = 0, w = box.w) =>
-      `<rect x="${n(x)}" y="${at(ys[y], box.y)}" width="${n(w)}" height="${n(ys[y + 1] - ys[y])}" fill="${c}"/>`;
-    const fills = el.rows
-      .flatMap((r, y) =>
-        el.cols.flatMap((c, x) =>
-          el.fills[r.id]?.[c.id] ? [tint(fill(el.fills[r.id][c.id]), y, xs[x] - box.x, xs[x + 1] - xs[x])] : [],
+    const looks = el.rows.map((_, y) => el.cols.map((_, x) => cellLook(el, y, x)));
+    const fills = looks
+      .flatMap((row, y) =>
+        row.map(({ fill }, x) =>
+          fill === "var(--card)"
+            ? ""
+            : `<rect x="${at(xs[x], box.x)}" y="${at(ys[y], box.y)}" width="${n(xs[x + 1] - xs[x])}" height="${n(ys[y + 1] - ys[y])}" fill="${fill}"/>`,
         ),
       )
       .join("");
@@ -113,9 +125,9 @@ function uprightSvg(i: Item, size: (src: string) => Size | "lost" | null): strin
       .map((y) => `M0 ${at(y, box.y)}H${n(box.w)}`)
       .join("")}`;
     const words = cells
-      .flatMap((row, y) => row.map((t, x) => wordsSvg(t, xs[x] + PAD.x, ys[y] + PAD.y, "var(--i-ink)")))
+      .flatMap((row, y) => row.map((t, x) => wordsSvg(t, xs[x] + PAD.x, ys[y] + PAD.y, looks[y][x].ink)))
       .join("");
-    return `${move(`<clipPath id="${clip}"><path d="${roundRect(box.w, box.h, 8)}"/></clipPath><g clip-path="url(#${clip})"><rect width="${n(box.w)}" height="${n(box.h)}" fill="var(--card)"/>${el.head ? tint(el.color === "white" ? "var(--head)" : fill(el.color), 0) : ""}${fills}<path d="${lines}" fill="none" stroke="var(--line)"/></g><path d="${roundRect(box.w, box.h, 8)}" fill="none" stroke="var(--hard)"/>`)}${words}`;
+    return `${move(`<clipPath id="${clip}"><path d="${roundRect(box.w, box.h, 8)}"/></clipPath><g clip-path="url(#${clip})"><rect width="${n(box.w)}" height="${n(box.h)}" fill="var(--card)"/>${fills}<path d="${lines}" fill="none" stroke="var(--line)"/></g><path d="${roundRect(box.w, box.h, 8)}" fill="none" stroke="var(--hard)"/>`)}${words}`;
   }
   if (el.type === "arrow") {
     const p = i.path!;

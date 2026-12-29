@@ -19,7 +19,10 @@ const high = (words: string, size: number, room: number) =>
   words
     .split("\n")
     .reduce((sum, line) => sum + Math.max(1, Math.ceil(wide(line, size) / Math.max(size, room))) * size * LINE, 0);
-/** The room an element takes: free words and tables are as large as what they say. */
+/**
+ * The room an element takes. Free words and tables are as large as what they say, so of those it's a guess until a browser
+ * has drawn them (whiteboard.tsx).
+ */
 export function boxOf(el: Exclude<El, ArrowEl>): Rect {
   const { x, y } = el;
   if (hasBox(el)) return { x, y, w: el.w, h: el.h };

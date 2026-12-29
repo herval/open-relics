@@ -154,7 +154,7 @@ function clip(points: Point[], r: Rect): Point[] {
   const y = q[1] > r.y + r.h ? r.y + r.h : q[1] < r.y ? r.y : q[1];
   return [p[0] === q[0] ? [p[0], y] : [x, p[1]], ...points.slice(i)];
 }
-// Corners only: nothing in the middle of a straight leg.
+// Corners only: nothing in the middle of a straight leg. One with no length has two ends as any other.
 function tidy(points: Point[]): Point[] {
   const out: Point[] = [];
   for (const p of points) {
@@ -169,6 +169,7 @@ function tidy(points: Point[]): Point[] {
       out[out.length - 1] = p;
     else out.push(p);
   }
+  if (out.length === 1) out.push([...out[0]]);
   return out;
 }
 
@@ -181,8 +182,8 @@ const OTHER_SIDE = 50; // another side than the one that looks at the other end:
 const BUSY = 70; // a side where another arrow goes the other way
 const NEAR = 24; // shapes looked at, at most
 const ROUND = 80;
-// Those near enough to two ends to be in the way.
-export function inWay(from: At, to: At, round: Rect[]): Rect[] {
+// Those near enough to two ends to be in the way, but for the two that it joins.
+export function inWay(from: At, to: At, all: readonly { id: string; box: Rect }[], ends: readonly unknown[]): Rect[] {
   const [A, B] = [rectOf(from), rectOf(to)];
   const [l, t, r, b] = [
     Math.min(A.x, B.x) - ROUND,
@@ -190,9 +191,30 @@ export function inWay(from: At, to: At, round: Rect[]): Rect[] {
     Math.max(A.x + A.w, B.x + B.w) + ROUND,
     Math.max(A.y + A.h, B.y + B.h) + ROUND,
   ];
-  const near = round.filter((o) => o.x < r && o.x + o.w > l && o.y < b && o.y + o.h > t);
-  const off = (o: Rect) => far(middle(o), middle(A)) + far(middle(o), middle(B));
-  return near.length > NEAR ? near.sort((p, q) => off(p) - off(q)).slice(0, NEAR) : near;
+  const [[ax, ay], [bx, by]] = [middle(A), middle(B)];
+  // Nearest first once there are too many, each as far as it is from the two ends. A full board has a million to look at.
+  const near: Rect[] = [];
+  const offs: number[] = [];
+  let sorted = false;
+  const put = (o: Rect, off: number, among: number) => {
+    let i = among;
+    for (; i && offs[i - 1] > off; i--) [near[i], offs[i]] = [near[i - 1], offs[i - 1]];
+    [near[i], offs[i]] = [o, off];
+  };
+  for (const { id, box: o } of all) {
+    if (o.x >= r || o.x + o.w <= l || o.y >= b || o.y + o.h <= t || ends.includes(id)) continue;
+    const [x, y] = [o.x + o.w / 2, o.y + o.h / 2];
+    const off = Math.sqrt((x - ax) ** 2 + (y - ay) ** 2) + Math.sqrt((x - bx) ** 2 + (y - by) ** 2);
+    if (near.length < NEAR) {
+      near.push(o);
+      offs.push(off);
+      continue;
+    }
+    if (!sorted) for (let i = 1; i < NEAR; i++) put(near[i], offs[i], i);
+    sorted = true;
+    if (off < offs[NEAR - 1]) put(o, off, NEAR - 1);
+  }
+  return near;
 }
 function angled(
   a: Pick<Course, "fromSide" | "toSide">,

@@ -47,13 +47,16 @@ body {
   overscroll-behavior: none;
   background: var(--bg);
   color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+/* Not of the whole page, whose size a slide's rem goes by. */
+body {
   font:
     14px/1.45 system-ui,
     -apple-system,
     "Segoe UI",
     Roboto,
     sans-serif;
-  -webkit-tap-highlight-color: transparent;
 }
 button,
 textarea {

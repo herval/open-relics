@@ -54,7 +54,7 @@ The default registry follows the 1.0 marker order. Each named component is also 
 | `canvas.json` | `Canvas` | Both board encodings, pages, notes, pan, zoom, focus and local screen links |
 | `deck.json` | `Slides` | Explicit and natural file order, 16:9 or 4:3, isolated slide CSS, grouped fragments, builds and speaker notes |
 | `sheet.json` | `Sheet` | Tabs, typed cells, frozen panes, paged rows and saved formula results. Also the draft colors, merged cells, conditional formats and charts. No formula execution |
-| `board.json` | `Whiteboard` | Pages, ordered shapes, sticky notes, text, sections, connectors, tables, images, strokes and labeled unknown elements |
+| `board.json` | `Whiteboard` | Pages, ordered shapes, sticky notes, text, sections, connectors, tables, images, strokes and labeled unknown elements. Opens the first page, and draws a table's first 20,000 cells |
 | `dashboard.json` | `Dashboard` | Grid widgets, filters, saved answers and the host's HTML dashboard frame |
 | `doc.md` | `Doc` | CommonMark, GFM tables, tabs, callouts, toggles, chips, attachments, tasks, footnotes and draft prompts |
 | `index.html` | `Page` | A host frame for interactive pages or a static preview |
@@ -117,7 +117,7 @@ const version = useRef(loaded.version)
 - Keep the version in a ref, and set it only as you return those files. What was typed last can come just after the editor is taken off the page, when your component doesn't render any more. A version that's too old only gets the save refused, but one that's newer than what the editor has would write over somebody else's change.
 - Write the files that `change.paths` names, and delete those of them that `files` doesn't have. `encodeFiles(files, change.paths)` gives the bytes to write. The rest of the package stays as it is: `decodeFiles` leaves pictures and fonts out of `files`. Pictures that people add are in there, as `_blob/<id>.<ext>`, each a `data:` URL.
 
-An app that keeps rows in a database and passes them as `host.rows` finds the changed ones in `change.rows`, by path. `mergeRow(row, change)` gives a row with its change in it, or undefined when it's gone: `null` deletes a row, `{ put }` is a whole one, and the fields in `{ set }` go into the one that's there. Objects in it merge into objects, all the way in, and `{ "__delete__": true }` takes a field out.
+An app that keeps rows in a database and passes them as `host.rows` finds the changed ones in `change.rows`, by path. `mergeRow(row, change)` gives a row with its change in it, or undefined when it's gone: `null` deletes a row, `{ put }` is a whole one, and the fields in `{ set }` go into the one that's there. Objects in it merge into objects, all the way in, and `{ "__delete__": true }` takes a field out. Rows don't go by the files' version: put a change into the rows as they are by then, also when you refuse the files that came with it.
 
 The host decides who may edit: show `RelicView` to somebody who may not, and check it again on the server.
 

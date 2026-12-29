@@ -1,13 +1,14 @@
 // What a hand does to a whiteboard, as patches of its rows. No DOM here, so what's made can be looked at alone.
 
 import { FAR, POINTS_MAX, strokeBox } from "../../../board-shape.js";
-import { COLUMN, FILLS, GROUPS_MAX, INKS, LARGEST, SMALLEST, ends, pathOf } from "../../../board.js";
+import { COLUMN, FILLS, GROUPS_MAX, INKS, LARGEST, SMALLEST, ends, pageOf, pathOf } from "../../../board.js";
 import type { Board, Data, TableEl } from "../../../board.js";
+import { middle } from "../../../board-route.js";
 import type { Head } from "../../../board-route.js";
 import { letters, nextId } from "./rules.js";
 import { GONE, isObj } from "../../rows.js";
 import type { RowChanges } from "../../rows.js";
-import { PAD, TITLE, around, holds } from "./scene.js";
+import { PAD, TITLE, about, around, holds } from "./scene.js";
 import type { Item, Scene } from "./scene.js";
 import type { Point, Rect } from "../../../board-route.js";
 
@@ -49,13 +50,15 @@ export function along(s: Scene, ids: Iterable<string>): Set<string> {
   }
   return all;
 }
+// Where one is that may not say.
+const at = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 export function moved(s: Scene, ids: ReadonlySet<string>, dx: number, dy: number): RowChanges {
   if (!Math.round(dx) && !Math.round(dy)) return {};
   const out: Fields = [];
   for (const { id, el, data } of s.items) {
     if (el.locked) continue;
     if (el.type !== "arrow") {
-      if (ids.has(id)) out.push([id, { x: whole((data.x as number) + dx), y: whole((data.y as number) + dy) }]);
+      if (ids.has(id)) out.push([id, { x: whole(at(data.x) + dx), y: whole(at(data.y) + dy) }]);
       continue;
     }
     // An arrow follows what it joins. Its own places go with it, and its turns when both of its ends go.
@@ -97,8 +100,14 @@ export function pulled(b: Rect, by: string, dx: number, dy: number, square = fal
 export function resized({ id, el, box }: Item, by: string, dx: number, dy: number, square = false): RowChanges {
   if (el.locked || el.type === "arrow" || el.type === "table") return {};
   const to = pulled(box, by, dx, dy, square);
+  if (el.turn) {
+    // It turns about its middle, which has gone: what wasn't pulled stays where it was seen.
+    const [[x, y], [cx, cy]] = [middle(box), middle(to)];
+    const [tx, ty] = about([0, 0], [x - cx, y - cy], el.turn);
+    [to.x, to.y] = spot([to.x + x - cx - tx, to.y + y - cy - ty]);
+  }
   // Words with no box have a width to wrap at, and are as tall as that makes them.
-  const text = { x: to.x, wrap: Math.max(24, to.w) };
+  const text = { x: to.x, ...(el.turn ? { y: to.y } : {}), wrap: Math.max(24, to.w) };
   return changed([
     [id, el.type === "stroke" ? scaled(el.points, el.width, to) : el.type === "text" ? text : { ...to }],
   ]);
@@ -153,7 +162,7 @@ export const without = (ids: Iterable<string>): RowChanges =>
   Object.fromEntries([...ids].map((id) => [pathOf(id), null]));
 
 // Another of each, with the arrows between them, and where they go: beside, or on another page. An arrow of which only one
-// end comes along stays joined to the other, when that's on the board still.
+// end comes along stays joined to the other, when that's on the page they go to.
 export function copied(b: Board, ids: Iterable<string>): [id: string, data: Data][] {
   const take = new Set([...ids].filter((id) => b.elements.has(id)));
   for (const [id, d] of b.elements)
@@ -179,7 +188,7 @@ export function pasted(
     Array.isArray(e)
       ? [whole(e[0] + dx), whole(e[1] + dy)]
       : typeof e === "string"
-        ? (now.get(e) ?? (b.elements.has(e) ? e : null))
+        ? (now.get(e) ?? (b.elements.has(e) && pageOf(b, e) === page ? e : null))
         : null;
   const out: [string, Data][] = [];
   for (const [id, d] of what) {

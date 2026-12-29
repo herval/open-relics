@@ -3,7 +3,7 @@
 
 import { LABEL_MAX, LINE, WORDS_MAX, linesIn, weightOf } from "../../../board.js";
 import type { Align } from "../../../board.js";
-import { el } from "../ui.js";
+import { composes, el } from "../ui.js";
 import type { Rect } from "../../../board-route.js";
 import { FACE, setText } from "./text.js";
 import type { View } from "./view.js";
@@ -32,6 +32,7 @@ export class Typing {
   #view: View;
   #shown: () => void;
   #said = "";
+  #changed = false;
   constructor(host: HTMLElement, view: View, shown: () => void) {
     this.#view = view;
     this.#shown = shown;
@@ -46,7 +47,7 @@ export class Typing {
     this.#box.onkeydown = (e) => {
       e.stopPropagation();
       const far = e.metaKey || e.ctrlKey;
-      if (e.isComposing) return;
+      if (composes(e)) return;
       if (e.key === "Escape" || (e.key === "Enter" && (far || (this.on?.one && !e.shiftKey)))) this.end();
       else if (e.key === "Tab" && this.on?.steps) this.end(e.shiftKey ? "back" : "next");
       else if (far && (e.key === "b" || e.key === "i")) this.#mark(e.key === "b" ? "**" : "*");
@@ -58,6 +59,7 @@ export class Typing {
   start(t: Typed): void {
     this.end();
     this.on = t;
+    this.#changed = false;
     const b = this.#box;
     b.value = this.#said = t.text;
     b.maxLength = t.one ? LABEL_MAX : WORDS_MAX;
@@ -77,6 +79,7 @@ export class Typing {
     this.#shown();
   }
   #typed(): void {
+    this.#changed = true;
     if (this.on) this.#keep(this.on, this.#text);
     this.place();
   }
@@ -91,10 +94,11 @@ export class Typing {
   end(how: "" | "next" | "back" = ""): void {
     const t = this.on;
     if (!t) return;
-    const text = this.#text.trimEnd();
+    // As they were, when nothing was typed.
+    const text = this.#changed ? this.#text.trimEnd() : t.text;
     this.on = null;
     this.#box.hidden = true;
-    this.#keep(t, text);
+    if (this.#changed) this.#keep(t, text);
     t.ended?.(text, how);
     this.#shown();
   }

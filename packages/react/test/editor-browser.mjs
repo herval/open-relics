@@ -70,6 +70,10 @@ const hostile = {
     <x-embed title="Live"><script>${run}</script><style>* { display: none }</style></x-embed>
     <x-icon name="</svg><img src=x onerror=${run}>"></x-icon>
     <style>h1 { background: url(${gone}h.png) } :host { opacity: 0 }</style></section>`,
+  // All of it is a link, down the side too.
+  "slides/b.html": `<section id="b" style="position: relative"><style>a { position: absolute; inset: 0; font-size: 90px }</style>
+    <a href="${gone}">All of it</a><svg viewBox="0 0 9 9" style="position: absolute; inset: 0"><a href="${gone}"><rect width="9" height="9"/></a></svg>
+    <map name="m"><area href="${gone}" coords="0,0,999,999"></map></section>`,
 };
 
 const coded = (files) =>
@@ -103,7 +107,7 @@ export async function editorTest(browser) {
       resolveDir: fileURLToPath(new URL("./", import.meta.url)),
       loader: "jsx",
       contents: `
-        import { StrictMode, useState } from "react";
+        import { Activity, StrictMode, useRef, useState } from "react";
         import { createRoot } from "react-dom/client";
         import { decodeFiles, encodeFiles, RelicView } from "@open-relics/react";
         import { RelicEditor } from "@open-relics/react/editor";
@@ -128,43 +132,53 @@ export async function editorTest(browser) {
           const [files, set] = useState(given);
           const [rows, setRows] = useState(props.rows);
           const [reading, read] = useState(false);
-          Object.assign(app, { files, set, rows, setRows, read, encodeFiles });
+          const [hidden, setHidden] = useState(false);
+          Object.assign(app, { files, set, rows, setRows, read, setHidden, encodeFiles });
           const host = { assetUrl, rows, openLink: (url) => app.opened.push(url) };
           if (reading) return <RelicView files={files} host={host} />;
-          return <RelicEditor files={files} host={host} user="Ana" theme={props.theme}
+          return <Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
             frameUrl={props.framed ? (name) => "/" + name : undefined}
             onChange={(files, change) => {
               app.changes.push(change);
               if (rows) setRows((rows) => kept(rows, change.rows));
               if (props.late) setTimeout(set, props.late, files);
               else set(files);
-            }} />;
+            }} /></Activity>;
         }
         // One that saves to a server, as the README has it: what it shows is what's saved.
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const server = {
           version: 1,
-          async save(files, version) {
+          bytes: {},
+          async save(id, version, paths, written) {
             await wait(100);
             if (version !== server.version) return { saved: false };
             app.saves++;
-            server.now(files);
+            const bytes = { ...server.bytes, ...written };
+            for (const path of paths) if (!(path in written)) delete bytes[path];
+            server.now(bytes);
             return { saved: true, version: server.version };
           },
           async load() {
             await wait(30);
             return { files: app.files, version: server.version };
           },
-          now(files) {
-            app.files = files;
+          now(bytes) {
+            server.bytes = bytes;
+            app.files = decodeFiles(bytes).files;
             server.version++;
           },
         };
-        function Saved({ loaded }) {
+        function Saved({ id, loaded }) {
           const [relic, setRelic] = useState(loaded);
-          return <RelicEditor files={relic.files} onChange={async (files) => {
-            const answer = await server.save(files, relic.version);
-            setRelic(answer.saved ? { files, version: answer.version } : await server.load());
+          const version = useRef(loaded.version);
+          return <RelicEditor key={id} files={relic.files} host={{ scope: relic.version }} onChange={async (files, change) => {
+            const written = encodeFiles(files, change.paths);
+            const answer = await server.save(id, version.current, change.paths, written);
+            const newest = answer.saved ? { files, version: answer.version } : await server.load(id);
+            version.current = newest.version;
+            setRelic(newest);
+            return newest.files;
           }} />;
         }
         let root;
@@ -172,9 +186,12 @@ export async function editorTest(browser) {
         window.show = (all, props = {}) => {
           const { files, assetUrl } = decodeFiles(all);
           root = createRoot(document.getElementById("app"));
-          if (props.server) Object.assign(app, { files, set: server.now });
+          if (props.server) {
+            server.bytes = encodeFiles(files);
+            Object.assign(app, { files, set: (files) => server.now(encodeFiles(files)) });
+          }
           root.render(<StrictMode>{props.server
-            ? <Saved loaded={{ files, version: 1 }} />
+            ? <Saved id="plan" loaded={{ files, version: 1 }} />
             : <App given={files} assetUrl={assetUrl} props={props} />}</StrictMode>);
         };
         window.hide = () => root.unmount();`,
@@ -197,7 +214,7 @@ export async function editorTest(browser) {
   );
 
   // `allowed`: errors that it's right for the console to have.
-  async function open(name, files, props = {}, { width = 1200, height = 700, csp, allowed = /^$/, ...context } = {}) {
+  async function open(name, files, props = {}, { width = 1200, height = 800, csp, allowed = /^$/, ...context } = {}) {
     const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
     page.setDefaultTimeout(8000);
     const wrong = [];
@@ -206,7 +223,8 @@ export async function editorTest(browser) {
     page.on("request", (r) => /^(data|blob):|^http:\/\/relic\.test\//.test(r.url()) || wrong.push(r.url()));
     page.on("dialog", (d) => wrong.push(`A dialog: ${d.message()}`) && void d.dismiss());
     page.on("popup", (p) => wrong.push(`A window: ${p.url()}`));
-    // A page of its own address, as an app has: at about:blank, Chrome 159 quits on a frame that has no origin.
+    // A page of its own address, as an app has: at about:blank, Chrome 159 quits on a frame that has no origin. And it gives
+    // one no pointer in the last 90 pixels of a window that Playwright sized, so the editor ends above those.
     await page.route(`${APP}**`, (route) => {
       const { pathname } = new URL(route.request().url());
       if (pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
@@ -216,7 +234,8 @@ export async function editorTest(browser) {
         contentType: "text/html",
         headers: csp ? { "content-security-policy": csp } : {},
         body: `<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="data:,">
-          <meta name="viewport" content="width=device-width"><style>body { margin: 0; --rule: #ccc } .or-editor { height: 100vh }
+          <meta name="viewport" content="width=device-width"><style>body { margin: 0; --rule: #ccc; font: 16px/1.4 system-ui }
+          .or-editor { height: calc(100vh - 100px) }
           ${styles}</style><div id="app"></div><script type="module" src="/app.js"></script>`,
       });
     });
@@ -292,7 +311,6 @@ export async function editorTest(browser) {
 
     await page.keyboard.press("Escape");
     await page.keyboard.press("n");
-    // Chrome 159 doesn't give a frame of its own the pointer in the last 90 pixels of a page that Playwright sized.
     await frame.locator("#board").click({ position: { x: 300, y: 540 } });
     await page.keyboard.type("Ask <b>Bo</b>");
     await page.keyboard.press("Escape");
@@ -321,6 +339,161 @@ export async function editorTest(browser) {
       (now) => assert.deepEqual(now, { ...was, "rows.json": was["rows.json"].replace("continue", "go on") }),
       "Both",
     );
+    await on.done();
+  }
+
+  // A drag that's called off, keys of another alphabet, and pages.
+  async function hands() {
+    const rows = {
+      "board/pages": { pages: { p1: { name: "One" }, p2: { name: "Two", at: 1 } } },
+      "elements/a": { type: "shape", x: 0, y: 300, w: 200, h: 100, text: "A" },
+      "elements/b": { type: "shape", x: 500, y: 300, w: 200, h: 100, text: "B" },
+      "elements/r": { type: "arrow", from: "a", to: "b" },
+      "elements/odd": { type: "timer", seconds: 9 },
+      "elements/c": { type: "shape", x: 0, y: 0, w: 200, h: 100, text: "C", page: "p2" },
+    };
+    const files = { "board.json": '{ "v": 1, "title": "Two pages" }\n', "rows.json": JSON.stringify(rows, null, 2) };
+    const on = await open("hands", files);
+    const { page, frame, until, undo } = on;
+    // The page that a reader opens on too.
+    await frame.locator('[data-id="a"]').waitFor();
+    const was = await on.now();
+    const a = await frame.locator('[data-id="a"]').boundingBox();
+    const [x, y] = [a.x + 30, a.y + 30];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 90, { steps: 4 });
+    await page.keyboard.press("Escape");
+    await page.mouse.move(x + 160, y + 90, { steps: 4 });
+    await page.mouse.up();
+    assert.deepEqual(await frame.locator('[data-id="a"]').boundingBox(), a, "Where it was");
+    // Dragged out and back to where it began, no arrow is made.
+    await page.keyboard.press("a");
+    await page.mouse.move(x, y + 200);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 260, { steps: 4 });
+    await page.mouse.move(x, y + 200, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await on.now(), was);
+
+    // A key that's held is one step, and Ctrl+Z is where it is on any keyboard.
+    await frame.locator('[data-id="a"]').click();
+    for (let i = 0; i < 5; i++) await page.keyboard.down("ArrowDown");
+    await page.keyboard.up("ArrowDown");
+    await until((now) => assert.equal(rowsOf(now)["elements/a"].y, 305), "Moved by 5");
+    const key = { key: "я", code: "KeyZ", [mac ? "metaKey" : "ctrlKey"]: true, bubbles: true, cancelable: true };
+    await frame.locator("#board").dispatchEvent("keydown", key);
+    await until((now) => assert.deepEqual(now, was), "Undone on a Russian keyboard");
+
+    // One that says no place of its own goes from where it's drawn.
+    await drag(page, frame.locator('[data-id="odd"]'), [0, 90]);
+    await until((now) => {
+      const { x, y } = rowsOf(now)["elements/odd"];
+      assert.ok(x === 0 && y > 0, `${x}, ${y}`);
+    }, "One with no place");
+    await undo();
+    await until((now) => assert.deepEqual(now, was), "Undone");
+
+    // An arrow that's pasted on another page without what it joins isn't left behind.
+    await frame.locator("#board").click({ position: { x: 20, y: 500 } });
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Shift+ArrowDown");
+    await until((now) => assert.equal(rowsOf(now)["elements/b"].y, 324), "All of the page");
+    await undo();
+    await frame.locator('[data-id="a"]').click();
+    await frame.locator('[data-id="r"]').click({ modifiers: ["Shift"] });
+    await page.keyboard.press("ControlOrMeta+c");
+    await frame.locator("#pages").click();
+    await frame
+      .getByRole("menuitemradio", { name: "Two" })
+      .or(frame.getByRole("menuitem", { name: "Two" }))
+      .click();
+    await frame.locator('[data-id="c"]').waitFor();
+    await page.keyboard.press("ControlOrMeta+v");
+    const pasted = await until((now) => {
+      const made = Object.entries(rowsOf(now)).filter(([path]) => !(path in rows));
+      assert.deepEqual(
+        made.map(([, { type, text, page }]) => [type, text, page]),
+        [["shape", "A", "p2"]],
+      );
+      return now;
+    }, "Pasted on the other page");
+    validate(pasted);
+    await on.done();
+  }
+
+  // What the editor draws is what a reader does: words as large and in the same lines, and arrows from the same edges.
+  async function alike() {
+    const long = "Payment provider";
+    const shape = (x, y, text, more) => ({ type: "shape", x, y, w: 220, h: 160, text, ...more });
+    const rows = {
+      "elements/table": {
+        ...{ type: "table", x: 0, y: 0, color: "#1f2937", cols: { a: { w: 160 }, b: { w: 160 } } },
+        rows: Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`r${i}`, { a: long, b: long }])),
+      },
+      "elements/wide": { type: "text", x: 420, y: 0, text: "WWWWWWWW MMMMMMMM", size: 28 },
+      "elements/under": shape(0, 460, "这个季度我们要把结账流程缩短到两步并且不需要注册账户"),
+      "elements/beside": shape(1000, 0, "การชำระเงินต้องใช้เวลาเพียงสองขั้นตอนเท่านั้น"),
+      "elements/note": { type: "note", x: 420, y: 200, w: 180, h: 180, text: "Make the checkout two steps long" },
+      "elements/hebrew": shape(700, 200, "אחת **שתיים** שלוש ארבע", { w: 280 }),
+      "elements/x1": { type: "arrow", from: "table", to: "under" },
+      "elements/x2": { type: "arrow", from: "wide", to: "beside" },
+      // One that goes nowhere takes nothing else down.
+      "elements/x3": { type: "arrow", from: [700, 500], to: [700, 500] },
+    };
+    const files = { "board.json": '{ "v": 1, "title": "Drawn" }', "rows.json": JSON.stringify(rows) };
+    validate(files);
+    const on = await open("alike", files, {}, { width: 1500, height: 1000 });
+    const { page, frame } = on;
+    await frame.locator('[data-id="hebrew"]').waitFor();
+    const ids = ["under", "beside", "note", "hebrew"];
+    const inEditor = await frame.locator("#stage").evaluate((stage, ids) => {
+      const of = (id) => stage.querySelector(`[data-id="${id}"]`);
+      const words = (id) => [...of(id).querySelectorAll("text")];
+      const parts = [...of("hebrew").querySelectorAll("tspan")].map((x) => x.getBoundingClientRect().x);
+      return {
+        lines: ids.map((id) => words(id).length),
+        sizes: ids.map((id) => getComputedStyle(words(id)[0].querySelector("tspan") ?? words(id)[0]).fontSize),
+        ink: getComputedStyle(words("table")[0]).fill,
+        paths: ["x1", "x2"].map((id) => of(id).querySelector("path").getAttribute("d")),
+        leftwards: parts.every((x, i) => !i || x < parts[i - 1]),
+      };
+    }, ids);
+    await page.evaluate(() => window.app.read(true));
+    await page.locator(".or-element").first().waitFor();
+    const inReader = await page.evaluate(
+      (words) => {
+        const all = [...document.querySelectorAll(".or-element")];
+        const scale = new DOMMatrix(getComputedStyle(document.querySelector(".or-plane")).transform).a;
+        const of = (text) => all.find((el) => el.textContent.includes(text));
+        const lines = (el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el.querySelector("p"));
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.bottom / scale / 8))).size;
+        };
+        const note = of(words[2]).getBoundingClientRect();
+        return {
+          lines: words.map((text) => lines(of(text))),
+          sizes: words.map((text) => getComputedStyle(of(text)).fontSize),
+          ink: getComputedStyle(document.querySelector("th")).color,
+          paths: [...document.querySelectorAll('.or-ink path[fill="none"]')].map((path) => path.getAttribute("d")),
+          note: [note.width / scale, note.height / scale].map(Math.round),
+        };
+      },
+      ["这个季度", "การชำระ", "Make the", "שלוש"],
+    );
+    assert.deepEqual([inEditor.lines, inEditor.sizes], [inReader.lines, inReader.sizes]);
+    assert.deepEqual([inEditor.ink, inReader.ink], Array(2).fill("rgb(255, 255, 255)"));
+    assert.ok(inEditor.leftwards, "Hebrew goes from the right");
+    assert.deepEqual(inReader.note, [180, 180]);
+    for (const [i, path] of inEditor.paths.entries()) {
+      const [one, other] = [path, inReader.paths[i]].map((d) => d.match(/-?[\d.]+/g).map(Number));
+      assert.ok(
+        one.length === other.length && one.every((n, i) => Math.abs(n - other[i]) < 2),
+        `${path} isn't ${inReader.paths[i]}`,
+      );
+    }
     await on.done();
   }
 
@@ -405,7 +578,7 @@ export async function editorTest(browser) {
       (now) =>
         assert.match(
           now[cover],
-          /<p>Three bets, <em>one<\/em> quarter &amp; a bit\.\n {2}<p>By Ana&nbsp;B\.\s*<!-- kept --><aside>/,
+          /<p>Three bets, <em>one<\/em> quarter &amp; a bit\.\n {2}<p>By Ana&nbsp;B\.\n {2}<!-- kept --><aside>/,
         ),
       "Tags left open",
     );
@@ -450,6 +623,57 @@ export async function editorTest(browser) {
     await on.done();
   }
 
+  // What's typed is all that's written, in a list as in a line: the rest of it stays as it was, byte for byte.
+  async function bytes() {
+    const slide = `<section id="a">
+  <ul class=big>
+    <li class=one>Ana&rsquo;s point<br/>in two lines
+    <LI DATA-B='1' data-a="2">Second &copy; one
+    <li>Third</ul>
+  <x-embed title="Live"><template><p>inside</p></template></x-embed>
+  <p>&nbsp;&nbsp;&nbsp;Indented&#8212;so</p><pre>
+one
+  two</pre>
+</section>
+`;
+    const on = await open("bytes", { "deck.json": '{ "title": "Bytes" }', "slides/a.html": slide });
+    const { page, frame, until } = on;
+    await first(on);
+    let was = slide;
+    const type = async (words, text, from, to) => {
+      // At its last line.
+      const line = frame.locator("#stage .sl").getByText(words).last();
+      const { height } = await line.boundingBox();
+      await line.click({ position: { x: 8, y: height - 4 } });
+      await page.keyboard.press(LINE_END);
+      for (const one of [].concat(text)) {
+        if (one === "Enter") await page.keyboard.press(one);
+        else await page.keyboard.type(one);
+      }
+      await page.keyboard.press("Escape");
+      was = was.replace(from, to);
+      await until((now) => assert.equal(now["slides/a.html"], was), words);
+    };
+    await type("Second", "!", "copy; one", "copy; one!");
+    await type("in two lines", " & more", "in two lines", "in two lines &amp; more");
+    await type("Third", ["Enter", "Fourth"], "Third", "Third<li>Fourth</li>");
+    await type("Indented", ".", "so</p>", "so.</p>");
+    await type("two", ["Enter", "three"], "  two", "  two\nthree");
+    // The spaces it was indented by are there still.
+    const indent = await frame.locator("#stage .sl p").evaluate((p) => p.textContent);
+    assert.equal(indent, "\u00a0\u00a0\u00a0Indented—so.");
+    await page.keyboard.press("ControlOrMeta+z");
+    // Enter that ends a word made of several keys isn't a new line: Safari says so by its number alone.
+    await frame.locator("#stage .sl").getByText("Indented").click();
+    await frame.locator("#stage .sl p").evaluate((p) => {
+      const key = { key: "Enter", keyCode: 229, bubbles: true, composed: true, cancelable: true };
+      p.dispatchEvent(new KeyboardEvent("keydown", key));
+    });
+    await page.keyboard.type("x");
+    await until((now) => assert.match(now["slides/a.html"], /<p>[^<]*x[^<]*<\/p>/), "One line");
+    await on.done();
+  }
+
   // Two people in one slide: each one's words are kept, and nobody's typing is cut short.
   async function together(name, props) {
     const on = await open(name, deck, props);
@@ -472,12 +696,44 @@ export async function editorTest(browser) {
       assert.match(now["slides/cover.html"], /plan, and what's next<\/H1>/);
       assert.match(now["slides/cover.html"], /<p>Four bets, <em>/);
     }, "Both");
-    await page.keyboard.press("Escape");
-    await frame.locator("#stage .sl").getByText("Four bets").waitFor();
+    // Straight on from there into the words that somebody else has just changed: the slide is still drawn as it was.
+    const said = (text) => frame.locator("#strip").getByText(text).first().waitFor({ state: "attached" });
+    await change("By Ana", "By Ana and Bo");
+    await page.keyboard.type("?");
+    await said("By Ana and Bo");
+    await frame.locator("#stage .sl").getByText("By Ana").click();
+    await page.keyboard.press(LINE_END);
+    await page.keyboard.type("!");
+    await until((now) => assert.match(now["slides/cover.html"], /By Ana and Bo&nbsp;B!\s/), "Typed in theirs");
+    // And into the notes.
+    await change("Four bets", "Five bets");
+    await page.keyboard.type("!");
+    await said("Five bets");
+    await frame.getByLabel("Speaker notes").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Say");
+    await until((now) => {
+      assert.match(now["slides/cover.html"], /what's next\?<\/H1>[^]*Five bets[^]*Bo&nbsp;B!![^]*<aside>Say<\/aside>/);
+    }, "All of it");
+    await frame.locator("#stage .sl").getByText("Five bets").waitFor();
     if (props.server) {
       // One save at a time, with all that was typed in the meantime.
       const saves = await page.evaluate(() => window.app.saves);
-      assert.ok(saves > 1 && saves < 15, `${saves} saves`);
+      assert.ok(saves > 1 && saves < 25, `${saves} saves`);
+      // What's typed last, as it's taken off the page and somebody else saves something.
+      await frame.locator("#stage .sl").getByText("Q3 plan").click();
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type("!");
+      await page.evaluate(() => {
+        const { files } = window.app;
+        const text = files["slides/bets.html"].replace("The bets", "Their bets");
+        window.app.set({ ...files, "slides/bets.html": text });
+        window.hide();
+      });
+      await until((now) => {
+        assert.match(now["slides/cover.html"], /what's next\?!<\/H1>/);
+        assert.match(now["slides/bets.html"], /Their bets/);
+      }, "As it's closed");
     }
     await on.done();
   }
@@ -505,6 +761,88 @@ export async function editorTest(browser) {
     await on.done();
   }
 
+  async function stepped() {
+    const on = await open("stepped", {
+      "deck.json": '{ "title": "Steps", "order": ["slide-2", "a", "slide-1"] }',
+      // It says something about steps, but not how they come in.
+      "deck.css": "/* .fragment */ .fragment { color: #555 } h1 { font-size: 5rem }",
+      "slides/slide-2.html":
+        '<section id="slide-2"><h1>Steps</h1><p class="fragment">One</p><p class="fragment">Two</p></section>',
+      "slides/a.html": `<section id="a" data-transition="none"><h1>Builds</h1><p data-build-in="fade 1">A</p>
+        <p data-build-in="fade 2 auto">B</p><p data-build-out="fade 3">C</p></section>`,
+      "slides/slide-1.html":
+        '<section id="slide-1"><h1>Last</h1><p><a href="#slide-2">To its name</a> <a href="#slide-3">To its place</a></p></section>',
+    });
+    const { page, frame } = on;
+    await first(on);
+    const size = (el) => getComputedStyle(el).fontSize;
+    assert.equal(await frame.locator("#stage .sl h1").evaluate(size), "80px");
+    await frame.getByRole("button", { name: "Present" }).click();
+    const slide = frame.locator(".show-s .sl").last();
+    const seen = () =>
+      slide.locator("p").evaluateAll((all) =>
+        all.flatMap((p) => {
+          const { visibility, opacity } = getComputedStyle(p);
+          return visibility === "visible" && Number(opacity) > 0.9 ? [p.textContent] : [];
+        }),
+      );
+    const shows = async (want) => {
+      const by = Date.now() + 5000;
+      while (String(await seen()) !== String(want) && Date.now() < by) await page.waitForTimeout(30);
+      assert.deepEqual(await seen(), want);
+    };
+    await slide.getByText("Steps").waitFor();
+    assert.equal(await slide.locator("h1").evaluate(size), "80px");
+    await shows([]);
+    await page.keyboard.press("ArrowRight");
+    await shows(["One"]);
+    await page.keyboard.press("ArrowRight");
+    await shows(["One", "Two"]);
+    // On, and back before what goes by itself has come.
+    await page.keyboard.press("ArrowRight");
+    await slide.getByText("Builds").waitFor();
+    assert.equal(await frame.locator(".show-s .sl").count(), 1, "None is a cut");
+    await shows(["C"]);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(100);
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await seen(), ["C"]);
+    await page.keyboard.press("ArrowRight");
+    await shows(["A", "B", "C"]);
+    await page.keyboard.press("ArrowRight");
+    await shows(["A", "B"]);
+    // A link goes to a slide of that name, and else to the one at that place.
+    await page.keyboard.press("ArrowRight");
+    await slide.getByText("To its place").click();
+    await slide.getByText("Last").waitFor();
+    await slide.getByText("To its name").click();
+    await slide.getByText("Steps").waitFor();
+    await page.keyboard.press("Escape");
+    await on.done();
+  }
+
+  // Out of sight for a while, by React's Activity: it's the same editor after, and what's typed is kept.
+  async function hidden() {
+    const on = await open("hidden", deck);
+    const { page, frame, until } = on;
+    await first(on);
+    const type = async (text, what) => {
+      await frame.locator("#stage .sl").getByText("Q3 plan").click();
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type(text);
+      await until((now) => assert.match(now["slides/cover.html"], what), text);
+    };
+    await type("x", /planx<\/H1>/);
+    await page.evaluate(() => window.app.setHidden(true));
+    await frame.locator("#stage").waitFor({ state: "hidden" });
+    await page.waitForTimeout(1300);
+    await page.evaluate(() => window.app.setHidden(false));
+    await frame.locator("#stage").waitFor();
+    await type("y", /planxy<\/H1>/);
+    await on.done();
+  }
+
   async function untrusted() {
     // Chrome says so where it stops something.
     const on = await open("untrusted", hostile, {}, { allowed: /violates the following Content Security Policy/ });
@@ -525,10 +863,31 @@ export async function editorTest(browser) {
     await page.keyboard.up("ControlOrMeta");
     // Only a link to a page is the app's to open.
     assert.deepEqual(await page.evaluate(() => window.app.opened), [gone]);
+    // Down the side it's a picture of a slide: its links take neither a press nor the keyboard.
+    const row = frame.locator('#strip .th[data-id="b"] button');
+    await row.click();
+    await frame.locator("#at").getByText("2 / 2").waitFor();
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+    }
+    await row.click({ button: "middle" });
+    await page.keyboard.press("Escape");
+    await frame.locator("#at").getByText("2 / 2").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.app.opened), [gone]);
+    await frame.locator("#strip .th").first().click();
     await frame.getByRole("button", { name: "Present" }).click();
     await frame.locator(".show section").waitFor();
+    const nothing = async () => {
+      for (const at of page.frames()) {
+        // A frame of the last slide's may be gone by now.
+        const ran = await at.evaluate(() => window.ran).catch((e) => assert.ok(at.isDetached(), e));
+        assert.equal(ran, undefined, "Something in it ran");
+      }
+    };
+    await nothing();
     await page.mouse.click(300, 200);
-    for (const at of page.frames()) assert.equal(await at.evaluate(() => window.ran), undefined, "Something in it ran");
+    await nothing();
     await on.done();
   }
 
@@ -561,7 +920,7 @@ export async function editorTest(browser) {
   }
 
   async function phone() {
-    const small = { width: 390, height: 700, hasTouch: true };
+    const small = { width: 390, height: 800, hasTouch: true };
     const on = await open("phone-slides", deck, { theme: "dark" }, small);
     await first(on);
     const inside = async (on) => {
@@ -586,13 +945,14 @@ export async function editorTest(browser) {
     await other.done();
   }
 
-  await Promise.all([boards(), pictures(), hosted(), slides()]);
+  await Promise.all([boards(), hands(), alike(), pictures(), hosted()]);
+  await Promise.all([slides(), bytes(), stepped(), presented(), hidden()]);
   await Promise.all([
     together("together", { late: 250 }),
     together("saved", { server: true }),
-    presented(),
     untrusted(),
     around(),
     phone(),
   ]);
+  console.log("Whiteboards and slides edited, by two people too, and presented, with nothing in them run, passed");
 }

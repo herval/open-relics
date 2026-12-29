@@ -2,6 +2,8 @@
 // typed is written to the same element of the slide's file as it's typed (source.ts). Enter makes a new line, or a new item
 // in a list, and what's pasted comes as plain words.
 
+import { apart, woven } from "../../weave.js";
+import { composes } from "../ui.js";
 import { unmark } from "./slide.js";
 import type { Drawn } from "./slide.js";
 import { sectionOf, withInner } from "./source.js";
@@ -34,6 +36,15 @@ const placeOf = (el: Element, section: Element): number[] => {
     out.unshift([...e.parentElement.children].indexOf(e));
   return out;
 };
+const placed = (section: Element, place: number[]): Element | null =>
+  place.reduce<Element | null>((e, i) => e?.children[i] || null, section);
+// The same words in a slide that has been drawn again: where they were, or wherever they are now.
+export function again(box: HTMLElement, was: Element, section: HTMLElement): HTMLElement | null {
+  const same = (x: Element | null) => x?.localName === box.localName && x.textContent === box.textContent;
+  const there = placed(section, placeOf(box, was));
+  const all = [...section.querySelectorAll<HTMLElement>(box.localName)].filter(same);
+  return same(there) ? (there as HTMLElement) : all.length === 1 ? all[0] : null;
+}
 
 function textAfter(el: Element, inside: Element): boolean {
   const rest = document.createRange();
@@ -49,22 +60,26 @@ export interface Words {
 export interface Typed {
   html(): string; // the slide's file as it is
   write(html: string): boolean;
-  // `now`: what's in the file. `lost`: somebody else changed those words, and they aren't there to write any more.
+  // `now`: what's in the file. `lost`: somebody else changed the same words, or took them out.
   done(lost: boolean, now: Element): void;
 }
 export function editWords(s: Drawn, box: HTMLElement, at: { x: number; y: number } | null, to: Typed): Words | null {
   const place = placeOf(box, s.section);
-  const find = (section: HTMLElement): Element | null =>
-    place.reduce<Element | null>((e, i) => e?.children[i] || null, section);
   const first = sectionOf(to.html());
-  const theirs = first && find(first);
+  const theirs = first && placed(first, place);
   if (!theirs || theirs.localName !== box.localName) return null;
   // The words in the file as they were last seen: the element that has them is the one, wherever others moved it.
   let had = theirs.innerHTML;
   let file = theirs;
+  // And as they were written from here, which others may have changed since.
+  let mine = had;
+  const holds = /<br>\s*$/.test(had);
   const styled = new Set([...box.querySelectorAll("span,font")].map((x) => x.getAttribute("style") || ""));
   const list = box.matches("ul,ol");
   const line = box.matches("p,h1,h2,h3,h4,h5,h6,pre");
+  const { display, whiteSpace } = getComputedStyle(box);
+  // A line break in its text is a space, and none at its start or its end.
+  const flows = /^(normal|nowrap)$/.test(whiteSpace) && display !== "inline";
 
   function kept(): string {
     const copy = inert.importNode(box, true);
@@ -76,15 +91,18 @@ export function editWords(s: Drawn, box: HTMLElement, at: { x: number; y: number
     if (line)
       for (const x of copy.querySelectorAll("div,p"))
         x.replaceWith(...(x.previousSibling ? [document.createElement("br")] : []), ...x.childNodes);
-    // The last one is only there to hold a line that has nothing on it yet.
+    // The last one is only there to hold a line that has nothing on it yet, unless it was there before.
     const breaks = [...copy.querySelectorAll("br")];
-    if (breaks.at(-1) && !textAfter(breaks.at(-1)!, copy)) breaks.pop()!.remove();
+    if (!holds && breaks.at(-1) && !textAfter(breaks.at(-1)!, copy)) breaks.pop()!.remove();
     if (box.localName === "pre") for (const x of breaks) x.replaceWith("\n");
-    // The spaces it keeps from closing up as they're typed.
-    const spaced = copy.innerHTML.replace(/&nbsp;/g, (nbsp, i: number, all: string) =>
-      /[^\s;>]/.test(all[i - 1] || " ") && /[^\s&<]/.test(all[i + 6] || " ") ? nbsp : " ",
-    );
-    return spaced;
+    return copy.innerHTML;
+  }
+  // Its element as it is in the file, though somebody else changed some of it: not one that was next to it.
+  function isIt(el: Element): boolean {
+    const now = el.innerHTML;
+    if (el.localName !== box.localName || now === had) return el.localName === box.localName;
+    const beside = [...(file.closest("section")?.querySelectorAll(box.localName) ?? [])];
+    return !beside.some((x) => x !== file && x.innerHTML === now) && apart(had, now) * 2 <= had.length + now.length;
   }
   let last = box.innerHTML;
   function write(): void {
@@ -92,21 +110,24 @@ export function editWords(s: Drawn, box: HTMLElement, at: { x: number; y: number
     last = box.innerHTML;
     const html = to.html();
     const section = sectionOf(html);
-    const there = section && find(section);
-    const same = (x: Element | null): x is Element => x?.localName === box.localName && x.innerHTML === had;
+    const there = section && placed(section, place);
+    const same = (x: Element) => x.innerHTML === had;
     const all = section ? [...section.querySelectorAll(box.localName)].filter(same) : [];
-    const el = same(there) ? there : all.length === 1 ? all[0] : null;
+    const el = there && isIt(there) ? there : all.length === 1 ? all[0] : null;
     if (!section || !el) return end(true);
-    const words = kept();
-    const now = withInner(html, section, el, words);
+    const [was, words] = [el.innerHTML, kept()];
+    // What somebody else wrote in it meanwhile stays, and what's typed goes with it, unless it's the same words.
+    const both = was === mine ? words : woven(mine, words, was);
+    if (was !== mine && both === was) return end(true);
+    const now = withInner(html, section, el, both, flows);
     if (now !== html && !to.write(now)) return;
-    [had, file] = [el.innerHTML, el];
+    [had, file, mine] = [el.innerHTML, el, was === mine ? el.innerHTML : words];
   }
 
   const go = (what: string, text = "") => document.execCommand(what, false, text);
   const keys = (e: KeyboardEvent) => {
     e.stopPropagation();
-    if (e.isComposing) return;
+    if (composes(e)) return;
     if (e.key === "Escape" || e.key === "Tab") {
       e.preventDefault();
       end();

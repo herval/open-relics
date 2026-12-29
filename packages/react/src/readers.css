@@ -266,9 +266,17 @@
     opacity: 0.1;
   }
 }
+/* As large as the format says, whatever the app has set for all its boxes. */
+:is(.or-annotation, .or-element),
+.or-element * {
+  box-sizing: border-box;
+}
 .or-element {
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+.or-element :is(strong, th) {
+  font-weight: var(--or-bold, 650);
 }
 .or-element :is(p, ul, ol) {
   margin: 0;
