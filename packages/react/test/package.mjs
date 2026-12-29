@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { openOffice } from "./office-file.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const app = mkdtempSync(join(tmpdir(), "open-relics-consumer-"));
@@ -27,7 +28,7 @@ try {
   assert.equal(manifest.publishConfig.registry, "https://registry.npmjs.org/");
   assert.deepEqual(pack.bundled, []);
   for (const { path } of pack.files) {
-    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|src\/([\w-]+\.css|styles\.d\.ts))$/);
+    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/office\/command-page\.LICENSE|src\/([\w-]+\.css|styles\.d\.ts))$/);
   }
 
   const deps = manifest.devDependencies;
@@ -82,9 +83,17 @@ try {
         model, read, kernel: async () => { const k = await start(); k.setup(); return k },
         scene: () => import("@open-relics/react/model/scene"),
       })`,
+    office: `import type { Files } from "@open-relics/react"
+      import { docToDocx, type DocxOptions } from "@open-relics/react/docx"
+      import { deckToPptx, type Lost, type OfficeFile } from "@open-relics/react/pptx"
+      export async function save(files: Files, options: DocxOptions): Promise<Blob> {
+        const made: OfficeFile = "doc.md" in files ? await docToDocx(files, options) : await deckToPptx(files, options)
+        made.lost.forEach(({ kind, name }: Lost) => console.log(kind, name))
+        return new Blob([made.bytes as Uint8Array<ArrayBuffer>], { type: made.type })
+      }`,
   };
   for (const [style, code] of Object.entries(entries)) {
-    writeFileSync(join(app, style + ".tsx"), `import "@open-relics/react/${style === "widgets" ? "dashboard" : style}.css"\n` + code);
+    writeFileSync(join(app, style + ".tsx"), `import "@open-relics/react/${{ widgets: "dashboard", office: "styles" }[style] ?? style}.css"\n` + code);
   }
   writeFileSync(join(app, "server.tsx"), `
     import { renderToStaticMarkup } from "react-dom/server"
@@ -113,6 +122,14 @@ try {
   assert.match(readFileSync(join(installed, "dist/model/manifold.LICENSE"), "utf8"), /Apache License/);
   assert.match(readFileSync(join(installed, "dist/model/three.js"), "utf8").slice(0, 2000), /The MIT License/);
 
+  // The command that a package brings along. What its page is bundled from comes with its licenses.
+  const command = join(app, "node_modules/.bin/open-relics-export");
+  const printed = execFileSync(command, [join(root, "examples/doc"), "plan"], { cwd: app, encoding: "utf8" });
+  assert.match(printed, /^Wrote .*plan\.docx \(\d+ KB\)/);
+  assert.match(openOffice(readFileSync(join(app, "plan.docx"))).get("word/document.xml"), /Launch plan/);
+  const licenses = readFileSync(join(installed, "dist/office/command-page.LICENSE"), "utf8");
+  for (const each of ["css-tree", "htmlparser2", "markdown-it", "react-dom"]) assert.match(licenses, new RegExp(`^${each} `, "m"));
+
   const result = await build({
     absWorkingDir: app, entryPoints, bundle: true, jsx: "automatic", format: "esm", platform: "browser",
     minify: true, outdir: "build", write: false, metafile: true, external: ["node:*"],
@@ -123,10 +140,10 @@ try {
   }
 
   // Rendering individual widgets must not pull in the file readers or their parsers.
-  // And only an app that asks for the 3D viewer gets three.js and Manifold.
+  // And only an app that asks for the 3D viewer gets three.js and Manifold, or for Office files what writes them.
   for (const entry of ["styles", "dashboard", "widgets", "metric"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
-    for (const file of Object.keys(inputs)) assert.doesNotMatch(file, /dist\/model\//);
+    for (const file of Object.keys(inputs)) assert.doesNotMatch(file, /dist\/(model|office)\//);
   }
   for (const entry of ["metric", "widgets"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;

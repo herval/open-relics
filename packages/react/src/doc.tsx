@@ -5,7 +5,7 @@ import { Markdown } from "./markdown.js";
 import { defineReader, type Files, type Host } from "./registry.js";
 import { Picker } from "./viewport.js";
 
-function settings(source: string | undefined, markdown: string) {
+export function settings(source: string | undefined, markdown: string) {
   const raw = source === undefined ? {} : jsonObject(source);
   const look = record(raw.look) ? raw.look : {};
   const title = text(raw.title, /^#\s+(.+)$/m.exec(markdown)?.[1] ?? "Doc");

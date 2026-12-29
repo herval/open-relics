@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { build } from "esbuild";
+import { officeTest } from "./office-browser.mjs";
 
 const browser = await chromium.launch(
   process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" },
@@ -136,6 +137,7 @@ try {
     }
   }
   await hostTest(browser);
+  await officeTest(browser);
   await drawTest(browser);
   await chartTest(browser);
 } finally {

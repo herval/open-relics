@@ -51,6 +51,7 @@ type HtmlOptions = {
   navigate?: (path: string) => void;
   markdown?: boolean;
   css?: string;
+  counters?: boolean;
   transform?: (tag: Tag, children: ReactNode, props: Record<string, unknown>) => ReactNode | undefined;
 };
 

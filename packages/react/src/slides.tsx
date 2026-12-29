@@ -255,3 +255,5 @@ export function Slides({ model, files, host }: { model: Deck; files: Files; host
 }
 
 export const slides = defineReader({ marker: "deck.json", read: readDeck, View: Slides });
+// What a deck is drawn with, for the PowerPoint export.
+export { baseCss, fontStyles, icons, slide as openSlide };

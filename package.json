@@ -10,6 +10,7 @@
   "scripts": {
     "build": "npm run build --workspace @open-relics/react",
     "demo": "npm run demo --workspace @open-relics/react",
+    "export": "npm run --silent build && node packages/react/dist/office/command.js",
     "validate": "node scripts/validate.mjs",
     "test": "node --test scripts/validate.test.mjs scripts/model.test.mjs scripts/model-scene.test.mjs && npm test --workspace @open-relics/react",
     "test:package": "node packages/react/test/package.mjs",
