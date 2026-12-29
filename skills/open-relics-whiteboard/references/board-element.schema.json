@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "board-element.schema.json",
+  "title": "A whiteboard element, the row at elements/<id>",
+  "description": "One of shape, note, text, container (a section), arrow, table, image, stroke (a pen line). An element of any other type (sticker, html, timer, link, …) is kept whole and drawn as a box with its name. Fields a reader doesn't know are kept. An edit sends only the fields that change, so two people on two elements, or on two fields of one, keep what each did. Coordinates are board px from 0,0, within ±1,000,000; a box is 8–8000 px a side. 200 KB a row.",
+  "type": "object",
+  "required": ["type"],
+  "properties": {
+    "type": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "page": { "description": "Default p1. An arrow is on the page of what it joins.", "type": "string", "pattern": "^[a-z][a-z0-9]{0,23}$" },
+    "locked": { "description": "Stays as it is, for people and agents, until unlocked.", "type": "boolean" },
+    "groups": { "description": "Group ids, innermost first, 8 at most.", "type": "array", "maxItems": 8, "items": { "type": "string" } },
+    "turn": { "description": "Degrees about the middle of its box: shape, note, text, image, stroke.", "type": "number", "minimum": -180, "maximum": 180 }
+  },
+  "allOf": [
+    { "if": { "properties": { "type": { "const": "shape" } } }, "then": { "$ref": "#/$defs/shape" } },
+    { "if": { "properties": { "type": { "const": "note" } } }, "then": { "$ref": "#/$defs/note" } },
+    { "if": { "properties": { "type": { "const": "text" } } }, "then": { "$ref": "#/$defs/text" } },
+    { "if": { "properties": { "type": { "const": "container" } } }, "then": { "$ref": "#/$defs/container" } },
+    { "if": { "properties": { "type": { "const": "arrow" } } }, "then": { "$ref": "#/$defs/arrow" } },
+    { "if": { "properties": { "type": { "const": "table" } } }, "then": { "$ref": "#/$defs/table" } },
+    { "if": { "properties": { "type": { "const": "image" } } }, "then": { "$ref": "#/$defs/image" } },
+    { "if": { "properties": { "type": { "const": "stroke" } } }, "then": { "$ref": "#/$defs/stroke" } }
+  ],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^(?!\\.{1,40}$)[A-Za-z0-9_.~:@+-]{1,40}$" },
+    "fill": {
+      "description": "A fill: yellow, peach, pink, green, blue, purple, white, or #rrggbb. Also read: gray/grey (white), orange (peach), red, teal.",
+      "type": "string",
+      "anyOf": [
+        { "enum": ["yellow", "peach", "pink", "green", "blue", "purple", "white", "gray", "grey", "orange", "red", "teal"] },
+        { "pattern": "^#[0-9a-fA-F]{6}$" }
+      ]
+    },
+    "ink": {
+      "description": "An ink: ink, terracotta, blue, green, purple, or #rrggbb. Also read: gray/grey, red, orange, yellow, teal, pink.",
+      "type": "string",
+      "anyOf": [
+        { "enum": ["ink", "terracotta", "blue", "green", "purple", "gray", "grey", "red", "orange", "yellow", "teal", "pink"] },
+        { "pattern": "^#[0-9a-fA-F]{6}$" }
+      ]
+    },
+    "size": {
+      "description": "Text size: small 14, body 16, large 28, title 48, huge 96, or px 8–400.",
+      "anyOf": [{ "enum": ["small", "body", "large", "title", "huge"] }, { "type": "number", "minimum": 8, "maximum": 400 }]
+    },
+    "align": { "enum": ["left", "center", "right"] },
+    "words": { "description": "Markdown: **bold**, *italic*, `code`, links, lists. 4,000 characters.", "type": "string", "maxLength": 4000 },
+    "place": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": { "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 }, "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 } }
+    },
+    "box": {
+      "allOf": [{ "$ref": "#/$defs/place" }],
+      "properties": { "w": { "type": "number", "minimum": 8, "maximum": 8000 }, "h": { "type": "number", "minimum": 8, "maximum": 8000 } }
+    },
+    "shape": {
+      "allOf": [{ "$ref": "#/$defs/box" }],
+      "properties": {
+        "kind": { "description": "Default rounded.", "enum": ["rect", "rounded", "ellipse", "diamond", "pill", "hexagon", "parallelogram", "database", "queue", "document", "cloud", "person"] },
+        "color": { "description": "Its fill. Default green.", "$ref": "#/$defs/fill" },
+        "text": { "$ref": "#/$defs/words" },
+        "size": { "$ref": "#/$defs/size" },
+        "textAlign": { "description": "Default center.", "$ref": "#/$defs/align" },
+        "ink": { "description": "Its words' colour.", "$ref": "#/$defs/ink" },
+        "stroke": { "description": "Its outline's colour.", "$ref": "#/$defs/ink" },
+        "hollow": { "description": "No fill.", "type": "boolean" }
+      }
+    },
+    "note": {
+      "description": "A sticky note: people's. An agent adds a shape instead.",
+      "allOf": [{ "$ref": "#/$defs/box" }],
+      "properties": {
+        "color": { "description": "Default yellow.", "$ref": "#/$defs/fill" },
+        "text": { "$ref": "#/$defs/words" },
+        "size": { "$ref": "#/$defs/size" },
+        "textAlign": { "$ref": "#/$defs/align" },
+        "ink": { "$ref": "#/$defs/ink" },
+        "tilt": { "type": "number", "minimum": -2, "maximum": 2 },
+        "author": { "type": "string", "maxLength": 80 }
+      }
+    },
+    "text": {
+      "allOf": [{ "$ref": "#/$defs/place" }],
+      "properties": {
+        "text": { "$ref": "#/$defs/words" },
+        "size": { "$ref": "#/$defs/size" },
+        "color": { "$ref": "#/$defs/ink" },
+        "wrap": { "description": "Width to wrap at, px 16–8000. None: each line as long as it is.", "type": "number", "minimum": 16, "maximum": 8000 },
+        "textAlign": { "$ref": "#/$defs/align" },
+        "placeholder": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "container": {
+      "description": "A section: moves with what's in it.",
+      "allOf": [{ "$ref": "#/$defs/box" }],
+      "properties": {
+        "color": { "description": "Default white.", "$ref": "#/$defs/fill" },
+        "text": { "description": "Its name, one line.", "type": "string", "maxLength": 4000 }
+      }
+    },
+    "end": {
+      "description": "An element's id, or a place [x, y].",
+      "anyOf": [
+        { "$ref": "#/$defs/id" },
+        { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }], "minItems": 2, "maxItems": 2 }
+      ]
+    },
+    "head": { "enum": ["none", "arrow", "circle"] },
+    "side": { "enum": ["top", "right", "bottom", "left", ""] },
+    "arrow": {
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/end" },
+        "to": { "$ref": "#/$defs/end" },
+        "fromSide": { "$ref": "#/$defs/side" },
+        "toSide": { "$ref": "#/$defs/side" },
+        "heads": { "description": "[start, end]. Default [none, arrow].", "type": "array", "prefixItems": [{ "$ref": "#/$defs/head" }, { "$ref": "#/$defs/head" }], "minItems": 2, "maxItems": 2 },
+        "head": { "description": "Older shorthand: both or none.", "enum": ["both", "none", "end"] },
+        "dash": { "type": "boolean" },
+        "color": { "description": "Default ink.", "$ref": "#/$defs/ink" },
+        "label": { "type": "string", "maxLength": 200 },
+        "bends": { "description": "A right-angled route: its first leg's direction, then each turn's coordinate. 12 turns at most. None: routed by the reader, round what's between.", "type": "array", "maxItems": 13, "prefixItems": [{ "enum": ["h", "v"] }], "items": { "type": "number" } },
+        "bow": { "description": "A curve instead: how far it bows, -4 to 4.", "type": "number", "minimum": -4, "maximum": 4 },
+        "bowAt": { "type": "number", "minimum": -0.25, "maximum": 1.25 },
+        "weight": { "description": "Line width, 1–6. Default 2.", "type": "number", "minimum": 1, "maximum": 6 }
+      }
+    },
+    "table": {
+      "allOf": [{ "$ref": "#/$defs/place" }],
+      "required": ["cols", "rows"],
+      "properties": {
+        "cols": {
+          "description": "By column id; in order by at, then id.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "object", "properties": { "w": { "description": "48–800 px. Default 160.", "type": "number" }, "at": { "type": "number" } } }
+        },
+        "rows": {
+          "description": "By row id; in order by at, then id. Each cell is the row's field named by its column id: words, 4,000 characters.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "object", "properties": { "at": { "type": "number" } }, "additionalProperties": { "type": ["string", "number"] } }
+        },
+        "head": { "description": "Its first row is a header. Default true.", "type": "boolean" },
+        "color": { "$ref": "#/$defs/fill" },
+        "size": { "$ref": "#/$defs/size" },
+        "textAlign": { "$ref": "#/$defs/align" },
+        "aligns": { "description": "By column id.", "type": "object", "additionalProperties": { "$ref": "#/$defs/align" } },
+        "fills": { "description": "By row id, then column id.", "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/fill" } } }
+      }
+    },
+    "image": {
+      "description": "Fills its box and is cut where it doesn't fit.",
+      "allOf": [{ "$ref": "#/$defs/box" }],
+      "required": ["src"],
+      "properties": {
+        "src": { "description": "/_blob/<id> (the package's _blob/<id>.<ext>), or a data:image URL for a small one.", "type": "string", "pattern": "^(/?_blob/[\\w-]{1,64}(\\.[a-z0-9]{2,5})?|data:image/(png|jpeg|webp|gif|svg\\+xml)[;,].*)$" },
+        "alt": { "type": "string", "maxLength": 500 },
+        "href": { "type": "string", "pattern": "^(https?://|#)\\S{1,1990}$" },
+        "crop": {
+          "type": "object",
+          "properties": { "zoom": { "type": "number", "minimum": 1, "maximum": 50 }, "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 } }
+        }
+      }
+    },
+    "stroke": {
+      "description": "A pen line.",
+      "allOf": [{ "$ref": "#/$defs/place" }],
+      "required": ["points"],
+      "properties": {
+        "points": { "description": "x0, y0, x1, y1, … from its x, y. 4,000 points at most.", "type": "array", "minItems": 2, "maxItems": 8000, "items": { "type": "number" } },
+        "color": { "$ref": "#/$defs/ink" },
+        "width": { "description": "1–40 px (400 for a highlighter). Default 4.", "type": "number", "minimum": 1, "maximum": 400 },
+        "brush": { "description": "None: a pen. Textured brushes may be drawn as plain ones.", "enum": ["", "pencil", "marker", "watercolor", "highlighter"] }
+      }
+    }
+  }
+}

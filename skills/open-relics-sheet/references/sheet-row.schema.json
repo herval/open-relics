@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sheet-row.schema.json",
+  "title": "A Sheet's row, as kept at <tab id>/<row id>",
+  "description": "Rows and columns go by ids; what people see (B7) is where they are now. `at` is a fractional key that sorts as text, so a row moves or goes between two others with nothing but itself rewritten. A cell left out is empty. $defs.rowsFile is the rows.json a package carries.",
+  "type": "object",
+  "required": ["at", "cells"],
+  "properties": {
+    "at": { "description": "Fractional index: a0, a1 … az, b00, … then a fraction.", "type": "string", "pattern": "^[a-zA-Z][0-9A-Za-z]{1,200}$" },
+    "cells": { "$ref": "#/$defs/cells" },
+    "head": { "description": "A header row.", "const": true },
+    "style": { "$ref": "#/$defs/style" },
+    "styles": { "$ref": "#/$defs/styles" },
+    "merged": { "$ref": "#/$defs/merged" }
+  },
+  "$defs": {
+    "style": { "description": "Draft, not part of 1.0: the colors of all its cells.", "$ref": "sheet.schema.json#/$defs/style" },
+    "styles": {
+      "description": "Draft, not part of 1.0: the colors of single cells, by column id.",
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+      "additionalProperties": { "$ref": "sheet.schema.json#/$defs/style" }
+    },
+    "merged": {
+      "description": "Draft, not part of 1.0: cells that take up several columns or rows, by the column id of the first. That one holds what they say and gives their colors. The others are left out, so nothing is hidden. A row or a column put inside one makes it that much larger. Where it starts in the frozen rows or columns and ends outside them, a reader may draw it in two parts.",
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "columns": { "description": "How many it takes up, to the right. Default 1.", "type": "integer", "minimum": 1, "maximum": 702 },
+          "rows": { "description": "How many it takes up, down. Default 1.", "type": "integer", "minimum": 1, "maximum": 25000 }
+        }
+      }
+    },
+    "cells": {
+      "description": "By column id.",
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+      "additionalProperties": { "$ref": "#/$defs/cell" }
+    },
+    "person": {
+      "type": "object",
+      "required": ["user", "name"],
+      "properties": { "user": { "type": "string" }, "name": { "type": "string" } }
+    },
+    "value": {
+      "description": "What a cell comes to.",
+      "anyOf": [
+        { "description": "A number.", "type": "number" },
+        { "description": "A checkbox.", "type": "boolean" },
+        { "description": "Words as they are, 1–32,767 characters. An empty cell is left out, not \"\".", "type": "string", "minLength": 1, "maxLength": 32767 },
+        { "description": "A number with how it's shown under a format.", "type": "object", "required": ["number", "shown"], "properties": { "number": { "type": "number" }, "shown": { "type": "string" } } },
+        { "description": "Words with marks.", "type": "object", "required": ["markdown"], "properties": { "markdown": { "type": "string", "minLength": 1, "maxLength": 32767 } } },
+        { "type": "object", "required": ["date"], "properties": { "date": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$" } } },
+        { "type": "object", "required": ["time"], "properties": { "time": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$" } } },
+        { "type": "object", "required": ["dateTime"], "properties": { "dateTime": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$" } } },
+        { "$ref": "#/$defs/person" },
+        { "description": "Several people, 1–40.", "type": "array", "minItems": 1, "maxItems": 40, "items": { "$ref": "#/$defs/person" } },
+        { "description": "An error: #DIV/0!, #REF!, …", "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } } }
+      ]
+    },
+    "formula": {
+      "description": "A formula with the value it last came to, so a reader draws it without a calculator. kept: the host's calculator lacks a function it uses, so the value is the one it came with.",
+      "type": "object",
+      "required": ["formula"],
+      "properties": {
+        "formula": { "type": "string", "pattern": "^=", "maxLength": 8192 },
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/value" }] },
+        "format": { "description": "How its value is shown where that isn't its column's format.", "type": "string", "minLength": 1, "maxLength": 100 },
+        "kept": { "const": true }
+      }
+    },
+    "spill": {
+      "description": "A cell filled by another cell's array formula.",
+      "type": "object",
+      "required": ["spill", "value"],
+      "properties": { "spill": { "description": "The address of the formula's cell.", "type": "string" }, "value": { "$ref": "#/$defs/value" } }
+    },
+    "cell": { "anyOf": [{ "$ref": "#/$defs/formula" }, { "$ref": "#/$defs/spill" }, { "$ref": "#/$defs/value" }] },
+    "givenRow": {
+      "description": "A row in rows.json: its place is its place in the list.",
+      "type": "object",
+      "required": ["cells"],
+      "properties": { "cells": { "$ref": "#/$defs/cells" }, "head": { "const": true }, "style": { "$ref": "#/$defs/style" }, "styles": { "$ref": "#/$defs/styles" }, "merged": { "$ref": "#/$defs/merged" } }
+    },
+    "rowsFile": {
+      "description": "rows.json of a Sheet: each tab's rows by the tab's id, in order.",
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+      "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/givenRow" } }
+    }
+  }
+}

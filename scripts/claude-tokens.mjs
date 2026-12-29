@@ -8,7 +8,7 @@
 // Every name in CSS stays as claude.ai writes it (--ink, .title), so its previews draw as they did.
 // fromClaude(tokens) gives { tokens, resolver, fonts, left }: left names what the format has no way to say.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writeAgentsMd } from "./agents-md.mjs";
@@ -99,7 +99,7 @@ export function fromClaude(from) {
   return { tokens, resolver, fonts, left };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (existsSync(process.argv[1] || "") && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const dir = process.argv[2];
   if (!dir) { console.error("Which system? node scripts/claude-tokens.mjs path/to/system"); process.exit(2); }
   const read = (p) => JSON.parse(readFileSync(join(dir, p), "utf8")), write = (p, v) => writeFileSync(join(dir, p), typeof v === "string" ? v : `${JSON.stringify(v, null, 2)}\n`);

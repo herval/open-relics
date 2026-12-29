@@ -8,7 +8,7 @@
 // tokensCss({ tokens, resolver, read, fonts, title }) gives { css, problems, themes, tokens }: a value that can't be used
 // is left out of the CSS and named. Nothing in a value can end the declaration it goes in: each is checked by its type.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -243,7 +243,7 @@ export function cssSays(text) {
   return said;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (existsSync(process.argv[1] || "") && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [dir, ...flags] = process.argv.slice(2);
   if (!dir) { console.error("Which system? node scripts/tokens-css.mjs path/to/system"); process.exit(2); }
   const read = (p) => { try { return JSON.parse(readFileSync(join(dir, p), "utf8")); } catch { return undefined; } };

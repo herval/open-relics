@@ -6,18 +6,25 @@
   "license": "MIT",
   "author": "Herval Freire",
   "type": "module",
+  "bin": {
+    "open-relics": "scripts/validate.mjs"
+  },
   "workspaces": ["packages/react"],
   "scripts": {
     "build": "npm run build --workspace @open-relics/react",
     "demo": "npm run demo --workspace @open-relics/react",
     "validate": "node scripts/validate.mjs",
-    "test": "node --test scripts/validate.test.mjs scripts/model.test.mjs scripts/model-scene.test.mjs && npm test --workspace @open-relics/react",
+    "skills": "node scripts/skills.mjs",
+    "test": "node --test scripts/validate.test.mjs scripts/skills.test.mjs scripts/model.test.mjs scripts/model-scene.test.mjs && npm test --workspace @open-relics/react",
     "test:spec": "node scripts/spec.browser.mjs",
+    "test:skills": "node scripts/skills.browser.mjs",
     "test:package": "node packages/react/test/package.mjs",
-    "release:check": "npm test && npm run validate && npm run test:browser --workspace @open-relics/react && npm run test:spec && npm run test:package"
+    "release:check": "npm test && npm run validate && npm run test:browser --workspace @open-relics/react && npm run test:spec && npm run test:skills && npm run test:package"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1"
   },
   "devDependencies": {
-    "ajv": "^8.17.1",
     "esbuild": "^0.28.2",
     "manifold-3d": "4.0.0",
     "three": "0.188.0"

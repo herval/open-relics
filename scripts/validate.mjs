@@ -214,7 +214,10 @@ function validate(dir, kept) {
         const cols = new Set(t.columns.map((c) => c.id));
         list.forEach((r, i) => {
           n++;
-          for (const c of Object.keys(r.cells || {})) if (!cols.has(c)) problems.push(`rows.json, ${t.name}, row ${i + 1}: no column "${c}"`);
+          for (const [c, v] of Object.entries(r.cells || {})) {
+            if (!cols.has(c)) problems.push(`rows.json, ${t.name}, row ${i + 1}: no column "${c}"`);
+            else if (isObj(v) && "formula" in v && !("value" in v)) problems.push(`rows.json, ${t.name}, row ${i + 1}: the formula in "${c}" has no value, which is what a reader shows`);
+          }
         });
       }
       if (n > 25000) problems.push(`${n} rows: 25,000 at most`);

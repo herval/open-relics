@@ -15,7 +15,7 @@
 // together. 3D Builds also exports the whole design as an STL file: with --whole, each part is found in there by its
 // triangles, and gets its place and turn. What the STL has and no 3MF does (bought or sawn parts) comes along too.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
@@ -295,4 +295,4 @@ async function main(args) {
   console.log(`model.json: ${s(made.model.parts.length, "part")} in ${s(made.model.places.length, "place")}, and index.html with the viewer`);
   made.notes.forEach((x) => console.log(x));
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
+if (existsSync(process.argv[1] || "") && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main(process.argv.slice(2));

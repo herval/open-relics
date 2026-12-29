@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz</title>
+<!-- Asks what quiz.json has, in a host that doesn't draw quizzes itself. From the open-relics-quiz skill, MIT License. -->
+<style>
+  :root { color-scheme: light dark; --ground: light-dark(#ffffff, #14181f); --ink: light-dark(#1b2230, #e8ecf3); --quiet: light-dark(#5b6575, #a0abbd); --line: light-dark(#d5dae2, #384253); --accent: light-dark(#2459c9, #8fb2ff); --right: light-dark(#13703f, #63cf95); --wrong: light-dark(#ad2f1e, #ff9a86); }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1, h2 { margin: 0 0 20px; line-height: 1.25; text-wrap: balance; outline: none; }
+  h1 { font-size: 30px; }
+  h2 { font-size: 24px; }
+  p { margin: 0 0 14px; }
+  .quiet { color: var(--quiet); font-size: 15px; }
+  .list { display: grid; gap: 10px; margin: 0 0 20px; }
+  button, input { min-height: 46px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font: inherit; }
+  input { width: 100%; margin: 0 0 14px; }
+  .list button { text-align: left; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  button.main { border-color: var(--accent); background: var(--accent); color: var(--ground); font-weight: 600; }
+  button.main:disabled { opacity: 0.45; }
+  button.right { border-color: var(--right); box-shadow: inset 0 0 0 1px var(--right); }
+  button.wrong { border-color: var(--wrong); box-shadow: inset 0 0 0 1px var(--wrong); }
+  p.right, p.wrong { font-weight: 600; }
+  p.right { color: var(--right); }
+  p.wrong { color: var(--wrong); }
+  :is(button, input):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .card { display: grid; place-content: center; min-height: 200px; margin: 0 0 16px; padding: 24px; border: 1px solid var(--line); border-radius: 14px; font-size: 22px; text-align: center; overflow-wrap: anywhere; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  li { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+  const el = (tag, props = {}, ...children) => {
+    const made = Object.assign(document.createElement(tag), props);
+    made.append(...children.filter((x) => x != null && x !== ""));
+    return made;
+  };
+  const button = (words, onclick, className = "") => el("button", { type: "button", textContent: words, onclick, className });
+  const head = (tag, words) => el(tag, { tabIndex: -1, textContent: words });
+  const app = document.getElementById("app");
+  const show = (...nodes) => {
+    app.replaceChildren(...nodes.filter(Boolean));
+    app.querySelector("h1, h2")?.focus({ preventScroll: true });
+    scrollTo(0, 0);
+  };
+
+  const quiz = await (await fetch("quiz.json")).json();
+  document.title = quiz.title || "Quiz";
+  // A question of another kind is one this page can't ask, so it doesn't count.
+  const questions = (quiz.questions || []).filter((q) => ["choice", "multi", "truefalse", "text"].includes(q.kind));
+  const cards = quiz.cards || [];
+
+  // What someone answers is a row of theirs, where the host keeps rows. Anywhere else it lasts as long as the page is open.
+  const use = (name) => (window.relic ? window.relic.use(name) : null);
+  const [db, user] = await Promise.all([use("db"), use("user")]).catch(() => []);
+  const me = db && user ? (await user.me().catch(() => null))?.id : null;
+  const row = (of) => (me ? db.doc(`${of}/${me}`) : null);
+  const before = async (of) => { try { const r = await row(of)?.get(); return r?.exists ? r.data() : {}; } catch { return {}; } };
+  const keep = (of, value) => row(of)?.set(value).catch(() => {});
+  const saved = await before("answers");
+  let answers = Object.fromEntries(Object.entries(saved.answers || {}).filter(([id]) => questions.some((q) => q.id === id)));
+
+  const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  const isRight = (q, given) =>
+    q.kind === "text" ? q.answer.some((x) => same(x, given))
+      : q.kind === "multi" ? [...given].sort().join() === [...new Set(q.answer)].sort().join()
+        : given === q.answer;
+  const words = (q, x) => (q.kind === "truefalse" ? (x ? "True" : "False") : q.kind === "text" ? String([].concat(x)[0]) : [].concat(x).map((k) => q.choices[k]).join(", "));
+  const score = () => questions.filter((q) => answers[q.id]?.right).length;
+
+  function ask(i) {
+    const q = questions[i], last = i + 1 === questions.length;
+    const said = el("div", { role: "status" }), next = button(last ? "See the score" : "Next", () => (last ? result() : ask(i + 1)), "main");
+    const list = el("div", { className: "list" });
+    let picked = [];
+    const answer = (given) => {
+      const right = isRight(q, given);
+      answers = { ...answers, [q.id]: { given, right } };
+      keep("answers", last ? { answers, score: score() } : { answers });
+      for (const x of app.querySelectorAll("button, input")) x.disabled = true;
+      [...list.children].forEach((b, k) => {
+        const value = q.kind === "truefalse" ? k === 0 : k;
+        if ([].concat(q.answer).includes(value)) b.className = "right";
+        else if ([].concat(given).includes(value)) b.className = "wrong";
+      });
+      said.append(
+        el("p", { className: right ? "right" : "wrong", textContent: right ? "✓ Right" : `✗ The answer is: ${words(q, q.answer)}` }),
+        ...(q.explain ? [el("p", { textContent: q.explain })] : []),
+        ...(q.source ? [el("p", { className: "quiet", textContent: `From: ${q.source}` })] : []),
+      );
+      app.append(next);
+      next.focus();
+    };
+    const parts = [el("p", { className: "quiet", textContent: `Question ${i + 1} of ${questions.length}` }), head("h2", q.text)];
+    if (q.kind === "text") {
+      const field = el("input", { type: "text", autocomplete: "off", ariaLabel: "Your answer" });
+      const check = () => field.value.trim() && answer(field.value.trim());
+      // Or the same press would go on to the Next button, which has the focus by then.
+      field.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); check(); } };
+      parts.push(field, button("Check", check, "main"));
+    } else {
+      const options = q.kind === "truefalse" ? ["True", "False"] : q.choices;
+      const check = button("Check", () => answer(picked), "main");
+      check.disabled = true;
+      list.append(...options.map((text, k) => button(text, (e) => {
+        if (q.kind !== "multi") return answer(q.kind === "truefalse" ? k === 0 : k);
+        picked = picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k].sort((a, b) => a - b);
+        e.currentTarget.setAttribute("aria-pressed", String(picked.includes(k)));
+        check.disabled = !picked.length;
+      })));
+      if (q.kind === "multi") parts.push(el("p", { className: "quiet", textContent: "Pick every one that fits." }), list, check);
+      else parts.push(list);
+    }
+    show(...parts, said);
+  }
+
+  function result() {
+    const n = score(), missed = questions.filter((q) => !answers[q.id]?.right);
+    show(
+      head("h1", `${n} of ${questions.length} right`),
+      quiz.pass && el("p", { className: n >= quiz.pass ? "right" : "wrong", textContent: n >= quiz.pass ? "✓ That's a pass." : `✗ A pass takes ${quiz.pass}.` }),
+      missed.length ? el("ul", {}, ...missed.map((q) => el("li", {}, q.text, el("br"), el("b", { textContent: words(q, q.answer) })))) : null,
+      el("div", { className: "row" }, button("Start again", () => { answers = {}; keep("answers", { answers }); ask(0); }, "main"), cards.length ? button("Go through the cards", () => deck(cards)) : null),
+    );
+  }
+
+  function deck(list, i = 0, got = [], missed = []) {
+    if (i === list.length) {
+      keep("cards", { got, missed });
+      const again = list.filter((c) => missed.includes(c.id));
+      return show(
+        head("h1", `You knew ${got.length} of ${list.length}`),
+        el("div", { className: "row" }, again.length ? button("Go through the rest again", () => deck(again), "main") : null, button("All the cards", () => deck(cards)), questions.length ? button("To the questions", () => ask(0)) : null),
+      );
+    }
+    const card = list[i], face = el("div", { className: "card", role: "status", textContent: card.front }), row = el("div", { className: "row" });
+    const turned = () => {
+      face.textContent = card.back;
+      const knew = button("Knew it", () => deck(list, i + 1, [...got, card.id], missed), "main");
+      row.replaceChildren(knew, button("Not yet", () => deck(list, i + 1, got, [...missed, card.id])));
+      knew.focus();
+    };
+    row.append(button("Turn it over", turned, "main"));
+    show(el("p", { className: "quiet", textContent: `Card ${i + 1} of ${list.length}` }), face, row);
+    row.firstChild.focus({ preventScroll: true });
+  }
+
+  const first = questions.findIndex((q) => !answers[q.id]), begun = Object.keys(answers).length;
+  if (!questions.length) deck(cards);
+  else if (first < 0) result();
+  else show(
+    head("h1", quiz.title || "Quiz"),
+    el("p", { textContent: [`${questions.length} questions${quiz.pass ? `, and ${quiz.pass} right is a pass` : ""}.`, cards.length ? `Or go through ${cards.length} cards.` : ""].join(" ") }),
+    el("div", { className: "row" }, button(begun ? `Go on at question ${first + 1}` : "Start", () => ask(first), "main"), cards.length ? button("Cards", () => deck(cards)) : null),
+  );
+</script>
+</body>
+</html>
