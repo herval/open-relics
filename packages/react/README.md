@@ -53,7 +53,7 @@ The default registry follows the 1.0 marker order. Each named component is also 
 | --- | --- | --- |
 | `canvas.json` | `Canvas` | Both board encodings, pages, notes, pan, zoom, focus and local screen links |
 | `deck.json` | `Slides` | Explicit and natural file order, 16:9 or 4:3, isolated slide CSS, grouped fragments, builds and speaker notes |
-| `sheet.json` | `Sheet` | Tabs, typed cells, frozen panes, paged rows and saved formula results. No formula execution |
+| `sheet.json` | `Sheet` | Tabs, typed cells, frozen panes, paged rows and saved formula results. Also the draft colors, merged cells, conditional formats and charts. No formula execution |
 | `board.json` | `Whiteboard` | Pages, ordered shapes, sticky notes, text, sections, connectors, tables, images, strokes and labeled unknown elements |
 | `dashboard.json` | `Dashboard` | Grid widgets, filters, saved answers and the host's HTML dashboard frame |
 | `doc.md` | `Doc` | CommonMark, GFM tables, tabs, callouts, toggles, chips, attachments, tasks, footnotes and draft prompts |
@@ -112,7 +112,7 @@ Each widget below is a named export. Import `@open-relics/react/dashboard.css` o
 | HTML | `HtmlPanel` | Executable content requires a host-owned frame through `host.renderFrame`. |
 | Filter | `Filter` | Pass the active value, choices and `onChange`. Supplying `all` adds a button that selects null. |
 
-A host that owns the cards can compose the grid with `DashboardGrid`. The first panel in a stack determines placement and width. Use `className` and `stackClassName` to keep existing grid styles, or `groupPanels` for just the grouping logic.
+A host that owns the cards can compose the grid with `DashboardGrid`. The first panel in a stack determines placement and width. Use `className` and `stackClassName` to keep existing grid styles, or `groupPanels` for just the grouping logic. A `Chart` is as high as its width asks for, or takes `height`, the pixels for it and its legend, 120 or more. `formatNumber` says the numbers of the axis, and those of the series too unless `formatValue(value, series)` does. If it rounds, give the `decimals` it leaves, and the axis goes by steps it can say.
 
 ```tsx
 import type { CSSProperties } from "react"

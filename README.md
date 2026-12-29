@@ -62,6 +62,10 @@ A 3D model's parts need nothing but their STL files to be drawn. Where a part ha
 
 `node scripts/model-import.mjs path/to/package thing.blend` makes a scene from a Blender file, with your own Blender and the file's scripts off; `thing.glb` and `page.html`, a page made with three.js, work too. In a package that has parts, the scene goes beside them. A film keeps its cuts: each shot is a view, at its second of the one animation. The importer says what didn't come along: patterns made by nodes have to be baked first, and a page with shaders of its own stays a page.
 
+### Colors, merged cells and charts in a sheet (draft)
+
+Also outside 1.0: what a sheet shows beyond its values. A column, a row or a single cell can have a fill and a text color (`style`, `styles`), a cell can take up several columns and rows (`merged`), a tab can color its cells by what they hold (`conditionalFormats`), and it can have charts whose labels and numbers are cells (`charts`). A reader that doesn't know these fields draws the cells and keeps the fields. [`examples/sheet-charts/`](examples/sheet-charts) has all of them, the Sheet page of the spec has their rules, and the React reader draws them.
+
 ### MCP Apps (draft)
 
 Also outside 1.0: how a screen that an MCP tool shows in a chat ([MCP Apps](https://github.com/modelcontextprotocol/ext-apps), 2026-01-26) is kept as a relic, and how a relic is shown in a chat.

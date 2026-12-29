@@ -1,0 +1,24 @@
+{
+  "budget": [
+    { "head": true, "cells": { "month": "Harbor Coffee, first half of 2027" }, "merged": { "month": { "columns": 5 } }, "style": { "fill": "#1d4f4a", "color": "#ffffff" } },
+    { "head": true, "cells": { "month": "Month", "planned": "Planned", "actual": "Actual", "left": "Left", "books": "Books" } },
+    { "cells": { "month": "Jan", "planned": 4200, "actual": 3980, "left": { "formula": "=B3-C3", "value": 220 }, "books": "Closed" } },
+    { "cells": { "month": "Feb", "planned": 4200, "actual": 4510, "left": { "formula": "=B4-C4", "value": -310 }, "books": "Closed" } },
+    { "cells": { "month": "Mar", "planned": 4600, "actual": 4390, "left": { "formula": "=B5-C5", "value": 210 }, "books": "Closed" } },
+    { "cells": { "month": "Apr", "planned": 4600, "actual": 5120, "left": { "formula": "=B6-C6", "value": -520 }, "books": "Closed" } },
+    { "cells": { "month": "May", "planned": 5000, "actual": 4870, "left": { "formula": "=B7-C7", "value": 130 }, "books": "Closed" } },
+    { "cells": { "month": "Jun", "planned": 5000, "actual": 3100, "left": { "formula": "=B8-C8", "value": 1900 }, "books": "Open" } },
+    { "cells": { "month": "Total", "planned": { "formula": "=SUM(B3:B8)", "value": 27600 }, "actual": { "formula": "=SUM(C3:C8)", "value": 25970 }, "left": { "formula": "=SUM(D3:D8)", "value": 1630 } }, "style": { "fill": "gray" }, "styles": { "left": { "color": "green" } } }
+  ],
+  "hours": [
+    { "head": true, "cells": { "day": "Day", "h8": "Morning", "h12": "Afternoon" }, "merged": { "day": { "rows": 2 }, "h8": { "columns": 2 }, "h12": { "columns": 4 } } },
+    { "head": true, "cells": { "h8": "8 am", "h10": "10 am", "h12": "12 pm", "h14": "2 pm", "h16": "4 pm", "h18": "6 pm" } },
+    { "cells": { "day": "Monday", "h8": 42, "h10": 31, "h12": 38, "h14": 22, "h16": 27, "h18": 18 } },
+    { "cells": { "day": "Tuesday", "h8": 45, "h10": 33, "h12": 41, "h14": 24, "h16": 29, "h18": 21 } },
+    { "cells": { "day": "Wednesday", "h8": 44, "h10": 36, "h12": 40, "h14": 26, "h16": 31, "h18": 20 } },
+    { "cells": { "day": "Thursday", "h8": 47, "h10": 35, "h12": 44, "h14": 28, "h16": 33, "h18": 25 } },
+    { "cells": { "day": "Friday", "h8": 52, "h10": 41, "h12": 49, "h14": 35, "h16": 46, "h18": 38 } },
+    { "cells": { "day": "Saturday", "h8": 28, "h10": 57, "h12": 63, "h14": 59, "h16": 48, "h18": 31 } },
+    { "cells": { "day": "Average", "h8": { "formula": "=AVERAGE(B3:B8)", "value": 43 }, "h10": { "formula": "=AVERAGE(C3:C8)", "value": 38.833333333333336 }, "h12": { "formula": "=AVERAGE(D3:D8)", "value": 45.833333333333336 }, "h14": { "formula": "=AVERAGE(E3:E8)", "value": 32.333333333333336 }, "h16": { "formula": "=AVERAGE(F3:F8)", "value": 35.666666666666664 }, "h18": { "formula": "=AVERAGE(G3:G8)", "value": 25.5 } } }
+  ]
+}

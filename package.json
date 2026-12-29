@@ -12,8 +12,9 @@
     "demo": "npm run demo --workspace @open-relics/react",
     "validate": "node scripts/validate.mjs",
     "test": "node --test scripts/validate.test.mjs scripts/model.test.mjs scripts/model-scene.test.mjs && npm test --workspace @open-relics/react",
+    "test:spec": "node scripts/spec.browser.mjs",
     "test:package": "node packages/react/test/package.mjs",
-    "release:check": "npm test && npm run validate && npm run test:browser --workspace @open-relics/react && npm run test:package"
+    "release:check": "npm test && npm run validate && npm run test:browser --workspace @open-relics/react && npm run test:spec && npm run test:package"
   },
   "devDependencies": {
     "ajv": "^8.17.1",

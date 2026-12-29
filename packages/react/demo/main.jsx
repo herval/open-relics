@@ -11,6 +11,7 @@ const titles = {
   canvas: ["Canvas", "Checkout redesign"],
   slides: ["Slides", "Q3 plan"],
   sheet: ["Sheet", "Project budget"],
+  "sheet-charts": ["Sheet with charts", "Harbor Coffee"],
   whiteboard: ["Whiteboard", "Checkout flow"],
   doc: ["Doc", ""],
   page: ["Page", ""],

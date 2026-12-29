@@ -17,7 +17,7 @@ export const place = ({ x, y, w, h }: Box): CSSProperties => ({
   height: h,
 });
 
-function useSize() {
+export function useSize() {
   const ref = useRef<HTMLDivElement>(null);
   const [size, set] = useState({ w: 900, h: 520 });
   useEffect(() => {

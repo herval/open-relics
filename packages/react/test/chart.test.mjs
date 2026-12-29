@@ -97,6 +97,19 @@ test("imported labels stay text and untrusted series cannot set SVG paint", () =
   assert.match(html, /&lt;unsafe&gt;/);
 });
 
+test("a chart takes a height, a format for each series and an axis that it can say", () => {
+  const data = { kind: "bar", x: ["a", "b"], series: [{ name: "Cups", values: [1, 3] }, { name: "Share", values: [0.5, 0.25] }] };
+  const size = (props) => Number(draw(data, props).match(/viewBox="0 0 600 (\d+)"/)[1]);
+  assert.deepEqual([size({}), size({ height: 0 }), size({ height: 300 }), size({ height: 30 })], [228, 228, 300, 120]);
+  const html = draw(data, {
+    formatNumber: (n) => n.toFixed(0),
+    formatValue: (n, i) => (i ? n * 100 + "%" : n + " cups"),
+    decimals: 0,
+  });
+  assert.match(html, /aria-label="b, Cups 3 cups, Share 25%"/);
+  assert.deepEqual([...html.matchAll(/text-anchor="end">([^<]+)</g)].map((m) => m[1]), ["0", "1", "2", "3"]);
+});
+
 test("missing, single, constant and extreme series produce finite SVG geometry", () => {
   assert.match(draw({ series: [null, {}, { values: [NaN, null, Infinity] }] }), /No chart data/);
   for (const values of [

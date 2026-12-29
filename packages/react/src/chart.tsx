@@ -10,9 +10,15 @@ export type ChartProps = {
   /** Colors from a trusted theme, in the same order as data.series. */
   colors?: readonly (string | undefined)[];
   formatNumber?: (value: number) => string;
+  /** A number of one series, by its index in data.series, when it isn't shown as the axis shows them. */
+  formatValue?: (value: number, series: number) => string;
+  /** The most decimals formatNumber shows, so that the axis keeps to numbers it doesn't round. */
+  decimals?: number;
   formatLabel?: (value: string | number) => string;
   /** Selected endpoints from data.times in milliseconds. */
   onZoom?: (from: number, to: number) => void;
+  /** Pixels for the chart and its legend, 120 or more. Without one the height follows the width. */
+  height?: number;
 };
 
 function fit(text: string, width: number) {
@@ -337,19 +343,28 @@ function Interactive({ model: m, title, data, panel, onZoom }: ChartProps & { mo
 
 export function Chart(props: ChartProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(600);
+  const [{ width, legend, shrunk }, setSize] = useState({ width: 600, legend: 0, shrunk: 1 });
   useEffect(() => {
-    if (!ref.current || typeof ResizeObserver === "undefined") return;
+    const chart = ref.current;
+    if (!chart || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry?.contentRect.width) setWidth(Math.max(240, Math.round(entry.contentRect.width)));
+      const room = entry?.contentRect.width;
+      if (!room) return;
+      const drawing = chart.querySelector<HTMLElement>(".or-chart-area");
+      setSize({
+        width: Math.max(240, Math.round(room)),
+        legend: drawing ? chart.offsetHeight - drawing.offsetHeight : 0,
+        shrunk: Math.max(1, 240 / room),
+      });
     });
-    observer.observe(ref.current);
+    observer.observe(chart);
     return () => observer.disconnect();
   }, []);
-  const { data, panel, colors, formatLabel, formatNumber } = props;
+  const { data, panel, colors, formatLabel, formatNumber, formatValue, decimals, height } = props;
+  const tall = height ? Math.max(120, (height - legend) * shrunk) : undefined;
   const m = useMemo(
-    () => plot({ data, panel, colors, formatLabel, formatNumber }, width),
-    [data, panel, colors, formatLabel, formatNumber, width],
+    () => plot({ data, panel, colors, formatLabel, formatNumber, formatValue, decimals }, width, tall),
+    [data, panel, colors, formatLabel, formatNumber, formatValue, decimals, width, tall],
   );
   return (
     <div className="or-chart" ref={ref}>

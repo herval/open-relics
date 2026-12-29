@@ -1,0 +1,65 @@
+{
+  "locale": "en-US",
+  "timeZone": "America/New_York",
+  "tabs": [
+    {
+      "id": "budget",
+      "name": "Budget",
+      "frozen": { "rows": 2 },
+      "columns": [
+        { "id": "month", "width": 90 },
+        { "id": "planned", "width": 100, "type": "number", "format": "$#,##0" },
+        { "id": "actual", "width": 100, "type": "number", "format": "$#,##0" },
+        { "id": "left", "width": 100, "type": "number", "format": "$#,##0" },
+        { "id": "books", "width": 90, "type": "dropdown", "options": [{ "label": "Closed", "color": "green" }, { "label": "Open", "color": "blue" }] }
+      ],
+      "conditionalFormats": [
+        { "range": "C3:C8", "when": { ">": { "column": "planned" } }, "style": { "fill": "red", "color": "red" } },
+        { "range": "D3:D8", "when": { "<": 0 }, "style": { "color": "red" } },
+        { "range": "A3:E8", "when": { "column": "books", "=": "Open" }, "style": { "fill": "yellow" } }
+      ],
+      "charts": [
+        {
+          "id": "spend",
+          "kind": "bar",
+          "title": "February and April went over",
+          "x": "A3:A8",
+          "series": [
+            { "values": "B3:B8", "color": "gray" },
+            { "values": "C3:C8", "color": "blue" }
+          ],
+          "at": "F1:I9"
+        }
+      ]
+    },
+    {
+      "id": "hours",
+      "name": "Busy hours",
+      "frozen": { "rows": 2, "columns": 1 },
+      "columns": [
+        { "id": "day", "width": 110, "style": { "fill": "gray" } },
+        { "id": "h8", "width": 80, "type": "number", "format": "0" },
+        { "id": "h10", "width": 80, "type": "number", "format": "0" },
+        { "id": "h12", "width": 80, "type": "number", "format": "0" },
+        { "id": "h14", "width": 80, "type": "number", "format": "0" },
+        { "id": "h16", "width": 80, "type": "number", "format": "0" },
+        { "id": "h18", "width": 80, "type": "number", "format": "0" }
+      ],
+      "conditionalFormats": [
+        { "range": "B3:G8", "scale": [{ "color": "#ffffff" }, { "color": "teal" }] }
+      ],
+      "charts": [
+        {
+          "id": "saturday",
+          "title": "Saturday peaks at noon",
+          "x": "B2:G2",
+          "series": [
+            { "values": "B8:G8", "color": "teal" },
+            { "name": "All days", "values": "B9:G9", "color": "gray" }
+          ],
+          "at": "A11:G18"
+        }
+      ]
+    }
+  ]
+}

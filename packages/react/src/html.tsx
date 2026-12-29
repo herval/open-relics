@@ -9,7 +9,7 @@ export type Node = ReturnType<typeof parseDocument>["children"][number];
 export type Tag = Extract<Node, { attribs: Record<string, string> }>;
 export const isTag = (node: Node): node is Tag => "attribs" in node;
 export const parseHtml = (html: string) => parseDocument(html).children;
-export const contents = (tag: Tag) => DomUtils.textContent(tag);
+export const contents = (tag: Node | Node[]) => DomUtils.textContent(tag);
 export const inner = (tag: Tag) => DomUtils.getInnerHTML(tag);
 export function tags(nodes: Node[], match: (tag: Tag) => boolean) {
   return DomUtils.findAll(match, nodes);

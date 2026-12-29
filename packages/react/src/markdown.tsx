@@ -74,6 +74,8 @@ function parse(source: string, inline: boolean) {
     .join("\n");
   return parseHtml(md.render(body));
 }
+/** What a line of it says, without the marks. */
+export const unmarked = (source: string) => contents(parse(source, true));
 
 export function Markdown({
   source,
