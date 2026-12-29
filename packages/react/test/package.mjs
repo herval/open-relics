@@ -28,7 +28,7 @@ try {
   assert.equal(manifest.publishConfig.registry, "https://registry.npmjs.org/");
   assert.deepEqual(pack.bundled, []);
   for (const { path } of pack.files) {
-    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/office\/command-page\.LICENSE|src\/([\w-]+\.css|styles\.d\.ts))$/);
+    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/editor\/engine\.(wasm|LICENSE)|dist\/office\/command-page\.LICENSE|src\/([\w-]+\.css|styles\.d\.ts))$/);
   }
 
   const deps = manifest.devDependencies;
@@ -85,12 +85,13 @@ try {
       })`,
     editor: `import type { Files } from "@open-relics/react"
       import { RelicEditor, editorOf, type EditorName, type RelicChange } from "@open-relics/react/editor"
+      import sheet from "@open-relics/react/editor/sheet"
       import slides from "@open-relics/react/editor/slides"
       import whiteboard from "@open-relics/react/editor/whiteboard"
-      export const pages: Record<EditorName, string> = { slides, whiteboard }
+      export const pages: Record<EditorName, string> = { sheet, slides, whiteboard }
       type Save = (files: Files, change: RelicChange) => Promise<void>
       export const Edit = ({ files, save }: { files: Files, save: Save }) =>
-        <>{editorOf(files)} <RelicEditor files={files} onChange={save} /></>`,
+        <>{editorOf(files)} <RelicEditor files={files} onChange={save} engineUrl="/engine.wasm" /></>`,
     office: `import type { Files } from "@open-relics/react"
       import { docToDocx, type DocxOptions } from "@open-relics/react/docx"
       import { deckToPptx, type Lost, type OfficeFile } from "@open-relics/react/pptx"
@@ -119,6 +120,8 @@ try {
     const k = await start({ wasmBinary: readFileSync(fileURLToPath(import.meta.resolve("@open-relics/react/model/manifold.wasm"))) })
     k.setup()
     if (typeof mountModel !== "function" || typeof mountScene !== "function" || Math.round(k.Manifold.cube([2, 3, 4]).volume()) !== 24) throw Error("The 3D viewer")
+    const engine = readFileSync(fileURLToPath(import.meta.resolve("@open-relics/react/editor/engine.wasm")))
+    if (!WebAssembly.validate(engine)) throw Error("The sheet editor's engine")
   `);
   const entryPoints = Object.keys(entries).map((s) => s + ".tsx");
   const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
@@ -129,6 +132,8 @@ try {
   run(app, "model-check.mjs");
   assert.match(readFileSync(join(installed, "dist/model/manifold.LICENSE"), "utf8"), /Apache License/);
   assert.match(readFileSync(join(installed, "dist/model/three.js"), "utf8").slice(0, 2000), /The MIT License/);
+  const engine = readFileSync(join(installed, "dist/editor/engine.LICENSE"), "utf8");
+  for (const each of ["formualizer", "re2js"]) assert.match(engine, new RegExp(`^${each} `, "m"));
 
   // The command that a package brings along. What its page is bundled from comes with its licenses.
   const command = join(app, "node_modules/.bin/open-relics-export");
@@ -153,10 +158,15 @@ try {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
     for (const file of Object.keys(inputs)) assert.doesNotMatch(file, /dist\/(model|office|editor)\//);
   }
-  // An editor's page comes in when one opens.
-  const kinds = Object.keys(result.metafile.inputs).find((file) => file.endsWith("dist/editor/kinds.js"));
-  const late = result.metafile.inputs[kinds].imports.filter(({ kind }) => kind === "dynamic-import");
-  assert.deepEqual(late.map(({ path }) => basename(path)), ["whiteboard.js", "slides.js"]);
+  // An editor's page comes in when one opens, and what calculates formulas for a sheet that has some.
+  const late = (end) => {
+    const [, { imports }] = Object.entries(result.metafile.inputs).find(([file]) => file.endsWith(end));
+    return imports.filter(({ kind }) => kind === "dynamic-import").map(({ path }) => basename(path));
+  };
+  assert.deepEqual(late("dist/editor/kinds.js"), ["whiteboard.js", "slides.js", "sheet.js"]);
+  assert.deepEqual(late("dist/editor/index.js"), ["calculator.js"]);
+  // Bundlers put the engine beside an app's scripts when it's asked for in these words.
+  assert.match(readFileSync(join(installed, "dist/editor/index.js"), "utf8"), /new URL\("\.\/engine\.wasm", import\.meta\.url\)/);
   for (const entry of ["metric", "widgets"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
     for (const [file, input] of Object.entries(inputs)) {

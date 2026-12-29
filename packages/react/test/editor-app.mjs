@@ -160,9 +160,9 @@ export async function editorApp(browser) {
   ) {
     const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
     page.setDefaultTimeout(8000);
-    const wrong = [];
+    const [wrong, said] = [[], []];
     page.on("pageerror", (e) => wrong.push(e.stack));
-    page.on("console", (m) => m.type() === "error" && !allowed.test(m.text()) && wrong.push(m.text()));
+    page.on("console", (m) => m.type() === "error" && (allowed.test(m.text()) ? said : wrong).push(m.text()));
     page.on("request", (r) => /^(data|blob):|^http:\/\/relic\.test\//.test(r.url()) || wrong.push(r.url()));
     page.on("dialog", (d) => wrong.push(`A dialog: ${d.message()}`) && void d.dismiss());
     page.on("popup", (p) => wrong.push(`A window: ${p.url()}`));
@@ -189,6 +189,7 @@ export async function editorApp(browser) {
     await page.evaluate(([files, props]) => window.show(files, props), [coded(files), props]);
     const me = {
       page,
+      said,
       frame: page.frameLocator(".or-editor iframe"),
       now: () => page.evaluate(() => ({ ...window.app.files })),
       // What it changes is right, once it's had a moment for that.

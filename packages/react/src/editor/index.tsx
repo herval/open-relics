@@ -36,8 +36,8 @@ export interface RelicEditorProps {
    */
   frameUrl?: (editor: EditorName) => string;
   /**
-   * Where the engine is that calculates a sheet's formulas, for an app whose bundler doesn't put it beside its scripts:
-   * serve `@open-relics/react/editor/engine.wasm`. It's loaded once a sheet has a formula.
+   * Where what calculates a sheet's formulas is, for an app whose bundler doesn't put it beside its scripts: the address of
+   * `@open-relics/react/editor/engine.wasm`. It's loaded once a sheet has a formula.
    */
   engineUrl?: string;
   className?: string;
@@ -60,12 +60,21 @@ export function RelicEditor(props: RelicEditorProps) {
   return <Frame key={editor.name} editor={editor} {...props} />;
 }
 
-async function engineFrom(url?: string): Promise<Engine> {
-  // As bundlers look for it, to put it beside an app's scripts.
-  const at = url ?? new URL("./engine.wasm", import.meta.url).href;
-  const [{ default: script }, got] = await Promise.all([import("./calculator.js"), fetch(at)]);
-  if (!got.ok) throw new Error(`${at}: ${got.status}`);
-  return { script, wasm: await got.arrayBuffer() };
+async function engineFrom(at?: string): Promise<Engine> {
+  try {
+    // As bundlers look for it, to put it beside an app's scripts.
+    at ??= new URL("./engine.wasm", import.meta.url).href;
+    const [{ default: script }, got] = await Promise.all([import("./calculator.js"), fetch(at)]);
+    const wasm = await got.arrayBuffer();
+    // Some servers have a page for what isn't there.
+    if (!got.ok || new TextDecoder().decode(wasm.slice(0, 4)) !== "\0asm")
+      throw new Error(`${got.status} ${got.headers.get("content-type")}`);
+    return { script, wasm };
+  } catch (e) {
+    // The editor says so to whoever is editing; this is for whoever can do something about it.
+    console.error(`RelicEditor can't calculate formulas: engine.wasm isn't at ${at}. Say where it is in engineUrl.`, e);
+    throw e;
+  }
 }
 function keepFile(name: string, text: string): void {
   const link = document.createElement("a");

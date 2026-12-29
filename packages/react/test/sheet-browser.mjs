@@ -877,9 +877,10 @@ export async function sheetTest(browser) {
     );
     await strict.done();
 
-    const none = await open("sheet-alone", charts, {}, { without: "/engine.wasm", allowed: /404/ });
+    const none = await open("sheet-alone", charts, {}, { without: "/engine.wasm", allowed: /404|engineUrl/ });
     await none.type("C4", "4000");
     await none.frame.getByText("What calculates formulas couldn't be loaded").waitFor();
+    assert.match(none.said.join("\n"), /engine\.wasm isn't at http.* engineUrl/);
     await none.until((now) => {
       const { actual, left } = rowsOf(now).budget[3].cells;
       assert.deepEqual([actual, left], [4000, { formula: "=B4-C4", value: -310 }]);
