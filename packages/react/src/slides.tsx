@@ -109,7 +109,7 @@ const icons = new Map([
   ["square", "□"],
 ]);
 const baseCss =
-  "section{position:relative;overflow:hidden;width:100%;height:100%;background:white;color:#172329} .or-shape{display:block;width:64px;height:32px;background:currentColor}.or-shape[data-kind=rounded]{border-radius:12px}.or-shape[data-kind=ellipse]{border-radius:50%}.or-shape[data-kind=diamond]{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.or-shape[data-kind=line]{height:4px}";
+  ".or-body{display:contents}section{position:relative;overflow:hidden;width:100%;height:100%;background:white} .or-connector{position:absolute;inset:0;border:0!important;overflow:visible;pointer-events:none}.or-shape{display:block;width:64px;height:32px;background:currentColor}.or-shape[data-kind=rounded]{border-radius:12px}.or-shape[data-kind=ellipse]{border-radius:50%}.or-shape[data-kind=diamond]{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.or-shape[data-kind=line]{height:4px}";
 
 export function Slides({ model, files, host }: { model: Deck; files: Files; host?: Host }) {
   const ids = useMemo(() => slideOrder(model, files), [model, files]);
@@ -168,25 +168,36 @@ export function Slides({ model, files, host }: { model: Deck; files: Files; host
               {children}
             </div>
           );
-        if (tag.name === "x-connector")
+        if (tag.name === "x-connector") {
+          // Over its box, not after what came before it. Its border is the line's, not a frame.
+          const at = (value = "") => (/^-?[\d.]+(?:px|%)?$/.test(value) ? value : 0);
           return (
-            <svg {...props} width="100%" height="100%" aria-hidden="true">
+            <svg
+              {...props}
+              className={"or-connector " + (props.className ?? "")}
+              width="100%"
+              height="100%"
+              aria-hidden="true"
+            >
               <line
-                x1={Number(attrs.x1) || 0}
-                y1={Number(attrs.y1) || 0}
-                x2={Number(attrs.x2) || 0}
-                y2={Number(attrs.y2) || 0}
+                x1={at(attrs.x1)}
+                y1={at(attrs.y1)}
+                x2={at(attrs.x2)}
+                y2={at(attrs.y2)}
                 stroke="currentColor"
                 strokeWidth={3}
               />
             </svg>
           );
+        }
         return undefined;
       },
     });
     return (
       <Fit width={model.width} height={1080}>
-        <Shadow css={baseCss + fontStyles(model, files, host) + styles}>{body}</Shadow>
+        <Shadow css={baseCss + fontStyles(model, files, host) + styles}>
+          <div className="or-body">{body}</div>
+        </Shadow>
       </Fit>
     );
   }

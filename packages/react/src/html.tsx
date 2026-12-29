@@ -86,7 +86,8 @@ export function project(nodes: Node[], options: HtmlOptions) {
         if (rules) {
           const id = String(serial++);
           props["data-or-node"] = id;
-          styles += '[data-or-node="' + id + '"]{' + rules + "}";
+          // The ids only add weight: like the inline style it was, it wins over any rule of the package's.
+          styles += ':is([data-or-node="' + id + '"],#_#_#_){' + rules + "}";
         }
       }
     }
@@ -164,9 +165,10 @@ export function Shadow({ children, css }: { children: ReactNode; css: string }) 
         createPortal(
           <>
             <style>
-              {":host{display:block;contain:layout paint} img,video{max-width:100%} *{box-sizing:border-box}" + css}
+              {":host{display:block;contain:layout paint} .or-root{display:contents} img,video{max-width:100%} *{box-sizing:border-box}" +
+                css}
             </style>
-            {children}
+            <div className="or-root">{children}</div>
           </>,
           root,
         )

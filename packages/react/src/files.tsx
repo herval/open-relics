@@ -52,6 +52,9 @@ export function resolvePath(ref: string, from = ""): string | undefined {
 export function asset(ref: string, files: Files, host?: Host, from = "") {
   const image = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/=]+$/i;
   if (image.test(ref)) return ref;
+  // As a picture, an SVG runs no script and loads nothing. One written as text may have quotes, spaces and #.
+  if (/^data:image\/svg\+xml[;,]/i.test(ref))
+    return ref.replace(/[\s"'()<>#\\]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"));
   let path = resolvePath(ref, from);
   if (!path) return;
   if (/^_blob\/[^/.]+$/.test(path)) {

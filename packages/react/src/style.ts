@@ -32,10 +32,18 @@ function declarations(list: Iterable<CssNode>, opts: Options) {
     });
     if (!ok) continue;
     const value = generate(node.value);
-    if (!/[\\{};<>]/.test(value)) output += node.property + ":" + value + ";";
+    // cssAsset has checked each url(), and a data URL has a semicolon of its own.
+    if (!/[\\{};<>]/.test(value.replace(/url\([^()]*\)/g, ""))) output += node.property + ":" + value + ";";
   }
   return output;
 }
+
+// A shadow tree has no <html> or <body>. Shadow and project draw an element for each.
+const inShadow = (selector: string) =>
+  selector
+    .replace(/:root\b/g, ".or-root")
+    .replace(/(^|[\s,>+~])html\b/g, "$1.or-root")
+    .replace(/(^|[\s,>+~])body\b/g, "$1.or-body");
 
 export function safeCss(css: string, opts: Options, inline = false) {
   try {
@@ -46,9 +54,9 @@ export function safeCss(css: string, opts: Options, inline = false) {
     for (const rule of ast.children) {
       if (rule.type !== "Rule" || rule.prelude.type !== "SelectorList") continue;
       const selector = generate(rule.prelude);
-      if (/[:](?:host|slotted|part)|[\\{}<>@]/i.test(selector)) continue;
+      if (/[:](?:host|slotted|part)|[\\{}<@]/i.test(selector)) continue;
       const values = declarations(rule.block.children, opts);
-      if (values) output += selector.replace(/(^|[\s,>+~])body\b/g, "$1.or-body") + "{" + values + "}";
+      if (values) output += inShadow(selector) + "{" + values + "}";
     }
     return output;
   } catch {
