@@ -83,7 +83,7 @@ export function createPage(
           createElement(
             "style",
             null,
-            `:host{display:block} .or-root,.or-body{display:contents} img{max-width:100%} *{box-sizing:border-box} ${baseCss} .or-line{flex:none;border:3px solid transparent} .or-over{position:absolute;inset:0} ${styles} *,*::before,*::after{animation:none!important;transition:none!important} [data-or-before]::before,[data-or-after]::after{content:none!important}`,
+            `:host{display:block} .or-root,.or-body{display:contents} img{max-width:100%} *{box-sizing:border-box} ${baseCss} .or-line{flex:none;border:3px solid transparent} .or-over{position:absolute;inset:0} ${styles} *,*::before,*::after{animation:none!important;transition:none!important} [data-or-before]::before,[data-or-after]::after{content:none!important} [data-or-letter]::first-letter{all:unset!important}`,
           ),
           createElement(
             "div",
@@ -98,7 +98,7 @@ export function createPage(
     drawn.getBoundingClientRect();
     await document.fonts.ready;
     await Promise.all(Array.from(drawn.querySelectorAll("img"), (image) => image.decode().catch(() => {})));
-    settle(drawn, fonts, /:(?:first|last|only|nth|empty)|[+~]/.test(styles), raised, place);
+    settle(drawn, fonts, styles, raised, place);
     return { section: drawn, embeds };
   }
   function close() {
@@ -143,7 +143,7 @@ function blend(tag: Tag) {
 }
 
 /** Gives a drawn slide the fonts it will have, and turns what CSS adds around an element into elements. */
-function settle(section: Element, fonts: Fonts, fragile: boolean, raised: Map<string, number>, place: number) {
+function settle(section: Element, fonts: Fonts, styles: string, raised: Map<string, number>, place: number) {
   // What's folded away has a place in the page all the same.
   for (const folded of section.querySelectorAll("details:not([open])")) {
     const [shown] = folded.getElementsByTagName("summary");
@@ -217,22 +217,49 @@ function settle(section: Element, fonts: Fonts, fragile: boolean, raised: Map<st
     return own;
   }
   visit(section);
-  if (!added.length) return;
+  const letters = /:first-letter/.test(styles) ? all.flatMap((el) => letterOf(el) ?? []) : [];
+  if (!added.length && !letters.length) return;
   // One more child is one that rules such as :first-child and + count, so what was there keeps its look.
+  const fragile = /:(?:first|last|only|nth|empty)|[+~]/.test(styles);
   const before = fragile ? all.map((el) => read(getComputedStyle(el))) : [];
-  for (const { style, el, side, words } of added) {
+  const make = (style: Map<string, string>) => {
     const part = document.createElement("or-part");
     for (const [name, value] of style) part.style.setProperty(name, value, "important");
+    return part;
+  };
+  for (const { style, el, side, words } of added) {
+    const part = make(style);
     part.append(...words);
     if (side === "before") el.prepend(part);
     else el.append(part);
   }
   for (const { el, side } of added) el.setAttribute("data-or-" + side, "");
+  for (const { style, el, letter } of letters) {
+    letter.surroundContents(make(style));
+    el.setAttribute("data-or-letter", "");
+  }
   before.forEach((was, i) => {
     const now = getComputedStyle(all[i]);
     const changed = [...was].filter(([name, value]) => now.getPropertyValue(name) !== value);
     for (const [name, value] of changed) all[i].style.setProperty(name, value, "important");
   });
+}
+/** The letter that a text starts with, when it has a look of its own. */
+function letterOf(el: Element) {
+  const style = getComputedStyle(el, "::first-letter");
+  const own = getComputedStyle(el);
+  if (
+    style.float === "none" &&
+    (["fontSize", "fontWeight", "color"] as const).every((name) => style[name] === own[name])
+  )
+    return;
+  const node = Array.from(el.childNodes).find((node) => node.textContent?.trim());
+  const [all, space] = /^(\s*)\p{P}*[^\s\p{P}]\p{M}*/u.exec(node instanceof Text ? node.data : "") ?? [];
+  if (all === undefined) return;
+  const letter = document.createRange();
+  letter.setStart(node!, space.length);
+  letter.setEnd(node!, all.length);
+  return { el, style: read(style), letter };
 }
 const read = (style: CSSStyleDeclaration) =>
   new Map(

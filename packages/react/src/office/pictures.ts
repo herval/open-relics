@@ -49,6 +49,11 @@ function dataBytes(url: string) {
   return new TextEncoder().encode(decodeURIComponent(url.slice(at + 1)));
 }
 
+export function dataUrl({ svg, type, bytes }: Picture) {
+  const binary = Array.from(svg ?? bytes, (byte) => String.fromCharCode(byte)).join("");
+  return `data:image/${svg ? "svg+xml" : type};base64,${btoa(binary)}`;
+}
+
 /** Whether this place can draw: a page can, a server can't. */
 const canDraw = () => typeof document !== "undefined" && typeof Image !== "undefined";
 

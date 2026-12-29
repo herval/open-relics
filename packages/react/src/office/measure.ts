@@ -1,5 +1,6 @@
 import { color, fade, gradient, length, over, px, shadows, split } from "./css.js";
 import type { Picture } from "./pictures.js";
+import { columnsOf, inset, piecesOf } from "./rooms.js";
 import {
   bounds,
   cut,
@@ -24,7 +25,7 @@ import {
   type Shape,
 } from "./scene.js";
 import { readTable } from "./table.js";
-import { afloat, createTexts, isElement, isText, type Laid, type Look } from "./text.js";
+import { afloat, createTexts, isElement, isText, LINE, type Laid, type Look } from "./text.js";
 import { drawing } from "./vector.js";
 
 /** What had to be read ahead of measuring: pictures by their address, and what's drawn as one by its element. */
@@ -32,10 +33,8 @@ export type Ready = { pictures: Map<string, Picture>; painted: Map<Element, Pict
 type Layer = { z: number; ground: Item[]; items: Item[] };
 type Place = Look & { layer: Layer; above: Layer[]; clip?: Point[] };
 
-const boxOf = (el: Element): Box => {
-  const { left: x, top: y, width: w, height: h } = el.getBoundingClientRect();
-  return { x, y, w, h };
-};
+const asBox = ({ left: x, top: y, width: w, height: h }: DOMRect): Box => ({ x, y, w, h });
+const boxOf = (el: Element) => asBox(el.getBoundingClientRect());
 const grow = ({ x, y, w, h }: Box, by: number): Box => ({ x: x - by, y: y - by, w: w + 2 * by, h: h + 2 * by });
 const meet = (a: Box, b: Box) =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1;
@@ -44,8 +43,13 @@ const urlOf = (image: string) => /^url\("?(.*?)"?\)$/.exec(image)?.[1];
 /** The layers of an element's background, its color last, or nothing when they're for its letters. */
 const images = (style: CSSStyleDeclaration) =>
   style.backgroundImage === "none" || style.backgroundClip === "text" ? [] : split(style.backgroundImage);
-/** Whether a background is more than shapes can be filled with: a pattern, a cone. */
+const zoomOf = (style: CSSStyleDeclaration) => Number(style.zoom) || 1;
+const isMoved = ({ transform, rotate, scale, translate }: CSSStyleDeclaration) =>
+  [transform, rotate, scale, translate].some((value) => value && value !== "none");
+/** Whether a background is more than shapes can be filled with: a pattern, a cone, one that a picture cuts out. */
 export const isPatterned = (style: CSSStyleDeclaration) => {
+  const isCut = style.maskImage && style.maskImage !== "none";
+  if (isCut && (color(style.backgroundColor).alpha || images(style).length)) return true;
   const sizes = split(style.backgroundSize);
   return images(style).some((image, i) => {
     if (urlOf(image)) return false;
@@ -59,15 +63,21 @@ export const picturesOf = (el: Element, style: CSSStyleDeclaration) => [
 ];
 
 const sides = ["Top", "Right", "Bottom", "Left"] as const;
-function edgesOf(style: CSSStyleDeclaration, { alpha, scale }: Look): (Line | undefined)[] {
-  return sides.map((side) => {
-    const width = px(style[`border${side}Width`]) * scale;
-    const paint = fade(color(style[`border${side}Color`]), alpha);
-    const kind = style[`border${side}Style`];
-    if (!width || !paint.alpha || kind === "none" || kind === "hidden") return;
-    return { width, color: paint, dash: kind === "dashed" ? "dash" : kind === "dotted" ? "sysDot" : undefined };
-  });
+const dashOf = (kind: string) => (kind === "dashed" ? "dash" : kind === "dotted" ? "sysDot" : undefined);
+/** A border, an outline or a rule between columns, if it shows. */
+function lineOf(width: string, said: string, kind: string, { alpha, scale }: Look): Line | undefined {
+  const paint = fade(color(said), alpha);
+  if (!px(width) || !paint.alpha || /^(?:none|hidden|auto)$/.test(kind)) return;
+  return { width: px(width) * scale, color: paint, dash: dashOf(kind) };
 }
+const edgesOf = (style: CSSStyleDeclaration, look: Look) =>
+  sides.map((side) =>
+    lineOf(style[`border${side}Width`], style[`border${side}Color`], style[`border${side}Style`], look),
+  );
+const outlineLine = (style: CSSStyleDeclaration, look: Look) =>
+  lineOf(style.outlineWidth, style.outlineColor, style.outlineStyle, look);
+const ruleOf = (style: CSSStyleDeclaration, look: Look) =>
+  lineOf(style.columnRuleWidth, style.columnRuleColor, style.columnRuleStyle, look);
 /** The shadow a shape can have, and those that are only a line around its box. */
 function around(style: CSSStyleDeclaration, { alpha, scale }: Look) {
   const all = shadows(style.boxShadow).map((s) => ({
@@ -117,11 +127,12 @@ const strip = ({ x, y, w, h }: Box, side: number, width: number): Box =>
     { x, y: y + h - width, w, h: width },
     { x, y, w: width, h },
   ][side];
+const plain: Look = { alpha: 1, scale: 1 };
 const isBoxed = (style: CSSStyleDeclaration) =>
   (color(style.backgroundColor).alpha > 0 && style.backgroundClip !== "text") ||
   images(style).length > 0 ||
   style.boxShadow !== "none" ||
-  edgesOf(style, { alpha: 1, scale: 1 }).some(Boolean);
+  [outlineLine, edgesOf].some((lines) => [lines(style, plain)].flat().some(Boolean));
 
 function cornersOf(style: CSSStyleDeclaration, { w, h }: Box, scale: number): Point[] {
   const names = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"] as const;
@@ -230,7 +241,8 @@ function place(picture: Picture, at: Box, size: string, spot: string, scale: num
 export function measure(section: HTMLElement, ready: Ready, lose: (picture: string) => void): Scene {
   const title =
     ["h1", "h2", "h3"].map((name) => section.querySelector(name)).find((el) => el?.textContent?.trim()) ?? undefined;
-  const texts = createTexts(isPart);
+  const floats = Array.from(section.querySelectorAll("*")).filter((el) => getComputedStyle(el).float !== "none");
+  const texts = createTexts(isPart, floats);
   const slide = boxOf(section);
 
   function isPart(el: Element, style: CSSStyleDeclaration) {
@@ -242,18 +254,17 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
     )
       return true;
     if (style.display === "contents") return false;
+    if (zoomOf(style) !== 1) return true;
     if (style.display === "inline")
       return (
         isBoxed(style) &&
-        (px(style.paddingLeft) > 2 ||
-          px(style.borderTopLeftRadius) > 4 ||
-          edgesOf(style, { alpha: 1, scale: 1 }).some(Boolean))
+        (px(style.paddingLeft) > 2 || px(style.borderTopLeftRadius) > 4 || edgesOf(style, plain).some(Boolean))
       );
     // One that only holds a few words is part of the text.
     const words = document.createRange();
     words.selectNodeContents(el);
     const spare = el.getBoundingClientRect().width - words.getBoundingClientRect().width;
-    return isBoxed(style) || el.children.length > 0 || style.transform !== "none" || spare > 2;
+    return isBoxed(style) || el.children.length > 0 || isMoved(style) || spare > 2;
   }
   const steps = (el: Element, look: Look): Look => {
     const click = (name: string) => Number(el.getAttribute(name)) || undefined;
@@ -275,8 +286,9 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
     !el.matches("[data-or-line],[data-or-embed]") &&
     !(style.zIndex !== "auto" && style.position !== "static") &&
     style.opacity === "1" &&
-    style.transform === "none" &&
-    style.rotate === "none" &&
+    !isMoved(style) &&
+    zoomOf(style) === 1 &&
+    !(ruleOf(style, plain) && columnsOf(el, style, 1).length) &&
     style.filter === "none" &&
     style.writingMode === "horizontal-tb" &&
     (style.overflow === "visible" || !el.children.length) &&
@@ -315,48 +327,54 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
   const linkOf = (el: Element) => el.closest("[data-or-href]")?.getAttribute("data-or-href") ?? undefined;
   const alt = (el: Element) => el.getAttribute("aria-label") ?? el.getAttribute("title") ?? undefined;
 
-  /** The fills of an element's box, from the bottom up. */
-  function fills(el: Element, style: CSSStyleDeclaration, at: Box, { alpha, scale }: Look): (Paint | Placed)[] {
-    let list: (Paint | Placed)[] = [];
-    const base = color(style.backgroundColor);
-    if (base.alpha && style.backgroundClip !== "text") list.push(base);
-    const painted = ready.painted.get(el);
-    if (painted) return [{ picture: painted, at }];
+  /** The fills of an element's box, from the bottom up, and how far inside of its border each one starts. */
+  function layers(el: Element, style: CSSStyleDeclaration, at: Box, { alpha, scale }: Look) {
+    let list: { fill: Paint | Placed; within: number }[] = [];
+    const border = px(style.borderTopWidth) * scale;
     const pick = (value: string, i: number) => {
       const all = split(value);
       return all[i % all.length];
     };
+    const within = (i: number) => (pick(style.backgroundClip, i) === "border-box" ? 0 : border);
+    const count = images(style).length;
+    const base = color(style.backgroundColor);
+    if (base.alpha && style.backgroundClip !== "text")
+      list.push({ fill: base, within: within(Math.max(0, count - 1)) });
+    const painted = ready.painted.get(el);
+    if (painted) return [{ fill: { picture: painted, at }, within: 0 }];
     for (const [i, image] of [...images(style).entries()].reverse()) {
       const url = urlOf(image);
       const picture = url && ready.pictures.get(url);
       if (picture) {
         const placed = place(picture, at, pick(style.backgroundSize, i), pick(style.backgroundPosition, i), scale);
-        if (placed.at.w > 0 && placed.at.h > 0) list.push(placed);
+        if (placed.at.w > 0 && placed.at.h > 0) list.push({ fill: placed, within: within(i) });
       }
       if (url) {
         if (!picture) lose(url);
         continue;
       }
-      let paint: Paint | undefined = gradient(image, at);
+      let paint: Paint | undefined = gradient(image, grow(at, -within(i)));
       if (!paint) continue;
       const last = list.at(-1);
       // One gradient over a plain color is itself a gradient.
-      if (last && isColor(last) && last.alpha === 1) {
-        paint = { ...paint, stops: paint.stops.map(([stop, top]) => [stop, over(last, top)]) };
+      if (last && isColor(last.fill) && last.fill.alpha === 1 && last.within === within(i)) {
+        const { fill } = last;
+        paint = { ...paint, stops: paint.stops.map(([stop, top]) => [stop, over(fill, top)]) };
         list.pop();
       }
-      if (paint.stops.every(([, top]) => top.alpha === 1)) list = [];
-      list.push(paint);
+      if (paint.stops.every(([, top]) => top.alpha === 1)) list = list.filter((other) => other.within < within(i));
+      list.push({ fill: paint, within: within(i) });
     }
     const { gray, dark } = filtered(style);
-    if (dark && list.length) list.push({ hex: "000000", alpha: dark });
-    return list.map((fill) => {
-      if (isPlaced(fill)) return { ...fill, alpha, gray };
-      return isColor(fill)
-        ? fade(fill, alpha)
-        : { ...fill, stops: fill.stops.map(([stop, c]) => [stop, fade(c, alpha)]) };
+    if (dark && list.length) list.push({ fill: { hex: "000000", alpha: dark }, within: 0 });
+    return list.map(({ fill, within }): { fill: Paint | Placed; within: number } => {
+      if (isPlaced(fill)) return { fill: { ...fill, alpha, gray }, within };
+      if (isColor(fill)) return { fill: fade(fill, alpha), within };
+      return { fill: { ...fill, stops: fill.stops.map(([stop, c]) => [stop, fade(c, alpha)]) }, within };
     });
   }
+  const fills = (el: Element, style: CSSStyleDeclaration, at: Box, look: Look) =>
+    layers(el, style, at, look).map(({ fill }) => fill);
 
   /** The shapes that make up an element's box, and the one that its text can be written in. */
   function boxed(el: Element, style: CSSStyleDeclaration, at: Box, place: Place): { all: Shape[]; main?: Shape } {
@@ -377,18 +395,21 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
     const edges = edgesOf(style, place);
     const [edge] = edges;
     const even = edge && edges.every((other) => JSON.stringify(other) === JSON.stringify(edge));
-    const filled = fills(el, style, at, place);
+    const frame = even && gradient(style.borderImageSource, at);
+    const filled = layers(el, style, at, place);
     const outline = outlineOf(el, style, at, scale);
     const isRound = "preset" in outline && outline.preset === "ellipse" && Math.abs(at.w - at.h) < 1;
-    for (const fill of filled) {
+    for (const { fill, within } of filled) {
       if (blur && isRound && isColor(fill)) all.push({ ...base, ...blurred(at, fill, blur) });
       // What's blurred spreads past its edge as much as it fades inside of it.
       else if (blur && !fadesOut(fill)) {
         const spread = grow(at, blur);
         all.push({ ...base, ...spread, geometry: outlineOf(el, style, spread, scale), fill, soft: blur * 2 });
-      } else all.push({ ...base, ...at, geometry: outline, fill });
+      } else if (within)
+        all.push({ ...base, ...grow(at, -within), geometry: outlineOf(el, style, at, scale, -within), fill });
+      else all.push({ ...base, ...at, geometry: outline, fill });
     }
-    if (even) {
+    if (even && !frame) {
       // A line runs along the middle of its shape's edge, a border inside of its box.
       const last = filled.length ? all.pop()! : undefined;
       all.push({
@@ -399,9 +420,18 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
         line: edge,
       });
     }
-    let main: Shape | undefined = filled.length || even ? all.at(-1) : undefined;
+    let main: Shape | undefined = filled.length || (even && !frame) ? all.at(-1) : undefined;
     const lowest = all[all.length - Math.max(1, filled.length)];
     if (shadow && filled.length) lowest.shadow = shadow;
+    if (frame) {
+      const geometry = { preset: "frame", adjust: [edge.width / Math.min(at.w, at.h)] };
+      all.push({ ...base, ...at, geometry, fill: frame });
+    }
+    const ring = outlineLine(style, place);
+    if (ring) {
+      const by = px(style.outlineOffset) * scale + ring.width / 2;
+      all.push({ ...base, ...grow(at, by), geometry: outlineOf(el, style, at, scale, by), line: ring });
+    }
     if (!even)
       edges.forEach((line, i) => {
         if (!line) return;
@@ -419,10 +449,11 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
                   ["L", x + w, y + h / 2],
                 ];
           all.push({ ...base, ...edge, geometry: { path }, line });
-        } else
-          all.push(
-            ...trim({ ...base, ...edge, geometry: { preset: "rect" }, fill: line.color }, flatten(pathOf(outline, at))),
-          );
+        } else {
+          const fill = gradient(style.borderImageSource, edge) ?? line.color;
+          const side: Shape = { ...base, ...edge, geometry: { preset: "rect" }, fill };
+          all.push(...trim(side, flatten(pathOf(outline, at))));
+        }
       });
     const shown = all.flatMap((shape) => {
       const kept = trim(shape, clip);
@@ -488,7 +519,7 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
     const line: Line = {
       width,
       color: fade(color(style.color), look.alpha),
-      dash: style.borderTopStyle === "dashed" ? "dash" : style.borderTopStyle === "dotted" ? "sysDot" : undefined,
+      dash: dashOf(style.borderTopStyle),
       start: (said["head-start"] ?? (both === "both" ? "filled" : "none")) !== "none",
       end: (said["head-end"] ?? (both === "none" ? "none" : "filled")) !== "none",
     };
@@ -526,18 +557,23 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
   }
 
   /** Takes an element's turn off, so that what's in it can be measured level, and says what it was. */
-  function level(el: HTMLElement, style: CSSStyleDeclaration) {
+  function level(el: HTMLElement, style: CSSStyleDeclaration, scale: number) {
     const { a, b, c, d, e, f } = new DOMMatrix(style.transform === "none" ? "" : style.transform);
-    const own = b || c ? (Math.atan2(b, a) * 180) / Math.PI : 0;
+    // Half a turn is a mirror both ways.
+    const own = b || c || (a < 0 && d < 0) ? (Math.atan2(b, a) * 180) / Math.PI : 0;
     const angle = own + (style.rotate === "none" ? 0 : parseFloat(style.rotate));
-    if (Math.abs(angle) < 0.05 || !el.style) return { angle: 0, size: Math.sqrt(Math.abs(a * d - b * c)) };
+    const [sx, sy = sx] = style.scale === "none" ? [1] : style.scale.split(" ").map(Number);
+    const [across, down] = [sx * zoomOf(style), sy * zoomOf(style)];
+    const size = Math.sqrt(Math.abs((a * d - b * c) * across * down));
+    if (Math.abs(angle) < 0.05 || !el.style) return { angle: 0, size, x: 0, y: 0 };
     const wide = own ? Math.hypot(a, b) : a;
     const high = (a * d - b * c) / wide;
     const [x, y] = style.transformOrigin.split(" ").map(px);
     el.style.setProperty("transform", `matrix(${[wide, 0, 0, high, e, f]})`, "important");
     el.style.setProperty("rotate", "none", "important");
+    // What it turns around, on the slide.
     const { left, top } = el.getBoundingClientRect();
-    return { angle, size: Math.sqrt(Math.abs(wide * high)), x, y, left, top, wide, high };
+    return { angle, size, x: left + x * wide * across * scale, y: top + y * high * down * scale };
   }
 
   function visit(el: Element, from: Place) {
@@ -546,14 +582,9 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
     if (style.display === "none" || alpha < 0.005) return;
     const listed = style.position === "static" && !/flex|grid/.test(getComputedStyle(el.parentElement!).display);
     const z = style.zIndex === "auto" || listed ? undefined : Number(style.zIndex);
-    const spin = level(el as HTMLElement, style);
-    const alone =
-      z !== undefined ||
-      style.opacity !== "1" ||
-      style.transform !== "none" ||
-      spin.angle !== 0 ||
-      style.filter !== "none";
-    const look: Place = { ...from, ...steps(el, from), alpha, scale: from.scale * spin.size };
+    const { angle, size, x, y } = level(el as HTMLElement, style, from.scale);
+    const alone = z !== undefined || style.opacity !== "1" || isMoved(style) || angle !== 0 || style.filter !== "none";
+    const look: Place = { ...from, ...steps(el, from), alpha, scale: from.scale * size };
     const own: Layer | undefined =
       alone || style.position !== "static" ? { z: z ?? 0, ground: [], items: [] } : undefined;
     if (own) {
@@ -561,16 +592,13 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
       look.layer = own;
       if (alone) look.above = [];
     }
-    // What it turns around, and what cuts it off as that looks from the element, level again.
-    const [x, y] = spin.angle
-      ? [spin.left! + spin.x! * spin.wide! * from.scale, spin.top! + spin.y! * spin.high! * from.scale]
-      : [0, 0];
-    if (spin.angle) look.clip = look.clip?.map((point) => turned(point, x, y, -spin.angle));
+    // What cuts it off, as that looks from the element once it's level.
+    if (angle) look.clip = look.clip?.map((point) => turned(point, x, y, -angle));
     draw(el, style, look, own?.ground ?? look.layer.items);
     if (own && alone) {
       own.items = stacked(own, look.above);
       own.ground = [];
-      if (spin.angle) for (const item of own.items) turn(item, x, y, spin.angle);
+      if (angle) for (const item of own.items) turn(item, x, y, angle);
     }
   }
 
@@ -579,7 +607,11 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
     // Off the slide, or cut away whole.
     if (at.x > slide.x + slide.w || at.y > slide.y + slide.h || at.x + at.w < slide.x || at.y + at.h < slide.y) return;
     if (el.matches("[data-or-line]")) return connector(el, style, at, look);
-    const { all, main } = boxed(el, style, at, look);
+    const pieces = piecesOf(el, style);
+    const { all, main }: ReturnType<typeof boxed> =
+      pieces.length > 1
+        ? { all: pieces.flatMap((piece) => boxed(el, style, asBox(piece), look).all) }
+        : boxed(el, style, at, look);
     if (el.localName === "svg") {
       ground.push(...all);
       const painted = ready.painted.get(el);
@@ -623,6 +655,7 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
       );
       return;
     }
+    look.layer.items.push(...rules(el, style, at, look));
     const inner: Place = { ...look };
     if (style.overflow !== "visible") {
       const within = flatten(pathOf(outlineOf(el, style, at, look.scale), at));
@@ -636,8 +669,7 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
       for (const part of parts) visit(part, inner);
       return;
     }
-    const upright = style.writingMode.startsWith("vertical") || style.writingMode.startsWith("sideways");
-    if (upright) return void ground.push(...all, ...column(el, style, at, look));
+    if (/^(?:vertical|sideways)/.test(style.writingMode)) return void ground.push(...all, ...upright(el, style, look));
     const parts = texts.gather(flow(el, inner), title);
     const [only] = parts;
     if (main && parts.length === 1 && Array.isArray(only)) write(main, only);
@@ -674,15 +706,42 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
   }
   let titled = false;
 
+  /** The lines between an element's columns. */
+  function rules(el: Element, style: CSSStyleDeclaration, at: Box, look: Place): Item[] {
+    const line = ruleOf(style, look);
+    const rooms = line ? columnsOf(el, style, look.scale) : [];
+    const y = at.y + inset(style, "Top") * look.scale;
+    const h = at.y + at.h - inset(style, "Bottom") * look.scale - y;
+    return rooms.slice(1).map((room, i) => {
+      const x = (room[0] + room[1] + rooms[i][0] + rooms[i][1]) / 4;
+      return { kind: "line", x, y, w: 0, h, ...clicks(look), line: line!, from: [x, y], to: [x, y + h] };
+    });
+  }
+
   /** Text that runs down the slide. */
-  function column(el: Element, style: CSSStyleDeclaration, at: Box, look: Place): Item[] {
+  function upright(el: Element, style: CSSStyleDeclaration, look: Place): Item[] {
     const runs = Array.from(el.childNodes).flatMap((node) => {
       const from = isText(node) ? el : isElement(node) ? node : undefined;
       const words = node.textContent?.replace(/\s+/g, " ").trim();
-      return from && words ? [texts.run(words, from, getComputedStyle(from), el, look)] : [];
+      const own = from && words ? getComputedStyle(from) : undefined;
+      return own && own.visibility !== "hidden" && px(own.fontSize) ? [texts.run(words!, from!, own, el, look)] : [];
     });
     if (!runs.length) return [];
-    const align = style.textAlign === "center" ? "ctr" : "l";
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    const at = asBox(words.getBoundingClientRect());
+    // The signs of East Asia stand upright one under the other, and any others lie on their side.
+    const stands = /^vertical/.test(style.writingMode) && /[\u2e80-\ud7ff\uf900-\ufaff\uff00-\uffef]/;
+    const size = Math.max(...runs.map((run) => run.size)) * LINE;
+    const wrap = Math.round(at.w / size) > 1;
+    const up = style.writingMode === "sideways-lr";
+    if (wrap) {
+      // Longer than its longest line and shorter than the room it has, so that it breaks where it does in the page.
+      const room = el.getBoundingClientRect().height - (inset(style, "Top") + inset(style, "Bottom")) * look.scale;
+      const spare = Math.max(0, room - at.h) / 2;
+      Object.assign(at, { y: up ? at.y - spare : at.y, h: at.h + spare });
+    }
+    const spacing = wrap ? (px(style.lineHeight) * look.scale || size) / size : 1;
     return [
       {
         kind: "shape",
@@ -690,11 +749,11 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
         geometry: { preset: "rect" },
         ...clicks(look),
         body: {
-          paragraphs: [{ runs, align, rtl: false, before: 0, left: 0, indent: 0, spacing: 1 }],
+          paragraphs: [{ runs, align: "l", rtl: false, before: 0, left: 0, indent: 0, spacing }],
           insets: [0, 0, 0, 0],
           anchor: "ctr",
-          wrap: false,
-          upright: style.writingMode === "sideways-lr" ? "vert270" : "vert",
+          wrap,
+          upright: up ? "vert270" : stands && runs.some((run) => stands.test(run.text)) ? "eaVert" : "vert",
         },
       },
     ];

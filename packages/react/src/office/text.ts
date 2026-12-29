@@ -1,4 +1,5 @@
 import { color, drawingPen, fade, gradient, px, shadows } from "./css.js";
+import { beside, roomsOf, type Room } from "./rooms.js";
 import type { Body, Box, Bullet, Geometry, Paint, Paragraph, Run } from "./scene.js";
 
 /** How things are drawn besides their own CSS: seen through what's around them, larger or smaller, at some click. */
@@ -6,6 +7,7 @@ export type Look = { alpha: number; scale: number; enter?: number; leave?: numbe
 /** A paragraph and where the page has it, which is what decides who it shares a text box with. */
 export type Laid = Paragraph & {
   block: Element;
+  level: number;
   top: number;
   bottom: number;
   lines: number;
@@ -13,12 +15,12 @@ export type Laid = Paragraph & {
   natural: number;
   /** The left, the center or the right of its text, whichever stays in place as the text changes. */
   edge: number;
-  room: [left: number, right: number];
+  room: Room;
   /** The widths between which its lines break where they do in the page. */
   least: number;
   most: number;
 };
-type Piece = { node: Text; el: Element } | "break";
+type Piece = { node: Text; el: Element; from: number; to?: number } | "break";
 type Row = {
   left: number;
   right: number;
@@ -35,8 +37,8 @@ type Row = {
 // stand. Any more or less room than that goes above the line, the first one's too.
 export const LINE = 1.2;
 export const UNDER = 0.21;
-const metrics = new Map<string, { up: number; down: number }>();
-/** How far a font reaches above and below where its letters stand, for one pixel of its size. */
+const metrics = new Map<string, { up: number; down: number; space: number }>();
+/** How far a font reaches above and below where its letters stand, and how wide its space is, for a pixel of its size. */
 export function reach(style: CSSStyleDeclaration) {
   const face = `${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`;
   let known = metrics.get(face);
@@ -44,7 +46,7 @@ export function reach(style: CSSStyleDeclaration) {
     const pen = drawingPen();
     pen.font = face;
     const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = pen.measureText("x");
-    known = { up: up / 100, down: down / 100 };
+    known = { up: up / 100, down: down / 100, space: pen.measureText(" ").width / 100 };
     metrics.set(face, known);
   }
   return known;
@@ -78,8 +80,8 @@ function margins({ w, h, geometry }: Box & { geometry: Geometry }): [across: num
   return [corner, corner];
 }
 
-/** `isPart` says what in a line of text is drawn on its own: a picture, a pill. */
-export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) => boolean) {
+/** `isPart` says what in a line of text is drawn on its own: a picture, a pill. `floats` is what text runs around. */
+export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) => boolean, floats: Element[]) {
   const range = document.createRange();
 
   /** The text of a line that may wrap, as paragraphs around the parts of it that are drawn on their own. */
@@ -88,7 +90,7 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
     const found: (Piece[] | Element)[] = [];
     let open: Piece[] = [];
     const walk = (node: Node) => {
-      if (isText(node)) open.push({ node, el: node.parentElement! });
+      if (isText(node)) open.push({ node, el: node.parentElement!, from: 0 });
       if (!isElement(node)) return;
       const style = getComputedStyle(node);
       if (style.display === "none") return;
@@ -103,20 +105,69 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
     found.push(open);
     return [
       ...apart,
-      ...found.flatMap((part): (Laid | Element)[] => {
-        const laid = Array.isArray(part) ? paragraph(part, block, look) : part;
-        return laid ? [laid] : [];
-      }),
+      ...found.flatMap((part): (Laid | Element)[] => (Array.isArray(part) ? placed(part, block, look) : [part])),
     ];
   }
 
-  function paragraph(pieces: Piece[], block: Element, look: Look): Laid | undefined {
+  /** A paragraph, or its parts when a single text box can't have all of its lines where they are. */
+  function placed(pieces: Piece[], block: Element, look: Look): Laid[] {
+    const parts = cuts(pieces, block, look);
+    const read = (pieces: Piece[], room: Room) => paragraph(pieces, block, look, room) ?? [];
+    if (parts.length > 1 && parts.every(({ room }) => room[0] === parts[0].room[0])) {
+      // Lines that only end sooner beside something can still break the same in one box.
+      const [whole] = [read(pieces, parts.reduce((a, b) => (b.room[1] < a.room[1] ? b : a)).room)].flat();
+      if (whole && isLeft(whole) && whole.least + 1 < whole.most) return [whole];
+      if (whole?.bullet) delete itemOf(block)!.dataset.orMarked;
+    }
+    return parts.flatMap(({ pieces, room }) => read(pieces, room));
+  }
+  /** A paragraph's parts that each have a room of their own: a column, or the lines past what floats beside the first. */
+  function cuts(pieces: Piece[], block: Element, look: Look): { pieces: Piece[]; room: Room }[] {
+    const style = getComputedStyle(block);
+    const rooms = roomsOf(block, style, look.scale);
+    const near = floats.filter((el) => !el.contains(block));
+    let [column] = rooms;
+    if (rooms.length < 2 && !near.length) return [{ pieces, room: column }];
+    const parts: { pieces: Piece[]; room: Room }[] = [];
+    let last: DOMRect | undefined;
+    for (const piece of pieces) {
+      let from = 0;
+      for (const { index, 0: word } of piece === "break" ? [] : piece.node.data.matchAll(/\S+/g)) {
+        const { node } = piece as Exclude<Piece, "break">;
+        range.setStart(node, index);
+        range.setEnd(node, index + word.length);
+        const rects = Array.from(range.getClientRects()).filter((rect) => rect.width);
+        const [first] = rects;
+        if (!first) continue;
+        const middle = (first.left + first.right) / 2;
+        const isIn = ([left, right]: Room) => middle > left && middle < right;
+        const level = last ? Math.min(first.bottom, last.bottom) - Math.max(first.top, last.top) : 0;
+        const apart = last ? Math.max(first.left - last.right, last.left - first.right) : 0;
+        last = rects.at(-1);
+        // The word after another on its line, even past the end of the column.
+        if (level > first.height / 2 && (isIn(column) || apart < first.height * 0.4)) continue;
+        column = rooms.find(isIn) ?? column;
+        const lead = Math.max(0, (px(style.lineHeight) * look.scale - first.height) / 2);
+        const room = beside(column, first, lead, near, look.scale);
+        const now = parts.at(-1);
+        if (now?.room.every((side, i) => Math.abs(side - room[i]) < 0.5)) continue;
+        now?.pieces.push({ ...(piece as Exclude<Piece, "break">), from, to: index });
+        parts.push({ pieces: [], room });
+        from = index;
+      }
+      parts.at(-1)?.pieces.push(piece === "break" ? piece : { ...piece, from });
+    }
+    return parts;
+  }
+
+  function paragraph(pieces: Piece[], block: Element, look: Look, room: Room): Laid | undefined {
     const runs: Run[] = [];
     const rows: Row[] = [];
     const stands: { run: Run; row: Row; base: number }[] = [];
     let space = true;
     let hard = true;
     let wraps = false;
+    let tab: number | undefined;
     for (const piece of pieces) {
       if (piece === "break") {
         const last = runs.at(-1);
@@ -124,25 +175,29 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
         space = hard = true;
         continue;
       }
-      const { node, el } = piece;
+      const { node, el, from, to } = piece;
+      const said = node.data.slice(from, to);
       const style = getComputedStyle(el);
       const size = px(style.fontSize) * look.scale;
       if (style.visibility === "hidden" || !size) continue;
       const kept = /^(?:pre|break-spaces)/.test(style.whiteSpace);
-      let words = node.data.replaceAll("\u00ad", "").replace(kept ? /\r\n?/g : /[ \t\r\n\f]+/g, kept ? "\n" : " ");
+      let words = said.replaceAll("\u00ad", "").replace(kept ? /\r\n?/g : /[ \t\r\n\f]+/g, kept ? "\n" : " ");
       if (style.whiteSpace === "pre-line") words = words.replace(/[ \t]+/g, " ");
       if (space && !kept) words = words.replace(/^ /, "");
       if (!words) continue;
       space = !kept && words.endsWith(" ");
       runs.push(run(words, el, style, block, look));
       if (!/^(?:nowrap|pre)$/.test(style.whiteSpace)) wraps = true;
-      const down = reach(style).down * size;
+      const { down: under, space: blank } = reach(style);
+      const down = under * size;
+      if (words.includes("\t"))
+        tab = /px$/.test(style.tabSize) ? px(style.tabSize) * look.scale : Number(style.tabSize) * blank * size;
       let end = 0;
-      for (const { index, 0: word } of node.data.matchAll(/\S+/g)) {
-        if (kept && node.data.slice(end, index).includes("\n")) hard = true;
+      for (const { index, 0: word } of said.matchAll(/\S+/g)) {
+        if (kept && said.slice(end, index).includes("\n")) hard = true;
         end = index + word.length;
-        range.setStart(node, index);
-        range.setEnd(node, end);
+        range.setStart(node, from + index);
+        range.setEnd(node, from + end);
         for (const rect of range.getClientRects())
           if (rect.width) {
             const row = add(rows, rect, rect.bottom - down, size, hard);
@@ -182,9 +237,6 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
       const before = rows[i - 1];
       return before.right - (align === "l" || align === "just" ? left : before.left) + row.first + natural * 0.2;
     });
-    const box = block.getBoundingClientRect();
-    const inset = (side: "Left" | "Right") =>
-      (px(base[`border${side}Width`]) + px(base[`padding${side}`])) * look.scale;
     return {
       runs: join(runs.filter((each) => each.text)),
       align: align as Paragraph["align"],
@@ -193,6 +245,8 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
       left: 0,
       indent: align === "l" ? Math.max(0, rows[0].left - left) : 0,
       spacing,
+      tab,
+      level: levelOf(block),
       enter: look.enter,
       leave: look.leave,
       ...bullet(block, look, left),
@@ -207,7 +261,7 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
           : align === "ctr"
             ? rows.reduce((sum, r) => sum + (r.left + r.right) / 2, 0) / lines
             : left,
-      room: [box.left + inset("Left"), box.right - inset("Right")],
+      room,
       least: right - left,
       most: Math.min(...taken),
     };
@@ -286,9 +340,15 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
       return done;
     }, []);
 
+  const itemOf = (block: Element) => block.closest<HTMLElement>("li,summary");
+  function levelOf(block: Element) {
+    let level = -1;
+    for (let list = block.closest("ul,ol"); list; list = list.parentElement!.closest("ul,ol")) level++;
+    return Math.min(8, Math.max(0, level));
+  }
   /** The marker of a list's item, for the first of its paragraphs. */
   function bullet(block: Element, look: Look, left: number): { bullet?: Bullet; indent?: number } {
-    const item = block.closest<HTMLElement>("li,summary");
+    const item = itemOf(block);
     const style = item && getComputedStyle(item);
     if (!style || style.display !== "list-item" || style.listStyleType === "none" || item.dataset.orMarked) return {};
     item.dataset.orMarked = "yes";
@@ -326,8 +386,16 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
     }
     return boxes;
   }
+  /** What an item is counted after: the last one of its level and kind of number, past any lists that are in it. */
+  function countedAfter(all: Laid[], { level, bullet }: Laid) {
+    const last = all.filter((p) => p.level <= level).at(-1);
+    return bullet?.number && last?.level === level && last.bullet?.number === bullet.number ? last.bullet : undefined;
+  }
   function fits(open: Laid[], next: Laid, title?: Element) {
     const last = open[open.length - 1];
+    // Two lists in a row would be counted as one.
+    const item = countedAfter(open, next);
+    if (item && item.start! + 1 !== next.bullet!.start) return false;
     if (title && title.contains(last.block) !== title.contains(next.block)) return false;
     if (last.align !== next.align || last.rtl !== next.rtl) return false;
     const listed = next.align === "l" && (next.bullet || last.bullet);
@@ -361,7 +429,11 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
     const spare = most === Infinity ? least * 0.04 + 6 : (most - least) / 3;
     const w = align === "just" ? room : Math.min(Math.max(room, least + spare), most - spare);
     let late = 0;
+    const starts: (number | undefined)[] = [];
     const paragraphs = all.map((p, i): Paragraph => {
+      // Items that start at the same number are one list, which PowerPoint counts, also after someone adds to it.
+      const last = countedAfter(all.slice(0, i), p);
+      if (!last || last.start! + 1 !== p.bullet!.start) starts[p.level] = p.bullet?.start;
       const gap = i ? p.top - all[i - 1].bottom - late : 0;
       // Lines closer together than the font's own: one that's alone can take the difference on itself.
       const tight = gap < 0 && p.lines === 1;
@@ -374,7 +446,9 @@ export function createTexts(isPart: (el: Element, style: CSSStyleDeclaration) =>
         left: isLeft(p) ? p.edge - edge : 0,
         indent: p.indent,
         spacing: p.spacing + (tight ? gap / p.natural : 0),
-        bullet: p.bullet,
+        tab: p.tab,
+        level: p.level,
+        bullet: p.bullet && { ...p.bullet, start: starts[p.level] },
         enter: p.enter,
         leave: p.leave,
       };

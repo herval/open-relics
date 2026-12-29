@@ -53,6 +53,10 @@ export type Paragraph = {
   left: number;
   indent: number;
   spacing: number;
+  /** How far apart its tab stops are, when it has tabs. */
+  tab?: number;
+  /** How many lists it's in, past the first. */
+  level?: number;
   bullet?: Bullet;
   enter?: number;
   leave?: number;
@@ -63,7 +67,7 @@ export type Body = {
   insets: [number, number, number, number];
   anchor: "t" | "ctr";
   wrap: boolean;
-  upright?: "vert" | "vert270";
+  upright?: "vert" | "vert270" | "eaVert";
 };
 export type Cell = {
   body: Body;

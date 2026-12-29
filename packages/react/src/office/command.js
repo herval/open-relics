@@ -143,11 +143,13 @@ async function inChrome(chrome, files, page) {
   };
   const server = createServer();
   let browser;
+  let tries = 3;
   try {
     const answer = await new Promise((done, fail) => {
       server.on("error", fail);
       server.on("request", (request, response) => {
         const name = request.url.startsWith(`/${key}/`) ? request.url.slice(key.length + 2) : undefined;
+        if (name === "") tries = 0;
         if (name === "done" && request.method === "POST") {
           const pieces = [];
           request.on("data", (piece) => pieces.push(piece));
@@ -176,9 +178,16 @@ async function inChrome(chrome, files, page) {
           // In a container everything runs as root, which Chrome only does without its own sandbox.
           ...(process.platform === "linux" && process.getuid() === 0 ? ["--no-sandbox"] : []),
         ];
-        browser = spawn(chrome, [...flags, `http://127.0.0.1:${server.address().port}/${key}/`], { stdio: "ignore" });
-        browser.on("error", () => fail(Error(`${chrome} doesn't start.`)));
-        browser.on("exit", () => fail(Error(`${basename(chrome)} closed before the file was ready.`)));
+        const start = () => {
+          browser = spawn(chrome, [...flags, `http://127.0.0.1:${server.address().port}/${key}/`], { stdio: "ignore" });
+          browser.on("error", () => fail(Error(`${chrome} doesn't start.`)));
+          browser.on("exit", () => {
+            // One that never opened the page is started again: it can happen when several start at once.
+            if (--tries > 0) start();
+            else fail(Error(`${basename(chrome)} closed before the file was ready.`));
+          });
+        };
+        start();
       });
       setTimeout(() => fail(Error(`${basename(chrome)} didn't answer in two minutes.`)), 120_000).unref();
     });
@@ -187,6 +196,7 @@ async function inChrome(chrome, files, page) {
     if (error) throw Error(error);
     return { ...about, bytes: answer.subarray(line + 1) };
   } finally {
+    tries = 0;
     server.close();
     server.closeAllConnections?.();
     if (browser?.pid && browser.exitCode === null) {

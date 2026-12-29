@@ -39,9 +39,12 @@ export function createShapes(parts: Parts, theme: Theme, slideOf: (href: string)
       ? `<a:${tag} val="${value}"><a:alpha val="${share(alpha)}"/></a:${tag}>`
       : `<a:${tag} val="${value}"/>`;
   };
-  function paint(fill: Paint) {
+  function paint(fill: Paint): string {
     if (isColor(fill)) return `<a:solidFill>${color(fill)}</a:solidFill>`;
-    const stops = fill.stops.map(([at, c]) => `<a:gs pos="${share(at)}">${color(c)}</a:gs>`).join("");
+    // CSS writes a plain color as a gradient too, to lay it over a picture or keep it inside a border.
+    const colors = fill.stops.map(([, c]) => color(c));
+    if (new Set(colors).size === 1) return paint(fill.stops[0][1]);
+    const stops = fill.stops.map(([at], i) => `<a:gs pos="${share(at)}">${colors[i]}</a:gs>`).join("");
     const [x, y] = (fill.center ?? [0.5, 0.5]).map(share);
     const way = fill.center
       ? `<a:path path="circle"><a:fillToRect l="${x}" t="${y}" r="${100000 - x}" b="${100000 - y}"/></a:path>`
@@ -113,7 +116,7 @@ export function createShapes(parts: Parts, theme: Theme, slideOf: (href: string)
     const mark = b
       ? `<a:buClr>${color({ ...b.color, alpha: 1 })}</a:buClr>${b.font ? `<a:buFont typeface="${esc(b.font)}"/>` : b.text ? '<a:buFont typeface="Arial"/>' : ""}${b.number ? `<a:buAutoNum type="${b.number}"${b.start && b.start > 1 ? ` startAt="${b.start}"` : ""}/>` : `<a:buChar char="${esc(b.text || "•")}"/>`}`
       : "<a:buNone/>";
-    const attributes = `marL="${emu(p.left)}" indent="${emu(p.indent)}" algn="${p.align}"${p.rtl ? ' rtl="1"' : ""}`;
+    const attributes = `marL="${emu(p.left)}" indent="${emu(p.indent)}" algn="${p.align}"${p.level ? ` lvl="${p.level}"` : ""}${p.tab ? ` defTabSz="${emu(p.tab)}"` : ""}${p.rtl ? ' rtl="1"' : ""}`;
     const spacing = Math.abs(p.spacing - 1) > 0.01 ? `<a:lnSpc><a:spcPct val="${share(p.spacing)}"/></a:lnSpc>` : "";
     const before = `<a:spcBef><a:spcPts val="${Math.min(158400, points(p.before))}"/></a:spcBef>`;
     const runs = p.runs.map((run) =>
@@ -141,7 +144,7 @@ export function createShapes(parts: Parts, theme: Theme, slideOf: (href: string)
   function geometry(shape: Geometry, { x, y, w, h }: Box) {
     if (!("path" in shape)) {
       const { preset, adjust = [] } = shape;
-      const names = adjust.length > 1 ? ["adj1", "adj2"] : ["adj"];
+      const names = adjust.length > 1 || preset === "frame" ? ["adj1", "adj2"] : ["adj"];
       const limits = preset === "roundRect" ? 0.5 : 10;
       return `<a:prstGeom prst="${preset}"><a:avLst>${adjust.map((n, i) => `<a:gd name="${names[i]}" fmla="val ${share(Math.min(limits, n))}"/>`).join("")}</a:avLst></a:prstGeom>`;
     }

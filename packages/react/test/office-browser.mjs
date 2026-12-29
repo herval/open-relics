@@ -57,6 +57,30 @@ const awkward = {
     <p>After</p><aside>Say&#7; this &amp; &#xfffe;that</aside></section>`,
   "media/dot.png": dot,
 };
+// Text that no single text box can hold as it is, and boxes that CSS makes from more than one.
+const long = "Words that go on for a while, so that they run over a few lines. ".repeat(4).trim();
+const placed = {
+  "deck.json": '{"order":["a"],"title":"Placed"}',
+  "deck.css": `section > * { position: absolute; margin: 0; font: 30px/40px Arial }
+    .drop::first-letter { float: left; font-size: 90px; line-height: 80px }`,
+  "slides/a.html": `<section id="a">
+    <div style="left: 100px; top: 100px; width: 640px; columns: 2; column-gap: 40px; column-rule: 4px solid #f00">${long}</div>
+    <div style="left: 800px; top: 100px; width: 640px">
+      <div style="float: left; width: 240px; height: 80px; background: #ccc"></div>${long}</div>
+    <p class="drop" style="left: 100px; top: 500px; width: 640px">Once upon a time</p>
+    <p style="left: 800px; top: 500px; zoom: .5">Half</p>
+    <p style="left: 800px; top: 600px; scale: 2">Twice</p>
+    <p style="left: 1000px; top: 600px; writing-mode: vertical-rl; transform: rotate(180deg)">Side</p>
+    <div style="left: 100px; top: 800px; width: 200px; height: 100px; border: 10px solid transparent; background:
+      linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, #f00, #00f) border-box">Framed</div>
+    <div style="left: 400px; top: 800px; width: 100px; height: 50px; outline: 6px solid #0f0; outline-offset: 4px"></div>
+    <i style="left: 600px; top: 800px; width: 50px; height: 50px; background: red; mask: url(media/dot.png)"></i>
+    <ol style="left: 800px; top: 800px; width: 400px; columns: 2"><li>a</li><li>b</li><li>c</li><li>d</li></ol>
+    <div style="left: 1300px; top: 500px">
+      <ol><li>e<ol><li>f</li><li>g</li></ol></li><li>h</li></ol><ol><li>i</li></ol></div>
+    <pre style="left: 1300px; top: 800px; font-family: monospace; tab-size: 90px">if x:\n\tgo()</pre></section>`,
+  "media/dot.png": dot,
+};
 const base64 = (files) =>
   Object.fromEntries(Object.entries(files).map(([path, value]) => [path, Buffer.from(value).toString("base64")]));
 const said = (xml) => Array.from(xml.matchAll(/<a:t>([^<]*)/g), ([, words]) => words).join("|");
@@ -80,7 +104,7 @@ function checkDeck(bytes) {
   const relations = parts.get("ppt/slides/_rels/slide1.xml.rels");
   assert.match(relations, /Target="slide2\.xml"/);
   assert.match(relations, /Target="https:\/\/example\.com\/\?a=1&amp;b=2" TargetMode="External"/);
-  assert.equal(words.match(/<a:buAutoNum type="arabicPeriod"/g).length, 2);
+  assert.equal(words.match(/<a:buAutoNum type="arabicPeriod"\/>/g).length, 2, "Two items of one list");
   assert.match(words, /<a:tc gridSpan="2">.*<a:tc hMerge="1">/);
   assert.match(words, /<a:solidFill><a:srgbClr val="DDEEFF"\/><\/a:solidFill><\/a:tcPr>/);
 
@@ -109,6 +133,55 @@ function checkDeck(bytes) {
     ["ppt/media/image1.png"],
   );
   assert.deepEqual(parts.get("ppt/media/image1.png"), dot);
+}
+
+/** Where the slide above has what's on it, in its own pixels. */
+function checkPlaces(bytes) {
+  const parts = openOffice(bytes);
+  const theme = parts.get("ppt/theme/theme1.xml");
+  // A color that's one of the theme's is written by its name there.
+  const slide = parts.get("ppt/slides/slide1.xml").replace(/<a:schemeClr val="(\w+)"/g, (_, name) => {
+    const entry = name.replace("bg", "lt").replace("tx", "dk");
+    return `<a:srgbClr val="${new RegExp(`<a:${entry}><a:srgbClr val="(\\w+)"`).exec(theme)[1]}"`;
+  });
+  const shapes = slide.match(/<p:(sp|cxnSp|pic)>.*?<\/p:\1>/g).map((xml) => {
+    const box = /<a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"/.exec(xml).slice(1);
+    return { xml, words: said(xml), box: box.map((n) => Math.round(n / 6350)) };
+  });
+  const at = (x, y) => shapes.find(({ box }) => box[0] === x && (y === undefined || box[1] === y));
+  const saying = (words) => shapes.find((shape) => shape.words === words);
+  const texts = shapes.filter(({ words }) => words);
+
+  // A text goes on in a box of its own in the next column, and under what floats beside it.
+  const [first, second] = [100, 440].map((x) => texts.find(({ box }) => box[0] === x && box[1] < 200));
+  assert.equal(`${first.words} ${second.words}`, long);
+  assert.equal(first.box[1], second.box[1]);
+  assert.match(at(420).xml, /<p:cxnSp>.*FF0000/);
+  const [beside, under] = [1040, 800].map((x) => texts.find(({ box }) => box[0] === x && box[1] < 300));
+  assert.equal(`${beside.words} ${under.words}`, long);
+  assert.ok(under.box[1] >= beside.box[1] + 75, "The lines under it start where those beside it end");
+
+  assert.match(saying("O").xml, / sz="4500"/);
+  assert.ok(saying("nce upon a time").box[0] > 150);
+  assert.match(saying("Half").xml, / sz="750"/);
+  assert.match(saying("Twice").xml, / sz="3000"/);
+  assert.match(saying("Side").xml, /<a:xfrm rot="10800000">.*<a:bodyPr vert="vert"/);
+
+  assert.deepEqual(at(100, 800).box, [100, 800, 200, 100]);
+  assert.match(at(100, 800).xml, /<a:gradFill .*FF0000.*0000FF/);
+  assert.deepEqual(saying("Framed").box, [110, 810, 180, 80]);
+  assert.match(saying("Framed").xml, /<\/a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"/);
+  assert.deepEqual(at(393).box, [393, 793, 114, 64]);
+  assert.match(at(393).xml, /<a:ln w="38100".*00FF00/);
+  assert.match(at(600, 800).xml, /^<p:pic>/);
+  // PowerPoint counts a list's items, from the number that each column of it starts with, and those in it by themselves.
+  const items = Array.from(slide.matchAll(/<a:p><a:pPr([^>]*)>(?:(?!<\/a:p>).)*?<a:buAutoNum ([^>]*)\/>.*?<a:t>(.)/g));
+  assert.deepEqual(
+    items.map(([, at, how, name]) => name + (/lvl="(\d)"/.exec(at)?.[1] ?? 0) + (/startAt="(\d)"/.exec(how)?.[1] ?? 1)),
+    ["a01", "b01", "c03", "d03", "e01", "f11", "g11", "h01", "i01"],
+  );
+  assert.ok(saying("i"), "A list after another is a text box of its own");
+  assert.match(saying("if x:|\tgo()").xml, / defTabSz="571500"/);
 }
 
 export async function officeTest(browser) {
@@ -146,6 +219,7 @@ export async function officeTest(browser) {
   checkDeck(each.bytes);
   assert.ok((await make(deck)).bytes.equals(each.bytes), "The same deck makes the same file");
 
+  checkPlaces((await make(placed)).bytes);
   const odd = openOffice((await make(awkward)).bytes);
   assert.equal(said(odd.get("ppt/slides/slide1.xml")), "Before|1|2|3|4|After");
   assert.match(said(odd.get("ppt/notesSlides/notesSlide1.xml")), /^Say this &amp; that$/);

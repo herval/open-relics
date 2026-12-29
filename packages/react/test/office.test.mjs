@@ -280,6 +280,20 @@ test("a doc is made without a picture that only Chrome reads, when Chrome doesn'
   assert.match(stdout, /Diagrams, as their source: pie \[2J/, "What steers a terminal isn't printed");
 });
 
+test("Chrome is started again when it closed before it opened the page", { skip: process.platform === "win32" }, () => {
+  const chrome = join(folder, "chrome");
+  const pretend = `#!${process.execPath}
+    const { existsSync, writeFileSync } = require("node:fs");
+    const address = process.argv.at(-1);
+    if (existsSync(__filename + ".tried"))
+      fetch(address).then(() => fetch(address + "done", { method: "POST", body: '{"lost":[]}\\nslides' }));
+    else writeFileSync(__filename + ".tried", "");`;
+  writeFileSync(chrome, pretend, { mode: 0o755 });
+  const { status, stderr } = run([join(examples, "slides"), "again.pptx"], { CHROME_PATH: chrome });
+  assert.deepEqual([status, stderr], [0, ""]);
+  assert.equal(readFileSync(join(folder, "again.pptx"), "utf8"), "slides");
+});
+
 test("the command reads a zipped package, with or without its folder", async () => {
   const packages = {
     "plain.relic": [
@@ -322,6 +336,8 @@ test("the command says why there's no file", async () => {
     [[join(examples, "page"), "a.docx"], 1, /has no doc\.md or deck\.json/],
     [["nowhere", "a.docx"], 1, /There's no .*nowhere/],
     [[join(examples, "slides"), "a.pptx"], 1, /doesn't start/, { CHROME_PATH: join(folder, "no-chrome") }],
+    // Node doesn't know Chrome's options, so it closes at once.
+    [[join(examples, "slides"), "a.pptx"], 1, /closed before the file was ready/, { CHROME_PATH: process.execPath }],
   ];
   for (const [args, status, words, env] of cases) {
     const got = run(args, env);

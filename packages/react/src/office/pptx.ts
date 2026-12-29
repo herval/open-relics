@@ -8,7 +8,7 @@ import { isPatterned, measure, picturesOf, type Ready } from "./measure.js";
 import { fileName, lostList, type ExportOptions, type OfficeFile } from "./output.js";
 import { createPage, type Embed } from "./page.js";
 import { createParts, describe, esc, theme, type ThemeColors } from "./parts.js";
-import { readPicture, type Picture } from "./pictures.js";
+import { dataUrl, readPicture, type Picture } from "./pictures.js";
 import { isColor, isPlaced, type Color, type Item, type Run, type Scene } from "./scene.js";
 import { createShapes, emu, part, points, timing } from "./shapes.js";
 import { partsOf } from "./vector.js";
@@ -73,7 +73,9 @@ export async function deckToPptx(files: Files, options: ExportOptions = {}): Pro
       const { width, height } = el.getBoundingClientRect();
       const svg = el.localName === "svg" && partsOf(el) > 400;
       if (!width || !height || !(svg || isPatterned(style))) continue;
-      const inside = svg ? copy(el) : `<div xmlns="http://www.w3.org/1999/xhtml" style="${patternOf(style)}"></div>`;
+      const inside = svg
+        ? copy(el)
+        : `<div xmlns="http://www.w3.org/1999/xhtml" style="${esc(await patternOf(style))}"></div>`;
       const picture = await readPicture(
         `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%">${inside}</foreignObject></svg>`,
       );
@@ -86,6 +88,17 @@ export async function deckToPptx(files: Files, options: ExportOptions = {}): Pro
       lost.add("live", title || `Live part ${i + 1}`);
     }
     return ready;
+  }
+  /** A box's background as the CSS of a drawing, which can't ask for any file. */
+  async function patternOf(style: CSSStyleDeclaration) {
+    const names = ["image", "size", "position", "repeat", "origin", "clip"];
+    const all = ["background-color", ...["background-", "mask-"].flatMap((of) => names.map((name) => of + name))];
+    let said = "width:100%;height:100%;" + all.map((name) => `${name}:${style.getPropertyValue(name)}`).join(";");
+    for (const [whole, url] of said.matchAll(/url\("(?!data:)(.*?)"\)/g)) {
+      const picture = await load(url);
+      said = said.replace(whole, picture ? `url("${dataUrl(picture)}")` : "none");
+    }
+    return said;
   }
 
   const look = looks(drawn, deck.width);
@@ -168,12 +181,13 @@ export async function deckToPptx(files: Files, options: ExportOptions = {}): Pro
     }
   });
 
+  const styles = look.styles(shapes.color);
   add(
     MASTER,
     "slideMaster",
     part(
       "sldMaster",
-      `<p:cSld>${shapes.ground(MASTER, look.ground, whole)}${tree(look.titleBox + look.bodyBox)}</p:cSld>${look.map}<p:sldLayoutIdLst>${layouts.map((layout, i) => `<p:sldLayoutId id="${2147483649 + i}" r:id="${parts.relate(MASTER, "slideLayout", layout)}"/>`).join("")}</p:sldLayoutIdLst>${look.styles(shapes.color)}`,
+      `<p:cSld>${shapes.ground(MASTER, look.ground, whole)}${tree(look.titleBox + look.bodyBox)}</p:cSld>${look.map}<p:sldLayoutIdLst>${layouts.map((layout, i) => `<p:sldLayoutId id="${2147483649 + i}" r:id="${parts.relate(MASTER, "slideLayout", layout)}"/>`).join("")}</p:sldLayoutIdLst>${styles.master}`,
     ),
   );
   const hues = theme({ heading: look.heading, body: look.body }, look.colors);
@@ -212,7 +226,7 @@ export async function deckToPptx(files: Files, options: ExportOptions = {}): Pro
     "presentation.main",
     part(
       "presentation",
-      `<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="${master}"/></p:sldMasterIdLst>${noted ? `<p:notesMasterIdLst><p:notesMasterId r:id="${notesId}"/></p:notesMasterIdLst>` : ""}${list && `<p:sldIdLst>${list}</p:sldIdLst>`}<p:sldSz ${size}/><p:notesSz cx="6858000" cy="9144000"/>`,
+      `<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="${master}"/></p:sldMasterIdLst>${noted ? `<p:notesMasterIdLst><p:notesMasterId r:id="${notesId}"/></p:notesMasterIdLst>` : ""}${list && `<p:sldIdLst>${list}</p:sldIdLst>`}<p:sldSz ${size}/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle>${styles.others}</p:defaultTextStyle>`,
     ),
   );
   parts.relate(MAIN, "theme", "ppt/theme/theme1.xml");
@@ -257,11 +271,6 @@ function enter(name?: string) {
   return `<p:transition spd="med">${kinds[name] ?? "<p:fade/>"}</p:transition>`;
 }
 
-function patternOf(style: CSSStyleDeclaration) {
-  const names = ["color", "image", "size", "position", "repeat", "origin", "clip"].map((name) => "background-" + name);
-  const said = names.map((name) => `${name}:${style.getPropertyValue(name)}`).join(";");
-  return esc(`width:100%;height:100%;${said}`);
-}
 /** A drawing that looks the same without the page's rules. */
 function copy(svg: Element) {
   const clone = svg.cloneNode(true) as SVGElement;
@@ -396,18 +405,23 @@ function looks(drawn: Drawn[], width: number) {
     const paint = (c: Color) => `<a:solidFill>${color(c)}</a:solidFill>`;
     const plain = { hex: ink, alpha: 1 };
     const titleColor = run && isColor(run.color) ? run.color : plain;
-    const level = (n: number) => {
-      const inset = 0.9 * bodySize;
-      return `<a:lvl${n}pPr marL="${emu(inset * n)}" indent="${emu(-inset)}" algn="l"><a:spcBef><a:spcPts val="${points(bodySize * 0.45)}"/></a:spcBef><a:buFont typeface="Arial"/><a:buChar char="•"/><a:defRPr sz="${points(bodySize * (n > 1 ? 0.85 : 1))}">${paint(plain)}<a:latin typeface="+mn-lt"/></a:defRPr></a:lvl${n}pPr>`;
-    };
+    const inset = 0.9 * bodySize;
+    const words = (size: number) =>
+      `<a:defRPr sz="${points(size)}">${paint(plain)}<a:latin typeface="+mn-lt"/></a:defRPr>`;
+    const level = (n: number) =>
+      `<a:lvl${n}pPr marL="${emu(inset * n)}" indent="${emu(-inset)}" algn="l"><a:spcBef><a:spcPts val="${points(bodySize * 0.45)}"/></a:spcBef><a:buFont typeface="Arial"/><a:buChar char="•"/>${words(bodySize * (n > 1 ? 0.85 : 1))}</a:lvl${n}pPr>`;
+    // Any other text, each level of a list further in than the one it's in.
+    const others = Array.from(
+      { length: 9 },
+      (_, n) => `<a:lvl${n + 1}pPr marL="${emu(inset * n)}" algn="l">${words(bodySize)}</a:lvl${n + 1}pPr>`,
+    ).join("");
     const align = (typical?.item.kind === "shape" && typical.item.body?.paragraphs[0].align) || "l";
-    return [
+    const master = [
       `<p:txStyles><p:titleStyle><a:lvl1pPr algn="${align}"><a:buNone/>`,
       `<a:defRPr sz="${points(titleSize)}" b="${run?.bold === false ? 0 : 1}">${paint(titleColor)}<a:latin typeface="+mj-lt"/></a:defRPr>`,
-      `</a:lvl1pPr></p:titleStyle><p:bodyStyle>${[1, 2, 3, 4, 5].map(level).join("")}</p:bodyStyle><p:otherStyle><a:lvl1pPr>`,
-      `<a:defRPr sz="${points(bodySize)}">${paint(plain)}<a:latin typeface="+mn-lt"/></a:defRPr>`,
-      "</a:lvl1pPr></p:otherStyle></p:txStyles>",
+      `</a:lvl1pPr></p:titleStyle><p:bodyStyle>${[1, 2, 3, 4, 5].map(level).join("")}</p:bodyStyle><p:otherStyle>${others}</p:otherStyle></p:txStyles>`,
     ].join("");
+    return { master, others };
   };
   return {
     colors,
