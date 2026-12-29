@@ -11,8 +11,9 @@ export interface Look {
 export type FromPage =
   | { rows: [path: string, row: unknown][]; look: Look }
   | { look: Look }
-  // `both`: something of ours was on its way. What formulas come to with both isn't in either one.
-  | { patch: RowChanges; has: number; both?: boolean }
+  // `both`: something of ours was on its way. What formulas come to with both isn't in either one. It's the last of ours that
+  // the app got.
+  | { patch: RowChanges; has: number; both?: number }
   | { has: number }
   // Files that aren't rows are other ones now: a picture, a font. By what names them.
   | { files: readonly string[] }

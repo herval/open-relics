@@ -24,12 +24,13 @@ export interface Writer {
   text(path: string, text: string | undefined): void;
 }
 /**
- * What an app shows that has the rows itself, as it was meant: `n` of ours are in it, and `without` is it without those.
- * `until`: when to look at it again, where that's a guess.
+ * What an app shows that has the rows itself, as it was meant: `n` of ours are in it, and what others changed made `without`
+ * of `had`. `until`: when to look at it again, where that's a guess.
  */
 export interface Meant {
   readonly seen: State;
   readonly n: number;
+  readonly had: Rows;
   readonly without: Rows;
   readonly until?: number;
 }
@@ -58,15 +59,23 @@ export interface Form {
   fit?(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges;
   /** A row with lists in it, which the app has as the last to change it wrote them. */
   lump?(path: string): boolean;
+  /** A field of a row that nobody writes: every editor works it out from the others. */
+  follows?(path: string, keys: readonly string[]): boolean;
   /** Something was changed here, as the editor's frame `said`: some of that may only follow from the rest (`when`, rows.ts). */
   took?(change: RowChanges, said: RowChanges): void;
   /** Of a change to the rows in `out`, those that the app gets by path. `had`: what it has in `out`. */
   handed(patch: RowChanges, now: State, had: Rows): RowChanges;
   /**
    * For an app that has the rows itself, where one says something of others: what it shows `now`. `sent`: ours since it
-   * showed `had`. `loose`: it puts a change into others than it was made of.
+   * showed `had`. `puts`: into which rows it puts one: "the same" that it was made of, or it doesn't, or maybe "any".
    */
-  meant?(now: State, had: State, sent: readonly RowChanges[], loose: boolean): Meant;
+  meant?(now: State, had: State, sent: readonly Sent[], puts?: "the same" | "any"): Meant;
+}
+/** One of ours, and all the rows with it. `failed`: the app said so, but may have it. The next has all that's in it. */
+export interface Sent {
+  readonly rows: RowChanges;
+  readonly to: Rows;
+  readonly failed?: boolean;
 }
 
 export class Unreadable extends Error {}

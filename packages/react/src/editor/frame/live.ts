@@ -154,7 +154,7 @@ export class Live<To extends Of = Of> {
   }
   // Changed outside the editor, when the page had those up to `n`. The later ones are on their way to it, and go on top there
   // as they do here.
-  take(patch: RowChanges, n: number, _both = false): void {
+  take(patch: RowChanges, n: number, _both?: number): void {
     this.has(n);
     const was = this.rows;
     this.#page = applied(this.#page, patch);

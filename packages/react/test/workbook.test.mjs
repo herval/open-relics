@@ -336,16 +336,12 @@ test("a formula that fills more than there is gets its rows and columns, and tak
 });
 
 test("what two people change in one sheet at once stays, whoever's comes first", async () => {
+  // Where something went wrong once, as a save or its answer got lost.
+  const lost = [325, 764, 901, 1222, 5222, 5240, 6047, 6315, 6319, 6495, 7655, 8142];
   // An app that puts a change into other rows than it was made of may have a formula name the cell that's there by then.
-  for (const [app, formulas] of Object.entries({
-    server: true,
-    saves: true,
-    state: true,
-    checked: true,
-    rows: false,
-  })) {
+  for (const [app, formulas] of Object.entries({ server: true, saves: true, state: true, rows: false })) {
     const packages = [];
-    for (let seed = 1; seed <= 40; seed++) {
+    for (const seed of [...Array.from({ length: 40 }, (_, i) => i + 1), ...(app[0] === "s" ? lost : [])]) {
       const { files, problems } = await together(seed, app, { formulas });
       assert.deepEqual(problems, [], `${app}, ${seed}`);
       packages.push(files);

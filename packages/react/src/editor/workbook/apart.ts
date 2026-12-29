@@ -2,6 +2,7 @@
 // as somebody else was first. A formula says where its cells are, so each side's has to be read among the rows that it was
 // written for. This tells ours from theirs in what the app shows then.
 
+import type { Sent } from "../form.js";
 import { changesIn, isGone, isObj, mergeRow, mergeRows, own, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { SHAPE } from "./book.js";
@@ -33,7 +34,7 @@ const anywhere = (row: unknown, change: RowChange): unknown =>
   mergeRow(row, change && "set" in change ? { set: change.set } : change);
 
 /** `now`: what the app shows. `was`: what it showed before. `sent`: ours since then, the oldest first. */
-export function apart(now: Both, was: Both, sent: readonly RowChanges[]): Apart {
+export function apart(now: Both, was: Both, sent: readonly Sent[]): Apart {
   const others = Object.keys(changesIn(was.out, now.out));
   const isAll = (rows: Rows, paths: Iterable<string>) => {
     for (const path of paths) if (!same(rows.get(path), now.out.get(path))) return false;
@@ -43,18 +44,18 @@ export function apart(now: Both, was: Both, sent: readonly RowChanges[]): Apart 
   for (const merge of [mergeRow, anywhere]) {
     let rows = was.out;
     const paths = new Set(others);
-    for (const [i, patch] of sent.entries()) {
-      rows = mergeRows(rows, patch, merge);
-      for (const path of Object.keys(patch)) paths.add(path);
+    for (const [i, one] of sent.entries()) {
+      rows = mergeRows(rows, one.rows, merge);
+      for (const path of Object.keys(one.rows)) paths.add(path);
       if (isAll(rows, paths)) return { n: i + 1, back: [] };
     }
   }
   // More than one at once, or some of ours with what others changed.
   let [n, ours] = [0, was.out];
-  for (const patch of sent) {
-    const next = mergeRows(ours, patch);
-    if (!isIn(changesIn(ours, next), ours, next, now, n ? undefined : was.rows)) break;
-    [n, ours] = [n + 1, next];
+  for (const [i, one] of sent.entries()) {
+    const next = mergeRows(ours, one.rows);
+    if (isIn(changesIn(ours, next), ours, next, now, n ? undefined : was.rows)) [n, ours] = [i + 1, next];
+    else if (!one.failed) break;
   }
   const back: Apart["back"] = [];
   if (!n) return { n, back };
@@ -66,7 +67,11 @@ export function apart(now: Both, was: Both, sent: readonly RowChanges[]): Apart 
       rows.set(path, before);
       back.push({ path });
     } else if (isObj(is) && isObj(mine)) {
-      const row = rowApart(is, mine, isObj(before) ? before : {}, (group, column) =>
+      const namesOthers = (group: Group, column: string) => {
+        const [its, had] = [now.rows, was.rows].map((rows) => formulaOf(cellIn(rows, path, group, column)));
+        return its !== undefined && its !== had;
+      };
+      const row = rowApart(is, mine, isObj(before) ? before : {}, namesOthers, (group, column) =>
         back.push({ path, group, column }),
       );
       if (path === SHAPE && row.tabs !== is.tabs) back.push({ path });
@@ -127,8 +132,10 @@ function isIn(all: RowChanges, had: Rows, next: Rows, now: Both, ids: Rows | und
   return ours > 0 && !old;
 }
 
-// A row as it was before ours: where it has what ours put there, there was something else.
-function rowApart(is: Row, ours: Row, was: Row, back: (group: Group, column: string) => void): Row {
+type OfCell<T> = (group: Group, column: string) => T;
+// A row as it was before ours: where it has what ours put there, there was something else. `namesOthers`: whether a cell's
+// formula names other cells than before, though it may say so with the same addresses.
+function rowApart(is: Row, ours: Row, was: Row, namesOthers: OfCell<boolean>, back: OfCell<void>): Row {
   const out = { ...is };
   const set = (key: string, value: unknown): void => {
     if (value === undefined) delete out[key];
@@ -142,6 +149,10 @@ function rowApart(is: Row, ours: Row, was: Row, back: (group: Group, column: str
     }
     const all: Row = { ...now };
     for (const column of new Set([mine, before].flatMap((row) => (isObj(row) ? Object.keys(row) : [])))) {
+      const formula = formulaOf(field(mine, column));
+      // Ours only said what it comes to, and somebody else typed another one.
+      if (formula !== undefined && formula === formulaOf(field(before, column)) && namesOthers(key as Group, column))
+        continue;
       const value = without(own(now, column), field(mine, column), field(before, column));
       if (value === own(now, column)) continue;
       if (value === undefined) delete all[column];

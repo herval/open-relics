@@ -22,7 +22,7 @@ export const ask = <T>(op: Asked, value: unknown): Promise<T> =>
 
 export interface Hears {
   start(rows: Map<string, unknown>): void;
-  take(patch: RowChanges, has: number, both?: boolean): void;
+  take(patch: RowChanges, has: number, both?: number): void;
   has(n: number): void;
   files(refs: readonly string[]): void;
   look(look: Look): void;

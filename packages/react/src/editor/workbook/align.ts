@@ -9,11 +9,15 @@ export function grouped<T>(all: Map<string, T[]>, name: string): T[] {
   return list;
 }
 
-/** Two of a list's things: how much of them is the same, from 0 to 1, and what each says, to find it by. */
+/**
+ * Two of a list's things: how much of them is the same, from 0 to 1, and what each says, to find it by. `out`: somebody took
+ * that one out, so it may not be there any more, and what's in its place says more of the same if it's that one.
+ */
 export interface Likeness {
   like(i: number, j: number): number;
   was(i: number): readonly string[];
   now(j: number): readonly string[];
+  out(i: number): boolean;
 }
 const LEAST = 0.3; // of one between the same two still
 const AWAY = 0.5; // and of one that went somewhere else
@@ -75,7 +79,7 @@ export function aligned(
   // that says one thing. A row that says other things altogether is another row.
   const other = (i: number, j: number): boolean => {
     const [had, has] = [likeness.was(i).length, likeness.now(j).length];
-    return had > 0 && has > 0 && had + has > 2;
+    return (had > 0 && has > 0 && had + has > 2) || (had + has > 0 && likeness.out(i));
   };
   for (const { from, to: until, first, last } of gaps(to, [head, ends[1]], was.length)) {
     const between: number[] = [];
@@ -110,7 +114,7 @@ function likest(
   within: readonly number[],
   says: readonly string[],
   free: readonly number[],
-  { like, was, now }: Likeness,
+  { like, was, now, out }: Likeness,
 ): [i: number, j: number][] {
   const open = [...gaps(to, within, says.length)];
   const count = open.reduce((sum, one) => sum + one.to - one.from, 0);
@@ -125,7 +129,7 @@ function likest(
   for (const { from, to: until, first, last } of open)
     for (let j = from; j < until; j++)
       for (const i of of(j)) {
-        const between = i >= first && i < last;
+        const between = i >= first && i < last && !out(i);
         const much = like(i, j);
         if (between ? much <= LEAST : much < AWAY || !says[i]) continue;
         const far = Math.min(Math.abs(i - first - (j - from)), Math.abs(last - i - (until - j)));

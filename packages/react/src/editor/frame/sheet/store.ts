@@ -138,6 +138,7 @@ export class Store extends Live<OfSheet> {
   #owes = false;
   #made = false; // and the last of it wasn't undone
   #turns = 0; // values that were saved as others' came
+  #went = 0; // the last of ours that the app had then
   // The rows that were made for what a formula fills.
   #spare = new Set<string>();
   constructor(of: OfSheet) {
@@ -215,16 +216,19 @@ export class Store extends Live<OfSheet> {
     this.#made = false;
     return super.redo();
   }
-  override take(patch: RowChanges, n: number, both = false): void {
+  override take(patch: RowChanges, n: number, both?: number): void {
     const was = this.rows;
     super.take(patch, n);
     const change = changesIn(was, this.rows);
     if (!Object.keys(change).length) return;
     const comes = this.#calculator.hear(change, this.rows, formulaIn(change));
     // What formulas come to with two people's changes is saved by whoever puts those together. For values alone only some
-    // times: with those that go by the clock, two editors would go on for ever.
+    // times: with those that go by the clock, two editors would go on for ever. While ours don't get out, nobody answers them.
     if (isMore(change)) this.#turns = 0;
-    if (!comes || this.#owes || !(both || this.sends) || ++this.#turns > TURNS) return;
+    if (!comes || this.#owes || (both === undefined && !this.sends)) return;
+    if (both !== this.#went) this.#turns++;
+    this.#went = both ?? this.#went;
+    if (this.#turns > TURNS) return;
     this.#owes = true;
     this.#made = false;
   }

@@ -85,20 +85,21 @@ export function wrong(files) {
 }
 
 /**
- * `app`: "server" saves over the version that an editor has, and gives it the newest when the other one was first. "saves"
- * does the same with the rows by path. "state" is one page with both of them on it. "rows" keeps the rows by path, puts each
- * change into them as they are then, and tells both. "checked" does so only with one that's made of the newest ones, and
- * else fails. `formulas`: whether what they name and come to has to be right too.
+ * `app`: "server" is the README's: it saves over the version that an editor has, gives back the newest one there is, and tells
+ * the other. Some of what's asked and answered gets lost. "saves" does the same with the rows by path. "state" is one page
+ * with both of them on it. "rows" keeps the rows by path, puts each change into them as they are then, and tells both.
+ * `formulas`: whether what they name and come to has to be right too.
  */
 export async function together(seed, app, { steps = 80, formulas = true } = {}) {
   const numbers = (n) => () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const chance = numbers(seed * 7919 + 13);
   const pick = (list) => list[Math.floor(chance() * list.length)];
 
-  const hosted = ["rows", "checked", "saves"].includes(app);
+  const hosted = app === "rows" || app === "saves";
   const files = hosted ? { "sheet.json": FILES["sheet.json"] } : FILES;
   let kept = { files, rows: hosted ? HOSTED : undefined, version: 1 };
   const queue = []; // the app's
+  const answers = []; // what it says to one who saves: that may come after what it has told both since
   const renders = [];
   let timers = [];
   let turn = 10; // names and numbers that nobody has yet
@@ -120,20 +121,23 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
   function start(i) {
     const name = PEOPLE[i];
     const [page, frame, calc] = [[], [], []];
-    let version = 1;
-    // The README's.
-    const saved = (now, said) => ({
-      then(done) {
+    let version = 1; // the one that the editor has, for sure
+    const saved = (now) => ({
+      then(done, failed) {
+        const lost = chance();
+        const fail = () => answers.push(() => failed(new Error("No answer")));
         queue.push(() => {
+          if (lost < 0.05) return fail();
           if (version === kept.version) {
             kept = { ...now(), version: kept.version + 1 };
             for (const one of people) if (one !== me) one.tell(kept);
           }
-          const newest = kept;
-          queue.push(() => {
+          if (lost < 0.1) return fail();
+          const answer = kept;
+          answers.push(() => {
+            const newest = me.show(answer);
             version = newest.version;
-            me.tell(newest, true);
-            done(said(newest));
+            done(newest);
           });
         });
       },
@@ -141,46 +145,20 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
     const save = {
       server(files, change) {
         if (!change.paths.length) problems.push(`${name} hands over nothing`);
-        return saved(
-          () => ({ files }),
-          (newest) => newest.files,
-        );
+        return saved(() => ({ files }));
       },
       saves(_, change) {
         if (!Object.keys(change.rows).length) problems.push(`${name} hands over nothing`);
-        return saved(
-          () => ({ files: kept.files, rows: mergedIn(kept.rows, change.rows) }),
-          (newest) => newest,
-        );
+        return saved(() => ({ files: kept.files, rows: mergedIn(kept.rows, change.rows) }));
       },
       state(files, change) {
         if (!change.paths.length) problems.push(`${name} hands over nothing`);
         kept = { files, version: kept.version + 1 };
-        for (const one of people) one.tell(kept, true);
+        for (const one of people) one.show(kept);
       },
       rows(_, change) {
         kept = { files: kept.files, rows: mergedIn(kept.rows, change.rows), version: kept.version + 1 };
         for (const one of people) one.tell(kept);
-      },
-      checked(_, change) {
-        const of = shown;
-        return {
-          then(done, failed) {
-            queue.push(() => {
-              const newest = of === kept.version;
-              if (newest) {
-                kept = { files: kept.files, rows: mergedIn(kept.rows, change.rows), version: kept.version + 1 };
-                for (const one of people) if (one !== me) one.tell(kept);
-              }
-              const now = kept;
-              queue.push(() => {
-                me.tell(now, true);
-                if (newest) done();
-                else failed(new Error("It was changed since."));
-              });
-            });
-          },
-        };
       },
     };
     const session = new Session(kind, kept.files, kept.rows, {
@@ -208,8 +186,10 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
 
     // What of it is this one's, as they left it.
     const mine = () => Object.fromEntries(Object.entries(saidBy(store.book)).filter(([who]) => who.startsWith(name)));
+    const theirs = () => Object.keys(saidBy(store.book)).filter((who) => !who.startsWith(name));
     let left = mine();
-    let shown = 1;
+    let there = theirs();
+    let newest = kept; // what the app shows, once it's drawn
     const me = {
       name,
       store,
@@ -217,15 +197,15 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
       get left() {
         return left;
       },
-      // The app shows this one something: at once, or a while after.
-      tell(state, soon = false) {
-        const show = () => {
-          if (state.version < shown) return;
-          shown = state.version;
-          session.given(state.files, state.rows);
-        };
-        (soon ? renders : queue).push(show);
+      // The app shows this one something, but never one that's older than what it has shown.
+      show(state) {
+        if (state.version > newest.version) {
+          newest = state;
+          renders.push(() => session.given(newest.files, newest.rows));
+        }
+        return newest;
       },
+      tell: (state) => void queue.push(() => me.show(state)),
       acts: {
         page() {
           const m = page.shift();
@@ -255,11 +235,15 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
         },
       },
       busy: () => Object.entries({ page, frame, calc }).flatMap(([what, list]) => (list.length ? [what] : [])),
-      // Nothing that they typed, or put in somewhere, is another one for a moment.
+      // Nothing that they typed, or put in somewhere, is another one for a moment. And nobody's row comes and goes.
       look(after) {
         const is = mine();
         if (!same(left, is))
           problems.push(`${name} ${after}, and has ${JSON.stringify(is)}, not ${JSON.stringify(left)}`);
+        const had = there;
+        there = theirs();
+        const off = had.filter((who) => !there.includes(who) && !gone.has(who));
+        if (off.length) problems.push(`${name} ${after}, and doesn't see ${off} any more`);
       },
       edit() {
         const book = store.book;
@@ -335,7 +319,7 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
     for (let turns = 0; ; turns++) {
       if (turns > 5000) return void problems.push("It goes on and on");
       const all = people.flatMap((one) => one.busy().map((what) => one.acts[what]));
-      if (queue.length) all.push(queue.shift.bind(queue));
+      for (const line of [queue, answers]) if (line.length) all.push(line.shift.bind(line));
       if (all.length) {
         const act = pick(all)();
         if (typeof act === "function") act();
@@ -351,7 +335,7 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
       else if (what < 0.42) who.acts.page();
       else if (what < 0.59) who.acts.frame();
       else if (what < 0.74) who.acts.calc();
-      else if (what < 0.95) queue.shift()?.();
+      else if (what < 0.95) pick([queue, queue, answers]).shift()?.();
       else tick();
       drawn();
     }

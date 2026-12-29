@@ -8,7 +8,7 @@ import type { Files, Rows as AppRows } from "../../registry.js";
 import { readShape } from "../../sheet-cells.js";
 import { field, text } from "../../data.js";
 import { CROSSED, objectIn, ROWS, Unreadable } from "../form.js";
-import type { Form, Meant, State, Writer } from "../form.js";
+import type { Form, Meant, Sent, State, Writer } from "../form.js";
 import { byId, JsonFile } from "../json.js";
 import { changesIn, isObj, only, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
@@ -99,11 +99,14 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[]): L
   const taken = new Set(own);
   const now = list.map((raw) => keyOf(raw.cells));
   let best: { base: readonly SheetRow[]; to: readonly number[]; hits: number } | undefined;
+  const known = [...new Set(bases)].map((base) => ({ base, ids: undefined as Set<string> | undefined }));
+  const isOut = (id: string) => known.some((one) => !(one.ids ??= new Set(one.base.map((r) => r.id))).has(id));
   if (own.includes(undefined))
-    for (const base of new Set(bases)) {
+    for (const { base } of known) {
       const was = base.map((r) => keyOf(r.cells));
       const found = aligned(was, now, {
         like: (i, j) => likeness(base[i].cells, list[j].cells),
+        out: (i) => isOut(base[i].id),
         was: (i) => partsOf(base[i].cells),
         now: (j) => partsOf(list[j].cells),
       });
@@ -128,7 +131,7 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[]): L
   const places = new Map((best?.base ?? bases[0] ?? []).map((r) => [r.id, r.at]));
   // One that isn't in the likest, and is in another as it was: somebody took it out in between.
   if (best && ids.includes(undefined))
-    for (const base of new Set(bases)) {
+    for (const { base } of known) {
       if (base === best.base) continue;
       const left = new Map<string, SheetRow | null>();
       for (const r of base) if (!taken.has(r.id)) left.set(keyOf(r.cells), left.has(keyOf(r.cells)) ? null : r);
@@ -239,6 +242,9 @@ export class SheetForm implements Form {
   }
   lump(path: string): boolean {
     return path === SHAPE;
+  }
+  follows(path: string, [group, , field]: readonly string[]): boolean {
+    return path !== SHAPE && group === "cells" && field === "value";
   }
   mend(rows: Rows, had: readonly Rows[]): Rows {
     // What the app shows is as whoever changed it left it.
@@ -412,19 +418,23 @@ export class SheetForm implements Form {
     return ids;
   }
 
-  meant(now: State, had: State, sent: readonly RowChanges[], loose: boolean): Meant {
+  meant(now: State, had: State, sent: readonly Sent[], puts?: "the same" | "any"): Meant {
     const { n, rows, back } = apart(now, had, sent);
+    // Whoever changed something in it since had ours too.
+    if (puts === "the same") return { seen: now, n, had: n ? sent[n - 1].to : had.rows, without: now.rows };
+    const loose = puts === "any";
     const seen = loose ? { ...now, rows: this.#asTyped(now, had, !n) } : now;
     if (loose) this.#since(now.out, had.out);
     const until = this.#doubts.size
       ? Math.min(...[...this.#doubts].map((at) => this.#fresh.get(at) ?? 0)) + CROSSED
       : undefined;
-    if (!rows) return { seen, n, without: n ? had.rows : seen.rows, until };
+    if (!rows) return { seen, n, had: had.rows, without: n ? had.rows : seen.rows, until };
     // What's remembered is how the app has them.
     const [odd, aside, bare, came] = [new Map(this.#odd), new Map(this.#aside), this.#bare, [...this.#came]];
     try {
       const read = { files: now.files, ...this.read(now.files, Object.fromEntries(rows), [had]) };
-      return { seen, n, without: withBack(loose ? this.#asTyped(read, had) : read.rows, had.rows, back), until };
+      const without = withBack(loose ? this.#asTyped(read, had) : read.rows, had.rows, back);
+      return { seen, n, had: had.rows, without, until };
     } finally {
       [this.#odd, this.#aside, this.#bare, this.#came] = [odd, aside, bare, came];
     }
