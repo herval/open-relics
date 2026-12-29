@@ -37,6 +37,18 @@
             "rows": { "type": "integer", "minimum": 0, "maximum": 50 },
             "columns": { "type": "integer", "minimum": 0, "maximum": 20 }
           }
+        },
+        "conditionalFormats": {
+          "description": "Draft, not part of 1.0: colors that go by what the cells hold. Where two give a cell the same thing, the first in the list does.",
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/conditionalFormat" }
+        },
+        "charts": {
+          "description": "Draft, not part of 1.0: charts whose numbers are cells.",
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/chart" }
         }
       }
     },
@@ -62,10 +74,124 @@
           }
         },
         "several": { "description": "A dropdown cell may hold several options.", "type": "boolean" },
-        "format": { "description": "A number or date pattern: \"$#,##0.00\", \"0%\", \"yyyy-mm-dd\".", "type": "string", "minLength": 1, "maxLength": 100 }
+        "format": { "description": "A number or date pattern: \"$#,##0.00\", \"0%\", \"yyyy-mm-dd\".", "type": "string", "minLength": 1, "maxLength": 100 },
+        "style": { "description": "Draft, not part of 1.0: the colors of its cells, but those of header rows.", "$ref": "#/$defs/style" }
       },
       "if": { "properties": { "type": { "const": "dropdown" } }, "required": ["type"] },
       "then": { "required": ["options"] }
+    },
+    "color": { "description": "A hue is the reader's own shade of it: pale as a fill, dark enough to read as text, strong in a chart or a scale. #rrggbb is that color.", "anyOf": [{ "$ref": "#/$defs/hue" }, { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }] },
+    "style": {
+      "description": "Draft, not part of 1.0. A cell takes its column's, then its row's, then its own (sheet-row.schema.json), then a conditional format's: each gives what it says and leaves the rest.",
+      "type": "object",
+      "properties": {
+        "fill": { "description": "Behind the cell. With a fill and no color, the reader picks a text color that reads on it.", "$ref": "#/$defs/color" },
+        "color": { "description": "The cell's text.", "$ref": "#/$defs/color" }
+      }
+    },
+    "range": {
+      "description": "Cells of the tab, as a formula names them: B2, B2:D9, or B2:D for all from row 2 down. It follows its cells when rows and columns move, as a formula does.",
+      "type": "string",
+      "pattern": "^[A-Z]{1,2}[1-9][0-9]{0,4}(:[A-Z]{1,2}([1-9][0-9]{0,4})?)?$"
+    },
+    "line": {
+      "description": "One row or one column of cells, up to 1,000 of them: B2:B9. Those of another tab as a formula names them: Costs!B2:B9, 'Next year'!B2:B9.",
+      "type": "string",
+      "pattern": "^(?:(?:'(?:[^'\\[\\]*?:\\\\/]|'')+'|[^'!\\[\\]*?:\\\\/\\s]+)!)?[A-Z]{1,2}[1-9][0-9]{0,4}(:[A-Z]{1,2}([1-9][0-9]{0,4})?)?$"
+    },
+    "conditionalFormat": {
+      "description": "Either when and style, the look of the cells that pass; or scale, a fill for each number.",
+      "type": "object",
+      "required": ["range"],
+      "properties": {
+        "range": { "description": "The cells it's for, those of header rows too.", "$ref": "#/$defs/range" },
+        "when": {
+          "description": "A test, or several that must all hold.",
+          "anyOf": [{ "$ref": "#/$defs/test" }, { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/test" } }]
+        },
+        "style": { "$ref": "#/$defs/style" },
+        "scale": {
+          "description": "2 or 3 colors, from the least number to the greatest, and those between mixed. A number past the first or the last takes that color.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["color"],
+            "properties": {
+              "color": { "$ref": "#/$defs/color" },
+              "at": { "description": "The number it stands at. None: for the first color the least in the range and for the last the greatest, or another color's number where that goes further; for the middle, halfway between those two.", "type": "number" }
+            }
+          }
+        }
+      },
+      "minProperties": 2,
+      "dependentRequired": { "when": ["style"], "style": ["when"] },
+      "if": { "required": ["scale"] },
+      "then": { "properties": { "when": false, "style": false } }
+    },
+    "test": {
+      "description": "What the cell must be, by its value: a formula's is the last it came to. Everything said must hold. An empty cell passes empty: true and nothing else; so does one that a merged cell covers. A reader leaves out a conditional format with a test it doesn't know.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "column": { "description": "Test the cell of this column in the same row, by the column's id. None: the cell itself.", "$ref": "#/$defs/id" },
+        "=": { "description": "Words are the same whatever their capitals, and go without Markdown's marks. Several people are one text, their names with a comma and a space between. A date and a dateTime are compared by their days, so a dateTime can be today.", "$ref": "#/$defs/operand" },
+        "<>": { "$ref": "#/$defs/operand" },
+        "<": { "description": "This and the next three: of two numbers, two dates or two times.", "$ref": "#/$defs/operand" },
+        "<=": { "$ref": "#/$defs/operand" },
+        ">": { "$ref": "#/$defs/operand" },
+        ">=": { "$ref": "#/$defs/operand" },
+        "contains": { "description": "This and the next two: of words, whatever their capitals. A person's are their name. A number, a date, a time and a checkbox have none, since each reader shows them its own way.", "$ref": "#/$defs/words" },
+        "starts": { "$ref": "#/$defs/words" },
+        "ends": { "$ref": "#/$defs/words" },
+        "empty": { "description": "true: the cell holds nothing. false: it holds something.", "type": "boolean" }
+      }
+    },
+    "words": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "operand": {
+      "anyOf": [
+        { "type": "number" },
+        { "type": "boolean" },
+        { "$ref": "#/$defs/words" },
+        { "type": "object", "required": ["date"], "properties": { "date": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$" } } },
+        { "type": "object", "required": ["time"], "properties": { "time": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$" } } },
+        { "type": "object", "required": ["dateTime"], "properties": { "dateTime": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$" } } },
+        { "description": "The date that many days after today, in the sheet's time zone, or the viewer's when it has none: 0 is today, -7 a week ago.", "type": "object", "required": ["today"], "properties": { "today": { "type": "integer", "minimum": -3660, "maximum": 3660 } } },
+        { "description": "What the cell of that column in the same row holds. When it's empty, nothing passes.", "type": "object", "required": ["column"], "properties": { "column": { "$ref": "#/$defs/id" } } }
+      ]
+    },
+    "chart": {
+      "description": "A dashboard's chart (widget.schema.json) whose labels and numbers are cells. A cell that holds no number leaves a gap.",
+      "type": "object",
+      "required": ["id", "series", "at"],
+      "properties": {
+        "id": { "description": "Unique in its tab.", "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kind": { "description": "Default line. stacked: bars stacked. scatter: numbers on both axes.", "enum": ["line", "bar", "stacked", "scatter"] },
+        "x": { "description": "The labels along the bottom, one per value; the numbers there, for a scatter.", "$ref": "#/$defs/line" },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["values"],
+            "properties": {
+              "name": { "description": "None: what the cell just before its values says, or the merged cell there: above a column or a single cell, left of a row.", "type": "string", "minLength": 1, "maxLength": 100 },
+              "values": { "$ref": "#/$defs/line" },
+              "color": { "$ref": "#/$defs/color" }
+            }
+          }
+        },
+        "at": {
+          "description": "The cells it lies over, which hold nothing: G2:M14. They may be past the last column and the last row. A reader draws it after the cells when it has no room for it there, or when they are too small for a chart to be read: about 5 columns by 12 rows is a good size.",
+          "type": "string",
+          "pattern": "^[A-Z]{1,2}[1-9][0-9]{0,4}:[A-Z]{1,2}[1-9][0-9]{0,4}$"
+        }
+      },
+      "if": { "properties": { "kind": { "const": "scatter" } }, "required": ["kind"] },
+      "then": { "required": ["x"] }
     }
   }
 }

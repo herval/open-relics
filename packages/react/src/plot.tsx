@@ -26,7 +26,8 @@ export function threshold(panel: Panel | undefined, data: PanelData, value: unkn
 }
 
 // Keep the loop bounded even for subnormal values and very small differences on large axes.
-function scale(values: number[], count: number) {
+// The ticks go by `least` or a whole number of them, so a format with that few decimals rounds none.
+function scale(values: number[], count: number, least = 0) {
   let lo = values[0],
     hi = values[0];
   for (const v of values) {
@@ -39,8 +40,9 @@ function scale(values: number[], count: number) {
     if (Number.isFinite(hi + pad)) hi += pad;
   }
   const distance = hi - lo;
-  const unit = 10 ** Math.floor(Math.log10(distance / count));
-  const step = unit * ([1, 2, 2.5, 5, 10].find((n) => count * unit * n >= distance) ?? 10);
+  const unit = Math.max(least, 10 ** Math.floor(Math.log10(distance / count)));
+  const steps = unit === least ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10];
+  const step = unit * (steps.find((n) => count * unit * n >= distance) ?? 10);
   const start = Math.floor(lo / step),
     end = Math.ceil(hi / step);
   let ticks: number[] = [];
@@ -68,8 +70,11 @@ export function plot(
     colors,
     formatLabel = String,
     formatNumber = (n) => String(Number(n.toPrecision(6))),
+    formatValue = formatNumber,
+    decimals,
   }: ChartProps,
   width: number,
+  tall?: number,
 ) {
   const kind = data.kind ?? panel?.shape?.kind ?? "line";
   const stacked = kind === "stacked",
@@ -111,7 +116,8 @@ export function plot(
       }
       // Ignore paint strings in imported data. Only the host supplies theme colors.
       const color = colors?.[index] || palette[index % palette.length];
-      return { name: label(s.name), before: s.before === true || s.dash === true, points, values, color };
+      const shown = (n: number) => formatValue(n, index);
+      return { name: label(s.name), before: s.before === true || s.dash === true, points, values, color, shown };
     })
     .filter((s) => s.points.length);
   if (!series.length) return null;
@@ -151,11 +157,12 @@ export function plot(
   });
   const ys = all.map((p) => p.y).concat(targets.map((t) => t.value));
   if (bars) ys.push(0);
-  const yscale = scale(ys, 4);
+  const least = decimals === undefined ? 0 : 10 ** -decimals;
+  const yscale = scale(ys, 4, least);
   const xscale = scatter
-    ? scale(all.map((p) => p.x).concat(markers.map((m) => m.x)), width < 400 ? 3 : 5)
+    ? scale(all.map((p) => p.x).concat(markers.map((m) => m.x)), width < 400 ? 3 : 5, least)
     : null;
-  const height = Math.min(310, Math.max(176, Math.round(width * 0.38)));
+  const height = tall ?? Math.min(310, Math.max(176, Math.round(width * 0.38)));
   const top = markers.length ? 36 : 22,
     bottom = height - 24;
   const yTicks = yscale.ticks.map((v) => ({ v, text: formatNumber(v) }));
@@ -166,7 +173,7 @@ export function plot(
           .filter((s) => !s.before)
           .map((s) => {
             const p = s.points.at(-1)!;
-            const number = formatNumber(p.value);
+            const number = s.shown(p.value);
             return {
               value: p.value,
               number,
@@ -200,7 +207,7 @@ export function plot(
             label: p.label || s.name,
             rows: [
               { name: "x", color: s.color, value: formatNumber(p.x) + xunit },
-              { name: "y", color: s.color, value: formatNumber(p.value) + units },
+              { name: "y", color: s.color, value: s.shown(p.value) + units },
             ],
           })),
         )
@@ -209,7 +216,7 @@ export function plot(
         const rows = series.map((s) => ({
           name: s.name,
           color: s.color,
-          value: s.values[i] == null ? "—" : formatNumber(s.values[i]!) + units,
+          value: s.values[i] == null ? "—" : s.shown(s.values[i]!) + units,
         }));
         if (stacked && (pos[i] != null || neg[i] != null))
           rows.push({ name: "Total", color: "", value: formatNumber((pos[i] ?? 0) + (neg[i] ?? 0)) + units });

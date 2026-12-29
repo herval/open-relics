@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { build } from "esbuild";
 
-const browser = await chromium.launch(
-  process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" },
-);
+const chrome = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
+const browser = await chromium.launch(chrome);
 try {
   for (const width of [1100, 390, 320]) {
     const page = await browser.newPage({ offline: true, viewport: { width, height: 850 } });
@@ -99,6 +99,13 @@ try {
       assert.match(await page.locator(".or-sheet").textContent(), /\$4,320\.00/);
       await check("sheet");
 
+      await click("Sheet with charts");
+      await button("Apr, Planned $4,600, Actual $5,120").waitFor();
+      await check("sheet-charts");
+      await click("Busy hours");
+      await button("12 pm, Saturday 63, All days 46").waitFor();
+      await check("sheet-hours");
+
       await click("Whiteboard");
       await see("continue");
       await see("Cart");
@@ -135,10 +142,171 @@ try {
       await page.close();
     }
   }
+  await sheetTest(browser);
   await hostTest(browser);
   await chartTest(browser);
 } finally {
   await browser.close();
+}
+
+// Where a sheet's charts, merged cells and frozen parts end up, which the markup alone doesn't say.
+async function sheetTest(browser) {
+  const example = (name) => readFileSync("../../examples/sheet-charts/" + name, "utf8");
+  const bundle = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      loader: "jsx",
+      contents: `
+        import { createRoot } from "react-dom/client";
+        import { Chart, RelicView } from "@open-relics/react";
+        import "@open-relics/react/styles.css";
+        const root = createRoot(document.querySelector("main"));
+        const host = { openLink() {} };
+        window.open = (files) => root.render(<RelicView files={files} host={host} />);
+        window.chart = (width, props) => root.render(<div style={{ width }}><Chart {...props} /></div>);
+      `,
+    },
+    bundle: true,
+    write: false,
+    outdir: "out",
+    jsx: "automatic",
+  });
+  const errors = [];
+  async function start(browser, viewport) {
+    const page = await browser.newPage({ offline: true, viewport });
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.setDefaultTimeout(4000);
+    await page.setContent("<!doctype html><main></main>");
+    for (const { path, text: content } of bundle.outputFiles) {
+      if (path.endsWith(".css")) await page.addStyleTag({ content });
+      else await page.addScriptTag({ content });
+    }
+    return page;
+  }
+  const page = await start(browser, { width: 1200, height: 900 });
+  const sheet = JSON.parse(example("sheet.json")),
+    rows = JSON.parse(example("rows.json"));
+  const open = () =>
+    page.evaluate((files) => window.open(files), { "sheet.json": JSON.stringify(sheet), "rows.json": JSON.stringify(rows) });
+  const settle = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 60))));
+  const cell = (words) => page.locator("td,th", { has: page.locator(`[title="${words}"]`) });
+  const box = (locator) => locator.boundingBox();
+  const chart = page.locator(".or-sheet-chart");
+  const grid = page.locator(".or-sheet-scroll");
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 2, what + ": " + a + " and " + b);
+
+  // F1:I9 begins where column E ends, and goes from row 1 to the end of row 9.
+  await open();
+  await settle();
+  let at = await box(chart);
+  const title = await box(cell("Harbor Coffee, first half of 2027")),
+    total = await box(cell("Total"));
+  near(at.x - 6, title.x + title.width, "the chart's left edge");
+  near(at.y - 6, title.y, "its top");
+  near(at.y + at.height + 6, total.y + total.height, "its bottom");
+  near(at.width + 12, 480, "its width");
+  near(title.width, 480, "the merged title, over five columns");
+  const drawing = await box(chart.locator(".or-plot-svg"));
+  assert.ok(drawing.y + drawing.height <= at.y + at.height && drawing.height > 200, "the drawing fills its frame");
+  assert.equal(await cell("$5,120").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(255, 213, 206)");
+  await cell("Harbor Coffee, first half of 2027").click({ position: { x: 400, y: 10 } });
+  assert.equal(await page.locator(".or-formula").textContent(), "A1 Harbor Coffee, first half of 2027");
+
+  // With no room beside the cells it goes after them, whole.
+  await page.setViewportSize({ width: 380, height: 800 });
+  await settle();
+  at = await box(chart);
+  const cells = await box(grid);
+  assert.ok(at.y >= cells.y + cells.height && at.x >= 0 && at.x + at.width <= 380, "the chart is below the cells");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 380);
+
+  // What's frozen stays over the cells and the charts that scroll under it.
+  await page.setViewportSize({ width: 1200, height: 420 });
+  rows.budget.push(...Array.from({ length: 60 }, (_, i) => ({ cells: { month: "More " + i } })));
+  sheet.tabs[0].charts[0].at = "A12:D20";
+  rows.budget.splice(11, 9, ...Array.from({ length: 9 }, () => ({ cells: {} })));
+  await open();
+  await settle();
+  await grid.evaluate((el) => el.scrollTo(0, 430));
+  await settle();
+  const top = await box(cell("Planned"));
+  at = await box(chart);
+  assert.ok(at.y < top.y && at.y + at.height > top.y + top.height, "the chart is behind the frozen row");
+  const seen = ({ x, y, width, height }) =>
+    page.evaluate(([x, y]) => document.elementFromPoint(x, y).textContent, [x + width / 2, y + height / 2]);
+  assert.equal(await seen(top), "Planned");
+
+  // A tab with no rows says so. It's measured all the same, for what comes later: here a chart, with no room beside it.
+  await page.setViewportSize({ width: 600, height: 800 });
+  const tab = { id: "t", name: "Later", columns: [{ id: "day" }, { id: "cups" }] };
+  const show = (rows) =>
+    page.evaluate((files) => window.open(files), {
+      "sheet.json": JSON.stringify({ tabs: [tab] }),
+      "rows.json": JSON.stringify(rows),
+    });
+  await show({ t: [] });
+  await page.getByText("No rows.", { exact: true }).waitFor();
+  await settle();
+  await show({
+    "sheet/shape": { tabs: [{ ...tab, charts: [{ id: "c", series: [{ values: "B2:B3" }], at: "D1:G8" }] }] },
+    t: [{ head: true, cells: { day: "Day", cups: "Cups" } }, { cells: { day: "Mon", cups: 3 } }, { cells: { day: "Tue", cups: 5 } }],
+  });
+  await settle();
+  const later = await box(grid);
+  assert.ok((await box(chart)).y >= later.y + later.height, "the chart that came later is below the cells");
+
+  // From right to left the columns go the other way, and a chart goes with them.
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.evaluate(() => (document.documentElement.dir = "rtl"));
+  await settle();
+  const day = await box(cell("Mon"));
+  at = await box(chart);
+  near(day.x - 120 - 6 - 120, at.x + at.width, "the chart is two columns after the first, on the left");
+  await page.evaluate(() => (document.documentElement.dir = "ltr"));
+
+  // A link takes the color that reads on its cell's fill.
+  const plan = { day: { markdown: "[the plan](https://example.org/)" } };
+  await show({ t: [{ cells: plan, style: { fill: "#1d4f4a" } }, { cells: plan }] });
+  const links = await page.locator("td :is(a, .or-text-link)").evaluateAll((all) => all.map((el) => getComputedStyle(el).color));
+  assert.deepEqual([links.length, links[0], links[1] === links[0]], [2, "rgb(255, 255, 255)", false]);
+
+  // The pixels asked for are those it has, also where the drawing is shrunk to fit.
+  const data = { x: ["a", "b"], series: [{ name: "One", values: [1, 2] }, { name: "Two", values: [2, 1] }] };
+  for (const width of [200, 600]) {
+    await page.evaluate(([width, props]) => window.chart(width, props), [width, { data, height: 300 }]);
+    await settle();
+    near((await box(page.locator(".or-chart"))).height, 300, `a chart ${width} px wide`);
+  }
+  await page.close();
+
+  // Below the cells the chart makes the page shorter, and its scrollbar goes. That's no reason to put it back.
+  const scrolling = await chromium.launch({ ...chrome, ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await start(scrolling, { width: 552, height: 600 });
+    await page.addStyleTag({ content: "::-webkit-scrollbar { width: 15px }" });
+    const columns = ["a", "b", "c", "d"].map((id) => ({ id }));
+    const charts = [{ id: "c", x: "A1:A3", series: [{ values: "B1:B3" }], at: "A5:D24" }];
+    await page.evaluate((files) => {
+      window.moves = 0;
+      new MutationObserver(() => window.moves++).observe(document.querySelector("main"), { childList: true, subtree: true });
+      window.open(files);
+    }, {
+      "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "One", columns, charts }, { id: "u", name: "Two", columns }] }),
+      "rows.json": JSON.stringify({ t: [3, 5, 4].map((b, i) => ({ cells: { a: "Day " + i, b } })) }),
+    });
+    const inside = () => page.locator(".or-sheet-scroll .or-sheet-chart").count();
+    const rest = () => page.evaluate(() => new Promise((done) => setTimeout(() => done(window.moves), 400)));
+    const moves = await rest();
+    assert.equal(await rest(), moves, "the chart comes to rest");
+    assert.equal(await inside(), 0);
+    await page.setViewportSize({ width: 590, height: 600 });
+    await rest();
+    assert.equal(await inside(), 1, "with room again it's back over the cells");
+  } finally {
+    await scrolling.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log("Charts, merged cells, frozen rows, links and an empty tab of a sheet passed");
 }
 
 async function hostTest(browser) {

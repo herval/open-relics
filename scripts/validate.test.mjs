@@ -67,3 +67,49 @@ refuses("a formula with no =", "sheet", "rows.json", (r) => (cellOf(r, "e").e = 
 // A limit nobody enforces is worse than none: these stay as they're written in 1.0.
 refuses("a word a filter's rule doesn't have", "dashboard-grid", "dashboard.json", (d) => (d.datasets.errors.source.rules.service.only = "api"), /additional properties/);
 refuses("a word a row's rule doesn't have", "page", "relic.json", (r) => (r.capabilities.db.rules[0].until = "noon"), /additional properties/);
+
+// Draft: a sheet's charts, merged cells, colors and conditional formats.
+const budget = (s) => s.tabs[0], hours = (s) => s.tabs[1];
+const sheetKeeps = (what, file, edit, names) => keeps(what, "sheet-charts", file, edit, names);
+const sheetRefuses = (what, file, edit, why) => refuses(what, "sheet-charts", file, edit, why);
+sheetKeeps("a conditional format of another kind", "sheet.json", (s) => budget(s).conditionalFormats.push({ range: "B3:B8", bars: { color: "blue" } }), /kept, unknown: .*Budget: a conditional format on B3:B8 of a kind/);
+sheetKeeps("a test a conditional format doesn't have yet", "sheet.json", (s) => budget(s).conditionalFormats.push({ range: "B3:B8", when: { top: 3 }, style: { fill: "green" } }), /kept, unknown: .*with the test "top"/);
+sheetKeeps("a new field in a style, a chart and a merged cell", "rows.json", (r) => { r.budget[8].style.bold = true; r.budget[0].merged.month.align = "center"; });
+sheetKeeps("every test there is", "sheet.json", (s) => budget(s).conditionalFormats.push({ range: "A3:E", when: [{ "<>": "x", contains: "a", starts: "a", ends: "a", empty: false }, { column: "left", ">=": 1, "<=": { today: -7 } }, { "=": { date: "2027-01-08" }, "<": { column: "left" } }], style: { color: "#112233" } }));
+sheetKeeps("a chart of another tab's cells, and one open at the bottom", "sheet.json", (s) => { budget(s).charts[0].series[0].values = "'busy hours'!B3:B8"; hours(s).charts[0] = { id: "all", x: "A3:A", series: [{ values: "B3:B" }], at: "I1:L9" }; });
+// A tab whose rows are yet to come: nothing is under its header, or not even that.
+const later = (id) => ({ id, name: "Later", columns: [{ id: "day" }, { id: "cups" }], conditionalFormats: [{ range: "B2:B", when: { ">": 9 }, style: { fill: "green" } }], charts: [{ id: "c", x: "A2:A", series: [{ values: "B2:B" }], at: "D1:H12" }] });
+sheetKeeps("ranges with no rows in them yet", "sheet.json", (s) => s.tabs.push(later("later")));
+sheetKeeps("a tab whose id every object knows", "sheet.json", (s) => s.tabs.push(later("constructor")));
+sheetKeeps("a chart of one column, its label in the header row", "sheet.json", (s) => Object.assign(budget(s).charts[0], { x: "B2", series: [{ values: "B3" }, { values: "B4" }] }));
+sheetKeeps("a merged cell of a single one", "rows.json", (r) => (r.budget[3].merged = { month: { columns: 1 } }));
+sheetKeeps("a range of conditional formats past the last row", "sheet.json", (s) => (budget(s).conditionalFormats[0].range = "C3:C900"));
+
+sheetRefuses("a color that isn't one", "sheet.json", (s) => (budget(s).columns[0].style = { fill: "beige" }), /style\/fill/);
+sheetRefuses("a condition with no look", "sheet.json", (s) => delete budget(s).conditionalFormats[0].style, /style/);
+sheetRefuses("a scale with one color", "sheet.json", (s) => hours(s).conditionalFormats[0].scale.pop(), /scale/);
+sheetRefuses("a scale whose numbers fall", "sheet.json", (s) => (hours(s).conditionalFormats[0].scale = [{ color: "red", at: 9 }, { color: "green", at: 3 }]), /numbers rise/);
+sheetRefuses("a conditional format past the last column", "sheet.json", (s) => (budget(s).conditionalFormats[0].range = "C3:F8"), /C3:F8 is past Budget's last column, E/);
+sheetRefuses("a conditional format on a column that isn't there", "sheet.json", (s) => (budget(s).conditionalFormats[0].when = { ">": { column: "plan" } }), /looks at the column "plan"/);
+sheetRefuses("colors for a column that isn't there", "rows.json", (r) => (r.budget[8].styles = { total: { fill: "red" } }), /row 9: colors for the column "total"/);
+sheetRefuses("a merged cell past the last column", "rows.json", (r) => (r.budget[0].merged.month.columns = 6), /merged cell at A1 is past the last column, E/);
+sheetRefuses("a merged cell past the last row", "rows.json", (r) => (r.budget[8].merged = { month: { rows: 2 } }), /merged cell at A9 is past the last row, 9/);
+sheetRefuses("a merged cell that hides something", "rows.json", (r) => (r.budget[0].cells.actual = "Draft"), /row 1: C1 holds something that the merged cell at A1 hides/);
+sheetRefuses("a merged cell that hides a formula with no answer yet", "rows.json", (r) => (r.budget[0].cells.actual = { formula: "=C9", value: null }), /row 1: C1 holds something that the merged cell at A1 hides/);
+sheetRefuses("two merged cells that overlap", "rows.json", (r) => (r.hours[1].merged = { day: { columns: 2 } }), /merged cell at A2 overlaps the one at A1/);
+sheetRefuses("a chart that covers cells", "sheet.json", (s) => (budget(s).charts[0].at = "E2:H12"), /chart spend lies over E2, which holds something/);
+sheetRefuses("a chart that covers part of a merged cell", "sheet.json", (s) => (budget(s).charts[0].at = "E1:H1"), /chart spend lies over part of the merged cell at A1, which holds something/);
+sheetRefuses("two charts in one place", "sheet.json", (s) => budget(s).charts.push({ ...budget(s).charts[0], id: "again" }), /chart again lies over the chart spend/);
+sheetRefuses("a chart whose labels and values don't match", "sheet.json", (s) => (budget(s).charts[0].series[1].values = "C3:C7"), /has 6 labels in A3:A8 and 5 values in C3:C7/);
+sheetRefuses("a chart with a header row among its values", "sheet.json", (s) => { budget(s).charts[0].x = "A2:A8"; budget(s).charts[0].series = [{ values: "B2:B8" }]; }, /takes values from B2:B8, which has the header row 2 in it/);
+sheetRefuses("a chart of words", "sheet.json", (s) => (budget(s).charts[0].series[1].values = "E3:E8"), /takes values from E3:E8, which holds no numbers/);
+sheetRefuses("a chart of an open range with a header row in it", "sheet.json", (s) => (budget(s).charts[0].series[1].values = "C1:C"), /takes values from C1:C, which has the header row 1 in it/);
+sheetRefuses("a chart of a block of cells", "sheet.json", (s) => (budget(s).charts[0].series[1].values = "B3:C8"), /isn't one row or one column/);
+sheetRefuses("a chart of a tab that isn't there", "sheet.json", (s) => (budget(s).charts[0].x = "Costs!A3:A8"), /no tab is called Costs/);
+sheetRefuses("a chart past the last row", "sheet.json", (s) => (budget(s).charts[0].x = "A3:A12"), /past Budget's last row, 9/);
+
+test("the spec page shows the sheet with charts as examples/ has it", () => {
+  const page = readFileSync(join(root, "spec/index.html"), "utf8");
+  for (const name of ["sheet.json", "rows.json"])
+    assert.ok(page.includes("`" + readFileSync(join(root, "examples/sheet-charts", name), "utf8").trimEnd() + "`"), `${name} differs`);
+});
