@@ -9,7 +9,7 @@ import { natural } from "./paths.js";
 
 export const BOARD_JSON = "board.json";
 const META = "board/meta"; // the row of what board.json says, where an app keeps one
-const PAGES = "board/pages";
+export const PAGES = "board/pages"; // and the row of what its pages are
 const ELEMENTS = "elements/";
 
 export const ELEMENTS_MAX = 3000;
@@ -17,6 +17,7 @@ export const ROWS_MAX = 3.5 * 1024 * 1024; // bytes of all its rows
 export const ROW_MAX = 200 * 1024; // and of one
 export const WORDS_MAX = 4000; // characters of one element's text, or of a table's cell
 export const LABEL_MAX = 200;
+export const NAME_MAX = 120; // of a page's name
 export const SMALLEST = 8;
 export const LARGEST = 8000;
 const BENDS_MAX = 12;
@@ -464,7 +465,7 @@ export function pagesOf(b: Board): BoardPage[] {
     for (const [id, p] of here) {
       const parent = typeof p.parent === "string" && ids.has(p.parent) && p.parent !== id ? p.parent : "";
       if (parent !== under || deep > 8 || out.some((x) => x.id === id)) continue;
-      const name = str(p.name, 120).replace(/\s+/g, " ").trim();
+      const name = str(p.name, NAME_MAX).replace(/\s+/g, " ").trim();
       out.push({ id, name: name || `Page ${id === FIRST ? 1 : id.replace(/^\D+/, "") || id}`, under });
       add(id, deep + 1);
     }

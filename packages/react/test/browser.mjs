@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { build } from "esbuild";
 import { editorTest } from "./editor-browser.mjs";
+import { layoutTest } from "./layout-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
 import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
 
@@ -170,6 +171,7 @@ try {
   await hostTest(browser);
   await officeTest(browser);
   await editorTest(browser);
+  await layoutTest(browser);
   await sheetEditorTest(browser);
   await drawTest(browser);
   await chartTest(browser);

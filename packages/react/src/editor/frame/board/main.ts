@@ -2,7 +2,7 @@
 // It has tools (bars.ts), and is changed by hand (edit.ts) and by typing (type.ts). What changes outside it shows as it does.
 
 import { boardFrom, pageOf, pagesOf } from "../../../board.js";
-import type { Board } from "../../../board.js";
+import type { Board, BoardPage } from "../../../board.js";
 import { settled } from "./rules.js";
 import { listen, openLink, send } from "../page.js";
 import { applied } from "../../rows.js";
@@ -13,6 +13,7 @@ import { LIGHT } from "./colors.js";
 import { Drawing } from "./draw.js";
 import { Hands } from "./edit.js";
 import { overSvg } from "./over.js";
+import { pageNext } from "./pages.js";
 import { forgetPictures } from "./picture.js";
 import { boundsOf, hit, sceneOf, shownBox } from "./scene.js";
 import type { Scene } from "./scene.js";
@@ -34,6 +35,8 @@ let here = ""; // the page you're on
 let trial: RowChanges = {}; // what a drag would make
 let scene: Scene = { page: "", items: [], by: new Map() };
 const places = new Map<string, { x: number; y: number; z: number }>(); // where you were on each
+let pages: BoardPage[] = [];
+let theirs = false; // it's somebody else's change that's drawn
 
 const store = new Store({ send, say, changed: draw });
 const view = new View(host, $<SVGGElement>("stage"), { placed, press: (e) => hands.press(e) });
@@ -73,7 +76,7 @@ const hands: Hands = new Hands({
     pick.click();
   },
 });
-const bars = new Bars(app, { hands, store, view, page: () => here, goes: open, fit });
+const bars = new Bars(app, { hands, store, view, scene: () => scene, page: () => here, goes: open, fit });
 homeBy(() => host.focus({ preventScroll: true }));
 
 const some = (patch: RowChanges): boolean => Object.keys(patch).length > 0;
@@ -87,8 +90,14 @@ function later(): void {
 function draw(): void {
   cancelAnimationFrame(wait);
   wait = 0;
-  const all = pagesOf(store.now);
-  if (!all.some((p) => p.id === here)) here = all[0].id;
+  const [had, all] = [pages, pagesOf(store.now)];
+  pages = all;
+  if (!all.some((p) => p.id === here)) {
+    const was = had.find((p) => p.id === here);
+    if (was && theirs) say(`Somebody else deleted “${was.name}”.`);
+    if (was) return open(pageNext(had, all, here));
+    here = all[0].id;
+  }
   scene = sceneOf(shown(), here, scene.page === here ? scene : null);
   drawing.show(scene);
   for (const id of hands.picked) if (!scene.by.has(id)) hands.picked.delete(id);
@@ -118,9 +127,11 @@ function fit(): void {
 }
 function open(page: string): void {
   if (page === here) return;
+  const from = here;
   typing.end();
-  places.set(here, { x: view.x, y: view.y, z: view.z });
+  places.set(from, { x: view.x, y: view.y, z: view.z });
   here = page;
+  view.stop(); // a drag on the one before
   hands.picked = new Set();
   draw();
   const was = places.get(page);
@@ -156,6 +167,9 @@ addEventListener("keydown", (e) => {
   if ((e.target as Element).closest?.("button") && ["Enter", " "].includes(e.key)) return;
   if (e.key === " ") view.hand = true;
   else if (hands.key(e)) {
+  } else if (e.key === "PageUp" || e.key === "PageDown") {
+    const next = pages[pages.findIndex((p) => p.id === here) + (e.key === "PageUp" ? -1 : 1)];
+    if (next) open(next.id);
   } else if (e.key === "0" || (e.key === "1" && e.shiftKey)) fit();
   else if (e.key === "+" || e.key === "=") view.zoom(1.25);
   else if (e.key === "-" || e.key === "_") view.zoom(0.8);
@@ -231,7 +245,11 @@ listen({
     store.start(rows);
     fit();
   },
-  take: (patch, n) => store.take(patch, n),
+  take(patch, n) {
+    theirs = true;
+    store.take(patch, n);
+    theirs = false;
+  },
   has: (n) => store.has(n),
   files(refs) {
     forgetPictures(refs);

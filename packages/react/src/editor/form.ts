@@ -3,7 +3,7 @@
 
 import type { Files, Rows as AppRows } from "../registry.js";
 import type { JsonFile } from "./json.js";
-import { isObj, only } from "./rows.js";
+import { isObj, merged, only } from "./rows.js";
 import type { Row, RowChanges, Rows } from "./rows.js";
 import type { Kind } from "./session.js";
 
@@ -135,6 +135,15 @@ export class Plain implements Form {
   }
   handed(patch: RowChanges): RowChanges {
     return only(patch, (path) => !this.#kind.file(path));
+  }
+  // One that two made at once, before either had heard, has what both put in it.
+  mend(rows: Rows, [here]: readonly Rows[], [, there]: readonly Rows[] = []): Rows {
+    if (!there) return rows;
+    const both = [...here].flatMap(([path, row]): [string, Row][] => {
+      const now = rows.get(path);
+      return isObj(row) && isObj(now) && now !== row && !there.has(path) ? [[path, merged(row, now)]] : [];
+    });
+    return both.length ? new Map([...rows, ...both]) : rows;
   }
   write(rows: Rows, _was: Rows, paths: readonly string[], to: Writer): void {
     for (const path of paths) {

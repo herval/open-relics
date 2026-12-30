@@ -1,19 +1,21 @@
 // What's round a whiteboard, along its top, as its frame can be taller than what's in view: the tools, how close you are
 // and its pages. And over what's picked, what can be done to it. Their buttons and menus are ../ui.ts's.
 
-import { INKS, SIZES, pagesOf, pxOf } from "../../../board.js";
+import { INKS, SIZES, pxOf } from "../../../board.js";
 import type { Data } from "../../../board.js";
 import type { Head } from "../../../board-route.js";
 import { KINDS, outline } from "../../../board-shape.js";
 import type { Kind } from "../../../board-shape.js";
 import { GONE } from "../../rows.js";
-import { draws, el, icon, iconButton, MAC, menu, panel, shortcut, shut } from "../ui.js";
+import { draws, el, iconButton, MAC, menu, panel, shortcut, shut } from "../ui.js";
 import type { At, Item as Row } from "../ui.js";
 import { colored, colorsFor, columnAdded, columnRemoved, headed, rowAdded, rowRemoved, withField } from "./change.js";
 import { edge, fill, ink } from "./colors.js";
 import { KEYS, WIDTHS } from "./edit.js";
 import type { Hands, Tool } from "./edit.js";
+import { PageList } from "./pagelist.js";
 import { around } from "./scene.js";
+import type { Scene } from "./scene.js";
 import type { Store } from "./store.js";
 import type { View } from "./view.js";
 
@@ -118,11 +120,9 @@ export class Bars {
   #hands: Hands;
   #store: Store;
   #view: View;
-  #page: () => string;
-  #goes: (page: string) => void;
+  #pages: PageList;
   #tools = el("div", "bar");
   #zoom = el("div", "bar");
-  #pages = el("button", "bar");
   #pick = el("div", "bar");
   #pen = el("div", "bar");
   #fit: HTMLButtonElement;
@@ -131,13 +131,20 @@ export class Bars {
   #said = "";
   constructor(
     app: HTMLElement,
-    a: { hands: Hands; store: Store; view: View; page: () => string; goes: (page: string) => void; fit: () => void },
+    a: {
+      hands: Hands;
+      store: Store;
+      view: View;
+      scene: () => Scene;
+      page: () => string;
+      goes: (page: string) => void;
+      fit: () => void;
+    },
   ) {
     this.#hands = a.hands;
     this.#store = a.store;
     this.#view = a.view;
-    this.#page = a.page;
-    this.#goes = a.goes;
+    this.#pages = new PageList(a);
     this.#tools.id = "tools";
     this.#tools.setAttribute("role", "toolbar");
     this.#tools.setAttribute("aria-label", "Tools");
@@ -164,16 +171,13 @@ export class Bars {
       this.#fit,
       iconButton("plus", "Zoom in", () => a.view.zoom(1.25)),
     );
-    this.#pages.id = "pages";
-    this.#pages.type = "button";
-    this.#pages.onclick = () => this.pages();
     this.#pick.id = "pick";
     this.#pick.setAttribute("role", "toolbar");
     this.#pick.setAttribute("aria-label", "Selected");
     this.#pen.id = "pen";
     this.#pen.setAttribute("role", "toolbar");
     this.#pen.setAttribute("aria-label", "Pen");
-    app.append(this.#tools, this.#zoom, this.#pages, this.#pick, this.#pen);
+    app.append(this.#tools, this.#zoom, this.#pages.button, this.#pick, this.#pen);
   }
   // How much of the top is under them.
   get room(): { top: number; bottom: number } {
@@ -185,10 +189,7 @@ export class Bars {
       b.setAttribute("aria-pressed", String(b.dataset.tool === this.#hands.tool));
     this.#undo.disabled = !this.#store.undoes;
     this.#redo.disabled = !this.#store.redoes;
-    const all = pagesOf(this.#store.now);
-    this.#pages.hidden = all.length < 2;
-    this.#pages.innerHTML = `<span></span>${icon("down", 16)}`;
-    this.#pages.firstElementChild!.textContent = all.find((p) => p.id === this.#page())?.name || "";
+    this.#pages.draw();
     this.#penned();
     this.#picked();
     this.placed();
@@ -214,18 +215,6 @@ export class Bars {
     }
     for (const b of this.#pen.querySelectorAll<HTMLElement>("[data-pen]"))
       b.setAttribute("aria-pressed", String([pen.color, pen.width].includes(JSON.parse(b.dataset.pen!))));
-  }
-  pages(): void {
-    const all = pagesOf(this.#store.now);
-    const deep = (id: string): number => ((p) => (p?.under ? 1 + deep(p.under) : 0))(all.find((x) => x.id === id));
-    menu(
-      place(this.#pages),
-      all.map((p) => ({
-        label: `${"   ".repeat(deep(p.id))}${p.name}`,
-        on: p.id === this.#page(),
-        run: () => this.#goes(p.id),
-      })),
-    );
   }
   // Over what's picked, or under it where there's no room.
   placed(): void {
@@ -413,6 +402,7 @@ export class Bars {
         : []),
       { label: "Bring to front", says: "]", run: () => h.stack("front") },
       { label: "Send to back", says: "[", run: () => h.stack("back") },
+      ...(locked ? [] : [this.#pages.away]),
       { label: locked ? "Unlock" : "Lock", run: () => h.lock(!locked) },
       ...(locked ? [] : [null, { label: "Delete", says: MAC ? "⌫" : "Del", bad: true, run: () => h.remove() }]),
     ]);
