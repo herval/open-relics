@@ -529,6 +529,20 @@ export class Grid {
     }
     this.#draw();
   }
+  /** What there's in view of the cells that scroll: from the grid's own corner. */
+  get pane(): { left: number; top: number; right: number; bottom: number } {
+    const { clientWidth: right, clientHeight: bottom } = this.host;
+    return { left: this.#lefts[this.#held], top: this.HEAD + this.heldRows * this.ROW, right, bottom };
+  }
+  /** Scrolled so that something over the cells is in view: where it begins, when there's no room for all of it. */
+  reveal({ x, y, w, h }: { x: number; y: number; w: number; h: number }): void {
+    const { host, pane } = this;
+    const to = (at: number, size: number, from: number, room: number) =>
+      at < from ? at : at + size > from + room ? Math.min(at, at + size - room) : from;
+    host.scrollLeft = to(x, w, host.scrollLeft + pane.left, pane.right - pane.left) - pane.left;
+    host.scrollTop = to(y, h, host.scrollTop, pane.bottom - pane.top);
+    this.#draw();
+  }
   /**
    * Where an area is on the screen, from the grid's own corner: the part of it that's in view, or null. `cut`: whether its
    * start is out of view.

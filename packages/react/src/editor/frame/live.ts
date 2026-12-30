@@ -77,8 +77,8 @@ export class Live<To extends Of = Of> {
   // `join`: those after one another with the same one are one step to undo, as the letters typed in one place are. Each says
   // what became of the place as it was before the first.
   edit(patch: RowChanges, join = ""): boolean {
-    const step = join && join === this.#joined ? this.#undo.at(-1) : undefined;
-    const back = this.#make(step ? applied(this.rows, step.patch) : this.rows, patch, false);
+    const step = this.#going(join);
+    const back = this.#make(this.before(join), patch, false);
     if (!back) return false;
     if (step) this.#undo.pop();
     const some = Object.keys(back.patch).length > 0;
@@ -90,6 +90,15 @@ export class Live<To extends Of = Of> {
     this.#joined = some ? join : "";
     this.of.changed();
     return true;
+  }
+  // The step that one with this `join` goes on with.
+  #going(join: string): Step | undefined {
+    return join && join === this.#joined ? this.#undo.at(-1) : undefined;
+  }
+  /** What a patch with this `join` is made to: the rows as they were before the ones that it goes on with. */
+  protected before(join: string): Rows {
+    const step = this.#going(join);
+    return step ? applied(this.rows, step.patch) : this.rows;
   }
   /** What comes of a change, and isn't one that somebody made: there's nothing to undo. */
   fix(patch: RowChanges): void {

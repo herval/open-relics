@@ -6,6 +6,7 @@ import { plot } from "../../../plot.js";
 import { chartData, chartsOf, LINE_MAX } from "../../../sheet-chart-data.js";
 import type { Book as SaidBook, SheetChart } from "../../../sheet-chart-data.js";
 import type { Tab as SaidTab } from "../../../sheet-cells.js";
+import { inTurn } from "../../workbook/book.js";
 import type { Book } from "../../workbook/book.js";
 import { frozenOf } from "../../workbook/cells.js";
 import type { Area, Tab } from "../../workbook/cells.js";
@@ -40,22 +41,35 @@ export function saidBook(book: Book): SaidBook {
   }
   return out;
 }
+/** A chart, and what it's called here: "" for one in a list that can't be edited. */
+export interface Named {
+  readonly name: string;
+  readonly item: SheetChart;
+}
 /** The charts of a tab that the reader would draw, and where. */
-export const chartsIn = (book: Book, tab: Tab): SheetChart[] => chartsOf(readerTab(book, tab));
+export function chartsIn(book: Book, tab: Tab): Named[] {
+  const names = new Map<unknown, string>();
+  for (const [name, { id }] of inTurn(tab.charts)) if (!names.has(id)) names.set(id, name);
+  return chartsOf(readerTab(book, tab)).map((item) => ({ name: names.get(item.id) ?? "", item }));
+}
 
 export class Charts {
   /** Drawn while the frame had no size, as one that isn't in view yet has none: they have to be drawn again. */
   unsized = false;
-  #layer: HTMLElement;
+  #layer = el("div");
   #drawn = new Map<string, Drawn>();
-  constructor(layer: HTMLElement) {
-    this.#layer = layer;
+  constructor(laid: HTMLElement) {
+    laid.append(this.#layer);
+  }
+  /** The box of one, by its name. */
+  figure(name: string): HTMLElement | null {
+    return this.#layer.querySelector(`[data-chart="${CSS.escape(name)}"]`);
   }
   /** `boxOf`: where an area of cells is, in the layer. */
-  show(book: Book, tab: Tab, charts: readonly { item: SheetChart; area: Area }[], boxOf: (a: Area) => Box): void {
+  show(book: Book, tab: Tab, charts: readonly (Named & { area: Area })[], boxOf: (a: Area) => Box): void {
     const held = frozenOf(tab);
     const now = new Map<string, Drawn>();
-    for (const { item, area } of charts) {
+    for (const { name, item, area } of charts) {
       const at = boxOf(area);
       const key = `${tab.id}/${item.id}`;
       // In less room than it takes to read one, it's drawn smaller.
@@ -72,6 +86,11 @@ export class Charts {
       });
       one.box.classList.toggle("is-left", area.left < held.columns);
       one.box.classList.toggle("is-top", area.top < held.rows);
+      if (name) {
+        one.box.tabIndex = 0;
+        one.box.setAttribute("aria-describedby", "chart-way");
+        one.box.dataset.chart = name;
+      }
       now.set(key, one);
       this.#drawn.delete(key);
     }
@@ -98,8 +117,10 @@ function drawn(
   const said = JSON.stringify([title, cut && total, size, model(120)]);
   if (had?.said === said) return had;
 
-  const box = el("figure", "chart");
-  if (title) box.append(el("figcaption", "", title));
+  // One that's picked has the keyboard, and stays the same box.
+  const box = had?.box ?? el("figure", "chart");
+  box.setAttribute("aria-label", title ? `Chart, ${title}` : "Chart");
+  box.replaceChildren(...(title ? [el("figcaption", "", title)] : []));
   const inside = el("div", "or-chart");
   const area = el("div", "or-chart-area");
   const first = model(120);
@@ -124,8 +145,7 @@ function drawn(
   }
   // It has to be there to be measured.
   box.style.width = `${size.w}px`;
-  if (had) had.box.replaceWith(box);
-  else layer.append(box);
+  if (!had) layer.append(box);
   const m = first && model(Math.max(120, (height - inside.offsetHeight) * Math.max(1, 240 / (size.w - EDGE.w))));
   if (m) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");

@@ -14,6 +14,7 @@ import {
   isFormula,
   isHead,
   isSpill,
+  meet,
   newId,
   typeOf,
   valueOf,
@@ -21,7 +22,11 @@ import {
 import type { Area, Cell, Column, Formula, NewColumn, SheetRow, Tab, Value } from "../../workbook/cells.js";
 import { sortable, sortedBy } from "../../workbook/edits.js";
 import type { CellAt, Edit } from "../../workbook/edits.js";
-import { addressed, areaIn, hasIds, indexOf, isKept, kept, shifted } from "../../workbook/refs.js";
+import { chartOf, placeBeside } from "../../workbook/guess.js";
+import { addressed, areaIn, hasIds, indexOf, isKept, kept, rangeAt, shifted } from "../../workbook/refs.js";
+import { LOOKS } from "../../workbook/style.js";
+import type { Look } from "../../workbook/style.js";
+import { Room } from "../../workbook/tidy.js";
 import { Typed } from "../../workbook/typed.js";
 import type { Grid } from "./grid.js";
 import type { Store } from "./store.js";
@@ -311,6 +316,76 @@ export class Change {
     while (end < last && has(end + 1)) end++;
     if (end === last) end = first;
     this.fill(down ? { ...a, bottom: end } : { ...a, right: end }, a);
+  }
+
+  /* ---------- how cells look, and charts of them ---------- */
+
+  // Whether whole rows are selected, and whether whole columns.
+  #whole(a: Area): { rows: boolean; columns: boolean } {
+    const { lines, columns } = this.#grid.view;
+    return {
+      rows: columns.length > 1 && a.left === 0 && a.right === columns.length - 1,
+      columns: lines.length > 1 && a.top === 0 && a.bottom === lines.length - 1,
+    };
+  }
+  /** Other colors. Whole columns have them for the rows that come too, as long as no filter leaves some of theirs out. */
+  dye(a: Area, to: Look): boolean {
+    const [t, whole] = [this.#tab(), this.#whole(a)];
+    const { lines } = this.#grid.view;
+    const edit = { kind: "setStyle", tab: t.id, to } as const;
+    const columns = whole.rows ? null : t.columns.slice(a.left, a.right + 1).map((c) => c.id);
+    if (whole.columns && lines.filter((l) => l.row).length === this.#rows.length)
+      return !!this.#store.make([{ ...edit, rows: null, columns }]);
+    let { bottom } = a;
+    // A blank line past the last has no color to take off.
+    if (LOOKS.every((key) => !to[key])) while (bottom >= a.top && !lines[bottom].row) bottom--;
+    if (bottom < a.top) return false;
+    const { edits, row } = this.#room(bottom, a.right);
+    const rows = Array.from({ length: bottom - a.top + 1 }, (_, i) => row(a.top + i));
+    return !!this.#store.make([...edits, { ...edit, rows, columns }]);
+  }
+  /** Whether what's selected may be one cell. Whole columns have no end. */
+  merges(a: Area): boolean {
+    return this.#grid.many && !this.#whole(a).columns;
+  }
+  /** Whether there's a merged cell in it. */
+  splits(a: Area): boolean {
+    return this.#grid.view.merged.some(({ area }) => meet(area, a));
+  }
+  merge(a: Area): void {
+    const { edits, row, columns } = this.#room(a.bottom, a.right);
+    const rows = Array.from({ length: a.bottom - a.top + 1 }, (_, i) => row(a.top + i));
+    const across = columns.slice(a.left, a.right + 1).map((c) => c.id);
+    if (this.#store.make([...edits, { kind: "mergeCells", tab: this.#tab().id, rows, columns: across }]))
+      this.#grid.go(a.top, a.left, { show: false });
+  }
+  split(a: Area): void {
+    const t = this.#tab();
+    const columns = t.columns.slice(a.left, a.right + 1).map((c) => c.id);
+    if (this.#store.make([{ kind: "splitCells", tab: t.id, rows: this.#ids(a), columns }]))
+      this.#grid.go(a.top, a.left, { to: { line: a.bottom, x: a.right }, show: false });
+  }
+  /**
+   * A chart of what's selected, or of the table that you're in, in a free place beside that. `width`: how much of the sheet
+   * is in view. -> its name, or null, and why not.
+   */
+  chart(a: Area, width: number): { name: string | null; why?: string } {
+    const [t, { book }] = [this.#tab(), this.#store];
+    const { columns } = this.#whole(a);
+    const last = this.#rows.length - 1;
+    const some = { ...a, top: this.#y(a.top), bottom: columns ? last : this.#y(a.bottom) };
+    const all = { top: 0, left: 0, bottom: last, right: t.columns.length - 1 };
+    const { many } = this.#grid;
+    const made =
+      chartOf(book, t, some, { alone: !many, open: columns }) ?? (many ? null : chartOf(book, t, all, { alone: true }));
+    if (!made) return { name: null, why: "Select cells with numbers in them to make a chart." };
+    const at = new Room(book, t).near(placeBeside(t, made.table, width));
+    const [id, chart] = [newId("chart-"), { ...made.chart, at: rangeAt(at, t.id, book) }];
+    if (!this.#store.make([{ kind: "addChart", tab: t.id, id, chart }])) return { name: null };
+    return {
+      name: id,
+      ...(made.cut ? { why: "A chart shows up to 1,000 rows, so this one has the first of them." } : {}),
+    };
   }
 
   /* ---------- rows and columns ---------- */

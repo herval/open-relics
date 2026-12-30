@@ -4,10 +4,13 @@ import { Store } from "../dist/editor/frame/sheet/store.js";
 import { editors } from "../dist/editor/kinds.js";
 import { Session } from "../dist/editor/session.js";
 import { rowsIn, tabIn } from "../dist/editor/workbook/book.js";
-import { cellOf, columnAt, isFormula, isHead, newId } from "../dist/editor/workbook/cells.js";
+import { cellOf, columnAt, isFormula, isHead, isSpill, newId } from "../dist/editor/workbook/cells.js";
+import { nextLine, seriesOf, withKind, withMore, withOne } from "../dist/editor/workbook/chart.js";
 import { sortedBy } from "../dist/editor/workbook/edits.js";
+import { chartOf, withLine } from "../dist/editor/workbook/guess.js";
 import { mergedOf, chartsOf } from "../dist/editor/workbook/looks.js";
-import { addressed, areaIn, kept, refsIn } from "../dist/editor/workbook/refs.js";
+import { addressed, areaIn, kept, rangeAt, refsIn } from "../dist/editor/workbook/refs.js";
+import { styleOf } from "../dist/sheet-looks.js";
 
 export const kind = editors.find(({ name }) => name === "sheet");
 
@@ -88,6 +91,12 @@ export function open(files, { app, saves, calculator, engine = async () => ENGIN
     said: () => said.splice(0),
     edit(...edits) {
       const done = live.make(edits);
+      hear();
+      return done;
+    },
+    /** One that goes on with the last, as the next letter of a title does: they're undone as one. */
+    joined(join, ...edits) {
+      const done = live.make(edits, join);
       hear();
       return done;
     },
@@ -197,10 +206,32 @@ function straysOf(was, now, { from, to }) {
   }
   return wrong;
 }
+// Where some cells are that are merged, and which of them holds something first.
+function mergedBy(book, { tab, rows, columns }) {
+  const [list, across] = [rowsIn(book, tab).map((r) => r.id), tabIn(book, tab).columns.map((c) => c.id)];
+  const [ys, xs] = [
+    rows.map((id) => list.indexOf(id)).sort((a, b) => a - b),
+    columns.map((id) => across.indexOf(id)).sort((a, b) => a - b),
+  ];
+  const cells = ys.flatMap((y) => xs.map((x) => ({ row: list[y], column: across[x], y })));
+  const holds = ({ row, column, y }) => {
+    const cell = cellOf(rowsIn(book, tab)[y], column);
+    return row && cell != null && !isSpill(cell);
+  };
+  return { cells, first: cells.find(holds) ?? cells[0] };
+}
 /** What of `now` names other cells than it did in `was`: what's gone aside, and what was put in between. */
 function strays(was, now, edit) {
   if (["writeCells", "orderRows"].includes(edit.kind)) return [];
   if (edit.kind === "moveCells") return straysOf(was, now, edit);
+  if (edit.kind === "mergeCells") {
+    if (now === was || now.rows === was.rows) return [];
+    const { cells, first } = mergedBy(was, edit);
+    const at = ({ row, column }) => ({ tab: edit.tab, rows: [row], columns: [column] });
+    // The formulas in the others are gone.
+    const left = new Set(cells.filter((one) => one !== first).map(({ row, column }) => `${edit.tab}/${row}/${column}`));
+    return straysOf(was, now, { from: at(first), to: at(cells[0]) }).filter((what) => !left.has(what.split(" ")[0]));
+  }
   const [before, after] = [named(was), named(now)];
   const wrong = [];
   const moves = edit.kind.startsWith("move");
@@ -243,6 +274,54 @@ function strays(was, now, edit) {
   return wrong;
 }
 
+// The cells of a tab that are seen, each with its colors, by "row/column".
+function colorsIn(book, tab) {
+  const [rows, t] = [rowsIn(book, tab), tabIn(book, tab)];
+  const under = new Set();
+  for (const { area } of mergedOf(book, t))
+    for (let y = area.top; y <= area.bottom; y++)
+      for (let x = area.left; x <= area.right; x++) if (y > area.top || x > area.left) under.add(`${y}/${x}`);
+  const all = new Map();
+  rows.forEach((r, y) =>
+    t.columns.forEach((c, x) => {
+      const { fill, color } = styleOf(r, c);
+      if (!under.has(`${y}/${x}`)) all.set(`${r.id}/${c.id}`, { fill, color });
+    }),
+  );
+  return all;
+}
+/** What of a tab has other colors than somebody who picks some, or who merges cells or takes them apart, leaves it with. */
+function miscolored(was, now, edit) {
+  const { kind, tab } = edit;
+  if (!["setStyle", "mergeCells", "splitCells", "addChart", "setChart", "deleteChart"].includes(kind)) return [];
+  const [before, after, wrong] = [colorsIn(was, tab), colorsIn(now, tab), []];
+  const merged = mergedOf(was, tabIn(was, tab));
+  const isIn = (ids, id) => !ids || ids.includes(id);
+  const [rows, columns] = [rowsIn(was, tab).map((r) => r.id), tabIn(was, tab).columns.map((c) => c.id)];
+  for (const [at, is] of after) {
+    const [row, column] = at.split("/");
+    let want = before.get(at);
+    if (kind === "setStyle" && isIn(edit.rows, row) && isIn(edit.columns, column))
+      want = Object.fromEntries(Object.entries({ ...want, ...edit.to }).map(([key, v]) => [key, v ?? undefined]));
+    if (kind === "mergeCells" && now.rows !== was.rows) {
+      const { cells, first } = mergedBy(was, edit);
+      // The first place has what the first thing had, over what its row and its column give.
+      if (cells[0].row === row && cells[0].column === column && first !== cells[0]) {
+        const had = before.get(`${first.row}/${first.column}`);
+        want = { fill: had.fill ?? is.fill, color: had.color ?? is.color };
+      }
+    }
+    if (kind === "splitCells") {
+      const [y, x] = [rows.indexOf(row), columns.indexOf(column)];
+      const one = merged.find(({ area }) => y >= area.top && y <= area.bottom && x >= area.left && x <= area.right);
+      const its = one && before.get(`${one.row}/${one.column}`);
+      if (one && !want) want = { fill: its.fill ?? is.fill, color: its.color ?? is.color };
+    }
+    if (want?.fill !== is.fill || want?.color !== is.color)
+      wrong.push(`${at} is to be ${JSON.stringify(want)}, and is ${JSON.stringify(is)}`);
+  }
+  return wrong;
+}
 // The charts that have headers among their numbers, and not nothing else.
 function headed(book) {
   const isMixed = (range, tab) => {
@@ -255,16 +334,19 @@ function headed(book) {
   };
   return book.shape.tabs.flatMap((t) =>
     chartsOf(book, t)
-      .filter(({ chart }) => [chart.x, ...chart.series.map(({ values }) => values)].some((r) => isMixed(r, t.id)))
+      .filter(({ chart }) =>
+        [chart.x, ...seriesOf(chart).map(([, { values }]) => values)].some((r) => isMixed(r, t.id)),
+      )
       .map(({ name }) => `${t.id} ${name} has a header among its numbers`),
   );
 }
 
 /**
- * `steps` edits on `files`. `sheet`: it's open already. `fills`: some formulas fill cells. `then`: what's done after each,
- * with something that says chances. -> each package on the way, what was wrong, and the sheet, still open.
+ * `steps` edits on `files`. `sheet`: it's open already. `fills`: some formulas fill cells. `looks`: a part of them are of
+ * colors, merged cells and charts, from 0 to 1. `then`: what's done after each, with something that says chances. -> each
+ * package on the way, what was wrong, and the sheet, still open.
  */
-export function hands(files, seed, steps, { sheet = open(files), fills = false, then = () => {} } = {}) {
+export function hands(files, seed, steps, { sheet = open(files), fills = false, looks = 0, then = () => {} } = {}) {
   let n = seed * 7919 + 13;
   const chance = () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const upTo = (most) => Math.floor(chance() * most);
@@ -316,11 +398,72 @@ export function hands(files, seed, steps, { sheet = open(files), fills = false, 
     Object.fromEntries(
       t.columns.flatMap((c) => (chance() < 0.4 ? [[c.id, value(t)]] : [])).filter(([, v]) => v !== null),
     );
+  // Some next to each other.
+  const run = (list, most) => {
+    const at = upTo(list.length);
+    return list.slice(at, at + 1 + upTo(most));
+  };
+  const COLORS = ["red", "teal", "gray", "#102030", "#ffeecc", null];
+  function look(book, t, rows) {
+    const [tab, what] = [t.id, chance()];
+    const [ids, columns] = [rows.map(id), t.columns.map(id)];
+    const none = { kind: "splitCells", tab, rows: [], columns: [] };
+    if (what < 0.3) {
+      const to = {
+        ...(chance() < 0.7 ? { fill: pick(COLORS) } : {}),
+        ...(chance() < 0.4 ? { color: pick(COLORS) } : {}),
+      };
+      const some = (list, most) => (chance() < 0.2 ? null : run(list, most));
+      return { kind: "setStyle", tab, rows: some(ids, 4), columns: some(columns, 3), to };
+    }
+    if (what < 0.52) return { kind: "mergeCells", tab, rows: run(ids, 3), columns: run(columns, 3) };
+    if (what < 0.62) return { kind: "splitCells", tab, rows: run(ids, 4), columns: run(columns, 4) };
+    const area = () => {
+      const [top, left] = [upTo(rows.length), upTo(columns.length)];
+      return { top, left, bottom: top + upTo(5), right: left + upTo(4) };
+    };
+    const at = () => {
+      const { top, left } = area();
+      return rangeAt({ top, left, bottom: top + 5 + upTo(5), right: left + 2 + upTo(3) }, tab, book);
+    };
+    const all = chartsOf(book, t);
+    if (!all.length || (what < 0.76 && all.length < 6)) {
+      const made = rows.length ? chartOf(book, t, area(), { alone: chance() < 0.4, open: chance() < 0.2 }) : null;
+      return made ? { kind: "addChart", tab, id: fresh("k"), chart: { ...made.chart, at: at() } } : none;
+    }
+    const { name, chart } = pick(all);
+    if (what > 0.95) return { kind: "deleteChart", tab, chart: name };
+    const series = seriesOf(chart).map(([name]) => name);
+    const line = () => {
+      const [y, x] = [upTo(rows.length), upTo(columns.length)];
+      const down = { top: y, bottom: y + upTo(5), left: x, right: x };
+      return rangeAt(
+        chance() < 0.8 ? down : { ...down, bottom: y, right: x + upTo(3) },
+        tab,
+        book,
+        false,
+        chance() < 0.1,
+      );
+    };
+    const more = nextLine(book, t, chart);
+    const to = pick([
+      () => ({ title: chance() < 0.3 ? null : `Title ${upTo(99)}` }),
+      () => withKind(book, t, chart, pick(["bar", "line", "stacked", "scatter"])),
+      () => withLine(book, t, chart, chance() < 0.3 ? "x" : pick(series), line()),
+      () => withLine(book, t, chart, pick(series), line()),
+      () => withOne(chart, pick(series), { color: pick(["red", "#335577", undefined]), name: `S${upTo(9)}` }),
+      () => (more ? withMore(chart, { values: more }, fresh("s")) : withOne(chart, pick(series), null)),
+      () => ({ at: at() }),
+      () => ({ at: at() }),
+    ])();
+    return { kind: "setChart", tab, chart: name, to };
+  }
   function one() {
     const book = sheet.book();
     const { tabs } = book.shape;
     const t = pick(tabs);
     const rows = rowsIn(book, t.id);
+    if (looks && chance() < looks) return look(book, t, rows);
     const [tab, what] = [t.id, chance()];
     const [ids, columns] = [rows.map(id), t.columns.map(id)];
     if (what < 0.08) {
@@ -396,10 +539,11 @@ export function hands(files, seed, steps, { sheet = open(files), fills = false, 
       continue;
     }
     const now = sheet.book();
-    wrong.push(...[...strays(was, now, edit), ...headed(now)].map((what) => `${i} ${edit.kind}: ${what}`));
+    const found = [...strays(was, now, edit), ...headed(now), ...miscolored(was, now, edit)];
+    wrong.push(...found.map((what) => `${i} ${edit.kind}: ${what}`));
     then(chance);
     states.push({ files: sheet.files(), did: edit });
   }
   return { sheet, states, wrong };
 }
-export { cellOf, chartsOf, mergedOf, newId };
+export { areaIn, cellOf, chartsOf, mergedOf, newId };

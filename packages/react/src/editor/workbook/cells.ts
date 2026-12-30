@@ -14,6 +14,8 @@ export const TABS_MAX = 200;
 export const COLUMNS_MAX = 702; // to ZZ
 export const ROWS_MAX = 25_000; // over all its tabs
 export const OPTIONS_MAX = 100;
+export const CHARTS_MAX = 20; // in a tab
+export const SERIES_MAX = 8; // in a chart
 export const TEXT_MAX = 32_767;
 export const FORMULA_MAX = 8192;
 export const WIDTH = 120;
@@ -208,6 +210,15 @@ export function shown(c: Cell | null | undefined): string {
 const ID_LETTERS = "0123456789abcdefghijklmnopqrstuvwxyz";
 export const newId = (prefix: string): string =>
   prefix + Array.from({ length: 8 }, () => ID_LETTERS[Math.floor(Math.random() * 36)]).join("");
+/** One that's the same for everybody who makes it `of` the same. */
+export const idFor = (prefix: string, of: string): string => {
+  const half = (start: number): string => {
+    let n = start;
+    for (let i = 0; i < of.length; i++) n = Math.imul(n ^ of.charCodeAt(i), 16777619);
+    return (n >>> 0).toString(36).padStart(7, "0");
+  };
+  return prefix + half(2166136261) + half(709607);
+};
 /** What's wrong with a tab's new name, or null. */
 export const nameProblem = (name: string, others: readonly string[]): string | null =>
   !name || name.length > 100
@@ -331,3 +342,26 @@ export function room(a: string | null, b: string | null, n: number): string[] | 
 // In order, two at one place by their ids, so every copy has them alike.
 export const inOrder = (a: { at: string; id: string }, b: { at: string; id: string }): number =>
   a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+/** `list` with new places for those that lack one, given where they go: spread out again where there's no room. */
+export function withPlaces<T>(list: readonly T[], placeOf: (one: T) => string, to: (one: T, place: string) => T): T[] {
+  const out = [...list];
+  for (let i = 0; i < out.length; i++) {
+    if (placeOf(out[i])) continue;
+    let end = i;
+    while (end < out.length && !placeOf(out[end])) end++;
+    const keys = room(i ? placeOf(out[i - 1]) : null, end < out.length ? placeOf(out[end]) : null, end - i);
+    if (!keys) {
+      const even = keysBetween(null, null, out.length);
+      return out.map((one, n) => (placeOf(one) === even[n] ? one : to(one, even[n])));
+    }
+    keys.forEach((key, n) => (out[i + n] = to(out[i + n], key)));
+    i = end;
+  }
+  return out;
+}
+export const rowsPlaced = (list: readonly SheetRow[]): SheetRow[] =>
+  withPlaces(
+    list,
+    (r) => r.at,
+    (r, at) => ({ ...r, at }),
+  );

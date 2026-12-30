@@ -6,7 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as script from "../../../scripts/tokens-css.mjs";
 import { decodeFiles, designData, designSystem, Markdown, officialReaders, readDesignSystem } from "../dist/index.js";
 import { componentPage } from "../dist/component-page.js";
-import { firstWords, groundOf, inWords, shownTheme } from "../dist/design-data.js";
+import { address, firstWords, groundOf, inWords, shownTheme } from "../dist/design-data.js";
+import { unmarked } from "../dist/markdown.js";
+import { sizer } from "../dist/preview-size.js";
+import { safeCss } from "../dist/style.js";
 import { selectMarker } from "../dist/registry.js";
 import { cssSays, tokensCss } from "../dist/tokens-css.js";
 
@@ -168,6 +171,12 @@ test("names, first words, themes and grounds", () => {
   assert.deepEqual(firstWords("# Button\n\nOnly this."), ["Only this.", false]);
   assert.deepEqual(firstWords("# Button\n\n- a\n- b"), ["", true]);
   assert.deepEqual(firstWords("# Button"), ["", false]);
+  assert.deepEqual(firstWords("Use `Button_Primary`, not Button_Plain &amp; co."), ["Use Button_Primary, not Button_Plain & co.", false]);
+  const start = Date.now();
+  assert.equal(firstWords("a" + "[".repeat(1e6))[1], true);
+  assert.equal(unmarked("a" + "[".repeat(1e5)).length, 1e5 + 1);
+  assert.ok(Date.now() - start < 3000);
+  assert.equal(address("assets/Logo/\ud800 \u{1f6a2}.svg"), "assets/Logo/%EF%BF%BD%20%F0%9F%9A%A2.svg");
   const themes = ["Light", "dark", "sepia"];
   assert.deepEqual(
     [shownTheme(themes, "", "light"), shownTheme(themes, "", "dark"), shownTheme(themes, "sepia", "dark"), shownTheme(["a", "b"], "c", "dark")],
@@ -177,6 +186,8 @@ test("names, first words, themes and grounds", () => {
   const is = (token) => token.name;
   assert.equal(groundOf([color("color", "ink"), color("color", "surface"), color("color", "background")], is, "light"), "color-background");
   assert.equal(groundOf([color("color", "ink")], is, "dark"), "#16181d");
+  assert.equal(groundOf([color("color", "button", "bg")], is, "light"), "#fff");
+  assert.equal(groundOf([color("color", "button", "bg"), color("color", "semantic", "surface", "bg")], is, "light"), "color-semantic-surface-bg");
 });
 
 test("a document's links and pictures start from its own folder, and its headings from the page's", () => {
@@ -215,12 +226,14 @@ test("a component's page has all that draws it inside, and asks the web for noth
     "components/Tabs/preview.html":
       '<!-- @dsCard --><!doctype html><html lang="en"><head><title>Tabs</title><style>b { background: url("../../assets/Logo/a.svg") }</style></head>' +
       '<body><img src="../../assets/Logo/a.svg" srcset="../../assets/Logo/a.svg 2x, https://example.com/b.png 3x"><a href="../../x.html">x</a>' +
-      '<script src="tabs.js" defer></script></body></html>',
+      '<textarea>Fish &amp; &lt;b&gt;chips</textarea><script src="tabs.js" defer></script></body></html>',
     "components/Tabs/tabs.js": "document.title = 1;",
   };
   const assetUrl = (path) => (path === "fonts/f.woff2" ? "data:font/woff2;base64,AAAA" : undefined);
   const html = await componentPage("components/Tabs/preview.html", { files, host: { assetUrl }, libraries: ["libs/r.js"], theme: "dark" });
-  assert.match(html, /^<!-- @dsCard --><!doctype html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'/i);
+  // The policy is ahead of all that the file has, whatever that is.
+  assert.match(html, /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'[^>]*><script>/);
+  assert.ok(html.indexOf('<!-- @dsCard --><!doctype html><html lang="en"><head><title>') > 0);
   const [policy] = all(html, /Content-Security-Policy" content="([^"]*)"/g);
   assert.doesNotMatch(policy, /https?:|\*|connect-src|unsafe-eval/);
   assert.match(policy, /form-action 'none'; base-uri 'none'/);
@@ -235,6 +248,7 @@ test("a component's page has all that draws it inside, and asks the web for noth
   assert.deepEqual(scripts, ["window.R = 1;", "window.Kit = 1;", "document.title = 1;"]);
   assert.match(html, /srcset="data:image\/svg\+xml[^"]+ 2x, https:\/\/example\.com\/b\.png 3x"/);
   assert.match(html, /<a href="\.\.\/\.\.\/x\.html">/);
+  assert.match(html, /<textarea>Fish &amp; &lt;b&gt;chips<\/textarea>/);
   assert.match(html, /set\("dark"\)/);
 
   // One that loads them itself isn't given them twice, and a theme's name can't be code.
@@ -245,4 +259,93 @@ test("a component's page has all that draws it inside, and asks the web for noth
   assert.equal(all(own, /<link rel="(stylesheet)"/g).length, 2);
   assert.equal(all(own, /<(script) src/g).length, 1);
   assert.match(own, /set\(""\)/);
+});
+
+test("a component's page takes in what other tools write", async () => {
+  const files = {
+    "components/bundle.css": '@import"a.css";@import/**/"b.css";',
+    "components/a.css": ".a{}",
+    "assets/a.svg": "<svg/>",
+    "assets/b.svg": "<svg/>",
+    "assets/icons.svg": '<?xml version="1.0"?><svg><symbol id="star"><path fill="url(#g)"/><use href="#dot"/></symbol><g id="dot"/></svg>',
+    "libs/r.js": "window.R = 1;",
+    "components/bundle.js": "window.Kit = R;",
+    "components/T/preview.html":
+      '<img srcset="../../assets/a.svg 1x,../../assets/b.svg 2x" src="../../assets/a.svg#wide"><svg><use xlink:href="../../assets/icons.svg#star"/></svg>' +
+      '<meta http-equiv="refresh" content="0;url=/orders"><script src="../../libs/r.js"></script><script>Kit;</script>',
+  };
+  const html = await componentPage("components/T/preview.html", { files, libraries: ["libs/r.js"], theme: "light" });
+  assert.match(said(all(html, /<link rel="stylesheet" href="([^"]+)"/g)[0]), /^@import"?url\("data:text\/css/);
+  assert.match(html, /srcset="data:[^ ]+ 1x, data:[^ ]+ 2x"/);
+  assert.match(html, /src="data:image\/svg\+xml[^"]+%3E#wide"/);
+  // An icon of another file is in the page, under a name that's only its own.
+  assert.match(html, /<svg><use href="#or-0-star"\/><\/svg>/);
+  assert.match(html, /<symbol id="or-0-star"><path fill="url\(#or-0-g\)"\/><use href="#or-0-dot"\/><\/symbol><g id="or-0-dot"\/>/);
+  // The bundle comes after the library that the preview loads itself.
+  assert.deepEqual(all(html, /<script(?: src="([^"]+)")?>/g).slice(1).map((url) => url && said(url)), ["window.R = 1;", "window.Kit = R;", undefined]);
+  assert.doesNotMatch(html, /http-equiv="refresh"/);
+  // Files that ask for each other over and over come to an end.
+  const loop = Object.fromEntries(
+    Array.from({ length: 24 }, (_, i) => [`s${i}.css`, `@import "s${i + 1}.css";@import "s${i + 1}.css?2";`]),
+  );
+  const start = Date.now();
+  await assert.rejects(componentPage("p.html", { files: { ...loop, "p.html": '<link rel="stylesheet" href="s0.css">' }, theme: "" }), /Too much/);
+  assert.ok(Date.now() - start < 3000);
+});
+
+test("a still's styles have what a page of its own would have", () => {
+  const still = (css) => safeCss(css, { files: {}, still: true });
+  const page = (css) => safeCss(css, { files: {} });
+  const css = "@layer a, b; @layer a { p { width: 50vw; margin: 2rem !important } }";
+  assert.deepEqual([still(css), page(css)], ["@layer a,b;@layer a{p{width:50cqw;margin:calc(2*var(--or-rem))!important;}}", ""]);
+  // A rule in a rule, with its & or without.
+  assert.equal(still("a{b{color:red}color:tan;c:hover{color:red} & d{top:0}}"), "a{color:tan;b{color:red;}c:hover{color:red;}& d{top:0;}}");
+  // The box is its window, but not for a printer.
+  assert.equal(still("@media (min-width: 40em) { p { top: 0 } }"), "@container or-window (min-width:640px){p{top:0;}}");
+  assert.equal(still("@media print { p { top: 0 } }"), "@media print{p{top:0;}}");
+  for (const no of ["a{:host{color:red}}", "a{b{background:url(//x.test/a)}}", "@layer a{b{color:expression(1)}}", "@media (x:url(y)){a{top:0}}"])
+    assert.equal(still(no), "", no);
+  // A large file that's full of what isn't CSS is left out, rather than read for ever.
+  assert.equal(still("a{" + "b{top:0};".repeat(40000) + "}"), "");
+});
+
+test("a preview gets the height it asks for, and one that would never have enough stays small", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // A page in a frame: `needs` is what it says at a time, in a window of a height. It says so when either changes.
+  function play(needs, { steps = 200, window: tells = true } = {}) {
+    const seen = [160];
+    const sizes = sizer(({ height }) => height && seen.push(height), 400);
+    const hear = (said) => sizes.hear(said, (height) => height || 160);
+    for (let step = 0; step < steps; step++) {
+      const window = seen.at(-1);
+      for (let twice = 0; twice < 2; twice++) hear({ height: needs(window, step), wide: 0, window: tells ? window : undefined });
+      t.mock.timers.tick(16);
+    }
+    t.mock.timers.tick(1000);
+    hear({ height: needs(seen.at(-1), steps), wide: 0, window: seen.at(-1) });
+    t.mock.timers.tick(1000);
+    return seen;
+  }
+  assert.deepEqual(play(() => 300), [160, 300]);
+  assert.deepEqual(play(() => 40), [160, 40]);
+  // Rows that come in, one that opens, and pictures that load one by one.
+  assert.equal(play((_, step) => 40 + Math.min(14, step) * 38).at(-1), 572);
+  assert.equal(play((_, step) => Math.min(420, 30 + step * 13)).at(-1), 420);
+  assert.equal(play((_, step) => 180 + Math.floor(Math.min(step, 150) / 15) * 46).at(-1), 640);
+  // A body of 100vh with a padding, one of 150vh, and one that says nothing of its window.
+  for (const tells of [true, false]) {
+    const grows = play((window) => window + 16, { window: tells });
+    assert.ok(Math.max(...grows) < 300 && grows.at(-1) === 176, grows.join());
+  }
+  assert.equal(play((window) => window * 1.5).at(-1), 240);
+  assert.deepEqual(play(() => 1e9), [160, 6000]);
+  assert.deepEqual(play(() => 0), [160]);
+
+  // As wide as it says, but not wider each time.
+  const wide = [];
+  const sizes = sizer((size) => wide.at(-1) !== size.wide && wide.push(size.wide));
+  for (let i = 0; i < 20; i++) sizes.hear({ height: 160, wide: (wide.at(-1) ?? 800) + 32, window: 160 }, () => 160);
+  assert.deepEqual(wide, [832, 864, 896]);
+  sizes.again();
+  assert.equal(wide.at(-1), 0);
 });

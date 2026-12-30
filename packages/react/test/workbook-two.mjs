@@ -6,8 +6,11 @@ import { mergeRow } from "../dist/editor/rows.js";
 import { Session } from "../dist/editor/session.js";
 import { bookOf, rowsIn } from "../dist/editor/workbook/book.js";
 import { cellOf, isFormula, valueOf } from "../dist/editor/workbook/cells.js";
+import { seriesOf, withMore, withOne } from "../dist/editor/workbook/chart.js";
 import { sortedBy } from "../dist/editor/workbook/edits.js";
-import { addressed, LOST, refsIn } from "../dist/editor/workbook/refs.js";
+import { chartOf, withLine } from "../dist/editor/workbook/guess.js";
+import { chartsOf } from "../dist/editor/workbook/looks.js";
+import { addressed, LOST, rangeAt, refsIn } from "../dist/editor/workbook/refs.js";
 import { chartData } from "../dist/sheet-chart-data.js";
 import { calculator } from "./calculator.mjs";
 import { kind } from "./workbook-random.mjs";
@@ -98,9 +101,10 @@ export function namesIn(files) {
  * `app`: "server" is the README's: it saves over the version that an editor has, gives back the newest one there is, and tells
  * the other. Some of what's asked and answered gets lost. "saves" does the same with the rows by path. "state" is one page
  * with both of them on it. "rows" keeps the rows by path, puts each change into them as they are then, and tells both.
- * `formulas`: whether what they name and come to has to be right too.
+ * `formulas`: whether what they name and come to has to be right too. `looks`: they pick colors, merge blank cells, and make
+ * charts as well, and change those.
  */
-export async function together(seed, app, { steps = 80, formulas = true } = {}) {
+export async function together(seed, app, { steps = 80, formulas = true, looks = false, trace } = {}) {
   const numbers = (n) => () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const chance = numbers(seed * 7919 + 13);
   const pick = (list) => list[Math.floor(chance() * list.length)];
@@ -115,6 +119,7 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
   let turn = 10; // names and numbers that nobody has yet
   const problems = [];
   const gone = new Set(); // names that a row had, and that none had after
+  const picked = new Map(); // how each of them left a chart's kind, title and colors, and a column's colors
   // A formula that a sort moves names the cells beside where it is then, as in any spreadsheet.
   const sorts = seed % 3 === 0;
   // Somebody cuts cells and pastes them elsewhere. A formula that the other writes in the meantime names where they were.
@@ -176,7 +181,7 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
       },
     };
     const session = new Session(kind, kept.files, kept.rows, {
-      change: (files, change) => save[app](files, change),
+      change: (files, change) => (trace?.(name, change), save[app](files, change)),
       open() {},
       full() {},
       save() {},
@@ -241,10 +246,21 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
           me.look("calculated something");
         },
         do() {
-          const before = Object.keys(saidBy(store.book));
+          const [before, had, first] = [Object.keys(saidBy(store.book)), picksIn(store.book), firstsIn(store.book)];
           me.edit();
-          const after = new Set(Object.keys(saidBy(store.book)));
+          const [after, has] = [new Set(Object.keys(saidBy(store.book))), picksIn(store.book)];
           for (const who of before) if (!after.has(who)) gone.add(who);
+          for (const what of new Set([...Object.keys(had), ...Object.keys(has)])) {
+            if (had[what] === has[what]) continue;
+            // With one series more, or one less, nobody picked another color, unless it's another one that's left. With the
+            // chart taken out, or put back, they did.
+            const kind = what.replace("the color of chart", "the kind of chart");
+            const isThere = [had, has].every((all) => all[kind] !== undefined);
+            const isMore = kind !== what && isThere && [had, has].some((all) => all[what] === undefined);
+            if (isMore && first[what] === firstsIn(store.book)[what]) continue;
+            if (isMore && has[what] === undefined) picked.delete(what);
+            else picked.set(what, { ...picked.get(what), [name]: has[what] });
+          }
           left = mine();
         },
       },
@@ -269,6 +285,7 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
         const make = (kind, more) => store.make([{ kind, tab: "t", ...more }]);
         const write = (...cells) => make("writeCells", { cells });
         const blank = list.find((r) => r.id.startsWith(`${name}new`) && !nameOf(r));
+        if (looks && chance() < 0.4) return this.dress(book, make);
         const what = chance();
         if (what < 0.3 && own.length) return write([pick(own).id, "n", ++turn]);
         if (what < 0.45 && own.length) {
@@ -310,6 +327,71 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
           return make("orderRows", { rows: sortedBy(list.slice(1, -1), "n", chance() < 0.5, "en-US") });
         if (chance() < 0.6) store.undo();
         else store.redo();
+      },
+      dress(book, make) {
+        const [tab] = book.shape.tabs;
+        const [list, { columns }] = [rowsIn(book, "t"), tab];
+        const upTo = (n) => Math.floor(chance() * n);
+        const run = (all, most) => {
+          const from = upTo(all.length);
+          return all.slice(from, from + 1 + upTo(most)).map(({ id }) => id);
+        };
+        const what = chance();
+        if (what < 0.3) {
+          const to = { [pick(["fill", "color"])]: pick(["red", "teal", "#ffeecc", null]) };
+          const [rows, across] = [chance() < 0.3 ? null : run(list, 3), chance() < 0.3 ? null : run(columns, 2)];
+          return make("setStyle", { rows, columns: across, to });
+        }
+        if (what < 0.55) {
+          // Nobody's names, numbers or formulas are in those.
+          const isBlank = ({ id }) => !["who", "n", "of"].includes(id);
+          const from = columns.findIndex((c, x) => isBlank(c) && !(x && isBlank(columns[x - 1])));
+          const spare = from < 0 ? [] : columns.slice(from);
+          const end = spare.findIndex((c) => !isBlank(c));
+          return (
+            spare.length &&
+            make("mergeCells", { rows: run(list, 3), columns: run(end < 0 ? spare : spare.slice(0, end), 3) })
+          );
+        }
+        if (what < 0.62) return make("splitCells", { rows: run(list, 4), columns: run(columns, 4) });
+        const at = () => {
+          const [top, left] = [upTo(list.length + 4), upTo(columns.length + 3)];
+          return rangeAt({ top, left, bottom: top + 4 + upTo(4), right: left + 1 + upTo(3) }, "t", book);
+        };
+        const charts = chartsOf(book, tab);
+        const n = columns.findIndex((c) => c.id === "n");
+        const lineOf = () => {
+          const top = 1 + upTo(Math.max(1, list.length - 3));
+          return { top, bottom: Math.min(list.length - 2, top + 1 + upTo(4)), left: n, right: n };
+        };
+        if (what < 0.72 && charts.length < 4) {
+          const made = chartOf(book, tab, lineOf());
+          return (
+            made &&
+            store.make([{ kind: "addChart", tab: "t", id: `${name}k${++turn}`, chart: { ...made.chart, at: at() } }])
+          );
+        }
+        if (!charts.length) return;
+        const { name: chart, chart: its } = pick(charts);
+        if (what > 0.96) return make("deleteChart", { chart });
+        const one = pick(seriesOf(its).map(([id]) => id));
+        const to = pick([
+          () => ({ at: at() }),
+          () => ({ kind: pick(["bar", "line", "stacked"]), title: `Title ${++turn}` }),
+          () => ({ series: withOne(its, one, { color: pick(["red", "blue"]) }).series }),
+          () => ({ series: withOne(its, one, null).series }),
+          // Called what they are, wherever they start.
+          () => {
+            const { values } = seriesOf(its)[0][1];
+            return { series: withMore(its, { name: "Number", values }, `${name}s${++turn}`).series };
+          },
+          () => {
+            const next = withLine(book, tab, its, one, rangeAt(lineOf(), "t", book));
+            const all = seriesOf(next).reduce((chart, [id]) => withOne(chart, id, { name: "Number" }), next);
+            return { x: all.x, series: all.series };
+          },
+        ])();
+        return make("setChart", { chart, to });
       },
     };
     return me;
@@ -383,13 +465,45 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
     const is = Object.fromEntries(Object.entries(saidBy(store.book)).filter(([who]) => who.startsWith(name)));
     if (!same(left, is)) problems.push(`${name} left ${JSON.stringify(left)}, and it's ${JSON.stringify(is)}`);
   }
+  // What somebody picked is as one of them left it, whoever changed something else of the same chart or column meanwhile.
+  const picks = picksIn(people[0].store.book);
+  for (const [what, by] of looks ? picked : [])
+    if (picks[what] !== undefined && !Object.values(by).includes(picks[what]))
+      problems.push(`${what} is ${picks[what]}, and they left it ${JSON.stringify(by)}`);
   if (formulas) {
     problems.push(...wrong(end));
-    for (const name of namesIn(end).flat())
-      if (name !== "Number") problems.push(`The chart's line is called "${name}"`);
+    const charts = says(end)[0].tabs.flatMap((tab) => tab.charts ?? []);
+    namesIn(end).forEach((names, i) => {
+      // One that somebody made of cells with no header has nothing to be called.
+      const isBare = names.length === 1 && !names[0] && /^(ann|bob)k/.test(charts[i].id);
+      for (const name of isBare ? [] : names)
+        if (!/^(Number|Column [A-Z])$/.test(name)) problems.push(`The chart's line is called "${name}"`);
+    });
   }
-  return { files: end, problems };
+  return { files: end, problems, views };
 }
+// Each thing that only somebody's pick changes, as text. The rest of a chart goes along with the cells.
+function picksIn(book) {
+  const [tab] = book.shape.tabs;
+  const all = (tab?.columns ?? []).flatMap(({ id, style = {} }) =>
+    ["fill", "color"].map((key) => [`the ${key} of column ${id}`, style[key]]),
+  );
+  for (const { name, chart } of tab ? chartsOf(book, tab) : []) {
+    for (const key of ["kind", "title"]) all.push([`the ${key} of chart ${name}`, chart[key]]);
+    // A file gives its lines no names.
+    const series = seriesOf(chart);
+    if (series.length === 1) all.push([`the color of chart ${name}`, series[0][1].color]);
+  }
+  return Object.fromEntries(all.map(([what, value]) => [what, JSON.stringify(value ?? null)]));
+}
+// The series that a chart's color is of, where it has one.
+const firstsIn = (book) =>
+  Object.fromEntries(
+    (book.shape.tabs[0] ? chartsOf(book, book.shape.tabs[0]) : []).map(({ name, chart }) => [
+      `the color of chart ${name}`,
+      seriesOf(chart)[0]?.[0],
+    ]),
+  );
 /** The rows that an app has once a change is in them. */
 export function mergedIn(rows, changes) {
   const out = { ...rows };

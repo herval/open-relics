@@ -1,14 +1,16 @@
 // A sheet's page, in its frame: the cell you're at and all it holds across the top, the grid (grid.ts) with the charts over
-// it (charts.ts), and the tabs under it. It's typed in (type.ts), and has its menus (menus.ts); what's done is made into
-// edits (change.ts) and sent (store.ts). What changes outside it shows as it does.
+// it (charts.ts), and the tabs under it. It's typed in (type.ts), and has its menus (menus.ts) and its buttons (tools.ts); a
+// chart is picked (pick.ts), and what it shows is changed beside the sheet (details.ts). What's done is made into edits
+// (change.ts) and sent (store.ts). What changes outside it shows as it does.
 
 import { cellNumber } from "../../../sheet-cells.js";
 import type { Column as SaidColumn, Row as SaidRow } from "../../../sheet-cells.js";
 import { lookOf, rulesOf, todayIn } from "../../../sheet-looks.js";
 import type { Rule } from "../../../sheet-looks.js";
 import { formatNumber } from "../../../sheet-values.js";
-import type { Rows } from "../../rows.js";
-import { cutPath, rowsIn, tabIn } from "../../workbook/book.js";
+import { same } from "../../rows.js";
+import type { Row, Rows } from "../../rows.js";
+import { cutPath, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
 import type { Book } from "../../workbook/book.js";
 import {
   address,
@@ -34,12 +36,16 @@ import type { At } from "../ui.js";
 import { Change } from "./change.js";
 import type { Copied } from "./change.js";
 import { Charts, chartsIn } from "./charts.js";
+import type { Box } from "./charts.js";
+import { Details } from "./details.js";
 import { drawCell, drawWhole, tick } from "./draw.js";
 import { Finder } from "./find.js";
 import { Grid } from "./grid.js";
 import type { Block, Line } from "./grid.js";
 import { Menus } from "./menus.js";
+import { Picked } from "./pick.js";
 import { Store } from "./store.js";
+import { Tools } from "./tools.js";
 import { fromLeft, Typing } from "./type.js";
 
 draws({
@@ -53,6 +59,7 @@ document.body.insertAdjacentHTML(
   <p id="stuck" role="status" hidden></p>
   <main id="sheet"><div id="grid" aria-label="Cells" aria-describedby="way"></div><div id="over"></div></main>
   <p id="way" hidden>Escape, then Tab, leaves the cells.</p>
+  <p id="chart-way" hidden>Arrows move it, and with Shift they resize it. Enter changes what it shows, and Delete takes it out.</p>
   <footer id="foot"><nav id="tabs" role="tablist" aria-label="Tabs"></nav><span id="sum" role="status"></span></footer>
 </div>`,
 );
@@ -112,8 +119,9 @@ const grid: Grid = new Grid(host, {
     typing.place();
     corners();
     if (charts.unsized && host.clientWidth) drawCharts();
+    else picked.place();
   },
-  picks: (h, first) => typing.picks(h, first),
+  picks: (h, first) => details.picks(h, first) || typing.picks(h, first),
   drop: (what, a, to) => change.drop(what, a, to),
   resize(x, width, done) {
     if (done) return change.setColumn(x, { width: Math.round(width) });
@@ -125,10 +133,10 @@ const grid: Grid = new Grid(host, {
     change.insertColumns(tab().columns.length);
     toGrid();
   },
-  // A finger names the cell it taps in the formula that's typed, or goes there, and what's typed is kept. Its second tap on a
-  // cell types in it, and on a row's number, its menu.
+  // A finger names the cell it taps in the formula that's typed, or in the field for a chart's cells, or goes there, and
+  // what's typed is kept. Its second tap on a cell types in it, and on a row's number, its menu.
   tapped(h) {
-    if (h && typing.picks(h, true)) return;
+    if (h && (details.picks(h, true) || typing.picks(h, true))) return;
     typing.commit(0, 0, false);
     if (!h) return;
     const again = h.what === "cell" && h.line === grid.at.line && h.x === grid.at.x && !grid.many;
@@ -142,6 +150,29 @@ const grid: Grid = new Grid(host, {
   },
 });
 const charts = new Charts(grid.laid);
+const details: Details = new Details($("sheet"), {
+  store,
+  grid,
+  tab,
+  remove: () => picked.remove(),
+  back,
+  changed: () => picked.draw(),
+  toChart: () => void (picked.home() || toGrid()),
+});
+const picked: Picked = new Picked({
+  store,
+  grid,
+  charts,
+  details,
+  over,
+  tab,
+  lineOf,
+  rowOf,
+  boxOf,
+  toGrid,
+  back,
+  changed: moved,
+});
 const change = new Change(store, grid, tab);
 const menus: Menus = new Menus({
   store,
@@ -154,6 +185,7 @@ const menus: Menus = new Menus({
   save: saveFile,
   clip,
   clips: () => !!copied,
+  looks: (at) => tools.items(at),
 });
 const typing: Typing = new Typing({
   grid,
@@ -172,7 +204,11 @@ const typing: Typing = new Typing({
   lost: (text) => say("The cell you were typing in was deleted.", { label: "Copy it", run: () => copyWords(text) }),
   key: pressed,
 });
-homeBy(toGrid);
+homeBy(() => void (picked.home() || toGrid()));
+// The cells have the keyboard again, or what's typed in one: no chart is picked any more.
+document.addEventListener("focusin", (e) => {
+  if (e.target === host || (e.target as Element).matches("#edit, #type")) picked.off();
+});
 
 /* ---------- the tab you're on ---------- */
 
@@ -191,11 +227,19 @@ let rules: readonly Rule[] = [];
 
 const BLANK = 100; // lines there are to type in, at least
 let before: readonly number[] | null = null; // how many of the lines shown are before each row, where some are filtered out
+// Where a row is among the lines shown, and which row is on a line: past the last of them too.
+function lineOf(row: number): number {
+  const rows = rowsIn(store.book, tab().id).length;
+  return !before ? row : row < rows ? before[row] : before[rows] + row - rows;
+}
+function rowOf(line: number): number {
+  const { lines } = grid.view;
+  const rows = before ? rowsIn(store.book, tab().id).length : lines.length;
+  return lines[line]?.y ?? rows + line - lines.length;
+}
 // What an area of rows takes up of the lines shown, or null for nothing.
-function shownArea(a: Area, rows: number): Area | null {
-  if (!before) return a;
-  const at = (y: number) => (y < rows ? before![y] : before![rows] + y - rows);
-  const [top, bottom] = [at(a.top), at(a.bottom + 1) - 1];
+function shownArea(a: Area): Area | null {
+  const [top, bottom] = [lineOf(a.top), lineOf(a.bottom + 1) - 1];
   return bottom < top ? null : { ...a, top, bottom };
 }
 function drawAll(): void {
@@ -219,7 +263,7 @@ function drawAll(): void {
     for (let y = rows.length; y < Math.min(ROWS_MAX, Math.max(BLANK, rows.length + 30)); y++)
       lines.push({ y, row: null });
   const merged = mergedOf(book, t).flatMap(({ area }): Block[] => {
-    const shown = shownArea(area, rows.length);
+    const shown = shownArea(area);
     return shown ? [{ y: area.top, row: rows[area.top], area: shown }] : [];
   });
   grid.set({ columns: t.columns, lines, merged, held: frozenOf(t), over: laid().map(({ area }) => area) });
@@ -241,23 +285,24 @@ function drawStuck(): void {
   console.info("RelicEditor calculates formulas with an engineUrl, which is in @open-relics/formulas.");
 }
 // The charts, and the lines each lies over: as many as it's over in the sheet, from where the first of them shows.
-const laid = () => {
-  const [{ book }, t] = [store, tab()];
-  const rows = rowsIn(book, t.id).length;
-  return chartsIn(book, t).map((item) => {
-    const { top, bottom } = item.area;
-    const first = before ? (top < rows ? before[top] : before[rows] + top - rows) : top;
-    return { item, area: { ...item.area, top: first, bottom: first + bottom - top } };
+const laid = () =>
+  chartsIn(store.book, tab()).map((one) => {
+    const { top, bottom } = one.item.area;
+    const first = lineOf(top);
+    return { ...one, area: { ...one.item.area, top: first, bottom: first + bottom - top } };
   });
-};
-function drawCharts(): void {
+function boxOf(a: Area): Box {
   const INSET = 6;
-  charts.show(store.book, tab(), laid(), (a) => ({
+  return {
     x: grid.left(a.left) + INSET,
     y: (a.top - grid.heldRows) * grid.ROW + INSET,
     w: grid.left(a.right + 1) - grid.left(a.left) - 2 * INSET,
     h: (a.bottom - a.top + 1) * grid.ROW - 2 * INSET,
-  }));
+  };
+}
+function drawCharts(): void {
+  charts.show(store.book, tab(), laid(), boxOf);
+  picked.draw();
 }
 const addTab = iconButton("plus", "Add tab", () => {
   menus.addTab();
@@ -332,6 +377,7 @@ function rename(id: string): void {
 }
 function open(id: string, at?: { line: number; x: number }): void {
   if (id !== here) {
+    picked.off();
     places.set(here, { ...grid.at, top: host.scrollTop, left: host.scrollLeft });
     here = id;
     drawAll();
@@ -360,9 +406,11 @@ function moved(): void {
   fromLeft(holds, isFormula(c));
   holds.scrollTop = 0;
   whole(holds.matches(":hover"));
-  sum.textContent = grid.many ? summed() : "";
+  // Of a chart, where it is.
+  sum.textContent = picked.area ? rangeOf(picked.area) : grid.many ? summed() : "";
   if (!typing.on) typing.place();
   corners();
+  tools.draw();
 }
 function holdsShown(): void {
   $("type").hidden = !typing.on;
@@ -411,32 +459,77 @@ function changed(was: Rows, now: Rows, paths: readonly string[]): { tab: string;
   const ids = new Set(all.flatMap(([id, row]) => (id === on ? [row] : [])));
   const r = on !== undefined && rowsIn(book, on).find((one) => ids.has(one.id));
   if (!r) return null;
-  const cells = (rows: Rows) =>
-    (rows.get(`${on}/${r.id}`) as { cells?: Record<string, unknown> } | undefined)?.cells ?? {};
-  const [had, has] = [cells(was), cells(now)];
-  return { tab: on, row: r.id, column: tabIn(book, on)!.columns.find((c) => had[c.id] !== has[c.id])?.id };
+  const [had, has] = [was, now].map((rows) => (rows.get(`${on}/${r.id}`) ?? {}) as Record<string, Row | undefined>);
+  const isOther = ({ id }: Column) =>
+    ["cells", "styles", "merged"].some((what) => !same(had[what]?.[id], has[what]?.[id]));
+  return { tab: on, row: r.id, column: tabIn(book, on)!.columns.find(isOther)?.id };
+}
+// The tab that an undo changed where it changed no row, and which of its charts: on this one, if there's something.
+function changedIn(was: Rows, now: Rows): { tab: string; chart?: string } | null {
+  const { book } = store;
+  const tabsOf = (rows: Rows) => ((rows.get(SHAPE) as Row | undefined)?.tabs ?? {}) as Record<string, Row | undefined>;
+  const [had, has] = [tabsOf(was), tabsOf(now)];
+  const t = [tab(), ...book.shape.tabs].find(({ id }) => had[id] && !same(had[id], has[id]));
+  if (!t) return null;
+  const [before, after] = [had[t.id]!.charts, has[t.id]!.charts].map((all) => (all ?? {}) as Row);
+  return { tab: t.id, chart: chartsIn(book, t).find(({ name }) => name && !same(before[name], after[name]))?.name };
 }
 // Undo, or do again, and go to what that changed.
 function back(again: boolean): void {
   const was = store.rows;
   const paths = again ? store.redo() : store.undo();
   const at = changed(was, store.rows, paths);
-  if (!at) return;
+  if (!at) {
+    const other = paths.includes(SHAPE) ? changedIn(was, store.rows) : null;
+    if (other && other.tab !== here) open(other.tab);
+    if (other?.chart) {
+      picked.pick(other.chart);
+      picked.reveal();
+    }
+    return;
+  }
   if (at.tab !== here) open(at.tab);
   const line = grid.view.lines.findIndex((l) => l.row?.id === at.row);
   const x = at.column === undefined ? grid.at.x : grid.view.columns.findIndex((c) => c.id === at.column);
-  if (line >= 0) grid.go(line, x);
+  if (line < 0) return;
+  picked.off();
+  grid.go(line, x);
 }
 const stepper = (name: "undo" | "redo", label: string) =>
   iconButton(name, label, () => {
     back(name === "redo");
-    toGrid();
+    if (!picked.home()) toGrid();
   });
 const [undo, redo] = [stepper("undo", "Undo"), stepper("redo", "Redo")];
 // What a mouse has at its other button, a finger has here.
 const more = iconButton("more", "Menu", () => menuHere(placeOf(more)));
 more.id = "more";
 bar.append(undo, redo);
+const tools = new Tools(bar, {
+  grid,
+  change,
+  // Of the first of them, where there are many.
+  covers(a, key) {
+    const what = key === "fill" ? "background" : "color";
+    let n = 0;
+    for (let i = a.top; i <= a.bottom; i++)
+      for (let x = a.left; x <= a.right; x++) {
+        const [{ y, row }, col] = [grid.view.lines[i], grid.view.columns[x]];
+        if (!row) continue;
+        if (++n > 1000) return false;
+        const [by, own] = [rules, []].map((all) =>
+          lookOf(all, row as unknown as SaidRow, col as unknown as SaidColumn, y, x),
+        );
+        if (by?.[what] !== own?.[what]) return true;
+      }
+    return false;
+  },
+  made(name) {
+    picked.pick(name);
+    picked.reveal();
+  },
+  toGrid,
+});
 
 /* ---------- filling down ---------- */
 
@@ -461,7 +554,7 @@ function around(box: HTMLElement, a: Area | null): void {
 function corners(): void {
   const { bottom, right } = grid.area;
   const r = !typing.on && bottom < grid.view.lines.length - 1 && grid.rect({ top: bottom, bottom, left: right, right });
-  corner.hidden = !r || r.left + r.width > host.clientWidth - 2;
+  corner.hidden = !r || r.left + r.width > host.clientWidth - 2 || picked.name !== null;
   if (r) Object.assign(corner.style, { left: `${r.left + r.width - 5}px`, top: `${r.top + r.height - 5}px` });
   around(leaves, copied?.cut && copied.tab === here ? change.areaOf(copied) : null);
 }
@@ -598,7 +691,7 @@ host.addEventListener("dblclick", (e) => {
 });
 host.addEventListener("click", (e) => {
   // When a box of the page around it had the keyboard, Firefox gives it to nothing in here.
-  if (!typing.on && !isOpen()) toGrid();
+  if (!typing.on && !isOpen() && !details.takes) toGrid();
   const link = (e.target as Element).closest("a");
   if (link) return openLink(link.href);
   // A tick by the mouse: on the box itself.
@@ -655,7 +748,8 @@ function menuHere(at?: At): void {
 /* ---------- the clipboard ---------- */
 
 let copied: Copied | null = null;
-const atGrid = () => !typing.on && !isOpen() && (typing.waiting || host.contains(document.activeElement));
+const atGrid = () =>
+  !typing.on && !isOpen() && picked.name === null && (typing.waiting || host.contains(document.activeElement));
 // What's selected, as a block that other sheets take: words between tabs, and a table. Here, it's pasted as what it is: the
 // table says so.
 function taken(cut: boolean): { text: string; html: string } | null {

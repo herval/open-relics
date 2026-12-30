@@ -2,117 +2,15 @@
 // and charts, colors and merged cells go where their cells do.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { APP, drag, editorApp, lines, rowsOf } from "./editor-app.mjs";
-import { example, validate } from "./packages.mjs";
-
-const charts = example("sheet-charts", "sheet.json", "rows.json");
-const shapeOf = (files) => JSON.parse(files["sheet.json"]);
-
-// A sheet as it's drawn, in a page that has an editor or a reader: each cell by its row and column, and each chart.
-function drawn(body, by) {
-  const cells = {};
-  const look = (el, words, row, column) => {
-    const { textAlign, backgroundColor, color, fontWeight, direction } = getComputedStyle(el);
-    const chips = [...words.querySelectorAll("span")].filter((s) => getComputedStyle(s).borderRadius === "6px");
-    const ticks = [...words.querySelectorAll(".tick, input")].map((x) => x.checked ?? x.classList.contains("is-on"));
-    // The reader has a sign before what a formula comes to, and the editor a box for a tick there isn't yet.
-    const text = words.innerText.replace(/^ƒ\s*/, "").trim();
-    if (!text && !ticks.includes(true) && /^rgb\(255, 255, 255\)$/.test(backgroundColor)) return;
-    // Where words that are written from the right begin, and where they are in their cell.
-    let from;
-    if (/[\u0590-\u08ff]/.test(text)) {
-      const all = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
-      const rects = [];
-      for (let node = all.nextNode(); node; node = all.nextNode())
-        for (let i = 0; i < node.data.length; i++) {
-          const range = document.createRange();
-          range.setStart(node, i);
-          range.setEnd(node, i + 1);
-          rects.push(range.getBoundingClientRect());
-        }
-      const [cell, lefts, rights] = [el.getBoundingClientRect(), rects.map((r) => r.left), rects.map((r) => r.right)];
-      const gaps = [Math.min(...lefts) - cell.left, cell.right - Math.max(...rights)];
-      from = [rects[0].left > rects.at(-1).left ? "right" : "left", gaps[0] > gaps[1] ? "right" : "left"];
-    }
-    cells[`${row}:${column}`] = {
-      text,
-      from,
-      side: { start: "left", end: "right", "-webkit-auto": "left" }[textAlign] ?? textAlign,
-      background: backgroundColor,
-      color: el.querySelector(".or-error") || el.matches(".is-bad") ? "red" : color,
-      bold: Number(fontWeight) > 550,
-      chips: chips.map((s) => [s.innerText, getComputedStyle(s).backgroundColor]),
-      ticks: ticks.filter(Boolean),
-    };
-  };
-  if (by === "editor")
-    for (const el of body.querySelectorAll("[aria-colindex]"))
-      look(el, el, el.parentElement.getAttribute("aria-rowindex"), el.getAttribute("aria-colindex"));
-  else {
-    const taken = new Set();
-    body.querySelectorAll("tbody tr").forEach((tr, y) => {
-      let x = 0;
-      for (const el of [...tr.children].slice(1)) {
-        while (taken.has(`${y}:${x}`)) x++;
-        for (let i = 0; i < el.rowSpan; i++) for (let j = 0; j < el.colSpan; j++) taken.add(`${y + i}:${x + j}`);
-        look(el, el, String(y + 1), String(x + 1));
-      }
-    });
-  }
-  const marks = (el) => [
-    el.tagName,
-    [...el.attributes].map((a) => `${a.name}=${a.value}`).sort(),
-    [...el.childNodes].map((n) => (n.nodeType === 1 ? marks(n) : n.data)),
-  ];
-  const charts = [...body.querySelectorAll(by === "editor" ? ".chart" : ".or-sheet-chart")].map((el) => ({
-    title: el.querySelector("figcaption")?.innerText,
-    legend: [...el.querySelectorAll(".or-legend span")].map((s) => s.innerText),
-    size: [el.offsetWidth, el.offsetHeight],
-    marks: marks(el.querySelector("svg")),
-  }));
-  return { cells, charts };
-}
+import { APP, drag, lines, rowsOf } from "./editor-app.mjs";
+import { validate } from "./packages.mjs";
+import { charts, drawn, same, shapeOf, sheetApp } from "./sheet-app.mjs";
 
 export async function sheetTest(browser) {
-  const app = await editorApp(browser);
-  async function open(name, files, ...how) {
-    const on = await app(name, files, ...how);
-    const { page, frame } = on;
-    const [props] = how;
-    await frame.locator('#tabs [aria-selected="true"]').waitFor({ state: props?.unseen ? "attached" : "visible" });
-    const place = (a1) => {
-      const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(a1);
-      return [row, [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0)];
-    };
-    const cell = (a1) => {
-      const [row, column] = place(a1);
-      return frame.locator(`[aria-rowindex="${row}"] > [aria-colindex="${column}"]`);
-    };
-    return {
-      ...on,
-      was: await on.now(),
-      cell,
-      letter: (x) => frame.locator(`.hd > .l:nth-child(${place(`${x}1`)[1] + 1})`),
-      number: (row) => frame.locator(`[aria-rowindex="${row}"] > .g`),
-      at: (a1) => on.until(async () => assert.equal(await frame.locator("#name").innerText(), a1), "The cell it's at"),
-      says: (a1, words) => cell(a1).getByText(words, { exact: true }).waitFor(),
-      async type(a1, text) {
-        await cell(a1).click();
-        await page.keyboard.type(text);
-        await page.keyboard.press("Enter");
-      },
-      async menu(what, ...items) {
-        await what.click({ button: "right" });
-        // One may say what it's at after its name.
-        for (const name of items) await frame.locator('[role^="menuitem"]', { hasText: name }).first().click();
-      },
-    };
-  }
-  const same = (on, times, what = "Undone") =>
-    on.undo(times).then(() => on.until((now) => assert.deepEqual(now, on.was), what));
+  const open = await sheetApp(browser);
 
   async function typed() {
-    const on = await open("sheet", charts);
+    const on = await open("sheet", charts, {}, { patient: true });
     const { page, frame, cell, until, type, says } = on;
     assert.equal(await page.evaluate(() => window.app.changes.length), 0, "Opened, it changes nothing");
 
@@ -1441,7 +1339,7 @@ export async function sheetTest(browser) {
   // An app that keeps the rows itself: each change is one of the rows it's in, and the shape is a row too.
   async function hosted() {
     const [files, rows] = [{ "sheet.json": charts["sheet.json"] }, hostedRows()];
-    const on = await open("sheet-hosted", files, { rows });
+    const on = await open("sheet-hosted", files, { rows }, { patient: true });
     const { page, cell, menu, until, says } = on;
     const kept = (check, what) => until(async () => check(await page.evaluate(() => window.app.rows)), what);
     await on.type("C4", "4000");
@@ -1484,10 +1382,8 @@ export async function sheetTest(browser) {
   async function saved(shape) {
     const { "sheet/shape": its, ...rest } = hostedRows();
     const files = { "sheet.json": charts["sheet.json"] };
-    const on = await open(`sheet-saved-${shape}`, files, {
-      rows: shape === "row" ? { "sheet/shape": its, ...rest } : rest,
-      server: true,
-    });
+    const rows = shape === "row" ? { "sheet/shape": its, ...rest } : rest;
+    const on = await open(`sheet-saved-${shape}`, files, { rows, server: true }, { patient: true });
     const { page, until, type, says } = on;
     const kept = (check, what) =>
       until(async (files) => {
@@ -1707,6 +1603,8 @@ export async function sheetTest(browser) {
       await finger("touchStart", at(from));
       await finger("touchMove", at(to, 0.4));
       await finger("touchMove", at(to));
+      // It rests here too: lifted as it moves it's a flick, and Chrome may make no click of the tap that comes after one.
+      await page.waitForTimeout(100);
       await finger("touchEnd");
       await on.at("A3:B4");
       assert.equal(rowsOf(await on.now()).budget[3].cells.month, "Feb");

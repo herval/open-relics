@@ -42,6 +42,7 @@ export async function editorApp(browser) {
       loader: "jsx",
       contents: `
         import { Activity, StrictMode, useRef, useState } from "react";
+        import { flushSync } from "react-dom";
         import { createRoot } from "react-dom/client";
         import { decodeFiles, encodeFiles, RelicView } from "@open-relics/react";
         import { mergeRows, RelicEditor } from "@open-relics/react/editor";
@@ -63,7 +64,10 @@ export async function editorApp(browser) {
           return out;
         };
         function App({ given, assetUrl, props }) {
-          const [files, set] = useState(given);
+          const [files, setFiles] = useState(given);
+          // Somebody else's change, which the tests make with this, is drawn at once. In an app that's late, what the editor
+          // handed over before that may go in a millisecond later, and React would draw no more than that.
+          const set = (files) => flushSync(() => setFiles(files));
           const [rows, setRows] = useState(props.rows);
           const [reading, read] = useState(false);
           const [hidden, setHidden] = useState(false);
@@ -78,8 +82,8 @@ export async function editorApp(browser) {
               app.changes.push(change);
               app.handed = files;
               if (rows) setRows((rows) => kept(rows, change.rows));
-              if (props.late) setTimeout(set, props.late, files);
-              else set(files);
+              if (props.late) setTimeout(setFiles, props.late, files);
+              else setFiles(files);
             }} /></Activity></div>;
         }
         // One that saves to a server, as the README has it. Files and rows go in together, over the version that the editor has,
@@ -172,12 +176,14 @@ export async function editorApp(browser) {
 
   // `allowed`: errors that it's right for the console to have. `without`: a file that isn't there. `other`: what's there in
   // place of the engine. `plain`: a page that says nothing of its charset, with a script of the kind there was before
-  // modules. `soon`: seconds that are counted go by quickly.
+  // modules. `soon`: seconds that are counted go by quickly. `patient`: an edit waits for what its formulas come to, however
+  // long that takes. It goes without them after a quarter of a second (VALUES in session.ts), and on a slow machine that
+  // makes two changes of one.
   async function open(
     name,
     files,
     props = {},
-    { width = 1200, height = 800, csp, allowed = /^$/, without, other, plain, soon, ...context } = {},
+    { width = 1200, height = 800, csp, allowed = /^$/, without, other, plain, soon, patient, ...context } = {},
   ) {
     const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
     page.setDefaultTimeout(8000);
@@ -185,6 +191,11 @@ export async function editorApp(browser) {
       await page.addInitScript(() => {
         const each = window.setInterval;
         window.setInterval = (run, ms, ...rest) => each(run, ms / 20, ...rest);
+      });
+    if (patient)
+      await page.addInitScript(() => {
+        const once = window.setTimeout;
+        window.setTimeout = (run, ms, ...rest) => once(run, ms === 250 ? 60_000 : ms, ...rest);
       });
     const [wrong, said] = [[], []];
     page.on("pageerror", (e) => wrong.push(e.stack));

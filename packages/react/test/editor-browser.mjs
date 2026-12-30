@@ -657,7 +657,12 @@ one
     const { page, frame, until } = on;
     await first(on);
     const type = async (text, what) => {
-      await frame.locator("#stage .sl").getByText("Q3 plan").click();
+      const words = frame.locator("#stage .sl").getByText("Q3 plan");
+      // On a busy machine a click right after the frame shows again may not get there.
+      await until(async () => {
+        await words.click();
+        assert.ok(await words.evaluate(() => document.hasFocus()));
+      }, `Where ${text} goes`);
       await page.keyboard.press(LINE_END);
       await page.keyboard.type(text);
       await until((now) => assert.match(now["slides/cover.html"], what), text);

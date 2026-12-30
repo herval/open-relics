@@ -33,7 +33,7 @@ try {
   };
   const pack = packed(name, manifest, "packages/react");
   for (const { path } of pack.files) {
-    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/(editor\/calculator|office\/command-page)\.LICENSE|src\/([\w-]+\.css|styles\.d\.ts))$/);
+    assert.match(path, /^((README|CHANGELOG)\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/(editor\/calculator|office\/command-page)\.LICENSE|src\/([\w-]+\.css|styles\.d\.ts))$/);
   }
   // The engine of a sheet's formulas is a package of its own, which only an app that wants it gets. The calculator is made
   // for the version that's in there.

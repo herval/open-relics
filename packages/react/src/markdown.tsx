@@ -36,7 +36,7 @@ md.renderer.rules.html_inline = (tokens, i) => {
 md.renderer.rules.text = (tokens, i) =>
   escape(tokens[i].content)
     .replace(/^\[([ xX])\]\s/, (_, x: string) => '<or-check done="' + (x !== " ") + '"></or-check> ')
-    .replace(/\[\[([^\]\n]+)\]\]/g, "<or-chip>$1</or-chip>")
+    .replace(/\[\[([^[\]\n]+)\]\]/g, "<or-chip>$1</or-chip>")
     .replace(/(^|\s)(@[\w.-]+)/g, "$1<or-person>$2</or-person>")
     .replace(/\$([^$\n]+?)\$/g, "<or-math>$1</or-math>");
 

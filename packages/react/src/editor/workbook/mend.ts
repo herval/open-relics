@@ -8,6 +8,7 @@ import { bookOf, cutPath, isKeyed, isThing, patchOf, rowsIn, SHAPE, tabIn, withF
 import type { Book } from "./book.js";
 import { cellOf, isFormula, isSpill, PLACE } from "./cells.js";
 import type { Cell, SheetRow, Tab, Value } from "./cells.js";
+import { even } from "./even.js";
 import { CELLS, tabWith } from "./looks.js";
 import type { For, Says } from "./looks.js";
 import {
@@ -28,11 +29,16 @@ import type { Count, Ends, Moved, Names } from "./refs.js";
 import { tidied } from "./tidy.js";
 
 /**
- * `had`: what each had before: whoever's change is in these rows already first, then whoever's came on top, where that's a
- * whole sheet too. `before`: what isn't right in these stays. `back`: nobody's came on top: something is undone, or done
- * again, and these are as `had[1]` was, where that's given, but for what was changed since.
+ * How these rows came to be. `both`: two people's changes were put together, on the page, for good. `for now`: they were in
+ * the editor's frame, until the page has done that. `back`: something is undone, or done again.
  */
-export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Rows[], back = false): Rows {
+export type Mending = "both" | "for now" | "back";
+/**
+ * `had`: what each had before: whoever's change is in these rows already first, then whoever's came on top, where that's a
+ * whole sheet too. `before`: what isn't right in these stays. With `back` nobody's came on top: these are as `had[1]` was,
+ * where that's given, but for what was changed since.
+ */
+export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Rows[], how: Mending = "both"): Rows {
   if (had.some((one) => one === rows)) return rows;
   const patch: Record<string, RowChange> = {};
   const shape = restored(rows.get(SHAPE), had);
@@ -48,28 +54,27 @@ export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Ro
   const book = bookOf(start, had[0]);
   let now = renamed(book, was);
   now = { ...now, rows: new Map([...now.rows].map(([tab, list]) => [tab, cellsMended(list, tab, was, now)])) };
-  now = refsMended(now, was, back);
+  now = refsMended(now, was, how === "back");
+  const stays = [...new Set(before)].map((one) => bookOf(one, had[0]));
+  if (how !== "for now") now = even(stays, now, how === "both");
   // Whoever changes something has their charts' headers right already.
-  now = tidied(
-    [...new Set(before)].map((one) => bookOf(one, had[0])),
-    now,
-    had.length > 1 ? was : [],
-  );
+  now = tidied(stays, now, had.length > 1 ? was : [], how === "for now");
   const more = patchOf(book, now);
   return Object.keys(more).length ? applied(start, more) : start === rows ? rows : start;
 }
 
 /**
  * Somebody else's change, `had` to `now`, without what only comes of it for a formula that's another one in `ours`, or for a
- * cell that one filled and that has something typed in it there. Nobody says which of theirs they typed: it's what would
- * come of the old one that they didn't.
+ * cell that one filled and that has something typed in it there. The same goes for a chart's cells, and a conditional
+ * format's. Nobody says which of theirs they typed: it's what would come of the old one that they didn't.
  */
 export function fitted(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges {
   const cellIn = (rows: Rows, path: string, column: string): Cell | undefined => {
     const row = rows.get(path);
     return isObj(row) && isObj(row.cells) ? cellOf(row as unknown as SheetRow, column) : undefined;
   };
-  let follows: ReturnType<typeof followsIn> | undefined;
+  let goes: ReturnType<typeof followsIn> | undefined;
+  const follows: ReturnType<typeof followsIn> = (...of) => (goes ??= followsIn(bookOf(had), bookOf(now, had)))(...of);
   const typed = (path: string, column: string, cell: unknown): boolean => {
     const [before, mine] = [cellIn(had, path, column), cellIn(ours, path, column)];
     const after = cellIn(now, path, column);
@@ -77,12 +82,47 @@ export function fitted(patch: RowChanges, had: Rows, now: Rows, ours: Rows): Row
     if (!isFormula(before) || !isObj(cell) || isGone(cell)) return true;
     if (isFormula(mine) && mine.formula === before.formula) return true;
     if (typeof cell.formula !== "string") return false; // it comes to something else
-    follows ??= followsIn(bookOf(had), bookOf(now, had));
     return !follows(before.formula, cell.formula, path);
+  };
+  // What's left of a tab's change, or undefined for none of it.
+  const picked = (set: Row, before: unknown, mine: unknown, tab: string): Row | undefined => {
+    let out: Row | undefined;
+    for (const [key, value] of Object.entries(set)) {
+      const [was, here] = [before, mine].map((one) => (isObj(one) ? own(one, key) : undefined));
+      let left: unknown = value;
+      if (isObj(value) && !isGone(value) && isObj(was)) left = picked(value, was, here, tab);
+      else if (
+        isKept(value) &&
+        isKept(was) &&
+        isKept(here) &&
+        here !== was &&
+        follows(`=${was}`, `=${value}`, `${tab}/`)
+      )
+        left = undefined;
+      if (left === value) continue;
+      out ??= { ...set };
+      if (left === undefined) delete out[key];
+      else put(out, key, left);
+    }
+    return !out ? set : Object.keys(out).length ? out : undefined;
   };
   const out: Record<string, RowChange> = {};
   for (const [path, change] of Object.entries(patch)) {
     out[path] = change;
+    if (path === SHAPE) {
+      const [tabs, was, mine] = [change && "set" in change && change.set.tabs, had.get(SHAPE), ours.get(SHAPE)];
+      if (!isObj(tabs) || isGone(tabs) || !isObj(was) || !isObj(mine) || was === mine) continue;
+      const left = Object.entries(tabs).flatMap(([id, tab]): [string, unknown][] => {
+        const [before, here] = [was.tabs, mine.tabs].map((all) => (isObj(all) ? own(all, id) : undefined));
+        const now = isObj(tab) && !isGone(tab) ? picked(tab, before, here, id) : tab;
+        return now === undefined ? [] : [[id, now]];
+      });
+      const { tabs: _, ...rest } = (change as { set: Row }).set;
+      const set = left.length ? { ...rest, tabs: Object.fromEntries(left) } : rest;
+      if (Object.keys(set).length) out[path] = { ...change, set };
+      else delete out[path];
+      continue;
+    }
     // One that's put in may be one of ours, with what they changed in it.
     const row = change && ("set" in change ? change.set : ours.has(path) && change.put);
     if (!isObj(row) || !isObj(row.cells)) continue;
@@ -206,6 +246,22 @@ function restored(shape: unknown, had: readonly Rows[]): RowChange | undefined {
       );
       if (less !== undefined) set[key] = less;
     }
+    // A chart keeps a line at least, though each took out another one.
+    const charts: Row = {};
+    for (const [name, chart] of Object.entries(isObj(tab.charts) ? tab.charts : {})) {
+      if (!isThing(chart) || !isObj(chart.series)) continue;
+      const lines = was.map((one) => {
+        const had = isObj(one.charts) ? own(one.charts, name) : undefined;
+        return isObj(had) ? had.series : undefined;
+      });
+      const less = cut(chart.series, lines);
+      const all = lines.find((one) => isKeyed(one) && Object.keys(one).length);
+      const left = Object.entries(chart.series).some(([id, one]) => !isLeft(one, id, lines));
+      if (!left && all) put(charts, name, { series: all });
+      else if (less !== undefined) put(charts, name, { series: less });
+    }
+    if (Object.keys(charts).length && set.charts !== GONE)
+      set.charts = { ...charts, ...(isObj(set.charts) ? set.charts : {}) };
     if (was.length && !Object.values(isObj(tab.columns) ? tab.columns : {}).some(isThing)) set.columns = was[0].columns;
     if (Object.keys(set).length) put(tabs, id, set);
   }

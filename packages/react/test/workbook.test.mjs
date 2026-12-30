@@ -428,7 +428,10 @@ test("rows that several people put in at one place at once are sorted like any o
       ["head", ...order, "total", "under"],
     );
     const [{ x, series }] = Object.values(sheet.book().shape.tabs[0].charts);
-    assert.deepEqual([x, series[0].values], [`«a.${order[0]}:a.${order[2]}»`, `«b.${order[0]}:b.${order[2]}»`]);
+    assert.deepEqual(
+      [x, Object.values(series)[0].values],
+      [`«a.${order[0]}:a.${order[2]}»`, `«b.${order[0]}:b.${order[2]}»`],
+    );
     if (sheet.live.undoes) sheet.undo();
     assert.deepEqual(sheet.live.rows, start);
   }
@@ -1678,7 +1681,7 @@ test("a chart's line is called what its header says, though two people's changes
   };
   const linesOf = (book) => {
     const [{ x, series }] = Object.values(book.shape.tabs[0].charts);
-    return [x, series[0].values];
+    return [x, (series[0] ?? Object.values(series)[0]).values];
   };
   // It was below the chart where somebody put it.
   const [mine, theirs] = [bookOf(["r1", "r2", "r3", "r4"], 2), bookOf(["r1", "r2", "r3", "x", "r4"], 2)];
@@ -1691,10 +1694,12 @@ test("a chart's line is called what its header says, though two people's changes
 test("what two people change in one sheet at once stays, whoever's comes first", async () => {
   // Where something went wrong once, as a save or its answer got lost.
   const lost = [325, 764, 901, 1222, 5222, 5240, 6047, 6315, 6319, 6495, 7655, 8142];
+  // And where one page's answer waited while a value of its own went to the app, said by columns that the app didn't have.
+  const waited = [131, 213];
   // An app that puts a change into other rows than it was made of may have a formula name the cell that's there by then.
   for (const [app, formulas] of Object.entries({ server: true, saves: true, state: true, rows: false })) {
     const packages = [];
-    for (const seed of [...Array.from({ length: 40 }, (_, i) => i + 1), ...(app[0] === "s" ? lost : [])]) {
+    for (const seed of [...Array.from({ length: 40 }, (_, i) => i + 1), ...(app === "rows" ? waited : lost)]) {
       const { files, problems } = await together(seed, app, { formulas });
       assert.deepEqual(problems, [], `${app}, ${seed}`);
       packages.push(files);
