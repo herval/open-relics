@@ -6,7 +6,7 @@ import type { Align } from "../../../board.js";
 import { composes, el } from "../ui.js";
 import type { Rect } from "../../../board-route.js";
 import { FACE, setText } from "./text.js";
-import type { View } from "./view.js";
+import type { View } from "../../plane.js";
 
 export interface Typed {
   id: string;

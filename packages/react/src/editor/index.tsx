@@ -62,7 +62,7 @@ const editorFor = (files: Files, readers = officialReaders) => {
 export const editorOf = (files: Files, readers?: readonly Reader[]): EditorName | undefined =>
   editorFor(files, readers)?.name;
 
-/** Edits the package of a page, a doc, a dashboard, a sheet, a whiteboard or slides, and shows any other as RelicView does. */
+/** Edits the package of any type that has an editor (`editorOf`), and shows any other as RelicView does. */
 export function RelicEditor(props: RelicEditorProps) {
   const { files, host, readers = officialReaders } = props;
   const editor = editorFor(files, readers);

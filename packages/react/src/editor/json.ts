@@ -181,6 +181,9 @@ function linesOf(value: unknown, indent: string, s: Style): string {
 // As `like` is, which it's beside or in the place of. `before`: the space before it, which says how far in it is.
 function printed(value: unknown, like: string, before: string, s: Style): string {
   const indent = /[^\n]*$/.exec(before)![0];
+  // A list with a line for each has one for each still.
+  if (Array.isArray(value) && like[0] === "[" && like.split("\n").length > JSON.parse(like).length + 1)
+    return onLines(value.map((v) => linesOf(v, indent + s.step, s)), "[]", indent, s);
   if (like.includes("\n")) return linesOf(value, indent, s);
   // With nothing to go by, each row gets a line.
   if (!like && s.lines && Array.isArray(value) && value.length && value.every(isObj))
@@ -301,6 +304,20 @@ export class JsonFile {
   // `value` undefined takes it out.
   set(key: string, value: unknown): void {
     if (put(this.#pieces, key, value, this.#style, this.#nameOf)) this.#text = null;
+  }
+  /** An object in it whose order says something, in this one. What isn't named stays where it is. */
+  sort(key: string, names: readonly string[]): void {
+    const m = this.#pieces.members.get(key);
+    if (!m || m.gone || !isObj(m.has)) return;
+    const p = typeof m.text === "string" ? piecesOf(m.text, m.has, this.#style) : (m.text as Pieces);
+    const to = names.filter((name) => p.members.has(name) && !p.members.get(name)!.gone);
+    const all = new Set(to);
+    const is = [...p.members.keys()];
+    if (same(is.filter((name) => all.has(name)), to)) return;
+    const next = to.values();
+    p.members = new Map(is.map((name) => (all.has(name) ? next.next().value! : name)).map((name) => [name, p.members.get(name)!]));
+    m.text = p;
+    this.#text = null;
   }
   /** All that's in it. */
   all(has: Record<string, unknown>): void {
