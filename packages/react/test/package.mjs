@@ -178,7 +178,9 @@ try {
     const [, { imports }] = Object.entries(result.metafile.inputs).find(([file]) => file.endsWith(end));
     return imports.filter(({ kind }) => kind === "dynamic-import").map(({ path }) => path.split("dist/editor/")[1]);
   };
-  assert.deepEqual(late("dist/editor/kinds.js"), ["whiteboard.js", "slides.js", "sheet.js", "doc/editor.js"]);
+  assert.deepEqual(late("dist/editor/kinds.js"), [
+    "whiteboard.js", "slides.js", "sheet.js", "doc/editor.js", "dashboard/editor.js",
+  ]);
   assert.deepEqual(late("dist/editor/index.js"), ["calculator.js"]);
   for (const entry of ["metric", "widgets"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;

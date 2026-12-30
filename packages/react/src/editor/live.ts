@@ -54,9 +54,14 @@ export class Live<To extends Of = Of> {
   protected wants(_patch: RowChanges): boolean {
     return false;
   }
-  // What's left to put right once something came from outside, which was made without ours. `was`: the rows before.
-  protected mend(_was: Rows): RowChanges {
+  // What's left to put right once something came from outside, which was made without ours. `was`: the rows before. `had`:
+  // the page's then. `lost` hears where some words that were changed here can't stay.
+  protected mend(_was: Rows, _had: Rows, _lost: () => void): RowChanges {
     return {};
+  }
+  // What undoes a change, as it goes on what there is by now: others may have changed more of the same.
+  protected back(_rows: Rows, patch: RowChanges): RowChanges {
+    return patch;
   }
   // A change on its way to the page. `was`: the rows before.
   protected send(n: number, patch: RowChanges, _was: Rows): void {
@@ -79,10 +84,11 @@ export class Live<To extends Of = Of> {
   // `join`: those after one another with the same one are one step to undo, as the letters typed in one place are. Each says
   // what became of the place as it was before the first.
   edit(patch: RowChanges, join = ""): boolean {
-    const step = join && join === this.#joined ? this.#undo.at(-1) : undefined;
-    const back = this.#make(step ? applied(this.rows, step.patch) : this.rows, patch, false);
+    const from = this.before(join);
+    const goesOn = from !== this.rows;
+    const back = this.#make(from, patch, false);
     if (!back) return false;
-    if (step) this.#undo.pop();
+    const step = goesOn ? this.#undo.pop() : undefined;
     const some = Object.keys(back.patch).length > 0;
     if (some) this.#undo.push({ ...back, calm: step?.calm ?? this.#calm });
     this.#calm &&= !some;
@@ -92,6 +98,15 @@ export class Live<To extends Of = Of> {
     this.#joined = some ? join : "";
     this.of.changed();
     return true;
+  }
+  /** The rows before what one with this `join` would go on with. */
+  before(join: string): Rows {
+    const step = join && join === this.#joined ? this.#undo.at(-1) : undefined;
+    return step ? applied(this.rows, this.back(this.rows, step.patch)) : this.rows;
+  }
+  /** What's done next is a step by itself. */
+  protected apart(): void {
+    this.#joined = "";
   }
   /** What comes of a change, and isn't one that somebody made: there's nothing to undo. */
   fix(patch: RowChanges): void {
@@ -164,7 +179,7 @@ export class Live<To extends Of = Of> {
     this.#joined = "";
     // One that changes nothing any more, as what it changed is gone, isn't a step.
     for (let step = from.pop(); step; step = from.pop()) {
-      const back = this.#make(this.rows, step.patch, true, step.had);
+      const back = this.#make(this.rows, this.back(this.rows, step.patch), true, step.had);
       if (!back) {
         from.push(step);
         return [];
@@ -217,12 +232,12 @@ export class Live<To extends Of = Of> {
   // as they do here.
   take(patch: RowChanges, n: number, _both?: number, _off?: RowChanges): void {
     this.has(n);
-    const was = this.rows;
+    const [was, had] = [this.rows, this.#page];
     let isLost = false;
     const lost = () => void (isLost = true);
-    this.#page = applied(this.#page, patch);
+    this.#page = applied(had, patch);
     this.rows = this.#sent.reduce((rows, [, mine]) => applied(rows, mine, lost), this.#page);
-    const right = this.mend(was);
+    const right = this.mend(was, had, lost);
     this.#go(applied(this.rows, right), right);
     this.of.changed();
     if (isLost) this.of.say(LOST);

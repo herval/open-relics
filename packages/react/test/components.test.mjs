@@ -125,6 +125,11 @@ test("decisions require a host action and task snapshots have no mutation capabi
   assert.match(render(Options, { data: choices, onAction: assert.fail, numbered: true }), /A\. Fast.*aria-pressed="true"/);
   const tasks = render(Tasks, { data: { items: [{ text: "Test", done: true }] } });
   assert.match(tasks, /disabled.*checked/);
+  // A line may be no more than its words. One that's to do may say who it's for, and more about it.
+  const plain = render(Tasks, { data: { items: ["Call the baker", { text: "Order", note: "25 kg", for: "Ana" }] } });
+  assert.match(plain, /Call the baker/);
+  assert.match(plain, /Order.*25 kg.*Ana/);
+  assert.match(render(List, { data: { items: ["The oven is fixed"] } }), /<ul class="or-list">.*The oven is fixed/);
   assert.equal(render(TaskList, { items: [], renderItem: assert.fail, empty: "None" }), "None");
   assert.match(render(TaskList, { items: [7], renderItem: (id) => h("li", { key: id }, id) }), /<li>7/);
 });

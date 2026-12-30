@@ -92,6 +92,11 @@ export async function editorApp(browser) {
           renderFrame: ({ kind, path, html, title }) => <iframe data-drawn={kind} title={title} sandbox="allow-scripts" srcDoc={html} style={{ height: 60, border: 0 }} />,
           draftMessage: (text) => app.drafts.push(text),
         };
+        // What it has for queries: \`answers\`, by panel.
+        const query = async ({ signal: _, ...asked }) => {
+          app.asked.push(asked);
+          return app.answers;
+        };
         function App({ given, assetUrl, props }) {
           const [files, setFiles] = useState(given);
           // Somebody else's change, which the tests make with this, is drawn at once. In an app that's late, what the editor
@@ -105,7 +110,7 @@ export async function editorApp(browser) {
           // What somebody else did is there at once: one that's late would take its place before it's drawn.
           const theirs = (files) => flushSync(() => set(files));
           Object.assign(app, { files, set: theirs, rows, setRows, read, setHidden, setEngine, encodeFiles, see: () => see(false) });
-          const host = { assetUrl, rows, openLink: (url) => app.opened.push(url), ...(props.draws && drawn) };
+          const host = { assetUrl, rows, openLink: (url) => app.opened.push(url), ...(props.draws && drawn), ...(props.answers && { query }) };
           if (reading) return <RelicView files={files} host={{ ...host, theme: props.theme }} />;
           return <div style={{ display: unseen && "none" }}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
             frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={engineUrl}
@@ -170,11 +175,12 @@ export async function editorApp(browser) {
             }} />;
         }
         let root;
-        window.app = { changes: [], opened: [], drafts: [], saves: 0, refused: 0 };
+        window.app = { changes: [], opened: [], drafts: [], asked: [], saves: 0, refused: 0 };
         window.show = (all, props = {}) => {
           const { files, assetUrl } = decodeFiles(all);
           const { rows } = props;
           root = createRoot(document.getElementById("app"));
+          app.answers = props.answers;
           if (props.server) {
             Object.assign(server, { bytes: encodeFiles(files), rows });
             // With the bytes of what isn't text, which isn't in its files.

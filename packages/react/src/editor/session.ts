@@ -8,7 +8,7 @@ import { CROSSED, Plain, ROWS, Unreadable } from "./form.js";
 import type { Form, Meant, Sent, State } from "./form.js";
 import { JsonFile } from "./json.js";
 import type { Engine, FromFrame, FromPage, Look } from "./messages.js";
-import { applied, changesIn, isGone, isObj, mergeRows, only, own, same } from "./rows.js";
+import { applied, changesIn, difference, isGone, isObj, mergeRows, only, own, same } from "./rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "./rows.js";
 import { isMore, Waiting } from "./waiting.js";
 import { apart, woven } from "./weave.js";
@@ -510,21 +510,28 @@ export class Session {
   #take(patch: RowChanges, first: RowChanges = {}): void {
     if (this.broken) return;
     const was = this.#now;
+    this.#lost = false;
     const mine = (all: RowChanges) => only(all, (path) => this.#form.takes(path));
     const start = isNone(first) ? was.rows : applied(was.rows, mine(first));
     const now = applied(start, mine(patch));
+    let both: Rows = now;
     const [had, before] = [[start], [start]];
     // It was made without what's on its way there.
     if (this.#told.length) {
+      const there = this.#there;
       this.#since.push({ n: this.#last, patch });
-      before.push(this.#there);
-      had.push((this.#there = applied(this.#there, patch)));
+      before.push(there);
+      had.push((this.#there = applied(there, patch)));
+      for (const path of Object.keys(mine(patch))) {
+        const row = this.#bothIn(path, there.get(path), this.#there.get(path), start.get(path));
+        if (row) both = new Map(both).set(path, row);
+      }
     }
-    const rows = this.#form.mend?.(now, had, before) ?? now;
+    const rows = this.#form.mend?.(both, had, before) ?? both;
     const change = changesIn(was.rows, rows);
     // The frame hears of what it takes to put it right.
     const put = rows === now ? {} : changesIn(now, rows);
-    if (!isNone(put)) this.#tell(now, rows, { patch: put, has: this.#last });
+    if (!isNone(put)) this.#tell(now, rows, { patch: put, has: this.#last, ...(this.#lost ? { lost: true } : {}) });
     if (isNone(change)) return;
     this.#form.took?.(change, patch);
     this.#rounds = 0;
@@ -677,7 +684,11 @@ export class Session {
     const ours = meant || back.last >= 0 ? [] : this.#sent.filter((one) => !one.over).slice(-8);
     const of = ours.length ? (this.#form.madeOf?.(seen, this.#seen, ours) ?? had) : had;
     const fit = this.#form.fit?.(others, of, without, was.rows) ?? others;
-    const theirs = waiting.theirs(fit, was.rows, (path, text) => this.#text(path, text));
+    const theirs = { ...waiting.theirs(fit, was.rows, (path, text) => this.#text(path, text)) };
+    for (const path of Object.keys(fit)) {
+      const [mine, row] = [was.rows.get(path), this.#row(path, without.get(path))];
+      if (row && isObj(mine)) theirs[path] = { set: difference(mine, row) };
+    }
     // Only now: what else it shows may be from an older one of ours.
     const heard = waiting.came ? this.#sent.findIndex((one) => one.n >= waiting.came) : -1;
     this.#arrived(Math.max(back.last, heard));
@@ -801,6 +812,21 @@ export class Session {
     return [...this.#asked].flatMap(([ref, had]) => (this.#url(ref, files) === had ? [] : [ref]));
   }
 
+  #bothIn(path: string, was: unknown, one: unknown, other: unknown): Row | undefined {
+    const lost = () => void (this.#lost = true);
+    return isObj(was) && isObj(one) && isObj(other) ? this.#form.both?.(path, was, one, other, lost) : undefined;
+  }
+  // A row with lists or texts in it that the app shows. -> what it is now, with what both did.
+  #row(path: string, theirs: unknown): Row | undefined {
+    if (!this.#form.both || !isObj(theirs)) return undefined;
+    // They changed one that they were shown, as with a text.
+    const sent = this.#sent.flatMap(({ rows, over }) => (over ? [] : [rows.get(path)]));
+    const bases = [...new Set([this.#seen.rows.get(path), ...sent])].filter(isObj).reverse();
+    const say = (row: Row) => JSON.stringify(row, null, 1);
+    const far = (row: Row) => (same(row, theirs) ? 0 : apart(say(row), say(theirs)));
+    const [was] = bases.map((row): [Row, number] => [row, far(row)]).sort(([, a], [, b]) => a - b)[0] ?? [];
+    return this.#bothIn(path, was, this.#now.rows.get(path), theirs);
+  }
   // A file's text that the app shows. -> what it is now, or undefined where ours stays.
   #text(path: string, theirs: string): string | undefined {
     const mine = this.#now.rows.get(path);

@@ -3,17 +3,24 @@
 
 import type { ComponentType } from "react";
 import { readBoard } from "../board-model.js";
+import { readDashboard } from "../data.js";
+import { mediaType } from "../decode.js";
 import { readSheet } from "../sheet.js";
 import { readDeck } from "../slides.js";
+import type { Files } from "../registry.js";
+import { formOf, isGrid } from "./dashboard/codec.js";
+import { ROWS } from "./form.js";
 import type { Kind } from "./session.js";
 import type { ViewProps } from "./view/link.js";
 import { isPath, SheetForm } from "./workbook/codec.js";
 
 /** Those with a page of their own, in a frame. */
 export type FramedName = "whiteboard" | "slides" | "sheet";
-export type EditorName = FramedName | "doc";
+export type EditorName = FramedName | "doc" | "dashboard";
 interface Named extends Kind {
   title: string;
+  /** Whether it's one that can be edited, where not all of its type can. */
+  edits?(files: Files): boolean;
 }
 export interface Framed extends Named {
   name: FramedName;
@@ -25,6 +32,8 @@ export interface Shown extends Named {
   view(): Promise<{ default: ComponentType<ViewProps> }>;
 }
 export type Editor = Framed | Shown;
+// What a page is made of, but for its pictures. The rows that people make in one aren't part of it.
+const written = (path: string) => (mediaType(path) || path === ROWS ? undefined : "text");
 export const editors: readonly Editor[] = [
   {
     name: "whiteboard",
@@ -69,5 +78,19 @@ export const editors: readonly Editor[] = [
     },
     row: () => false,
     view: () => import("./doc/editor.js"),
+  },
+  {
+    name: "dashboard",
+    title: "Dashboard",
+    marker: "dashboard.json",
+    read: readDashboard,
+    // One that draws itself can only be read.
+    edits: isGrid,
+    file: (path) => (path === "dashboard.json" ? "json" : written(path)),
+    row: () => false,
+    form(files, app) {
+      return formOf(this, files, app);
+    },
+    view: () => import("./dashboard/editor.js"),
   },
 ];
