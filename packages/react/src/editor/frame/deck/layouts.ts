@@ -217,9 +217,10 @@ const isDragged = ({ style }: Part): boolean => style.position === "relative" &&
 interface Plan {
   /** What the styles of some of it say besides, by the element as it's drawn. */
   styles: Map<Element, Style>;
-  /** Those in one column and in the other, and what room the first in each keeps above it. */
+  /** Those in one column and in the other. `over`: what room the first in each keeps above it, and `room`: both together. */
   columns?: [Part[], Part[]];
   over: number[];
+  room: number;
   /** What a box round all the words says. */
   words?: Style;
   /** What nobody has given it yet: a heading and a text, in the box where the words are, and a picture. */
@@ -355,7 +356,7 @@ function inside(el: Part): Element[] {
 function planned(r: Read, layout: Layout): Plan | null {
   const [w] = r.plane.size;
   const gap = Math.round(w / 24);
-  const plan: Plan = { styles: new Map(), over: [], blanks: [], rects: new Map(), wide: w };
+  const plan: Plan = { styles: new Map(), over: [], room: 0, blanks: [], rects: new Map(), wide: w };
   // Those that somebody has dragged go back to their places.
   for (const el of r.units) if (isDragged(el)) plan.styles.set(el, BACK);
   const does =
@@ -423,7 +424,7 @@ function made(own: string, r: Read, layout: Layout, plan: Plan): Made {
     const gap = px(Math.round(r.plane.size[0] / 24));
     const wide: Style = /flex|grid/.test(display) ? { "align-self": "stretch", width: "100%" } : {};
     const row = { ...PLAIN, display: "grid", "grid-template-columns": `${EACH} ${EACH}`, gap, ...wide };
-    round(both[0], both[1], "row", row);
+    round(both[0], both[1], "row", { ...row, ...(plan.room ? { "margin-top": px(plan.room) } : {}) });
   }
   if (plan.words) {
     const units = flow(r.section)
@@ -473,10 +474,21 @@ function fitted(r: Read, plan: Plan, { of, section }: Made, laid: Drawn): boolea
     const on = there(el);
     if (far(to, plane.box(on)) > 1) add(plan, el, putAt(plane, on, on.getAttribute("style") ?? "", to, "wh"));
   }
-  // The first in each column is as high as the other.
-  plan.over = [...laid.section.querySelectorAll("[data-or-box=column] > :first-child")].map((el) =>
-    number(getComputedStyle(el).marginTop),
-  );
+  if (plan.columns) {
+    // The first in each column is as high as the other, and as far below the heading as what came after that.
+    const under = (plane: Plane, a: Rect, b: Part) => plane.box(b).y - a.y - a.h;
+    const [one, two] = laid.section.querySelectorAll<HTMLElement>("[data-or-box=column]");
+    plan.over = [one, two].map((el) => plane.box(el.firstElementChild as Part).y - plane.box(el).y);
+    plan.room = plan.over[0];
+    const [head, first] = [r.units[r.head - 1], plan.columns[0][0]];
+    if (head && first && !isDragged(head) && !isDragged(first)) {
+      const now = under(plane, plane.box(there(head)), one.parentElement!);
+      const more = under(r.plane, r.plane.box(head), first) - now;
+      // Of two margins that meet, only the larger one counts. In a column with a gap they don't.
+      const meet = more > 0 && !/flex|grid/.test(getComputedStyle(r.box).display);
+      plan.room = meet ? more + Math.max(0, now) : more;
+    }
+  }
   for (const el of r.units) {
     const on = there(el);
     const room = plan.columns ? plane.box(on.parentElement as Part).w : plan.wide;

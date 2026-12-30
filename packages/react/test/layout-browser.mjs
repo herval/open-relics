@@ -1286,6 +1286,7 @@ section > .type-body { margin: 40px 0; padding-left: var(--space-4); border-left
     await page.evaluate(() => window.slides.written());
     await page.evaluate(() => window.slides.copied());
     await page.evaluate(() => window.slides.dragged());
+    await page.evaluate(() => window.slides.rooms());
     await page.evaluate(() => window.slides.pulls());
     const made = await page.evaluate(() => window.slides.random(100));
     validate(...made.map((html) => ({ ...alone, "slides/s.html": html })));

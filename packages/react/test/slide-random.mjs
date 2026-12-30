@@ -1,7 +1,7 @@
 // Slides changed at random, in a page (layout-browser.mjs has it opened): each time the file says what's seen, and has what
 // wasn't changed as it was written. What goes on a slide comes off it again, and two people at once keep what each did.
 import * as change from "../dist/editor/frame/deck/change.js";
-import { laidOff, laidOut, LAYOUTS, layoutOf } from "../dist/editor/frame/deck/layouts.js";
+import { laidOff, laidOut, LAYOUTS, layoutOf, seen } from "../dist/editor/frame/deck/layouts.js";
 import { deckFrom } from "../dist/editor/frame/deck/rules.js";
 import { pulled } from "../dist/editor/frame/deck/parts.js";
 import { lookOf } from "../dist/editor/frame/deck/slide.js";
@@ -129,6 +129,34 @@ export async function dragged() {
     }
     check(n >= 3, `Only ${n} layouts`);
   }
+}
+
+/** In two columns, what's under a heading starts as far below it as before, and both columns start there. */
+export async function rooms() {
+  const looks = [
+    "h2, p, ul, div { margin: 0 } .first { margin-top: 64px }",
+    "h2 { margin: 0 0 40px } p, div { margin: 30px 0 }",
+    "h2 { margin: 0 0 30px } .first { margin-top: -20px }",
+    "section { display: flex; flex-direction: column; gap: 20px } h2, p { margin: 0 } p { margin-top: 10px } .first { margin-top: 64px }",
+  ];
+  const bodies = [
+    '<p class="first">One</p>\n  <p>Two</p>',
+    '<div class="first"><p>One</p><p>Two</p></div>',
+    '<div class="first"><p>One</p></div>\n  <div><p>Two</p></div>',
+    '<ul class="first"><li>One</li></ul>\n  <p>Two</p>\n  <p>Three</p>',
+  ];
+  const top = (el) => el.getBoundingClientRect().top - el.closest("section").getBoundingClientRect().top;
+  for (const css of looks)
+    for (const body of bodies) {
+      const html = `<section id="s">\n  <h2>Heading</h2>\n  ${body}\n</section>\n`;
+      const all = look({ "deck.json": "{}", "deck.css": `section { padding: 100px } ${css}`, "slides/s.html": html });
+      const was = await seen(all, html, 1, ({ section }) => top(section.querySelector(".first")));
+      const now = await laidOut(all, html, 1, "columns");
+      const both = await seen(all, now, 1, ({ section }) =>
+        [...section.querySelectorAll("[data-or-box=column] > :first-child")].map(top),
+      );
+      check(both.length === 2 && both.every((y) => Math.abs(y - was) < 1), `${both} instead of ${was}: ${css}\n${now}`);
+    }
 }
 
 /** A side that's pulled goes with the pointer, and all the others stay. */
