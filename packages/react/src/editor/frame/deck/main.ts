@@ -7,6 +7,7 @@ import { arrived, forget } from "../files.js";
 import { isImage } from "../board/picture.js";
 import { listen, openLink, send } from "../page.js";
 import { draws, homeBy, iconButton, isOpen, keyOf, menu, say, el } from "../ui.js";
+import { LOST } from "../../live.js";
 import { withMore, without } from "./change.js";
 import { choose, Layouts, newOnes } from "./chooser.js";
 import { again, editWords, freshId, pathOf, placed, wordsAt } from "./edit.js";
@@ -536,7 +537,10 @@ addEventListener("drop", (e) => {
 
 listen({
   start: (rows) => store.start(rows),
-  take: (patch, n) => store.take(patch, n),
+  take(patch, n, _both, _off, lost) {
+    store.take(patch, n);
+    if (lost) say(LOST);
+  },
   has: (n) => store.has(n),
   files(refs) {
     forget(refs);

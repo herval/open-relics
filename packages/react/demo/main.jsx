@@ -74,6 +74,7 @@ function Demo() {
   useEffect(() => {
     if (editing && sheet) loadEngine().then(setEngine);
   }, [editing, sheet]);
+  const shown = { ...host, scope: active, renderFrame: frame ? demoFrame : undefined, draftMessage: setDraft };
   return (
     <>
       <header>
@@ -86,9 +87,9 @@ function Demo() {
           ))}
         </nav>
       </header>
-      {title && (
+      {(title || editor) && (
         <div className="title">
-          <h1>{title}</h1>
+          {title ? <h1>{title}</h1> : <span />}
           {editor && (
             <button type="button" className="or-button" onClick={() => edit(!editing)}>
               {editing ? "Done" : "Edit"}
@@ -103,15 +104,11 @@ function Demo() {
             engineUrl={engineUrl}
             files={files}
             onChange={(files) => keep((all) => ({ ...all, [active]: files }))}
-            host={{ scope: active, openLink: (url) => window.open(url, "_blank", "noopener") }}
+            host={{ ...shown, openLink: (url) => window.open(url, "_blank", "noopener") }}
             user="You"
           />
         ) : (
-          <RelicView
-            files={files}
-            readers={readers}
-            host={{ ...host, scope: active, renderFrame: frame ? demoFrame : undefined, draftMessage: setDraft }}
-          />
+          <RelicView files={files} readers={readers} host={shown} />
         )}
         {active === "doc" && draft && (
           <textarea aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} />

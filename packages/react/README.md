@@ -1,6 +1,6 @@
 # @open-relics/react
 
-Render Open Relics 1.0 packages in a React 19 app, and let people edit sheets, whiteboards and slides. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
+Render Open Relics 1.0 packages in a React 19 app, and let people edit docs, sheets, whiteboards and slides. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
 
 ## Install
 
@@ -34,7 +34,7 @@ npm run validate
 npm run demo
 ```
 
-Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. **Edit** opens the editor of a sheet, a whiteboard or slides. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
+Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. **Edit** opens the editor of any that has one. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
 
 Run `npm run test:browser --workspace @open-relics/react` to exercise all nine views offline. The tests use an installed Chrome. Set `CHROME_PATH` to select another Chromium executable.
 
@@ -78,7 +78,7 @@ function openUpload(upload: Record<string, string | Uint8Array>, host: Host) {
 
 ## Let people edit it
 
-`RelicEditor` edits the package of a sheet, a whiteboard or slides, and shows any other type as `RelicView` does. `editorOf(files)` names the editor a package has, for a button that opens it.
+`RelicEditor` edits the package of a doc, a sheet, a whiteboard or slides, and shows any other type as `RelicView` does. `editorOf(files)` names the editor a package has, for a button that opens it.
 
 ```tsx
 import { useState } from "react"
@@ -94,15 +94,18 @@ export function Board({ saved }: { saved: Files }) {
 
 | Editor | What people can do |
 | --- | --- |
+| Doc | Write in it as it reads: headings, lists, to-dos, toggles, callouts, tables, code, formulas, diagrams, pictures, files, links, footnotes and chips. Type `/` or Markdown for any of them, drag a block or a table's column by its handle, and paste from Word, Google Docs or a page. Add tabs, choose the letters and the width, say what agents should know, and see the Markdown itself |
 | Sheet | Type words, numbers, dates and [formulas](#formulas), which are calculated as they're typed. Fill, copy, cut and paste cells, also from and to other spreadsheets. Filter by a column, or sort by it, which leaves headers and a total at the end where they are. Freeze and resize columns, and add, move and delete columns and rows. Set a column's type and format, and a dropdown's options. Color cells and their words, and merge cells or split them again. Make a chart of some cells, drag and resize it, and change its kind, title, series and colors. Find words, save a tab as CSV, and add, rename, reorder and delete tabs |
 | Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and move them to another page. Go from page to page, and add, name, duplicate, reorder and delete pages. An arrow stays on what it joins and goes round what's in its way |
 | Slides | Change words where they are, and speaker notes. Add text and pictures. Move, resize, align with guides, reorder, stack, duplicate, copy, paste and delete what's on a slide. Lay a slide out in two columns, beside a picture or over one, after seeing it in each. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
 
-All undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, and fields and elements it doesn't know stay where they are. A layout changes only the slide's own HTML, in styles and boxes marked with attributes that start with `data-or-`, and taking it off again gives the slide as it was written. What a sheet's charts, merged cells and conditional formats cover stays right when rows and columns are added, moved, sorted or deleted. On a phone, make the editor as high as what the keyboard leaves (`visualViewport.height`), and a sheet keeps its bar, its letters and the cell that's typed in in view.
+All undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, the lines of a doc that nobody changed stay as they were written, and fields and elements it doesn't know stay where they are. A layout changes only the slide's own HTML, in styles and boxes marked with attributes that start with `data-or-`, and taking it off again gives the slide as it was written. What a sheet's charts, merged cells and conditional formats cover stays right when rows and columns are added, moved, sorted or deleted. On a phone, make the editor as high as what the keyboard leaves (`visualViewport.height`), and a sheet keeps its bar, its letters and the cell that's typed in in view.
 
-What it can't change yet: a sheet's conditional formats, and the deck's own CSS. Of [the host's fields](#connect-an-app), it uses `rows`, `assetUrl` and `openLink`.
+What they can't change yet: a sheet's conditional formats, and the deck's own CSS. Of [the host's fields](#connect-an-app), those of a sheet, a whiteboard and slides use `rows`, `assetUrl` and `openLink`, and a doc's uses all that its reader does.
 
-The editor runs in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 47 to 96 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
+A doc is edited in your own page, because your app draws its live blocks, formulas and diagrams. One that follows a design system looks as it does in the reader, in that system's light or dark by `theme`, under a bar in your app's colors. As in the reader, a package's HTML is never put in the page: elements are made from a list of tags. The editor's bar stays at the top of what it scrolls in. Set `--or-editor-top` to the height of a bar of your own above it.
+
+A sheet, a whiteboard and slides are edited in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 47 to 96 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
 
 ### Formulas
 
@@ -153,7 +156,7 @@ function show(saved) {
 - Give each package a `key` of its own, without its version. Under one key, the files of another package are somebody else's change to the first.
 - Set the version only as you return what's saved. One that's too old only gets the save refused, and the editor hands you both at once. One that's newer than what the editor has would write over somebody else's change. Keep it in a ref: what was typed last can come just after the editor is taken off the page, when your component doesn't render any more.
 - Never go back to an older version than you have shown. An answer can come after you've heard of something newer, and somebody's change would go away for a moment.
-- Write the files that `change.paths` names, and delete those of them that `files` doesn't have. `encodeFiles(files, change.paths)` gives the bytes to write. The rest of the package stays as it is: `decodeFiles` leaves pictures and fonts out of `files`. Pictures that people add are in there, as `_blob/<id>.<ext>`, each a `data:` URL.
+- Write the files that `change.paths` names, and delete those of them that `files` doesn't have. `encodeFiles(files, change.paths)` gives the bytes to write. The rest of the package stays as it is: `decodeFiles` leaves pictures and fonts out of `files`. Pictures that people add are in there, each a `data:` URL: as `_blob/<id>.<ext>` from a whiteboard, and as `files/<name>-<six letters>.<ext>` from any other editor. Those letters say what's in the file, so two people may both add an `image.png`. A file that's text is there as text.
 
 An app that keeps rows in a database and passes them as `host.rows` finds the changed ones in `change.rows`, by path. `mergeRow(row, change)` gives a row with its change in it, or undefined when it's gone: `null` deletes a row, `{ put }` is a whole one, and the fields in `{ set }` go into the one that's there. Objects in it merge into objects, all the way in, and `{ "__delete__": true }` takes a field out. In a sheet's row, `when` names the cells of `set` that nobody typed, each with the formula it had: one of those goes in only while that formula is still there, or, where it says `""`, while nobody has typed in that cell. `mergeRows(rows, changes)` does all that for all of them.
 

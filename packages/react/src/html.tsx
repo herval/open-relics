@@ -79,6 +79,8 @@ export type PageRoot = { className?: string; ref?: Ref<HTMLDivElement>; [name: s
 
 // Parse inert data, then construct React elements from a positive list. No
 // package-supplied event handlers, action URLs, raw HTML or executable tags.
+const inTable = (parent: Node | null) => !!parent && isTag(parent) && /^(?:table|thead|tbody|tfoot|tr)$/.test(parent.name);
+
 export function project(nodes: Node[], options: HtmlOptions) {
   const { host, files, navigate, from, markdown } = options;
   const faces: Face[] = [];
@@ -99,7 +101,8 @@ export function project(nodes: Node[], options: HtmlOptions) {
   }
   function render(node: Node, depth: number, inSvg = false): ReactNode {
     if (depth > 100) return null;
-    if (node.type === "text") return node.data;
+    // Between a table's rows and cells there's no text: HTML has none there, and React says so.
+    if (node.type === "text") return node.data.trim() || !inTable(node.parent) ? node.data : null;
     if (!isTag(node)) return null;
     const { name, attribs: a } = node;
     if (dropped.has(name)) return null;

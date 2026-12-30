@@ -2,13 +2,15 @@
 // once and is sent to the page around the frame as it's made, so there's nothing to save, and nothing to lose when the page
 // goes on without the editor.
 
-import { applied, changesIn, goingBy, undoing, withMore } from "../rows.js";
-import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
+import { applied, changesIn, goingBy, undoing, withMore } from "./rows.js";
+import type { Row, RowChange, RowChanges, Rows } from "./rows.js";
 
 const STEPS = 200;
 const HAD = 1_000_000; // rows that they keep as they were, all of them together
 // Why a change can't be made, in words for whoever makes it.
 export class Refused extends Error {}
+/** What's said when some of what was typed can't stay. */
+export const LOST = "Somebody else changed the same words just then. Theirs are there now.";
 
 export interface Of {
   send(n: number, patch: RowChanges): void;
@@ -225,10 +227,13 @@ export class Live<To extends Of = Of> {
   take(patch: RowChanges, n: number, _both?: number, _off?: RowChanges): void {
     this.has(n);
     const was = this.rows;
+    let isLost = false;
+    const lost = () => void (isLost = true);
     this.#page = applied(this.#page, patch);
-    this.rows = this.#sent.reduce((rows, [, mine]) => applied(rows, mine), this.#page);
+    this.rows = this.#sent.reduce((rows, [, mine]) => applied(rows, mine, lost), this.#page);
     const right = this.mend(was);
     this.#go(applied(this.rows, right), right);
     this.of.changed();
+    if (isLost) this.of.say(LOST);
   }
 }

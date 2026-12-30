@@ -61,6 +61,15 @@
 .or-doc .or-toggle {
   list-style: none;
 }
+/* A to-do's box is where another item has its dot. */
+:is(.or-doc, .or-prose) li:has(> input[type="checkbox"]:first-child, > p:first-child > input[type="checkbox"]:first-child) {
+  list-style: none;
+}
+:is(.or-doc, .or-prose) li > input[type="checkbox"]:first-child,
+:is(.or-doc, .or-prose) li > p:first-child > input[type="checkbox"]:first-child {
+  width: 13px;
+  margin: 0 6px 0 -19px;
+}
 .or-doc .or-toggle summary {
   cursor: pointer;
 }

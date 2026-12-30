@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { color } from "./colors.js";
 import { number, record, text } from "./data.js";
+import { mediaType } from "./decode.js";
 import { natural, resolvePath } from "./paths.js";
 import type { Files, Host, Rows } from "./registry.js";
 
@@ -27,7 +28,7 @@ export function useRows(files: Files, host?: Host) {
 
 export function asset(ref: string, files: Files, host?: Host, from = "") {
   const image = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/=]+$/i;
-  const drawing = /^data:image\/svg\+xml;base64,[a-z0-9+/=]+$/i;
+  const other = /^data:(?:image\/svg\+xml|(?:audio|video)\/[\w.+-]+);base64,[a-z0-9+/=]+$/i;
   if (image.test(ref)) return ref;
   // As a picture, an SVG runs no script and loads nothing. One written as text may have quotes, spaces and #.
   if (/^data:image\/svg\+xml[;,]/i.test(ref))
@@ -39,7 +40,7 @@ export function asset(ref: string, files: Files, host?: Host, from = "") {
     path = Object.keys(files).find((key) => key.startsWith(prefix)) ?? path;
   }
   const value = files[path];
-  if (typeof value === "string" && (image.test(value) || drawing.test(value))) return value;
+  if (typeof value === "string" && (image.test(value) || other.test(value))) return value;
   return host?.assetUrl?.(path);
 }
 
@@ -81,9 +82,9 @@ export function Link({
       </a>
     );
   const local = files[path];
-  const url =
-    host?.assetUrl?.(path) ??
-    (typeof local === "string" ? "data:text/plain;charset=utf-8," + encodeURIComponent(local) : undefined);
+  const written = (text: string) =>
+    mediaType(path) && text.startsWith("data:") ? text : "data:text/plain;charset=utf-8," + encodeURIComponent(text);
+  const url = host?.assetUrl?.(path) ?? (typeof local === "string" ? written(local) : undefined);
   if (!url) return <span>{children}</span>;
   return (
     <a download={path.split("/").pop()} href={url}>

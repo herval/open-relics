@@ -99,11 +99,11 @@ try {
         scene: () => import("@open-relics/react/model/scene"),
       })`,
     editor: `import type { Files } from "@open-relics/react"
-      import { RelicEditor, editorOf, type EditorName, type RelicChange } from "@open-relics/react/editor"
+      import { RelicEditor, editorOf, type FramedName, type RelicChange } from "@open-relics/react/editor"
       import sheet from "@open-relics/react/editor/sheet"
       import slides from "@open-relics/react/editor/slides"
       import whiteboard from "@open-relics/react/editor/whiteboard"
-      export const pages: Record<EditorName, string> = { sheet, slides, whiteboard }
+      export const pages: Record<FramedName, string> = { sheet, slides, whiteboard }
       type Save = (files: Files, change: RelicChange) => Promise<void>
       export const Edit = ({ files, save }: { files: Files, save: Save }) =>
         <>{editorOf(files)} <RelicEditor files={files} onChange={save} /></>`,
@@ -173,12 +173,12 @@ try {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
     for (const file of Object.keys(inputs)) assert.doesNotMatch(file, /dist\/(model|office|editor)\//);
   }
-  // An editor's page comes in when one opens, and what calculates formulas for a sheet that has some.
+  // An editor comes in when one opens, and what calculates formulas for a sheet that has some.
   const late = (end) => {
     const [, { imports }] = Object.entries(result.metafile.inputs).find(([file]) => file.endsWith(end));
-    return imports.filter(({ kind }) => kind === "dynamic-import").map(({ path }) => basename(path));
+    return imports.filter(({ kind }) => kind === "dynamic-import").map(({ path }) => path.split("dist/editor/")[1]);
   };
-  assert.deepEqual(late("dist/editor/kinds.js"), ["whiteboard.js", "slides.js", "sheet.js"]);
+  assert.deepEqual(late("dist/editor/kinds.js"), ["whiteboard.js", "slides.js", "sheet.js", "doc/editor.js"]);
   assert.deepEqual(late("dist/editor/index.js"), ["calculator.js"]);
   for (const entry of ["metric", "widgets"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
