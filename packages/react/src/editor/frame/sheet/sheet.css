@@ -30,9 +30,12 @@ a {
 /* ---------- the bar ---------- */
 
 #bar {
+  position: relative;
+  z-index: 6;
   display: flex;
+  flex: none;
   align-items: flex-start;
-  min-height: 44px;
+  height: 45px;
   border-bottom: 1px solid var(--line);
 }
 #name {
@@ -44,28 +47,39 @@ a {
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
+/* One line of it, so the sheet stays where it is whatever a cell says. More of it lies over the sheet (.is-open). */
 #holds,
 #type {
   flex: 1;
   min-width: 0;
   max-height: 112px;
   padding: 12px 14px;
+  background: var(--bg);
   outline: 0;
 }
+:is(#holds, #type).is-open {
+  border-radius: 0 0 10px 10px;
+  box-shadow: var(--shade);
+  clip-path: inset(0 -40px -40px);
+}
 #holds {
-  overflow-y: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: text;
   -webkit-user-select: text;
   user-select: text;
 }
+#holds.is-open {
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 #type {
   height: 44px;
   border: 0;
-  background: var(--bg);
   resize: none;
-  field-sizing: content;
+  clip-path: inset(0 0 12px);
 }
 #bar .ib {
   flex: none;
@@ -824,7 +838,6 @@ a {
     left: 0;
     z-index: 6;
     height: 44px;
-    border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
   #find.is-open input {

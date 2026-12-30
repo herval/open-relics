@@ -895,6 +895,62 @@ export async function sheetTest(browser) {
     await on.done();
   }
 
+  // The bar has one line of what a cell says, and all of it while it's pointed at or typed in. The sheet stays where it is.
+  async function bar() {
+    const on = await open("sheet-bar", charts);
+    const { page, frame, cell, until, type } = on;
+    const place = async () => (await cell("A8").boundingBox()).y;
+    const [holds, box] = [frame.locator("#holds"), frame.locator("#type")];
+    const size = (l) => l.evaluate((el) => [el.clientHeight, el.scrollHeight]);
+    const long = "The papers of the last two years that Ana asked for, and those of the years before them. "
+      .repeat(4)
+      .trim();
+    const y = await place();
+    await type("A5", long);
+    // The second press of a double click is on the cell that the first was on.
+    await cell("C3").click();
+    await cell("A5").dblclick();
+    await on.at("A5");
+    assert.equal(await frame.locator("#edit").inputValue(), long);
+    await page.keyboard.press("Escape");
+    assert.equal(await place(), y);
+    const [line] = await size(holds);
+    await holds.hover();
+    await until(async () => {
+      const [height, all] = await size(holds);
+      assert.ok(height > line && height === all, `${line} high, then ${height} of ${all}`);
+    }, "Pointed at, it has all of it");
+    assert.equal(await place(), y);
+    await cell("C8").hover();
+    await until(async () => assert.equal((await size(holds))[0], line), "One line again");
+    await holds.click();
+    await page.keyboard.type(" And more.");
+    const [height, all] = await size(box);
+    assert.ok(height > line && height === all, `${line} high, then ${height} of ${all} as it's typed in`);
+    assert.equal(await place(), y);
+    await page.keyboard.press("Enter");
+    await until((now) => assert.equal(rowsOf(now).budget[4].cells.month, `${long} And more.`), "Typed in the bar");
+    await cell("A6").click();
+    await holds.click();
+    assert.deepEqual([await box.getAttribute("class"), (await size(box))[0]], ["", line]);
+    await page.keyboard.press("Escape");
+    // Where it's typed is in view, also in the last row and the last column that are.
+    const { width, height: high } = page.viewportSize();
+    for (const [a1, wide] of Object.entries({ A19: width, E19: 560 })) {
+      await page.setViewportSize({ width: wide, height: high });
+      await cell(a1).click();
+      await page.keyboard.type(long);
+      const [grid, its] = [await frame.locator("#grid").boundingBox(), await frame.locator("#edit").boundingBox()];
+      const [height, all] = await size(frame.locator("#edit"));
+      assert.ok(height >= all && its.width > 200, `${height} high, for ${all}, and ${its.width} wide`);
+      assert.ok(its.y > grid.y && its.y + its.height <= grid.y + grid.height, `${its.y} and ${its.height} in the grid`);
+      assert.ok(its.x + its.width <= grid.x + grid.width, `${its.x} and ${its.width} in the grid`);
+      await page.keyboard.press("Escape");
+    }
+    await same(on, 2);
+    await on.done();
+  }
+
   // On a page that says nothing of its charset, what's kept of a formula is read all the same.
   async function plain() {
     const on = await open("sheet-plain", charts, { engineUrl: "/engine.wasm" }, { plain: true });
@@ -1525,6 +1581,9 @@ export async function sheetTest(browser) {
   async function phone() {
     const on = await open("sheet-phone", charts, { theme: "dark" }, { width: 390, height: 800, hasTouch: true });
     const { page, frame, cell, until } = on;
+    // Only Chrome's tools have a finger that moves.
+    const touch = browser.browserType().name() === "chromium" && (await page.context().newCDPSession(page));
+    const finger = (type, ...touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
     const over = await frame.locator("html").evaluate((el) => [el.scrollWidth, innerWidth]);
     assert.ok(over[0] <= over[1], `Wider than the phone: ${over}`);
     // Tapped twice, it's typed in.
@@ -1532,9 +1591,78 @@ export async function sheetTest(browser) {
     await on.at("B4");
     assert.equal(await frame.locator("#edit").isVisible(), false);
     await cell("B4").tap();
+    assert.equal(await frame.locator("#edit").evaluate((el) => el.inputMode), "decimal");
     await frame.locator("#edit").fill("4300");
     await page.keyboard.press("Enter");
     await until((now) => assert.equal(rowsOf(now).budget[3].cells.planned, 4300), "Typed on a phone");
+    // A tap on another cell keeps what's typed, and goes there. A long text moves nothing under the finger.
+    const { y } = await cell("A8").boundingBox();
+    await cell("A5").tap();
+    await cell("A5").tap();
+    await frame.locator("#edit").fill("March, and the papers of the last two years that Ana asked for");
+    await cell("A8").tap();
+    await on.at("A8");
+    await until((now) => assert.match(rowsOf(now).budget[4].cells.month, /^March, and/), "Typed, and a tap elsewhere");
+    await cell("A5").tap();
+    await on.at("A5");
+    assert.equal((await cell("A8").boundingBox()).y, y);
+    // An iPhone's pad for numbers has no minus, nor what a formula is written with: those have the whole keyboard.
+    for (const text of ["-20", "50%", "=B4"]) {
+      for (const types of [true, false]) {
+        // Not right after the last tap there, which would make it a double one.
+        await cell("A8").tap();
+        await cell("C12").tap();
+        await cell("C12").tap();
+        if (types) await frame.locator("#edit").fill(text);
+        else assert.equal(await frame.locator("#edit").evaluate((el) => el.inputMode), "", text);
+        await page.keyboard.press(types ? "Enter" : "Escape");
+      }
+    }
+    await on.undo(3);
+    await until((now) => assert.equal(rowsOf(now).budget.length, 9), "Undone");
+    // A formula names the cells that are tapped, and none for a finger that scrolls.
+    await cell("B12").tap();
+    await cell("B12").tap();
+    await page.keyboard.type("=");
+    await cell("B4").tap();
+    assert.equal(await frame.locator("#edit").inputValue(), "=B4");
+    await page.keyboard.type("+");
+    if (touch) {
+      const { x, y } = await cell("B9").boundingBox();
+      await finger("touchStart", { x: x + 20, y });
+      for (const by of [20, 60]) await finger("touchMove", { x: x + 20, y: y - by });
+      // It rests before it's lifted, or the sheet would go on scrolling for a while.
+      await page.waitForTimeout(100);
+      await finger("touchEnd");
+      assert.equal(await frame.locator("#edit").inputValue(), "=B4+");
+      await frame.locator("#grid").evaluate((el) => el.scrollTo(0, 0));
+    }
+    await cell("B5").tap();
+    await page.keyboard.press("Enter");
+    await until(
+      (now) => assert.deepEqual(rowsOf(now).budget[11].cells.planned, { formula: "=B4+B5", value: 8900 }),
+      "A formula by finger",
+    );
+    await page.keyboard.press("ControlOrMeta+z");
+    await until((now) => assert.equal(rowsOf(now).budget.length, 9), "Undone");
+    // An app that makes room for the keyboard leaves the editor less: the cell that's typed in stays in view.
+    await cell("C13").tap();
+    await cell("C13").tap();
+    await page.keyboard.type("Words");
+    const { width, height } = page.viewportSize();
+    const seen = async (what) => {
+      const { y, height } = await frame.locator(what).boundingBox();
+      const { y: top, height: high } = await frame.locator("#grid").boundingBox();
+      assert.ok(y > top && y + height <= top + high, `${what} at ${y}, ${height} high, in ${top} to ${top + high}`);
+    };
+    await page.setViewportSize({ width, height: height / 2 });
+    await until(() => seen("#edit:not(.is-off)"), "Typed in, in less room");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width, height });
+    await cell("B12").tap();
+    await page.setViewportSize({ width, height: height / 2 });
+    await until(() => seen("#at"), "Where you're at, in less room");
+    await page.setViewportSize({ width, height });
     // A row's number tapped twice has its menu.
     await on.number(4).tap();
     await on.number(4).tap();
@@ -1548,15 +1676,13 @@ export async function sheetTest(browser) {
     };
     const add = await frame.getByRole("button", { name: "Add tab" }).boundingBox();
     await cell("A3").tap();
-    if (browser.browserType().name() === "chromium") {
-      const touch = await page.context().newCDPSession(page);
+    if (touch) {
       const [from, to] = [await frame.locator("#over > .corner").boundingBox(), await cell("B4").boundingBox()];
-      const at = (box, n = 0.5) => [{ x: Math.round(box.x + box.width * n), y: Math.round(box.y + box.height * n) }];
-      const finger = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+      const at = (box, n = 0.5) => ({ x: Math.round(box.x + box.width * n), y: Math.round(box.y + box.height * n) });
       await finger("touchStart", at(from));
       await finger("touchMove", at(to, 0.4));
       await finger("touchMove", at(to));
-      await finger("touchEnd", []);
+      await finger("touchEnd");
       await on.at("A3:B4");
       assert.equal(rowsOf(await on.now()).budget[3].cells.month, "Feb");
       // What it says of them lies over nothing that's pressed.
@@ -1582,7 +1708,7 @@ export async function sheetTest(browser) {
   await Promise.all([typed(), moved(), menus(), tabs(), alike(), picked()]);
   await Promise.all([together(), hosted(), saved("row"), saved("file")]);
   await Promise.all([around(), phone(), plain(), composed("ja-JP"), composed("en-US")]);
-  await Promise.all([found(), read(), again(), scrolled()]);
+  await Promise.all([found(), read(), again(), scrolled(), bar()]);
   // One at a time: they have one clipboard.
   await merged();
   await copied();

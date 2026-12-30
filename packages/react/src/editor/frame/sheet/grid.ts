@@ -50,8 +50,8 @@ interface Draws {
   drop(what: "row" | "letter", area: Area, to: number): void;
   resize(x: number, width: number, done: boolean): void;
   add(): void;
-  // A finger's tap: whether something was done with it but selecting.
-  tapped(h: Hit): boolean;
+  // A finger tapped it, or where there's nothing.
+  tapped(h: Hit | null): void;
 }
 interface Drag {
   way: "select" | "pick" | "move" | "size";
@@ -136,6 +136,7 @@ export class Grid {
     this.redraw();
   }
   #wide = 0;
+  #high = 0;
   // As many of the frozen columns as leave half of the view for the rest: on a phone, often only the first.
   #holds(): number {
     let n = 0;
@@ -170,11 +171,16 @@ export class Grid {
     this.#in.style.width = `${right}px`;
     this.#body.style.height = `${(bottom - this.heldRows) * this.ROW}px`;
   }
+  // In less room the cell you're at stays in view: what takes it may be a phone's keyboard, for what's typed there.
   #sized(): void {
-    if (this.host.clientWidth !== this.#wide || this.heldRows !== this.#holdsRows()) {
+    const { at, host } = this;
+    const [was, is] = [this.rect(this.#whole(at), this.#wide, this.#high), this.rect(this.#whole(at))];
+    this.#high = host.clientHeight;
+    if (host.clientWidth !== this.#wide || this.heldRows !== this.#holdsRows()) {
       this.#layout();
       this.redraw();
     } else this.#soon();
+    if (was && !was.cut && !(is && is.width >= was.width && is.height >= was.height)) this.show(at.line, at.x);
   }
   width(x: number): number {
     const c = this.view.columns[x];
@@ -527,7 +533,11 @@ export class Grid {
    * Where an area is on the screen, from the grid's own corner: the part of it that's in view, or null. `cut`: whether its
    * start is out of view.
    */
-  rect(a: Area): { left: number; top: number; width: number; height: number; cut: boolean } | null {
+  rect(
+    a: Area,
+    wide = this.host.clientWidth,
+    high = this.host.clientHeight,
+  ): { left: number; top: number; width: number; height: number; cut: boolean } | null {
     const { host, ROW, HEAD } = this;
     const held = this.heldRows;
     const [x0, y0] = [this.#lefts[this.#held], HEAD + held * ROW];
@@ -539,7 +549,7 @@ export class Grid {
     const bottom = Math.min(a.bottom, this.view.lines.length - 1);
     if (right < a.left || bottom < a.top) return null;
     const [l, t] = [X(a.left), Y(a.top)];
-    const [r, b] = [Math.min(X(right, 1), host.clientWidth), Math.min(Y(bottom, 1), host.clientHeight)];
+    const [r, b] = [Math.min(X(right, 1), wide), Math.min(Y(bottom, 1), high)];
     if (r <= l || b <= t) return null;
     const cut =
       (a.left >= this.#held && this.#lefts[a.left] - host.scrollLeft < x0) ||
@@ -634,15 +644,14 @@ export class Grid {
         this.#drag = { ...start, way: "size", from: { line: 0, x, what: "letter" }, width: this.width(x) };
         return e.preventDefault();
       }
-      if (target.closest("a,button,input,textarea")) return;
+      // A finger that scrolls doesn't select: one that taps does.
+      if (e.pointerType === "touch" || target.closest("a,button,input,textarea")) return;
       const from = this.hit(target);
       if (!from) return;
       if (this.#draws.picks(from, !e.shiftKey)) {
         this.#drag = { ...start, way: "pick", from };
         return e.preventDefault();
       }
-      // A finger that scrolls doesn't select: one that taps does.
-      if (e.pointerType === "touch") return;
       const way = !e.shiftKey && this.whole(from) ? "move" : "select";
       this.#drag = { ...start, way, from };
       if (way === "select") this.select(from, e.shiftKey);
@@ -683,10 +692,14 @@ export class Grid {
         this.#draws.drop(what, a, to);
     });
     addEventListener("pointercancel", () => this.stop());
+    // A browser makes a press of the mouse of a tap once that's over. It would end what's typed, which draws the cells anew, and
+    // an iPhone makes no click of a tap on one that isn't there any more.
+    host.addEventListener("mousedown", (e) => {
+      if (byFinger() && !(e.target as Element).closest("input,textarea")) e.preventDefault();
+    });
     host.addEventListener("click", (e) => {
       if (!byFinger() || (e.target as Element).closest("a,button,input,textarea,.size")) return;
-      const h = this.hit(e.target);
-      if (h && !this.#draws.tapped(h)) this.select(h);
+      this.#draws.tapped(this.hit(e.target));
     });
   }
   /** The arrows and the keys like them. -> whether it was one. */

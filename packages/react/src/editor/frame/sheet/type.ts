@@ -95,6 +95,7 @@ export class Typing {
   #list = el("div");
   #choices: { items: HTMLElement[]; at: number } | null = null;
   #ref: { at: number; to: number; from: Hit; tab: string } | null = null; // the part that pressing a cell wrote
+  #cell = { left: 0, top: 0, width: 0, height: 0 }; // where the cell that's typed in is, from the grid's corner
   #together = false; // whether a word was put together from several keys here
   constructor(d: Does) {
     this.#d = d;
@@ -105,6 +106,7 @@ export class Typing {
     this.#list.setAttribute("aria-label", "Options");
     d.over.append(this.#outlines, this.#box, this.#list);
     for (const t of [this.#box, d.bar]) {
+      t.addEventListener("focus", () => this.#size());
       t.addEventListener("input", () => this.#typed(t));
       t.addEventListener("keydown", (e) => this.#key(e, t));
       t.addEventListener("blur", (e) => {
@@ -175,9 +177,10 @@ export class Typing {
     const lists = this.#lists() && !was.startsWith("=");
     this.#box.hidden = false;
     this.#d.shown();
-    // A finger picks from the list: the keyboard would cover it.
-    this.#box.inputMode =
-      !coarse() || was.startsWith("=") ? "" : lists ? "none" : typeOf(col) === "number" ? "decimal" : "";
+    // A finger picks from the list: the keyboard would cover it. It has a number's pad where that has every key there is to
+    // press: an iPhone's has no minus and no "=". The bar has them all.
+    const pad = typeOf(col) === "number" && /^[\d.,]*$/.test(was);
+    this.#box.inputMode = !coarse() ? "" : lists ? "none" : pad ? "decimal" : "";
     this.place();
     if (!waited) {
       at.focus({ preventScroll: true });
@@ -220,13 +223,10 @@ export class Typing {
       }
       const r = here ? grid.rect(this.#area(this.on)) : null;
       this.#box.classList.toggle("is-off", !r || r.cut);
-      if (r)
-        Object.assign(this.#box.style, {
-          left: `${r.left - 1}px`,
-          top: `${r.top - 1}px`,
-          minWidth: `${r.width + 1}px`,
-          minHeight: `${r.height + 1}px`,
-        });
+      if (r) {
+        this.#cell = r;
+        Object.assign(this.#box.style, { minWidth: `${r.width + 1}px`, minHeight: `${r.height + 1}px` });
+      }
       this.#size();
       this.#listAt();
     } else if (!this.#box.hidden) {
@@ -259,18 +259,30 @@ export class Typing {
   #size(): void {
     const b = this.#box;
     if (b.hidden || !this.on) return;
-    for (const box of [b, this.#d.bar]) fromLeft(box, b.value.startsWith("="));
-    const { host } = this.#d.grid;
-    const [left, top] = [Number.parseFloat(b.style.left) || 0, Number.parseFloat(b.style.top) || 0];
-    b.style.maxWidth = `${Math.max(120, host.clientWidth - left - 4)}px`;
-    b.style.maxHeight = `${Math.max(60, host.clientHeight - top - 4)}px`;
-    // As wide as its lines, up to the grid's edge, where they go on in the next.
+    const { bar } = this.#d;
+    for (const box of [b, bar]) fromLeft(box, b.value.startsWith("="));
+    // The bar has all of it while it's typed in there. One line may be a pixel or two higher than the bar is.
+    bar.style.height = "";
+    const opens = document.activeElement === bar && bar.scrollHeight > bar.clientHeight + 9;
+    bar.classList.toggle("is-open", opens);
+    if (opens) bar.style.height = `${bar.scrollHeight}px`;
+    // As big as there's room for from its cell on, or as this much, and then it begins before that.
+    const { host, HEAD } = this.#d.grid;
+    const { left, top, width, height } = this.#cell;
+    const [right, bottom] = [host.clientWidth - 4, host.clientHeight - 4];
+    b.style.maxWidth = `${Math.max(Math.min(220, right), right - left)}px`;
+    b.style.maxHeight = `${Math.max(Math.min(160, bottom - HEAD), bottom - top)}px`;
+    // As wide as its lines, up to the grid's edge, where they go on in the next: and a little wider than it says they are,
+    // for Safari leaves some of what's around them out.
     b.style.whiteSpace = "pre";
     b.style.width = "0";
     b.style.height = "0";
-    b.style.width = `${b.scrollWidth + 4}px`;
+    b.style.width = `${b.scrollWidth + 20}px`;
     b.style.whiteSpace = "";
-    b.style.height = `${b.scrollHeight + 2}px`;
+    b.style.height = `${b.scrollHeight + 4}px`;
+    const [wide, high] = [b.offsetWidth, b.offsetHeight];
+    b.style.left = `${(wide > width + 1 ? Math.max(0, Math.min(left, right - wide)) : left) - 1}px`;
+    b.style.top = `${(high > height + 1 ? Math.max(HEAD, Math.min(top, bottom - high)) : top) - 1}px`;
   }
 
   /* ---------- its end ---------- */

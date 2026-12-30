@@ -125,8 +125,12 @@ const grid: Grid = new Grid(host, {
     change.insertColumns(tab().columns.length);
     toGrid();
   },
-  // A finger's second tap on a cell types in it, and on a row's number, its menu.
+  // A finger names the cell it taps in the formula that's typed, or goes there, and what's typed is kept. Its second tap on a
+  // cell types in it, and on a row's number, its menu.
   tapped(h) {
+    if (h && typing.picks(h, true)) return;
+    typing.commit(0, 0, false);
+    if (!h) return;
     const again = h.what === "cell" && h.line === grid.at.line && h.x === grid.at.x && !grid.many;
     if (h.what === "row" && grid.whole(h))
       menus.row(placeOf(host.querySelector(`.r[data-i="${h.line}"] > .g`)), h.line);
@@ -134,8 +138,7 @@ const grid: Grid = new Grid(host, {
       grid.select(h);
       change.tick(grid.area);
     } else if (again) typing.start();
-    else return false;
-    return true;
+    else grid.select(h);
   },
 });
 const charts = new Charts(grid.laid);
@@ -346,6 +349,7 @@ function moved(): void {
   else drawWhole(holds, c, column(isHead(l?.row), col), store.book.locale);
   fromLeft(holds, isFormula(c));
   holds.scrollTop = 0;
+  whole(holds.matches(":hover"));
   sum.textContent = grid.many ? summed() : "";
   if (!typing.on) typing.place();
   corners();
@@ -358,6 +362,13 @@ function holdsShown(): void {
 holds.addEventListener("click", (e) => {
   if (!(e.target as Element).closest("a") && getSelection()?.isCollapsed !== false) typing.start({ bar: true });
 });
+// All of what a cell says, where that's more than a line, while it's pointed at.
+function whole(on: boolean): void {
+  holds.classList.remove("is-open");
+  holds.classList.toggle("is-open", on && holds.scrollWidth > holds.clientWidth);
+}
+holds.addEventListener("pointerenter", () => whole(true));
+holds.addEventListener("pointerleave", () => whole(false));
 // What's selected comes to: its numbers' sum, and how many cells hold something.
 const SUM_MAX = 200_000;
 function summed(): string {
