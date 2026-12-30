@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changed, read } from "../dist/editor/doc/blocks.js";
+import { alignIn, changed, read, setBy } from "../dist/editor/doc/blocks.js";
 import { choicesFor, withChoices } from "../dist/editor/doc/choices.js";
 import * as edits from "../dist/editor/doc/edits.js";
 import { addColumn, cellIn, sizeOf } from "../dist/editor/doc/table.js";
@@ -87,6 +87,26 @@ test("a list goes in as it does, by spaces or tabs, and so does what's new in it
   const { did, wrong } = styled(1, 2500);
   assert.deepEqual(wrong.slice(0, 2), []);
   assert.equal(did, 2500);
+});
+
+test("a line under a quote sets all that's in it, for as long as something is", () => {
+  const text = "Top\n\n> One\n>\n> Two\n{: align=center}\nEnd\n";
+  const sides = (doc) => doc.blocks.map((block) => alignIn(setBy(block)?.attrs));
+  const doc = read(text);
+  assert.deepEqual(sides(doc), [undefined, "center", "center", undefined]);
+  const [, one, two] = doc.blocks.map(({ id }) => id);
+  assert.equal(under(text, "Two|"), text.replace("> Two\n{: align=center}\n", "> Two\n>\n> new\n{: align=center}\n\n"));
+  assert.equal(edits.aligned(doc, [one], "right").text, text.replace("center", "right"));
+  assert.equal(edits.aligned(doc, [two], undefined).text, "Top\n\n> One\n>\n> Two\n\nEnd\n");
+  assert.equal(edits.remove(doc, [two]).doc.text, "Top\n\n> One\n{: align=center}\n\nEnd\n");
+  assert.equal(edits.remove(doc, [one, two]).doc.text, "Top\n\nEnd\n");
+  // What leaves the quote is still where it was.
+  const now = edits.turn(doc, [one], "text");
+  assert.equal(now.text, "Top\n\nOne\n{: align=center}\n\n> Two\n{: align=center}\nEnd\n");
+  assert.deepEqual(sides(now), sides(doc));
+  // In an item, or another quote.
+  assert.deepEqual(sides(read("- item\n\n  > quoted\n\n  {: align=right}\n- next\n")), [undefined, "right", undefined]);
+  assert.deepEqual(sides(read("> a\n>\n> > b\n>\n> {: align=center}\n>\n> c\n")), [undefined, "center", undefined]);
 });
 
 test("code that isn't closed is, before something comes after it", () => {

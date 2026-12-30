@@ -2,6 +2,7 @@
 // with where the caret goes. No DOM and no React.
 
 import {
+  chainOf,
   depthIn,
   endedBy,
   isCallout,
@@ -13,8 +14,10 @@ import {
   others,
   read,
   same,
+  setBy,
   sourceOf,
   wordsIn,
+  type Attributes,
   type Block,
   type Code,
   type Doc,
@@ -246,11 +249,24 @@ export function rebased(blocks: readonly Block[], from: number, to: Quote | unde
     return { ...now, lines: block.lines.slice(0, 1).map((line) => without(line, "lead", "lazy")) };
   });
 }
-const chainOf = (block: Block): Quote[] => {
-  const out: Quote[] = [];
-  for (let q = block.quote; q; q = q.quote) out.unshift(q);
-  return out;
-};
+// The quotes of some blocks, each changed once.
+function quoting(change: (quote: Quote) => Quote): (quote: Quote) => Quote {
+  const made = new Map<number, Quote>();
+  return function of(quote) {
+    const had = made.get(quote.id);
+    if (had) return had;
+    const now = without(change(quote.quote ? { ...quote, quote: of(quote.quote) } : quote));
+    made.set(quote.id, same(now, quote) ? quote : now);
+    return made.get(quote.id)!;
+  };
+}
+// How something is set, for another.
+const setAs = (attrs?: Attributes): Attributes | undefined => attrs && { line: lineOf(attrs.line.text) };
+// A block that's out of its quote. One that says something is on the side that it was on.
+function left(block: Block, { item, depth, quote, attrs }: Quote): Block {
+  const says = block.kind === "text" && !block.item && !!sourceOf(block).trim();
+  return without({ ...block, depth: item ? depth + 1 : depth, quote, attrs: block.attrs ?? (says ? setAs(attrs) : undefined) });
+}
 // No deeper than something before it lets it be, and each quote in one piece.
 function fitted(blocks: readonly Block[]): Block[] {
   const open = new Map([[0, 0]]); // how deep the next may be, in each
@@ -269,7 +285,7 @@ function fitted(blocks: readonly Block[]): Block[] {
         const item = again ? undefined : quote.item;
         const id = again ? newId() : quote.id;
         const kept = id === quote.id && depth === quote.depth && over === quote.quote;
-        const now: Quote = kept ? quote : without({ id, depth, item, quote: over });
+        const now: Quote = kept ? quote : without({ id, depth, item, quote: over, attrs: again ? setAs(quote.attrs) : quote.attrs });
         quotes.set(quote.id, now);
         open.set(now.id, 0);
         open.set(flow, item ? depth + 1 : depth);
@@ -319,15 +335,10 @@ function numbered(blocks: readonly Block[]): Block[] {
   });
   for (const own of runs.values()) for (const run of own) if (run) close(run);
   if (!marks.size) return [...blocks];
-  const quotes = new Map<number, Quote>();
-  const quoteOf = (quote: Quote): Quote => {
-    if (!quotes.has(quote.id)) {
-      const mark = marks.get(`q${quote.id}`);
-      const now = { ...quote, ...(mark && { item: { ...quote.item!, mark } }), quote: quote.quote && quoteOf(quote.quote) };
-      quotes.set(quote.id, same(without(now), quote) ? quote : without(now));
-    }
-    return quotes.get(quote.id)!;
-  };
+  const quoteOf = quoting((quote) => {
+    const mark = marks.get(`q${quote.id}`);
+    return mark ? { ...quote, item: { ...quote.item!, mark } } : quote;
+  });
   return blocks.map((block) => {
     const mark = marks.get(`b${block.id}`);
     const quote = block.quote && quoteOf(block.quote);
@@ -635,9 +646,7 @@ function stepOut(blocks: readonly Block[], i: number, names: Names): Block[] | u
     const now = own ? newItem(own) : undefined;
     return splice(blocks, i, 1, reshaped({ ...block, depth: depth - 1 }, { item: now }, names));
   }
-  if (!quote) return undefined;
-  const to = { ...block, depth: quote.item ? quote.depth + 1 : quote.depth, quote: quote.quote };
-  return splice(blocks, i, 1, without(to));
+  return quote && splice(blocks, i, 1, left(block, quote));
 }
 const newItem = ({ mark, in: far, list, done, folds }: Item): Item =>
   without({ mark, in: far, list, done: done === undefined ? undefined : false, folds });
@@ -688,7 +697,7 @@ export function split(doc: Doc, { id, at, cell }: Place, shut = false): Edit {
     ...own,
     ...(inIt ? { depth: depth + 1 } : item && { item: newItem(item) }),
     ...(level && !end && { level }),
-    ...(attrs && !level && { attrs: { line: lineOf(attrs.line.text) } }),
+    ...(attrs && !level && { attrs: setAs(attrs) }),
   });
   const now = [withWords(block, head, names), end ? line : withWords(line, tail, names, words)];
   const to = item?.folds && shut ? endOf(blocks, i) : i + 1;
@@ -894,10 +903,7 @@ export function turn(doc: Doc, ids: Iterable<number>, to: Shape): Doc {
     let out = reshaped(text, made, names, calls ? part(words, calls) : undefined);
     // The items of a list have no side.
     if (now) out = without(out, "attrs");
-    if (to === "text" && text.quote && !item && !text.level) {
-      const { quote } = text;
-      out = without({ ...out, depth: quote.item ? quote.depth + 1 : quote.depth, quote: quote.quote });
-    }
+    if (to === "text" && text.quote && !item && !text.level) out = left(out, text.quote);
     const inner = blocks.slice(i + 1, end);
     blocks = splice(blocks, i, end - i, out, ...(item && !now ? rebased(inner, flowOf(text), text.quote, -1) : inner));
     moved.push(id);
@@ -947,22 +953,39 @@ export function check(doc: Doc, id: number, done: boolean): Doc {
 }
 /** Which side a block is on: undefined for where it is without one. */
 export function aligned(doc: Doc, ids: Iterable<number>, align: "center" | "right" | undefined): Doc {
+  const on = (attrs: Attributes = { line: lineOf("") }): Attributes | undefined => {
+    const rest = attrs.line.text.replace(/^\{:\s*|\s*\}$/g, "").replace(/\s*\balign=["']?\w+["']?/, "").trim();
+    const said = [rest, align && `align=${align}`].filter(Boolean).join(" ");
+    return said ? { ...attrs, line: { ...attrs.line, text: `{: ${said}}` } } : undefined;
+  };
   const named = new Set(ids);
+  // A quote that's set as a whole stays that.
+  const by = new Set(
+    doc.blocks.flatMap((block) => (named.has(block.id) && !block.item && block.kind !== "raw" ? [(setBy(block) ?? block).id] : [])),
+  );
+  const quoteOf = quoting((quote) => (by.has(quote.id) ? { ...quote, attrs: on(quote.attrs) } : quote));
   return settled(
     doc,
     doc.blocks.map((block) => {
-      if (!named.has(block.id) || block.item || block.kind === "raw") return block;
-      const rest = (block.attrs?.line.text ?? "").replace(/^\{:\s*|\s*\}$/g, "").replace(/\s*\balign=["']?\w+["']?/, "").trim();
-      const said = [rest, align && `align=${align}`].filter(Boolean).join(" ");
-      if (!said) return without(block, "attrs");
-      const { gap, line } = block.attrs ?? { line: lineOf("") };
-      return { ...block, attrs: { gap, line: { ...line, text: `{: ${said}}` } } };
+      const quote = block.quote && quoteOf(block.quote);
+      if (by.has(block.id)) return without({ ...block, quote, attrs: on(block.attrs) });
+      return quote === block.quote ? block : { ...block, quote };
     }),
   );
 }
 
 /* ---------- put in ---------- */
 
+/** The caret after a block. Nobody can type beside a picture, so what's typed next goes in the line under it. */
+function past(doc: Doc, { id }: Block): Edit {
+  const { blocks, names } = doc;
+  const i = find(blocks, id);
+  const one = blocks[i];
+  if (typesIn(one, names)) return { doc, from: { id, at: lengthOf(one, names) } };
+  const next = blocks.slice(i + 1).find((block) => !isHidden(block));
+  const goesOn = !!next && next.depth === one.depth && flowOf(next) === flowOf(one) && isWords(next, names) && next.note === undefined;
+  return goesOn ? { doc, from: { id: next.id, at: 0 } } : split(doc, { id, at: 1 });
+}
 /** Blocks put where the caret is: in the place of an empty line, or after the block, in two when it's in its middle. */
 export function insert(doc: Doc, place: Place, some: readonly Block[]): Edit {
   const { blocks, names } = doc;
@@ -973,18 +996,16 @@ export function insert(doc: Doc, place: Place, some: readonly Block[]): Edit {
   // Next to an item, items go in its list, and all else in it.
   const by = depth + (block?.item && !some[0]?.item && words?.text.trim() ? 1 : 0);
   const made = rebased(some, 0, quote, by);
-  const last = made.at(-1)!;
-  const end = { id: last.id, at: lengthOf(last, names) };
   const ids = made.filter((b) => b.item).map(({ id }) => id);
+  const having = (now: readonly Block[]): Edit => past(settled(doc, now, ids), made.at(-1)!);
   const ahead = !place.at && !place.cell && !!block && !typesIn(block, names);
-  if (!words) return { doc: settled(doc, splice(blocks, ahead ? i : i + 1, 0, ...made), ids), from: end };
-  if (!words.text.trim() && (block as Text).note === undefined)
-    return { doc: settled(doc, splice(blocks, i, 1, ...made), ids), from: end };
-  if (place.at >= words.text.length) return { doc: settled(doc, splice(blocks, i + 1, 0, ...made), ids), from: end };
-  if (!place.at) return { doc: settled(doc, splice(blocks, i, 0, ...made), ids), from: end };
+  if (!words) return having(splice(blocks, ahead ? i : i + 1, 0, ...made));
+  if (!words.text.trim() && (block as Text).note === undefined) return having(splice(blocks, i, 1, ...made));
+  if (place.at >= words.text.length) return having(splice(blocks, i + 1, 0, ...made));
+  if (!place.at) return having(splice(blocks, i, 0, ...made));
   const rest = withWords(newText({ depth: by, ...(quote && { quote }) }), part(words, place.at), names, words);
   const head = withWords(block as Text, part(words, 0, place.at), names);
-  return { doc: settled(doc, splice(blocks, i, 1, head, ...made, rest), ids), from: end };
+  return having(splice(blocks, i, 1, head, ...made, rest));
 }
 /**
  * Blocks as they say the same where other names are: a link by its reference has its address in it, and a footnote the name
@@ -1067,19 +1088,14 @@ export function paste(doc: Doc, from: Place, to: Place, markdown: string, open?:
   const inside = rebased(some, 0, quote, depth);
   const [top, bottom] = [a && wordsIn(a, names)!, z && wordsIn(z, names)!];
   const lines: Block[] = [withWords(block as Text, joined(head, top ?? NONE), names), ...inside.slice(a ? 1 : 0)];
-  let end: Place;
-  if (z) {
-    const one = lines.pop() as Text;
-    lines.push(withWords(one, joined(bottom!, tail), names));
-    end = { id: one.id, at: bottom!.text.length };
-  } else {
-    end = { id: lines.at(-1)!.id, at: lengthOf(lines.at(-1)!, names) };
-    if (tail.text.trim()) lines.push(withWords(newText({ depth, ...(quote && { quote }) }), tail, names));
-  }
+  const end = lines.at(-1)!;
+  if (z) lines.splice(-1, 1, withWords(end as Text, joined(bottom!, tail), names));
+  else if (tail.text.trim()) lines.push(withWords(newText({ depth, ...(quote && { quote }) }), tail, names));
   // What was before it is still there, or it was all of the line.
   const made = head.text.trim() || top ? lines : lines.slice(1);
   const ids = made.filter((b) => b.item).map(({ id }) => id);
-  return ended({ doc: settled(rest, splice(rest.blocks, i, 1, ...made), ids), from: end });
+  const now = settled(rest, splice(rest.blocks, i, 1, ...made), ids);
+  return ended(z ? { doc: now, from: { id: end.id, at: bottom!.text.length } } : past(now, end));
 }
 /** A footnote for a place, with where its words go. */
 export function footnote(doc: Doc, place: Place): Edit {

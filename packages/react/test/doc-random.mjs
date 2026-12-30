@@ -1,6 +1,6 @@
 // Docs made up at random, and what somebody does to them at random. What a doc says afterwards has to be what was meant, and
 // everything else in it has to be as it was written.
-import { isUnsaid, read, sourceOf, written } from "../dist/editor/doc/blocks.js";
+import { alignIn, isUnsaid, read, setBy, sourceOf, written } from "../dist/editor/doc/blocks.js";
 import * as edits from "../dist/editor/doc/edits.js";
 import { newTable } from "../dist/editor/doc/table.js";
 import { CODE, EM, has, inlineOf, joined, marked, markOf, md, NONE, part, plain, rewritten, sameWords, STRONG, STRUCK } from "../dist/editor/doc/words.js";
@@ -117,11 +117,13 @@ export function edited(seed, docs) {
     [3, () => "---"],
     [3, () => "![pic](files/x.png){width=100 align=center}"],
     [2, () => `${said()}\n{: align=center}`],
+    [3, () => `${quoted([said(), ...(chance(0.4) ? [said()] : []), ...(chance(0.2) ? ["> deep\n\n{: align=center}"] : [])].join("\n\n"))}\n{: align=right}`],
+    [1, () => "- item\n\n  > quoted\n\n  {: align=right}"],
     [2, () => "<div>\nraw\n</div>"],
     [3, () => "[ref]: https://ref.org"],
   ].flatMap(([often, make]) => Array(often).fill(make));
   const some = (n) => Array.from({ length: 1 + upTo(n) }, () => pick(made)()).join("\n\n");
-  const looks = (block) => JSON.stringify([block.kind, block.depth, !!block.quote, block.item && [/^\d/.test(block.item.mark), block.item.done, block.item.folds], block.level, block.lang, sourceOf(block)]);
+  const looks = (block) => JSON.stringify([block.kind, block.depth, !!block.quote, block.item && [/^\d/.test(block.item.mark), block.item.done, block.item.folds], block.level, block.lang, sourceOf(block), alignIn(setBy(block)?.attrs)]);
   const wrong = [];
   let did = 0;
   for (let i = 0; i < docs; i++) {

@@ -40,11 +40,15 @@ export interface Quote {
   readonly depth: number;
   readonly item?: Item;
   readonly quote?: Quote;
+  /** The line under it: it sets all that's in it. */
+  readonly attrs?: Attributes;
 }
 /** A line under a block that says how it's set, `{: align=center}`, and the blank ones before it, once it's written. */
 export interface Attributes {
   readonly gap?: readonly string[];
   readonly line: Line;
+  /** A quote's: what that was in when it was read. */
+  readonly in?: string;
 }
 interface Base {
   readonly id: number;
@@ -154,6 +158,9 @@ const wide = (text: string, from = 0): number => {
 const SET = /^\{:\s*([^}]+)\}$/;
 export const alignIn = (attrs?: Attributes): "left" | "center" | "right" | undefined =>
   /\balign=["']?(left|center|right)/.exec(attrs?.line.text ?? "")?.[1] as "left" | "center" | "right" | undefined;
+/** What says which side a block is on: a line under it, or under a quote that it's in. */
+export const setBy = (block: Block): Block | Quote | undefined =>
+  alignIn(block.attrs) ? block : chainOf(block).reverse().find(({ attrs }) => alignIn(attrs));
 
 export function read(text: string): Doc {
   const raws = text.split("\n");
@@ -249,11 +256,18 @@ export function read(text: string): Doc {
     if (set && own.length === 1 && !at.item) {
       const before = blocks.at(-1);
       const table = before?.kind === "table" && /(?:widths|fills|spans)=/.test(set);
-      if (table || /\balign=["']?(left|center|right)/.test(set)) {
+      const side = /\balign=["']?(left|center|right)/.test(set);
+      if (table || side) {
+        const from = places.at(-1)?.[1] ?? 0;
+        const gap = lines.slice(from, a).map((line, k) => line + ends(from + k));
+        const attrs = { gap, line: own[0] };
         const beside = before && before.depth === at.depth && before.quote === at.quote && !before.item;
-        if (!beside || before.kind === "raw" || before.attrs) return raw(a, b, at, true);
-        const gap = lines.slice(places.at(-1)![1], a).map((line, k) => line + ends(places.at(-1)![1] + k));
-        blocks[blocks.length - 1] = { ...before, attrs: { gap, line: own[0] } };
+        const over = side && before && chainOf(before).find((q) => q.quote === at.quote && q.depth === at.depth && !q.item);
+        // Without a blank line it would be more of what a quote says, once that ends in words.
+        const apart = !own[0].lead || gap.length > 0;
+        if (beside && before.kind !== "raw" && !before.attrs) blocks[blocks.length - 1] = { ...before, attrs };
+        else if (over && !over.attrs && apart && gap.every((line) => !/[^\s>]/.test(line))) Object.assign(over, { attrs });
+        else return raw(a, b, at, true);
         places.at(-1)![1] = b;
         return;
       }
@@ -470,12 +484,10 @@ function* leads(blocks: readonly Block[]): Generator<{ first: string; rest: stri
     pads.push(pad(sign));
     return [before + (starts ? sign : pad(sign)), before + pad(sign)];
   };
-  for (const { id: _, depth, item, quote } of blocks) {
-    const chain: Quote[] = [];
-    for (let q = quote; q; q = q.quote) chain.unshift(q);
+  for (const block of blocks) {
     let [first, rest] = ["", ""];
     let outer = 0;
-    for (const q of chain) {
+    for (const q of chainOf(block)) {
       const starts = !begun.has(q.id);
       begun.add(q.id);
       const [a, b] = step(outer, q.depth, q.item, starts);
@@ -483,15 +495,18 @@ function* leads(blocks: readonly Block[]): Generator<{ first: string; rest: stri
       rest += b + "> ";
       outer = q.id;
     }
-    const [a, b] = step(outer, depth, item, true);
+    const [a, b] = step(outer, block.depth, block.item, true);
     yield { first: first + a, rest: rest + b };
   }
 }
+// What's before a line that's under the n-th quote around a block and not in it, by what's before the block's.
+const under = (rest: string, n: number): string => rest.split(">").slice(0, n + 1).join(">");
 // Each, with what it's in as it is now said of its lines.
 function place(blocks: readonly Block[]): Block[] {
   const all = leads(blocks);
   return blocks.map((block) => {
     const { first, rest } = all.next().value!;
+    chainOf(block).forEach(({ attrs }, n) => attrs && Object.assign(attrs, { in: under(rest, n) }));
     return { ...block, in: `${first}\n${rest}` };
   });
 }
@@ -500,11 +515,13 @@ const shapeOf = (block: Block | undefined): string =>
     ? [block.kind, block.kind === "text" && block.level > 0, !!block.item, block.depth, block.quote?.id ?? 0].join()
     : "";
 const shapes = (a: Block | undefined, b: Block): string => `${shapeOf(a)} ${shapeOf(b)}`;
-const quotesOf = (block: Block): number[] => {
-  const out: number[] = [];
-  for (let q = block.quote; q; q = q.quote) out.unshift(q.id);
+/** The quotes that a block is in, each in the one before. */
+export function chainOf(block: Block): Quote[] {
+  const out: Quote[] = [];
+  for (let q = block.quote; q; q = q.quote) out.unshift(q);
   return out;
-};
+}
+const quotesOf = (block: Block): number[] => chainOf(block).map(({ id }) => id);
 /** Whether there's a blank line between two, where nobody has written that. `i`: the second's place. */
 function apart(blocks: readonly Block[], i: number): boolean {
   const [a, b] = [blocks[i - 1], blocks[i]];
@@ -589,6 +606,16 @@ export function written({ blocks, tail, end }: Pick<Doc, "blocks" | "tail" | "en
     }
     at[there[k]] = out.length;
     add(linesWritten(block, lead, tabs, end));
+    // What sets a quote is under the last that's in it.
+    const on = own[k + 1] ? quotesOf(own[k + 1]) : [];
+    for (const [n, { id, attrs }] of [...chainOf(block).entries()].reverse()) {
+      if (!attrs || on.includes(id)) continue;
+      const { gap, line } = attrs;
+      const as = under(lead.rest, n);
+      const now = tabs.get(as) ?? as;
+      if (gap && attrs.in === as) add([...gap, line.lead + line.own + line.text + line.tail]);
+      else add([now.trimEnd() + end, now + line.text + end]);
+    }
   });
   if (!own.length) return { text: tail.join("\n"), at };
   const text = [...out, ...tail].join("\n");
@@ -635,7 +662,8 @@ const seen = (block: Block): string => {
           ? [!!block.hidden]
           : [];
   const { mark, done, folds } = item ?? {};
-  return JSON.stringify([kind, depth, quote?.id, mark, done, folds, more, lines.map((l) => l.text), attrs?.line.text]);
+  const set = [attrs, ...chainOf(block).map((q) => q.attrs)].map((by) => by?.line.text);
+  return JSON.stringify([kind, depth, quote?.id, mark, done, folds, more, lines.map((l) => l.text), set]);
 };
 export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
