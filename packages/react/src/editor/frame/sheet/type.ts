@@ -38,6 +38,8 @@ interface Does {
   open(tab: string): void;
   // Its cell is gone, and these were typed for it.
   lost(text: string): void;
+  // A key in the box that waits is the grid's.
+  key(e: KeyboardEvent): void;
 }
 /** A formula goes from the left, whatever words are in it. Others go from the side that they're written from (sheet.css). */
 export const fromLeft = (box: HTMLElement, is: boolean): void =>
@@ -81,6 +83,9 @@ function peopleIn(book: Book): readonly Person[] {
 const REF_AFTER = /(^=|[(,+\-*/^&<>=:;{]|\bAND|\bOR)\s*$/;
 const HUES = 6; // the colors outlines go through (sheet.css)
 const coarse = () => matchMedia("(pointer: coarse)").matches;
+// Languages whose words are put together from several keys, and signs that only those have.
+const TOGETHER = /^(ja|ko|vi|zh)\b/i;
+const SIGNS = /[\u1100-\u11ff\u2e80-\ud7ff\uff00-\uffef]/;
 
 export class Typing {
   on: On | null = null;
@@ -90,6 +95,7 @@ export class Typing {
   #list = el("div");
   #choices: { items: HTMLElement[]; at: number } | null = null;
   #ref: { at: number; to: number; from: Hit; tab: string } | null = null; // the part that pressing a cell wrote
+  #together = false; // whether a word was put together from several keys here
   constructor(d: Does) {
     this.#d = d;
     Object.assign(this.#box, { id: "edit", hidden: true, rows: 1, spellcheck: false });
@@ -106,16 +112,52 @@ export class Typing {
         // The window itself lost the keyboard, or something else here took it: what's typed is kept.
         this.commit(0, 0, false);
       });
+      // From the first such word on, the next ones begin in it.
+      t.addEventListener("compositionupdate", (e) => {
+        if (SIGNS.test(e.data)) this.#together = true;
+      });
     }
+    d.grid.host.addEventListener("focus", () => this.wait());
+    // No cell begins with a new line: it's of an Enter that did something else, which gave this the keyboard.
+    this.#box.addEventListener("beforeinput", (e) => {
+      if (this.waiting && /^insert(LineBreak|Paragraph)$/.test(e.inputType)) e.preventDefault();
+    });
+    this.#rests();
     this.#list.addEventListener("pointerdown", (e) => e.preventDefault());
   }
   get text(): string {
     return this.#box.value;
   }
+  // Whether the box has the grid's keyboard before anything's typed, empty and out of sight. What puts words together from
+  // several keys only gets those that are pressed in a box already: the first would be a letter of its own.
+  get #waits(): boolean {
+    return !coarse() && (this.#together || navigator.languages.some((l) => TOGETHER.test(l)));
+  }
+  /** Whether it has it now. */
+  get waiting(): boolean {
+    return !this.on && document.activeElement === this.#box;
+  }
+  /** Give it the grid's keyboard, if it's to have that. */
+  wait(): boolean {
+    if (!this.#waits || this.on) return false;
+    if (this.#box.hidden) this.#rests();
+    this.#box.focus({ preventScroll: true });
+    return true;
+  }
+  // Nothing's typed.
+  #rests(): void {
+    const waits = this.#waits;
+    this.#box.hidden = !waits;
+    this.#box.classList.add("is-off");
+    this.#box.value = "";
+    this.#d.grid.host.tabIndex = waits ? -1 : 0;
+    this.#tells();
+  }
 
-  /** At the cell you're at. `quick`: begun by a key, which is about to be typed in an empty box. */
+  /** At the cell you're at. `quick`: begun by a key, which is about to be typed in an empty box, or was in the one that waits. */
   start({ quick = false, bar = false }: { quick?: boolean; bar?: boolean } = {}): void {
     const { grid } = this.#d;
+    const waited = quick && this.waiting;
     const { line, x } = grid.at;
     const home = grid.home(line, x).line;
     const col = grid.view.columns[x];
@@ -126,7 +168,9 @@ export class Typing {
     const marks = !quick && !isFormula(cell) && isMarkdown(valueOf(cell));
     this.on = { tab, line, x, row: home.row?.id ?? null, col, was, head, quick, marks };
     grid.show(line, x);
-    this.#set(quick ? "" : was);
+    // Nothing may touch the box while a word is put together in it.
+    if (waited) this.#d.bar.value = this.text;
+    else this.#set(quick ? "" : was);
     const at = bar ? this.#d.bar : this.#box;
     const lists = this.#lists() && !was.startsWith("=");
     this.#box.hidden = false;
@@ -135,8 +179,11 @@ export class Typing {
     this.#box.inputMode =
       !coarse() || was.startsWith("=") ? "" : lists ? "none" : typeOf(col) === "number" ? "decimal" : "";
     this.place();
-    at.focus({ preventScroll: true });
-    at.setSelectionRange(at.value.length, at.value.length);
+    if (!waited) {
+      at.focus({ preventScroll: true });
+      at.setSelectionRange(at.value.length, at.value.length);
+    }
+    this.#tells();
     if (lists) this.#choose(quick ? "" : null);
     this.#outline();
   }
@@ -151,6 +198,7 @@ export class Typing {
     this.#size();
   }
   #typed(from: HTMLTextAreaElement): void {
+    if (this.waiting && from.value) this.start({ quick: true });
     if (!this.on) return;
     (from === this.#box ? this.#d.bar : this.#box).value = from.value;
     this.#ref = null;
@@ -181,6 +229,11 @@ export class Typing {
         });
       this.#size();
       this.#listAt();
+    } else if (!this.#box.hidden) {
+      // Where the words to pick from are listed as one's put together, and where a page that's magnified looks.
+      const { line, x } = grid.at;
+      const r = grid.rect({ top: line, bottom: line, left: x, right: x });
+      if (r) Object.assign(this.#box.style, { left: `${r.left - 1}px`, top: `${r.top - 1}px` });
     }
     this.#outline();
   }
@@ -244,14 +297,14 @@ export class Typing {
   #over(): void {
     this.on = null;
     this.#ref = null;
-    this.#box.hidden = true;
     this.#list.hidden = true;
     this.#choices = null;
-    this.#tells();
+    this.#rests();
     this.#outlines.replaceChildren();
     this.#d.shown();
   }
   #key(e: KeyboardEvent, t: HTMLTextAreaElement): void {
+    if (this.waiting) return this.#d.key(e);
     if (!this.on || composes(e)) return;
     const c = this.#choices;
     const far = e.metaKey || e.ctrlKey;
@@ -435,19 +488,24 @@ export class Typing {
     this.#tells();
     this.#listAt();
   }
-  // To a screen reader: that there's a list, and which of it is marked.
+  // To a screen reader: that there's a list, and which of it is marked, or, while it waits, the cell you're at.
   #tells(): void {
     const c = this.#choices;
-    const says = {
-      role: "combobox",
-      "aria-expanded": "true",
-      "aria-controls": this.#list.id,
-      "aria-activedescendant": c?.items[c.at]?.id ?? "",
-    };
-    for (const t of [this.#box, this.#d.bar])
+    const { host } = this.#d.grid;
+    for (const t of [this.#box, this.#d.bar]) {
+      const waits = !this.on && t === this.#box && !t.hidden;
+      const says = {
+        role: c || waits ? "combobox" : "",
+        "aria-expanded": c || waits ? "true" : "",
+        "aria-haspopup": waits ? "grid" : "",
+        "aria-controls": c ? this.#list.id : waits ? host.id : "",
+        "aria-activedescendant": c ? (c.items[c.at]?.id ?? "") : waits ? "at" : "",
+        "aria-describedby": (waits && host.getAttribute("aria-describedby")) || "",
+      };
       for (const [name, value] of Object.entries(says))
-        if (c && value) t.setAttribute(name, value);
+        if (value) t.setAttribute(name, value);
         else t.removeAttribute(name);
+    }
   }
   #edits(): void {
     const x = this.on!.x;

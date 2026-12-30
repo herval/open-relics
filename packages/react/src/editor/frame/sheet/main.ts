@@ -79,7 +79,9 @@ const places = new Map<string, { line: number; x: number; top: number; left: num
 const tab = (): Tab => tabIn(store.book, here) ?? store.book.shape.tabs[0];
 const placeOf = (e: Element | null): At => (e ?? host).getBoundingClientRect();
 const column = (head: boolean, col: Column): Column | undefined => (head ? undefined : col);
-const toGrid = (): void => host.focus({ preventScroll: true });
+const toGrid = (): void => {
+  if (!typing.wait()) host.focus({ preventScroll: true });
+};
 
 const grid: Grid = new Grid(host, {
   cell(box, { row }, col) {
@@ -165,6 +167,7 @@ const typing: Typing = new Typing({
   options: (x) => menus.options(placeOf(host.querySelector(`.hd > .l[data-x="${x}"]`)), x),
   open,
   lost: (text) => say("The cell you were typing in was deleted.", { label: "Copy it", run: () => copyWords(text) }),
+  key: pressed,
 });
 homeBy(toGrid);
 
@@ -344,6 +347,7 @@ function moved(): void {
   fromLeft(holds, isFormula(c));
   holds.scrollTop = 0;
   sum.textContent = grid.many ? summed() : "";
+  if (!typing.on) typing.place();
   corners();
 }
 function holdsShown(): void {
@@ -503,9 +507,10 @@ const finder = new Finder(bar, {
 bar.append(more);
 // Tab goes to the next cell. Once Escape has been pressed, with nothing to give up, it goes on from the grid.
 let goesOn = false;
-host.addEventListener("keydown", (e) => {
-  // The button in it that adds a column has keys of its own.
-  if (e.defaultPrevented || e.target !== host) return;
+// The button in it that adds a column has keys of its own.
+host.addEventListener("keydown", (e) => e.target === host && pressed(e));
+function pressed(e: KeyboardEvent): void {
+  if (e.defaultPrevented) return;
   if (e.key === "Escape" && (filling || grid.stop() || copied?.cut)) {
     if (!filling && copied) copied.cut = false;
     fillOver();
@@ -517,9 +522,10 @@ host.addEventListener("keydown", (e) => {
   const far = e.metaKey || e.ctrlKey;
   if (!composes(e) && (does(e, far) || grid.key(e, far))) return e.preventDefault();
   // A letter, or the start of one (an accent, a word a keyboard puts together): typed in the cell, in an empty box that
-  // has the keyboard by the time it lands.
+  // has the keyboard by the time it lands. In the one that waits, it begins once something has.
+  if (typing.waiting) return;
   if (!far && (e.key.length === 1 || e.key === "Dead" || composes(e))) typing.start({ quick: true });
-});
+}
 function does(e: KeyboardEvent, far: boolean): boolean {
   const a = grid.area;
   const { line, x } = grid.at;
@@ -628,7 +634,7 @@ function menuHere(at?: At): void {
 /* ---------- the clipboard ---------- */
 
 let copied: Copied | null = null;
-const atGrid = () => !typing.on && !isOpen() && host.contains(document.activeElement);
+const atGrid = () => !typing.on && !isOpen() && (typing.waiting || host.contains(document.activeElement));
 // What's selected, as a block that other sheets take: words between tabs, and a table. Here, it's pasted as what it is: the
 // table says so.
 function taken(cut: boolean): { text: string; html: string } | null {

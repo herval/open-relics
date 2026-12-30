@@ -1091,14 +1091,14 @@ export async function sheetTest(browser) {
       ["combobox", "true"],
     );
     const marked = await typed.getAttribute("aria-activedescendant");
-    assert.equal(await frame.locator(`#${marked}`).innerText(), "Late");
+    assert.equal(await frame.locator(`#${marked}`).textContent(), "Late");
     await keyboard.press("Enter");
     assert.equal(await typed.inputValue(), "Late, ");
     await keyboard.type("held");
     await keyboard.press("Enter");
     await keyboard.press("Enter");
     await says("B1", "Late, Held");
-    assert.equal(await frame.getByRole("combobox").count(), 0);
+    assert.equal(await frame.getByRole("listbox").count(), 0);
     await cell("B2").click();
     await keyboard.type("Late, Paid");
     await keyboard.press("Tab");
@@ -1216,6 +1216,91 @@ export async function sheetTest(browser) {
     await press("Enter");
     await until((now) => assert.equal(shapeOf(now).tabs.length, 3), "A tab");
     await cell("A1").getByText("Here").waitFor();
+    await same(on, 2);
+    await on.done();
+  }
+
+  // Words that are put together from several keys, as in Japanese: the first of them is part of the word too.
+  async function composed(locale) {
+    const on = await open(`sheet-composed-${locale}`, charts, {}, { locale });
+    const { page, frame, cell, until, says } = on;
+    const { keyboard } = page;
+    const engine = browser.browserType().name();
+    const box = frame.locator("#edit");
+    const has = () => box.evaluate((el) => el === document.activeElement);
+    const seen = () => box.evaluate((el) => !el.hidden && getComputedStyle(el).opacity === "1");
+    const at = () => frame.locator("#name").innerText();
+    // The box has the keyboard before a key is pressed, and it's out of sight. The grid's keys are what they were.
+    await cell("A4").click();
+    assert.deepEqual([await has(), await seen()], [locale === "ja-JP", false]);
+    await keyboard.press("ArrowRight");
+    await keyboard.press("Shift+ArrowDown");
+    assert.equal(await at(), "B4:B5");
+    await keyboard.press("Delete");
+    await until((now) => assert.ok(!("planned" in rowsOf(now).budget[4].cells)), "Cleared");
+    await on.undo();
+    await cell("B3").click();
+    await keyboard.press("Alt+Enter");
+    await keyboard.press("Tab");
+    assert.deepEqual([await at(), await seen()], ["C3", false]);
+    // Out of the cells, and back. Safari's Tab goes to no buttons.
+    if (engine !== "webkit") {
+      await keyboard.press("Escape");
+      await keyboard.press("Tab");
+      assert.equal(await has(), false);
+      await keyboard.press("Shift+Tab");
+    }
+    await keyboard.type("12");
+    assert.equal(await seen(), true);
+    await keyboard.press("ArrowDown");
+    assert.equal(await at(), "C4");
+    await until((now) => assert.equal(rowsOf(now).budget[2].cells.actual, 12), "Typed");
+    // An Enter that ends something else begins nothing.
+    await on.menu(frame.getByRole("tab", { name: "Budget" }), "Rename");
+    await keyboard.type("Plan");
+    await keyboard.press("Enter");
+    await until((now) => assert.equal(shapeOf(now).tabs[0].name, "Plan"), "Renamed");
+    assert.deepEqual([await at(), await seen(), await box.inputValue()], ["C4", false, ""]);
+    if (engine === "chromium") {
+      const keys = await page.context().newCDPSession(page);
+      const part = async (text, code) => {
+        const key = { key: "Process", code, windowsVirtualKeyCode: 229, nativeVirtualKeyCode: 229 };
+        await keys.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+        if (text)
+          await keys.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+        await keys.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+      };
+      await cell("A4").click();
+      // In a browser that says nothing of such a language, it's so from the first word on, in a box that's open.
+      if (locale === "en-US") {
+        await keyboard.press("F2");
+        await keyboard.press("ControlOrMeta+a");
+      }
+      for (const [text, code] of [
+        ["ｋ", "KeyK"],
+        ["か", "KeyA"],
+        ["かｎ", "KeyN"],
+        ["かん", "KeyN"],
+        ["漢", "Space"],
+      ])
+        await part(text, code);
+      assert.deepEqual([await box.inputValue(), await seen()], ["漢", true]);
+      assert.equal(await frame.locator("#type").inputValue(), "漢");
+      // The Enter that ends the word isn't the cell's.
+      await part("", "Enter");
+      await keys.send("Input.insertText", { text: "漢" });
+      assert.equal(await at(), "A4");
+      await keyboard.press("Enter");
+      assert.deepEqual([await at(), await has(), await seen()], ["A5", true, false]);
+      await until((now) => assert.equal(rowsOf(now).budget[3].cells.month, "漢"), "Put together");
+      // Gone on elsewhere in the middle of one, it's in its own cell.
+      await part("か", "KeyK");
+      await cell("A7").click();
+      await until((now) => assert.equal(rowsOf(now).budget[4].cells.month, "か"), "Half of one");
+      assert.deepEqual([await at(), await seen()], ["A7", false]);
+      await says("A7", "May");
+      await on.undo(2);
+    }
     await same(on, 2);
     await on.done();
   }
@@ -1496,7 +1581,7 @@ export async function sheetTest(browser) {
 
   await Promise.all([typed(), moved(), menus(), tabs(), alike(), picked()]);
   await Promise.all([together(), hosted(), saved("row"), saved("file")]);
-  await Promise.all([around(), phone(), plain()]);
+  await Promise.all([around(), phone(), plain(), composed("ja-JP"), composed("en-US")]);
   await Promise.all([found(), read(), again(), scrolled()]);
   // One at a time: they have one clipboard.
   await merged();
