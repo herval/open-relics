@@ -63,9 +63,9 @@ export interface Form {
   fit?(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges;
   /**
    * The rows that somebody made `now` of, where the app has files: the last of ours that's in it, or what it `had`. `sent`:
-   * ours since that, whole, the oldest first.
+   * ours since that, whole, the oldest first, each with what the app showed when it was made (`of`).
    */
-  madeOf?(now: State, had: State, sent: readonly State[]): Rows;
+  madeOf?(now: State, had: State, sent: readonly (State & { readonly of: State })[]): Rows;
   /** A row with lists in it, which the app has as the last to change it wrote them. */
   lump?(path: string): boolean;
   /** A field of a row that nobody writes: every editor works it out from the others. */

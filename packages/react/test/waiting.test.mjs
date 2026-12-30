@@ -12,7 +12,7 @@ const shape = (charts) => ({ tabs: { t: { "#": "a0", name: "T", ...(charts && { 
 const was = shape({ one });
 const as = (to) => shape({ one: { ...one, ...to } });
 const ours = (before, now) => ({ was: before, now, again: new Map() });
-const missing = (theirs, list, since, shown) => withMissing(theirs, list, SHAPE, isLoose, since, shown);
+const missing = (theirs, list, since, shown, here) => withMissing(theirs, list, SHAPE, isLoose, since, shown, here);
 
 test("what somebody wrote over who hadn't seen it is there again, beside what they changed", () => {
   const mine = ours(was, as({ title: "Mine" }));
@@ -29,6 +29,14 @@ test("what somebody wrote over who hadn't seen it is there again, beside what th
 test("what's written over again and again is left as somebody wants it", () => {
   const mine = ours(was, as({ title: "Mine" }));
   for (const title of ["Mine", "Mine", "One", "One"]) assert.deepEqual(missing(was, [mine]), as({ title }));
+  // Then it isn't what an older one of ours had there either: a color, that ours took off, and that they gave a fill.
+  const column = (style) => ({ tabs: { t: { columns: { a: { "#": "a0", ...(style && { style }) } } } } });
+  const [none, red] = [column(), column({ color: "red" })];
+  const both = [ours(none, red), ours(red, none)];
+  for (const now of [none, none, red]) assert.deepEqual(missing(red, both), now);
+  assert.deepEqual(missing(none, both, [], column({ fill: "teal" }), red), none);
+  // Where the app shows ours all the same, it's ours again.
+  assert.deepEqual(missing(red, both, [], none, red), none);
 });
 
 test("a chart is there whole, or not at all", () => {
@@ -46,6 +54,21 @@ test("a chart is there whole, or not at all", () => {
   const other = as({ series: { s2 } });
   assert.equal(missing(other, [ours(was, red)]), other);
   assert.deepEqual(missing(shape(), [ours(was, as({ series: { ...series, s2 } }))]), shape());
+});
+
+test("what goes in again is as it is by now", () => {
+  const two = { ...one, "#": "a1", id: "two" };
+  const made = ours(was, shape({ one, two }));
+  const again = (theirs, list, here) => missing(theirs, list, [], theirs, here);
+  // A row that it names is gone since, and it has another title.
+  const later = { ...two, title: "Theirs", series: { s1: { ...series.s1, values: "B3:B7" } } };
+  assert.deepEqual(again(was, [made], shape({ one, two: later })), shape({ one, two: later }));
+  // Somebody took it out.
+  assert.equal(again(was, [made], was), was);
+  assert.deepEqual(again(was, [ours(was, shape())], as({ title: "Theirs" })), as({ title: "Theirs" }));
+  // They had all of ours: what changed after that is theirs.
+  const [mine, blue] = [as({ title: "Mine" }), as({ title: "Blue" })];
+  assert.deepEqual(again(was, [ours(was, mine), ours(mine, was)], blue), was);
 });
 
 test("what one of ours took out isn't back because somebody hadn't seen that", () => {
@@ -71,6 +94,57 @@ test("what an app shows from before one of ours that's on its way is no news", (
   assert.deepEqual(without({ title: "One" }, [ours(mine, last)], last, [ours(was, mine)]), {});
   // Nor is what's in a chart that ours took out.
   assert.deepEqual(without({ kind: "line" }, [ours(was, shape())], shape()), {});
+});
+
+test("ours goes over what somebody else wrote there while it was on its way, once the app shows that", () => {
+  const start = () =>
+    new Waiting(
+      () => true,
+      () => false,
+      isLoose,
+    );
+  const rows = (now) => new Map([[SHAPE, now]]);
+  const title = (to) => ({
+    [SHAPE]: { set: { tabs: { t: { charts: { one: to === GONE ? GONE : { title: to } } } } } },
+  });
+  const [mine, theirs] = [as({ title: "Mine" }), as({ title: "Theirs" })];
+  // Ours is the second that's made here, and theirs comes before the app has it.
+  const crossed = () => {
+    const waiting = start();
+    waiting.add(title("Mine"), 2, 1, rows(was));
+    assert.deepEqual(
+      waiting.theirs(title("Theirs"), rows(mine), () => undefined),
+      title("Theirs"),
+    );
+    return waiting;
+  };
+  const waiting = crossed();
+  assert.deepEqual(waiting.over(1, rows(theirs), rows(theirs)), {}); // the one before it has come
+  assert.deepEqual(waiting.over(2, rows(mine), rows(theirs)), title("Mine"));
+  assert.deepEqual(waiting.over(2, rows(mine), rows(theirs)), {}); // that was that
+  // Somebody wrote over it by then, and here's the same as there.
+  assert.deepEqual(crossed().over(2, rows(as({ title: "Later" })), rows(theirs)), {});
+  assert.deepEqual(crossed().over(2, rows(mine), rows(mine)), {});
+  // The chart is gone here, or there's something newer of ours.
+  assert.deepEqual(crossed().over(2, rows(mine), rows(shape())), {});
+  for (const to of ["Newer", GONE]) {
+    const waiting = crossed();
+    waiting.add(title(to), 3, 2, rows(theirs));
+    assert.deepEqual(waiting.over(2, rows(mine), rows(to === GONE ? shape() : as({ title: to }))), {}, String(to));
+  }
+  const anew = crossed();
+  anew.clear();
+  assert(!anew.some);
+  assert.deepEqual(anew.over(2, rows(mine), rows(theirs)), {});
+
+  // A color that's put there goes over theirs, but not back into a style that ours has taken out since.
+  const styled = (style) => ({ tabs: { t: { columns: { a: { "#": "a0", ...(style && { style }) } } } } });
+  const style = (to) => ({ [SHAPE]: { set: { tabs: { t: { columns: { a: { style: to } } } } } } });
+  const colors = start();
+  colors.add(style({ color: "red" }), 1, 0, rows(styled()));
+  colors.theirs(style({ color: "blue" }), rows(styled({ color: "red" })), () => undefined);
+  colors.add(style(GONE), 2, 1, rows(styled({ color: "blue" })));
+  assert.deepEqual(colors.over(1, rows(styled({ color: "red" })), rows(styled())), {});
 });
 
 test("one that takes out all the colors there are takes out no others, while it's on its way", () => {

@@ -13,7 +13,7 @@ import { styleOf } from "../dist/sheet-looks.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
 import { areaIn, hands, newId, open } from "./workbook-random.mjs";
-import { namesIn, together } from "./workbook-two.mjs";
+import { mergedIn, namesIn, together } from "./workbook-two.mjs";
 
 const charts = example("sheet-charts", "sheet.json", "rows.json");
 const shapeOf = (files) => JSON.parse(files["sheet.json"]);
@@ -713,17 +713,13 @@ test("a chart of cells here and there is called what its headers say, though a r
       assert.deepEqual(namesIn(both(files, [first], [then]).files()), [["This year", long], ["This year"]]);
   }
   // A number says nothing about those under it.
-  const part = open(files);
-  part.edit(
-    inT("setChart", {
-      chart: "c",
-      to: { x: lineOf(part, "A3:A4"), series: seriesFrom([{ values: lineOf(part, "B3:B4") }]) },
-    }),
-  );
-  assert.deepEqual(namesIn(part.files())[0], ["1"]);
+  const shape = JSON.parse(files["sheet.json"]);
+  Object.assign(shape.tabs[0].charts[1], { x: "Names!A3:A4", series: [{ values: "B3:B4" }] });
+  const part = open({ ...files, "sheet.json": JSON.stringify(shape) });
+  assert.deepEqual(namesIn(part.files())[1], ["1"]);
   part.edit(inT("insertRows", { after: "r2", rows: [{ id: "new" }] }));
   validate(part.files());
-  assert.deepEqual(own(part)[0], [undefined]);
+  assert.deepEqual(own(part)[1], [undefined]);
   // Somebody names the line in the row that came in, and it stays called that, whatever somebody else does.
   const [mine, theirs] = [open(files), open(files)];
   mine.edit(inT("insertRows", { after: "r1", rows: [{ id: "new", cells: { b: "So far" } }] }));
@@ -1149,4 +1145,145 @@ test("a chart's range goes from its first cell to its last, though somebody else
       .map(({ cells }) => cells.b),
     [3, 2],
   );
+});
+
+test("of what two people make of one thing at once, both see the one that the app got last", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const start = open(blank);
+  const values = (cells) => lineOf(start, cells);
+  const chart = { kind: "bar", series: seriesFrom([{ values: values("B2:B6"), name: "N" }]), at: values("F1:I9") };
+  start.edit(inT("addChart", { id: "c", chart }));
+  const files = start.files();
+  const list = rowsOf(files).t.map((row, i) => [`t/r${i + 1}`, { at: `a${i}`, ...row }]);
+  const first = { [SHAPE]: shapeOf(files), ...Object.fromEntries(list) };
+  const tabOf = (sheet) => tabIn(sheet.book(), "t");
+  const things = {
+    title: [
+      (title) => inT("setChart", { chart: "c", to: { title } }),
+      (sheet) => chartsOf(sheet.book(), tabOf(sheet))[0].chart.title,
+    ],
+    "a column's color": [
+      (fill) => inT("setStyle", { rows: null, columns: ["b"], to: { fill } }),
+      (sheet) => tabOf(sheet).columns[1].style.fill,
+    ],
+    "a cell": [
+      (words) => inT("writeCells", { cells: [["r3", "a", words]] }),
+      (sheet) => rowsIn(sheet.book(), "t")[2].cells.a,
+    ],
+  };
+  for (const [what, [edit, is]] of Object.entries(things)) {
+    let kept = first;
+    const [ann, bob] = [open(files, { app: first }), open(files, { app: first })];
+    const makes = (sheet, to) => {
+      sheet.edit(edit(to));
+      t.mock.timers.tick(300);
+    };
+    const goes = (...sheets) => {
+      for (const { rows } of sheets.flatMap((sheet) => sheet.sent.splice(0))) kept = mergedIn(kept, rows);
+    };
+    const hear = (...sheets) => sheets.forEach((sheet) => sheet.given(files, kept));
+    const agree = (to) => {
+      hear(ann, bob);
+      assert.deepEqual([ann, bob].map(is), [to, to], what);
+      // Nor does either of them answer with another one.
+      t.mock.timers.tick(300);
+      goes(ann, bob);
+      hear(ann, bob);
+      assert.deepEqual([ann, bob].map(is), [to, to], what);
+    };
+    // His comes while hers is on its way, and hers goes over it.
+    makes(ann, "red");
+    makes(bob, "blue");
+    goes(bob);
+    hear(ann, bob);
+    goes(ann);
+    agree("red");
+    // He has seen hers, and she hears of both at once.
+    makes(ann, "teal");
+    goes(ann);
+    hear(bob);
+    makes(bob, "green");
+    goes(bob);
+    agree("green");
+  }
+});
+
+test("a chart's lines are as long as each other in every file, also while somebody else's changes come one by one", () => {
+  const tab = (id, more) => ({ id, name: id, columns: [{ id: "a" }, { id: "b" }], ...more });
+  const chart = { id: "c", kind: "bar", x: "A2:A5", series: [{ values: "t!B2:B5" }, { values: "B2:B5" }], at: "D1:G9" };
+  const list = (id) => [
+    { head: true, cells: { a: "Name", b: "Size" } },
+    ...[1, 2, 3, 4, 5, 6, 7].map((n) => ({ cells: { a: `${id} ${n}`, b: n } })),
+  ];
+  const files = {
+    "sheet.json": JSON.stringify({ tabs: [tab("t"), tab("n", { charts: [chart] })] }),
+    "rows.json": JSON.stringify({ t: list("t"), n: list("n") }),
+  };
+  const more = (tab, after, id) => ({ kind: "insertRows", tab, after, rows: [{ id, cells: { a: id, b: 9 } }] });
+  const less = (tab, id) => ({ kind: "deleteRows", tab, rows: [id] });
+  const all = [];
+  for (const first of [more("n", "r2", "x"), more("t", "r2", "x"), less("n", "r3"), less("t", "r3")])
+    for (const second of [more("n", "r4", "y"), more("t", "r4", "y"), less("n", "r4"), less("t", "r4")])
+      for (const mine of [less("t", "r5"), less("n", "r5"), less("t", "r3"), more("t", "r3", "z")]) {
+        const [sheet, other] = [open(files), open(files)];
+        for (const theirs of [first, second]) {
+          other.edit(theirs);
+          sheet.crosses(other.files());
+        }
+        // The page hears of what it takes to have both after each.
+        const take = sheet.live.take.bind(sheet.live);
+        sheet.live.take = (...news) => {
+          take(...news);
+          all.push(sheet.files());
+        };
+        sheet.edit(mine);
+      }
+  validate(...all);
+});
+
+test("a formula that somebody changes and takes back is as they have it, also with ours on its way", (t) => {
+  const files = {
+    "sheet.json": JSON.stringify({
+      tabs: [
+        {
+          ...{ id: "t", name: "T", columns: ["a", "b", "c", "d", "e", "f"].map((id) => ({ id })) },
+          charts: [{ id: "c", kind: "bar", x: "A1:A2", series: [{ values: "B1:B2" }], at: "D1:F6" }],
+        },
+      ],
+    }),
+    "rows.json": JSON.stringify({
+      t: [{ cells: { a: "One", b: 1, c: { formula: "=B2", value: 2 } } }, { cells: { a: "Two", b: 2, c: 7 } }],
+    }),
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const cellsOf = (sheet) => JSON.parse(sheet.files()["rows.json"]).t.map((row) => row.cells.c);
+  const chartOf = (sheet) => JSON.parse(sheet.files()["sheet.json"]).tabs[0].charts[0];
+  const chart = (to) => ({ kind: "setChart", tab: "t", chart: "c", to });
+  const type = (row, cell) => ({ kind: "writeCells", tab: "t", cells: [[row, "c", cell]] });
+  const formula = (sheet, says, value) => ({ formula: sheet.formula(says, "t").formula, value });
+  // One that says nothing to a change, and one that's still at it.
+  for (const saves of [undefined, () => new Promise(() => {})])
+    for (const [theirs, back] of [
+      [(one) => type("r1", formula(one, "=B1", 1)), (one) => type("r1", formula(one, "=B2", 2))],
+      [(one) => type("r2", formula(one, "=B1", 1)), () => type("r2", 7)],
+      [() => type("r1", 9), (one) => type("r1", formula(one, "=B2", 2))],
+    ]) {
+      const [sheet, other] = [open(files, { saves }), open(files)];
+      const before = cellsOf(sheet);
+      sheet.edit(chart({ title: "Ours" }));
+      t.mock.timers.tick(300);
+      assert.equal(sheet.sent.length, 1);
+      // The app has theirs first, one after the other, and neither was made of ours.
+      other.edit(theirs(other));
+      sheet.given(other.files());
+      t.mock.timers.tick(300);
+      assert.deepEqual(cellsOf(sheet), cellsOf(other));
+      assert.notDeepEqual(cellsOf(sheet), before);
+      other.edit(back(other), chart({ kind: "line" }));
+      sheet.given(other.files());
+      assert.deepEqual(cellsOf(sheet), before);
+      const { title, kind } = chartOf(sheet);
+      assert.deepEqual([title, kind], ["Ours", "line"]);
+      validate(sheet.files());
+    }
 });

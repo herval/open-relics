@@ -286,7 +286,7 @@ export class SheetForm implements Form {
   fit(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges {
     return fitted(patch, had, now, ours);
   }
-  madeOf(now: State, had: State, sent: readonly State[]): Rows {
+  madeOf(now: State, had: State, sent: readonly (State & { readonly of: State })[]): Rows {
     return madeOf(now, had, sent);
   }
 

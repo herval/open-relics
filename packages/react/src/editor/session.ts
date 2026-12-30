@@ -83,6 +83,7 @@ const CALM = 1000;
 
 interface Handed extends State {
   n: number;
+  of: State; // what the app showed then
   paths: readonly string[]; // the files that are other ones in it
   letters: number;
   // The app is done with it, and showed something else: from then on it's only this one when all of it comes back.
@@ -213,7 +214,7 @@ export class Session {
     this.#known = [];
     this.#json.clear();
     this.#sent = [];
-    this.#waiting.keep(() => false);
+    this.#waiting.clear();
     this.#into = [];
     this.#lately = [];
     this.#again.clear();
@@ -317,7 +318,7 @@ export class Session {
     this.#went = this.#n;
     this.#gave = Date.now();
     const letters = paths.reduce((sum, path) => sum + (to.files[path]?.length ?? 0), 0);
-    const one: Handed = { n: this.#n, ...to, paths, letters };
+    const one: Handed = { n: this.#n, of: this.#seen, ...to, paths, letters };
     this.#sent.push(one);
     if (this.#form.meant && !isNone(rows)) {
       const more = isMore(patch, this.#follows);
@@ -508,14 +509,14 @@ export class Session {
     const comes = applied(start, mine(patch));
     const fit = leaving(patch, (path) => there.get(path), start, this.#form.isLoose);
     const now = fit === patch ? comes : applied(start, mine(fit));
-    const [had, before] = [[start], [start]];
+    const had = [start];
     // It was made without what's on its way there.
     if (this.#told.length) {
       this.#since.push({ n: this.#last, patch });
-      before.push(this.#there);
       had.push((this.#there = applied(this.#there, patch)));
     }
-    const rows = this.#form.mend?.(now, had, before) ?? now;
+    // What isn't right there for now, the frame puts right itself.
+    const rows = this.#form.mend?.(now, had, [start], this.#crosses) ?? now;
     const change = changesIn(was.rows, rows);
     // The frame hears of what it takes to put it right.
     const put = rows === comes ? {} : changesIn(comes, rows);
@@ -644,15 +645,17 @@ export class Session {
     const of = ours.length ? (this.#form.madeOf?.(seen, this.#seen, ours) ?? had) : had;
     const fit = this.#form.fit?.(others, of, without, was.rows) ?? others;
     const less = leaving(fit, (path) => had.get(path), was.rows, this.#form.isLoose);
-    const news = this.#puts === "any" ? this.#withoutOld(less, was.rows) : less;
-    const theirs = waiting.theirs(news, was.rows, (path, text) => this.#text(path, text));
+    const newer = this.#puts === "any" ? this.#withoutOld(less, was.rows) : less;
+    const theirs = waiting.theirs(newer, was.rows, (path, text) => this.#text(path, text));
     // Only now: what else it shows may be from an older one of ours.
     const heard = waiting.came ? this.#sent.findIndex((one) => one.n >= waiting.came) : -1;
     this.#arrived(Math.max(back.last, heard));
     [this.#seen, this.#app] = [seen, app];
-    const both = isNone(theirs) ? was.rows : applied(was.rows, theirs);
-    // Where it puts one into others than it was made of, whoever made this may not have had our last.
-    const crossed = this.#puts === "any" && Date.now() - this.#gave < CROSSED;
+    const news = isNone(theirs) ? was.rows : applied(was.rows, theirs);
+    // Where nobody tells ours from theirs, that has them already.
+    const over = waiting.over(this.#form.meant ? came : Infinity, seen.rows, news);
+    const both = isNone(over) ? news : applied(news, over);
+    const crossed = this.#crosses;
     const rows = this.#form.mend?.(both, [was.rows, without], undefined, crossed) ?? both;
     const change = changesIn(was.rows, rows);
     const mine = Object.keys(changesIn(seen.rows, rows));
@@ -693,6 +696,10 @@ export class Session {
     if (this.#puts === "any" && !isNone(changesIn(seen.out, this.#now.out)))
       this.#odd = setTimeout(() => this.#agree(), CROSSED);
   }
+  // Where the app puts one into others than it was made of, whoever made what it shows may not have had our last.
+  get #crosses(): boolean {
+    return this.#puts === "any" && Date.now() - this.#gave < CROSSED;
+  }
   // It's quiet, nothing of ours is on its way any more, and it's other than what the app has all the same: that's what there
   // is, for everybody.
   #agree(): void {
@@ -718,7 +725,8 @@ export class Session {
       const [theirs, mine] = [rows.get(path), ours.filter((one) => one.path === path)];
       if (!isObj(theirs)) continue;
       const since = this.#lately.filter((one) => one.path === path && one.n > mine.at(-1)!.n);
-      const both = withMissing(theirs, mine, path, this.#form.isLoose, since, seen.get(path));
+      const here = this.#now.rows.get(path);
+      const both = withMissing(theirs, mine, path, this.#form.isLoose, since, seen.get(path), here);
       if (both === theirs) continue;
       rows.set(path, both);
       this.#again.add(path);

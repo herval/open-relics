@@ -229,6 +229,9 @@ const isMore = (patch: RowChanges): boolean =>
       (cell) => !isObj(cell) || Object.keys(cell).some((key) => !["value", "kept", "spill"].includes(key)),
     );
   });
+// Whether a row, or a change to one, has something in it that no formula put there.
+const isTyped = (row: unknown): boolean =>
+  isObj(row) && isObj(row.cells) && Object.values(row.cells).some((cell) => !isGone(cell) && !isSpill(cell));
 const bytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v)).length;
 
 export class Store extends Live<OfSheet> {
@@ -248,8 +251,9 @@ export class Store extends Live<OfSheet> {
   #late = false; // or that waits for a calculator that couldn't be loaded
   #turns = 0; // values that were saved as others' came
   #went = 0; // the last of ours that the app had then
-  // The rows that were made for what a formula fills, as long as nobody takes them out.
-  #spare = new Set<string>();
+  // The rows that came blank with something that was made here, for what a formula fills or a chart's lines say, as long as
+  // nobody takes them out: whether somebody else has typed in it since.
+  #spare = new Map<string, boolean>();
   constructor(of: OfSheet) {
     super(of);
     this.#calculator = new Calculator({
@@ -338,7 +342,6 @@ export class Store extends Live<OfSheet> {
     if (!Object.keys(patch).length && from === this.rows) return done;
     this.#keep();
     if (!this.edit(patch, join)) return null;
-    for (const [path, change] of Object.entries(patch)) if (!change) this.#spare.delete(path);
     for (const said of done.said) this.of.say(said, true);
     return done;
   }
@@ -351,6 +354,11 @@ export class Store extends Live<OfSheet> {
     return super.redo();
   }
   override take(patch: RowChanges, n: number, both?: number, off?: RowChanges): void {
+    for (const [path, change] of Object.entries(patch)) {
+      if (!this.#spare.has(path)) continue;
+      if (!change) this.#spare.delete(path);
+      else if (isTyped("set" in change ? change.set : change.put)) this.#spare.set(path, true);
+    }
     const was = this.rows;
     super.take(patch, n);
     const change = changesIn(was, this.rows);
@@ -403,16 +411,15 @@ export class Store extends Live<OfSheet> {
     const right = this.sends ? mendedRows(this.rows, [was, this.page], [was, this.page]) : this.rows;
     return right === this.rows ? {} : followed(changesIn(this.rows, right), this.rows, new Set());
   }
-  // A row that was made for a formula, and that somebody typed in since, stays when that's undone.
+  // A row that came blank, and that somebody else typed in since, stays when what it came with is undone.
   #typedIn(rows: Rows, patch: RowChanges): RowChanges {
-    if (!this.#spare.size) return patch;
-    const typed = (path: string): boolean => {
-      const row = rows.get(path);
-      return isObj(row) && isObj(row.cells) && Object.values(row.cells).some((cell) => !isSpill(cell));
-    };
-    return only(patch, (path) => patch[path] !== null || !this.#spare.has(path) || !typed(path));
+    return only(patch, (path) => patch[path] !== null || !this.#spare.get(path) || !isTyped(rows.get(path)));
   }
   protected override send(n: number, patch: RowChanges, was: Rows): void {
+    for (const [path, change] of Object.entries(patch)) {
+      if (!change || ("put" in change && isTyped(change.put))) this.#spare.delete(path);
+      else if ("put" in change) this.#spare.set(path, false);
+    }
     this.#n = n;
     if (!this.#fixing) {
       this.#turns = 0;
@@ -455,7 +462,6 @@ export class Store extends Live<OfSheet> {
         // The calculator hasn't heard of these.
         const was = this.book;
         const patch = followed(patchOf(was, applyEdits(was, room).book), this.rows, new Set());
-        for (const [path, change] of Object.entries(patch)) if (change && "put" in change) this.#spare.add(path);
         this.along(patch, needsOne(was, w.needs));
         this.fix(patch);
       } else if (last) this.#settled();
