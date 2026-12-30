@@ -1,18 +1,23 @@
 // The calculator's own copy of a sheet: it hears of each change, and says what the formulas come to then. It's in a worker
 // (worker.ts), so that whoever types never waits for it.
 
-import { applied, same } from "../rows.js";
-import type { RowChanges, Rows } from "../rows.js";
+import { applied, isObj, merged, own, same } from "../rows.js";
+import type { Row, RowChanges, Rows } from "../rows.js";
 import { bookOf, rowsIn } from "../workbook/book.js";
 import type { Book } from "../workbook/book.js";
 import { cellOf, isFormula, isSpill } from "../workbook/cells.js";
 import type { Cell } from "../workbook/cells.js";
 import { valued } from "../workbook/values.js";
-import { Calc, hasFormulas, TooSlow } from "./calc.js";
-import type { Came, Place } from "./calc.js";
+import { Calc, hasFormulas, heldStill, TooSlow } from "./calc.js";
+import type { Hold, Short } from "./calc.js";
+import type { Came } from "./came.js";
 import type { Engine } from "./engine.js";
+import type { Place } from "./places.js";
 
-/** `rows`: all of a sheet's. `patches`: what's changed since, in order; none: the clock has gone on. */
+/**
+ * `rows`: all of a sheet's, with its formulas' values as they were last worked out, by whoever that was. `patches`: what's
+ * changed since, in order; none: the clock has gone on.
+ */
 export type ToCalculator =
   { n: number; rows: readonly [string, unknown][] } | { n: number; patches: readonly RowChanges[] };
 export interface Worked extends Came {
@@ -42,22 +47,51 @@ const sameIds = (a: readonly { id: string }[], b: readonly { id: string }[]): bo
 
 // To the engine, a cell that another's formula fills is an empty one.
 const typedIn = (c: Cell | undefined): Cell | undefined => (isSpill(c) ? undefined : c);
+// Rows with a patch in them. Whoever made it may not have heard yet that a formula fills a cell that they typed in: what
+// they put there goes in its place, and not into that.
+function heard(rows: Rows, patch: RowChanges): Rows {
+  const out = applied(rows, patch);
+  for (const [path, change] of Object.entries(patch)) {
+    const [had, now] = [rows.get(path), out.get(path)];
+    const cells = change && "set" in change && change.set.cells;
+    if (!isObj(cells) || !isObj(had) || !isObj(had.cells) || !isObj(now) || !isObj(now.cells)) continue;
+    const typed = Object.entries(cells).filter(
+      ([id, cell]) =>
+        isSpill(own(had.cells as Row, id)) &&
+        isObj(cell) &&
+        !("spill" in cell) &&
+        Object.keys(cell).some((key) => key !== "value"),
+    );
+    if (typed.length) out.set(path, { ...now, cells: { ...now.cells, ...merged({}, Object.fromEntries(typed)) } });
+  }
+  return out;
+}
 export class Keeper {
   #engine: Engine;
   #rows: Rows = new Map();
+  // The sheet as it was when it was last worked out: as it came, at first.
+  #right: { book: Book; held: Hold; short?: Short } = { book: bookOf(this.#rows), held: "all" };
   #calc: Calc | null = null;
   constructor(engine: Engine) {
     this.#engine = engine;
   }
   hear(m: ToCalculator): Worked {
     const was = this.#rows;
-    let rows: Rows = "rows" in m ? new Map(m.rows) : was;
-    if ("patches" in m) for (const patch of m.patches) rows = applied(rows, patch);
-    this.#rows = rows;
+    if ("rows" in m) {
+      this.#drop();
+      this.#rows = new Map(m.rows);
+      this.#right = { book: bookOf(this.#rows), held: "all" };
+    } else for (const patch of m.patches) this.#rows = heard(this.#rows, patch);
+    const now = "rows" in m ? this.#right.book : bookOf(this.#rows, was);
     try {
-      const { cells, needs } = this.#work(bookOf(was), bookOf(rows, was), "rows" in m);
-      this.#rows = applied(rows, valued(rows, cells));
-      bookOf(this.#rows, rows);
+      const { cells, needs } = this.#work(now);
+      const rows = applied(this.#rows, valued(this.#rows, cells));
+      this.#right = {
+        book: bookOf(rows, this.#rows),
+        held: this.#calc?.held(now) ?? new Map(),
+        short: this.#calc?.short,
+      };
+      this.#rows = rows;
       return { n: m.n, cells, needs, clock: !!this.#calc?.clock };
     } catch (e) {
       this.#drop();
@@ -65,13 +99,15 @@ export class Keeper {
       return { n: m.n, cells: [], needs: [], clock: false, slow: true };
     }
   }
-  #work(was: Book, now: Book, anew: boolean): Came {
-    const [touched, sure] = anew ? [[], []] : this.#touched(was, now);
-    if (this.#calc && !anew && alike(was, now)) return this.#calc.set(now, touched, sure);
+  #work(now: Book): Came {
+    const { book: was, held, short } = this.#right;
+    const [touched, sure] = was === now ? [[], []] : this.#touched(was, now);
+    if (this.#calc && alike(was, now)) return this.#calc.set(now, touched, sure);
     this.#drop();
     if (!hasFormulas(now)) return { cells: [], needs: [] };
-    this.#calc = new Calc(this.#engine, now);
-    return this.#calc.load(now, sure);
+    const still = held === "all" ? held : heldStill(this.#engine, held, was, now);
+    this.#calc = new Calc(this.#engine, now, short);
+    return this.#calc.load(now, sure, still, touched);
   }
   #drop(): void {
     this.#calc?.free();

@@ -32,13 +32,18 @@ export interface Workbook extends Registers {
 }
 export interface SheetOf {
   getValue(row: number, column: number): unknown;
-  readRange(top: number, left: number, bottom: number, right: number): unknown[][];
   free(): void;
 }
+/** The longest that one calculation may take. */
+export const LIMIT = 5000; // ms
 export interface Engine {
-  new (options: object): Workbook;
+  /** Of its own JSON: `new` makes one with a sheet that can't be taken out. */
+  fromJsonWithOptions(json: string, options: object): Workbook;
   patterns: Patterns;
 }
+/** A workbook with one sheet in it, by its name. */
+export const workbook = (engine: Engine, sheet: string, options: object): Workbook =>
+  engine.fromJsonWithOptions(JSON.stringify({ version: 1, sheets: { [sheet]: { cells: [] } } }), options);
 /** Starts it, with the bytes of its WebAssembly. */
 export function start(wasm: BufferSource): Engine {
   const imports = { "./formualizer_wasm_bg.js": glue as unknown as WebAssembly.ModuleImports };

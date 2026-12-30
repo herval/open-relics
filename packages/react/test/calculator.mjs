@@ -5,10 +5,11 @@ import { createContext, runInContext } from "node:vm";
 import script from "../dist/editor/calculator.js";
 
 const wasm = readFileSync(new URL("../dist/editor/engine.wasm", import.meta.url));
-/** A calculator of its own: it hears `{ n, rows }` first, and `{ n, patches }` after. */
-export function calculator() {
+/** A calculator of its own: it hears `{ n, rows }` first, and `{ n, patches }` after. `now`: the time, as it's told it. */
+export function calculator({ now = () => performance.now() } = {}) {
   let answer;
-  const realm = createContext({ TextDecoder, TextEncoder, performance, crypto, postMessage: (m) => (answer = m) });
+  const postMessage = (m) => (answer = m);
+  const realm = createContext({ TextDecoder, TextEncoder, performance: { now }, crypto, postMessage });
   runInContext(script, realm);
   const say = (data) => {
     answer = undefined;

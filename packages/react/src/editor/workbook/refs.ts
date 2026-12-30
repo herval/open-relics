@@ -25,15 +25,15 @@ interface PlacesTab extends Named {
   readonly name: string;
   readonly columns: readonly Named[];
 }
-// One corner of what's named: its column and row from 0, null for a whole row or column, and whether each has its $.
-interface End {
+/** One corner of what's named: its column and row from 0, null for a whole row or column, and whether each has its $. */
+export interface End {
   col: number | null;
   row: number | null;
   colHeld: boolean;
   rowHeld: boolean;
 }
-// What a formula names: a tab by its name (null: its own), a cell, or a range to `b`.
-interface Ref {
+/** What a formula names: a tab by its name (null: its own), a cell, or a range to `b`. */
+export interface Ref {
   tab: string | null;
   a: End;
   b: End | null;
@@ -41,14 +41,16 @@ interface Ref {
 
 /* ---------- addresses ---------- */
 
-const TAB = String.raw`('(?:[^']|'')+'!|[\p{L}_][\p{L}\p{N}_.]*!)?`;
+// A tab's name without quotation marks: anything that isn't a sign in a formula.
+const NAME = String.raw`[^\s'"«»()\[\]{},;:!+\-*\/^&=<>%@#]+`;
 const CELL = String.raw`(\$?)([A-Za-z]{1,3})(\$?)([1-9]\d{0,6})`;
-const COLUMNS = String.raw`(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})`;
+// Whole columns, or from the top of one to a cell, B:B3.
+const COLUMNS = String.raw`(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?:(\$?)([1-9]\d{0,6}))?`;
 const ROWS = String.raw`(\$?)([1-9]\d{0,6}):(\$?)([1-9]\d{0,6})`;
-const REF = new RegExp(
-  String.raw`${TAB}(?:${CELL}(?::(\$?)([A-Za-z]{1,3})(?:(\$?)([1-9]\d{0,6}))?)?|${COLUMNS}|${ROWS})(?![\p{L}\p{N}_(.!$])`,
-  "uy",
-);
+const PLACE = String.raw`(?:${CELL}(?::(\$?)([A-Za-z]{1,3})(?:(\$?)([1-9]\d{0,6}))?)?|${COLUMNS}|${ROWS})(?![\p{L}\p{N}_(.!$])`;
+const REF = new RegExp(`('(?:[^']|'')+'!|${NAME}!)?${PLACE}`, "uy");
+// The same place on several tabs, Jan:Mar!B2, which only Excel has: that stays as it's written.
+const TABS = new RegExp(`${NAME}:${NAME}!${PLACE}`, "uy");
 const WORD = /[\p{L}\p{N}_.$]+/uy;
 const end = (colHeld: string, col: string | undefined, rowHeld: string, row: string | undefined): End => ({
   col: col ? columnAt(col) : null,
@@ -61,17 +63,17 @@ const nameIn = (said: string): string =>
 function refIn(m: RegExpExecArray): Ref {
   const tab = m[1] ? nameIn(m[1]) : null;
   if (m[3]) return { tab, a: end(m[2], m[3], m[4], m[5]), b: m[7] ? end(m[6], m[7], m[8] || "", m[9]) : null };
-  if (m[11]) return { tab, a: end(m[10], m[11], "", undefined), b: end(m[12], m[13], "", undefined) };
-  return { tab, a: end("", undefined, m[14], m[15]), b: end("", undefined, m[16], m[17]) };
+  if (m[11]) return { tab, a: end(m[10], m[11], "", undefined), b: end(m[12], m[13], m[14] || "", m[15]) };
+  return { tab, a: end("", undefined, m[16], m[17]), b: end("", undefined, m[18], m[19]) };
 }
 
-interface Piece {
+export interface Piece {
   piece: string | Ref;
   at: number;
   to: number;
 }
-// A formula in its pieces: its text, and what it names. Words in quotation marks stay text. `at`: where each starts.
-function piecesOf(formula: string): Piece[] {
+/** A formula in its pieces: its text, and what it names. Words in quotation marks stay text. `at`: where each starts. */
+export function piecesOf(formula: string): Piece[] {
   const out: Piece[] = [];
   let from = 0;
   let i = 0;
@@ -88,6 +90,12 @@ function piecesOf(formula: string): Piece[] {
     const c = formula[i];
     if (c === '"' || c === "[") {
       past(c === "[" ? "]" : c);
+      continue;
+    }
+    TABS.lastIndex = i;
+    const several = TABS.exec(formula);
+    if (several) {
+      i += several[0].length;
       continue;
     }
     REF.lastIndex = i;
@@ -118,7 +126,8 @@ export const quoted = (name: string): string =>
 const endSaid = (e: End): string =>
   (e.col == null ? "" : (e.colHeld ? "$" : "") + letters(e.col)) +
   (e.row == null ? "" : (e.rowHeld ? "$" : "") + (e.row + 1));
-const refSaid = (r: Ref): string =>
+/** One as it's written. */
+export const refSaid = (r: Ref): string =>
   `${r.tab == null ? "" : `${quoted(r.tab)}!`}${endSaid(r.a)}${r.b ? `:${endSaid(r.b)}` : ""}`;
 /** What a formula has where it named what's gone. */
 export const LOST = "#REF!";
@@ -231,18 +240,20 @@ function endsOf(k: Kept, own: string, book: Places): { tab: PlacesTab; a: End; b
   return lost ? null : { tab, a, b };
 }
 /**
- * A kept formula with addresses, as things are in `book`: what's shown, and typed over. `open`: what a range with no end
- * (B2:B) is given for one, for an engine that has none.
+ * A kept formula with addresses, as things are in `book`: what's shown, and typed over. `ended`: for the engine, which has
+ * no last row and no last column. Where a range has no end (B2:B, 3:4), it ends where its tab does.
  */
-export function addressed(formula: string, own: string, book: Places, open?: number): string {
+export function addressed(formula: string, own: string, book: Places, ended = false): string {
   if (!hasIds(formula)) return formula;
   return eachOf(formula, (k) => {
     const at = endsOf(k, own, book);
     if (!at) return LOST;
     const { tab, a, b } = at;
-    if (open && b) {
-      if (a.col != null && a.row == null) a.row = 0;
-      if (b.col != null && b.row == null) b.row = open - 1;
+    if (ended && b) {
+      a.row ??= 0;
+      a.col ??= 0;
+      b.row ??= Math.max(a.row, rowsOf(book, tab.id).length - 1);
+      b.col ??= Math.max(a.col, tab.columns.length - 1);
     }
     return refSaid({ tab: k.tab == null ? null : tab.name, a, b });
   }).replaceAll("««", "«");
@@ -287,8 +298,9 @@ export function mended(formula: string, own: string, was: Places, now: Places, m
           !has(first) || away(first) ? left[0].id : first,
           !has(last) || away(last) ? left[left.length - 1].id : last,
         ];
-      // Moved whole: still the same ones.
-      if (has(first) && has(last)) return [first, last];
+      // Moved whole: still the same ones, and no others where it went on to the last one, or from the first.
+      if (has(first) && has(last))
+        return [first && !blankAt(first) ? first : list[a].id, last && !blankAt(last) ? last : list[b].id];
       // Only blank ones past the last are left, or those to come.
       return a >= 0 && (!last || blankAt(last) > list.length) ? [`#${list.length + 1}`, last] : null;
     };
@@ -417,11 +429,4 @@ export function refsIn(formula: string): { tab: string | null; area: Area; at: n
     };
     return [{ tab: p.tab, area, at, to }];
   });
-}
-/** The functions it calls, in capitals. */
-export function functionsIn(formula: string): string[] {
-  const text = piecesOf(formula)
-    .map(({ piece }) => (typeof piece === "string" ? piece.replace(/"(?:[^"]|"")*"/g, '""') : " "))
-    .join("");
-  return [...new Set([...text.matchAll(/([\p{L}_][\p{L}\p{N}_.]*)\s*\(/gu)].map((m) => m[1].toUpperCase()))];
 }
