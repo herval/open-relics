@@ -86,10 +86,11 @@ export async function editorApp(browser) {
           }
           return out;
         };
-        // What an app draws of a package by itself.
+        // What an app draws of a package by itself. The files that a page names aren't at the app's address.
+        const alone = (html) => html.replace(/ (?:src|srcset|href)="(?!https?:|data:|#)[^"]*"/g, "");
         const drawn = {
           renderBlock: (kind, source) => <b data-drawn={kind}>{source}</b>,
-          renderFrame: ({ kind, path, html, title }) => <iframe data-drawn={kind} title={title} sandbox="allow-scripts" srcDoc={html} style={{ height: 60, border: 0 }} />,
+          renderFrame: ({ kind, path, html, title, files }) => <iframe data-drawn={kind} title={title} sandbox="allow-scripts" srcDoc={html ?? alone(files[path])} style={{ height: 60, border: 0 }} />,
           draftMessage: (text) => app.drafts.push(text),
         };
         // What it has for queries: \`answers\`, by panel.
@@ -110,7 +111,7 @@ export async function editorApp(browser) {
           // What somebody else did is there at once: one that's late would take its place before it's drawn.
           const theirs = (files) => flushSync(() => set(files));
           Object.assign(app, { files, set: theirs, rows, setRows, read, setHidden, setEngine, encodeFiles, see: () => see(false) });
-          const host = { assetUrl, rows, openLink: (url) => app.opened.push(url), ...(props.draws && drawn), ...(props.answers && { query }) };
+          const host = { assetUrl: props.at ? (path) => assetUrl(path) && "/at/" + path : assetUrl, rows, openLink: (url) => app.opened.push(url), ...(props.draws && drawn), ...(props.answers && { query }) };
           if (reading) return <RelicView files={files} host={{ ...host, theme: props.theme }} />;
           return <div style={{ display: unseen && "none" }}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
             frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={engineUrl}
@@ -222,7 +223,9 @@ export async function editorApp(browser) {
     props = {},
     { width = 1200, height = 800, csp, allowed = /^$/, without, other, plain, soon, patient, ...context } = {},
   ) {
-    const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
+    // Only Chrome opens a page that's served here without a network.
+    const offline = browser.browserType().name() === "chromium";
+    const page = await browser.newPage({ offline, viewport: { width, height }, ...context });
     page.setDefaultTimeout(Number(process.env.WAIT ?? 8000));
     if (soon)
       await page.addInitScript(() => {
@@ -234,7 +237,7 @@ export async function editorApp(browser) {
         const once = window.setTimeout;
         window.setTimeout = (run, ms, ...rest) => once(run, ms === 250 ? 60_000 : ms, ...rest);
       });
-    const [wrong, said] = [[], []];
+    const [wrong, said, asked] = [[], [], []];
     page.on("pageerror", (e) => wrong.push(e.stack));
     page.on("console", (m) => m.type() === "error" && (allowed.test(m.text()) ? said : wrong).push(m.text()));
     page.on("request", (r) => /^(data|blob):|^http:\/\/relic\.test\//.test(r.url()) || wrong.push(r.url()));
@@ -247,8 +250,14 @@ export async function editorApp(browser) {
       if (pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: plain ? old : script });
       if (pathname === "/engine.wasm" && pathname !== without)
         return route.fulfill({ contentType: "application/wasm", ...(other ? { body: other } : { path: engine }) });
+      // A picture, for an app that has those at addresses of its own.
+      const picture = pathname.startsWith("/at/") && files[pathname.slice(4)];
+      if (picture) return route.fulfill({ contentType: "image/svg+xml", body: picture });
       if (editors[pathname]) return route.fulfill({ contentType: "text/html", body: editors[pathname] });
-      if (pathname !== "/") return route.fulfill({ status: 404, body: "" });
+      if (pathname !== "/") {
+        asked.push(pathname);
+        return route.fulfill({ status: 404, body: "" });
+      }
       return route.fulfill({
         contentType: "text/html",
         headers: csp ? { "content-security-policy": csp } : {},
@@ -266,6 +275,8 @@ export async function editorApp(browser) {
       page,
       said,
       wrong,
+      // Of the app's server, for what it doesn't have.
+      asked,
       frame: page.frameLocator(".or-editor iframe"),
       now: () => page.evaluate(() => ({ ...window.app.files })),
       // An editor of its own for another package, in the same page.
@@ -354,12 +365,14 @@ export async function beside(open, tests) {
   }
   throw new Error(failed.join("\n\n"));
 }
-/** One of these files by itself: `node test/doc-browser.mjs`. */
+/** One of these files by itself: `node test/doc-browser.mjs`, with `ENGINE=webkit` or `firefox` for those. */
 export async function alone(url, test) {
   if (process.argv[1] !== fileURLToPath(url)) return;
-  const { chromium } = await import("playwright-core");
-  const { CHROME_PATH } = process.env;
-  const browser = await chromium.launch(CHROME_PATH ? { executablePath: CHROME_PATH } : { channel: "chrome" });
+  const engines = await import("playwright-core");
+  const { CHROME_PATH, ENGINE } = process.env;
+  const browser = await engines[ENGINE ?? "chromium"].launch(
+    ENGINE ? {} : CHROME_PATH ? { executablePath: CHROME_PATH } : { channel: "chrome" },
+  );
   try {
     await test(browser);
   } finally {

@@ -1,8 +1,10 @@
 /* The editors that are drawn in the app's own page: what's over them, and what's in them besides what their readers have. */
 
 .or-editor[data-view] {
-  height: auto;
   position: relative;
+}
+.or-editor[data-view]:not(:has(> .or-site)) {
+  height: auto;
 }
 .or-editor[data-view][data-theme="dark"] {
   --d-card: var(--or-card, #16191d);
@@ -41,7 +43,7 @@
 }
 /* An app's own look for buttons and fields isn't for these. */
 .or-editor
-  :is(.or-bar, .or-ui-pop, .or-card, .or-paper, .or-gutter, .or-tabs, .or-tabletools)
+  :is(.or-bar, .or-ui-pop, .or-card, .or-paper, .or-gutter, .or-tabs, .or-tabletools, .or-names)
   :is(button, input, select, textarea),
 .or-editor :is(.or-add-one, .or-markdown) {
   box-shadow: none;
@@ -179,6 +181,9 @@
 .or-reader .or-ui-turn {
   padding: 0 4px 0 9px;
   white-space: nowrap;
+}
+.or-ui-turn > svg {
+  flex: none;
 }
 .or-ui-bubble {
   display: flex;
@@ -1379,6 +1384,214 @@
     height: 34px;
   }
 }
+/* ---------- a page ---------- */
+
+/* It has a height, as an editor in a frame has: a page may be as tall as its window, whatever that is. */
+.or-site {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+/* What's under its bar is what scrolls, so the bar stays by itself, whatever is over the editor in its app. */
+.or-site > .or-bar {
+  flex: none;
+  position: relative;
+  top: 0;
+  margin-bottom: 8px;
+  padding-top: 0;
+}
+.or-hint {
+  padding: 0 8px;
+  color: var(--soft);
+  font: 13.5px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+}
+.or-done {
+  display: none;
+}
+.or-site .or-bar > .or-ui-group:has(> [data-on]) {
+  flex: 1;
+}
+.or-site .or-ui-turn {
+  flex: 0 1 auto;
+  min-width: 56px;
+}
+.or-site .or-ui-turn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.or-bar > .or-ui-group:empty {
+  display: none;
+}
+/* What's pressed has its tools in the place of the rest, on a phone. */
+@container (max-width: 540px) {
+  .or-bar {
+    gap: 4px;
+  }
+  .or-hint {
+    display: none;
+  }
+  .or-bar:has([data-on]) > :is(.or-ui-turn, .or-end) {
+    display: none;
+  }
+  .or-bar [data-on] {
+    flex: 1;
+  }
+  .or-done {
+    display: inline-flex;
+    margin-inline-start: auto;
+    color: var(--accent);
+  }
+}
+.or-by-scripts {
+  flex: none;
+  margin: 0 0 8px;
+  color: var(--soft);
+  font-size: 14px;
+}
+.or-still,
+.or-files,
+.or-shown {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.or-shown {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.or-shown > * {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+.or-files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.or-files > .or-shown {
+  display: none;
+}
+.or-names {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.or-names > span {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  border-radius: 7px;
+  font: 13.5px/1.35 system-ui, sans-serif;
+}
+.or-names > span[data-on],
+.or-names > span:has(> button:hover) {
+  background: var(--over);
+}
+.or-names > span[data-off] {
+  padding: 7px 9px;
+  color: var(--soft);
+}
+.or-names > span > button:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.or-names > span[data-on] > button:first-child {
+  font-weight: 600;
+}
+.or-names > span[data-held] > button:first-child::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  background: var(--or-negative, #b32928);
+  vertical-align: middle;
+}
+.or-names > .or-add {
+  gap: 6px;
+  justify-content: start;
+  color: var(--soft);
+}
+.or-type {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.or-editor .or-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: none;
+  color: inherit;
+  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: normal;
+  tab-size: 2;
+  text-transform: none;
+  resize: none;
+}
+@media (pointer: coarse) {
+  .or-editor .or-text {
+    font-size: 16px;
+  }
+}
+.or-editor .or-text:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.or-editor .or-text[aria-invalid] {
+  border-color: var(--or-negative, #b32928);
+}
+.or-wrong {
+  position: absolute;
+  inset: auto 1px 1px;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 0 0 10px 10px;
+  background: var(--paper);
+  color: var(--or-negative, #b32928);
+  font-size: 13.5px;
+}
+@container (min-width: 640px) {
+  .or-files {
+    display: grid;
+    grid-template: minmax(0, 1fr) / clamp(140px, 22%, 210px) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .or-names {
+    flex-direction: column;
+  }
+}
+@container (min-width: 980px) {
+  .or-files {
+    grid-template-columns: clamp(140px, 17%, 210px) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .or-files > .or-shown {
+    display: flex;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .or-sign button::before {
     transition: none;
