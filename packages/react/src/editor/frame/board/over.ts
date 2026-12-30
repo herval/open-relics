@@ -4,10 +4,11 @@
 import { lineOf, middle, sideOf } from "../../../board-route.js";
 import type { Rect } from "../../../board-route.js";
 import { cellBox } from "./change.js";
-import type { Guide } from "./change.js";
-import { PAD, around } from "./scene.js";
+import { around } from "../../boxes.js";
+import type { Guide } from "../../boxes.js";
+import { PAD } from "./scene.js";
 import type { Item } from "./scene.js";
-import type { View } from "./view.js";
+import type { View } from "../../plane.js";
 
 export interface Shown {
   picked: Item[];

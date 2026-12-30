@@ -25,7 +25,9 @@ export function hand(page) {
             box = part();
           }
           const by = frame.getBoundingClientRect();
-          return [by.left + frame.clientLeft + box.left + box.width * at, by.top + frame.clientTop + box.top + box.height / 2];
+          // It may be drawn smaller than it is.
+          const k = by.width / frame.offsetWidth;
+          return [by.left + (frame.clientLeft + box.left + box.width * at) * k, by.top + (frame.clientTop + box.top + box.height / 2) * k];
         }
         return null;
       },

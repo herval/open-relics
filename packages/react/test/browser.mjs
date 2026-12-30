@@ -5,6 +5,8 @@ import { chromium } from "playwright-core";
 import { designTest } from "./design-browser.mjs";
 import { designSystemTest } from "./design-system-browser.mjs";
 import { build } from "esbuild";
+import { canvasTest } from "./canvas-browser.mjs";
+import { hand as canvasHand, screen } from "./canvas-hand.mjs";
 import { dashboardTest } from "./dashboard-browser.mjs";
 import { docTest } from "./doc-browser.mjs";
 import { LINE_END } from "./editor-app.mjs";
@@ -145,6 +147,23 @@ try {
       await click("Previous screen");
       await see("2 items · $48.00");
       await click("Overview");
+      await click("Edit");
+      const canvas = canvasHand(page);
+      await canvas.press(screen("pay"));
+      await page.keyboard.press("F2");
+      await page.keyboard.type("Payment");
+      await page.keyboard.press("Enter");
+      await canvas.press(screen("cart"));
+      await check("canvas-editor");
+      await canvas.float.getByRole("button", { name: "Edit Cart" }).click();
+      await press("2 items");
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type(", today");
+      await check("canvas-editor-screen");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+      await button("Open Payment").waitFor();
+      await click("Open Cart");
+      await see("2 items · $48.00, today");
 
       await click("Slides");
       await see("Three bets, one quarter.");
@@ -256,8 +275,8 @@ try {
   const parts = {
     sheet: sheetTest, host: hostTest, office: officeTest, editor: editorTest, layout: layoutTest,
     "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, dashboard: dashboardTest, page: pageTest,
-    draw: drawTest, design: designTest, "design-system": designSystemTest, chart: chartTest, preview: previewTest,
-    range: rangeTest,
+    canvas: canvasTest, draw: drawTest, design: designTest, "design-system": designSystemTest, chart: chartTest,
+    preview: previewTest, range: rangeTest,
   };
   for (const [name, part] of Object.entries(parts)) if (runs(name)) await part(browser).catch((error) => fails(name, error));
   if (failed.length) throw new Error(`Failed: ${failed.join(", ")}`);

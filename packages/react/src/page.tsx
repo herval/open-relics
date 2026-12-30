@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { parseHtml, project, Shadow } from "./html.js";
+import { parseHtml, project, Shadow, tags } from "./html.js";
 import { defineReader, type Files, type Host } from "./registry.js";
 
 export function StaticHtml({
@@ -14,14 +14,15 @@ export function StaticHtml({
   navigate?: (path: string) => void;
 }) {
   const source = files[path];
-  const { body, page, styles, faces } = useMemo(
-    () => project(parseHtml(source ?? ""), { files, host, from: path, navigate }),
-    [source, files, host, path, navigate],
-  );
+  const { body, page, styles, faces, hasBody } = useMemo(() => {
+    const nodes = parseHtml(source ?? "");
+    return { ...project(nodes, { files, host, from: path, navigate }), hasBody: tags(nodes, ({ name }) => name === "body").length > 0 };
+  }, [source, files, host, path, navigate]);
   if (typeof source !== "string") return <p role="alert">Missing {path}.</p>;
   return (
-    <Shadow css={styles} faces={faces} page={page}>
-      {body}
+    <Shadow css={styles} faces={faces} page={page} isPage>
+      {/* A page needn't say where its body is: it has one. */}
+      {hasBody ? body : <div className="or-body">{body}</div>}
     </Shadow>
   );
 }

@@ -3,10 +3,12 @@
 
 import type { ComponentType } from "react";
 import { readBoard } from "../board-model.js";
+import { readCanvas } from "../canvas.js";
 import { readDashboard } from "../data.js";
 import { mediaType } from "../decode.js";
 import { readSheet } from "../sheet.js";
 import { readDeck } from "../slides.js";
+import { CanvasForm } from "./canvas/codec.js";
 import { formOf } from "./dashboard/codec.js";
 import { ROWS } from "./form.js";
 import type { Kind } from "./session.js";
@@ -16,7 +18,7 @@ import { isPath, SheetForm } from "./workbook/codec.js";
 
 /** Those with a page of their own, in a frame. */
 export type FramedName = "whiteboard" | "slides" | "sheet";
-export type EditorName = FramedName | "doc" | "dashboard" | "page";
+export type EditorName = FramedName | "doc" | "dashboard" | "canvas" | "page";
 interface Named extends Kind {
   title: string;
 }
@@ -88,6 +90,18 @@ export const editors: readonly Editor[] = [
       return formOf(this, files, app);
     },
     view: () => import("./dashboard/editor.js"),
+  },
+  {
+    name: "canvas",
+    title: "Canvas",
+    marker: "canvas.json",
+    read: readCanvas,
+    file: (path) => (path === "canvas.json" ? "json" : written(path)),
+    row: () => false,
+    form(_files, app) {
+      return new CanvasForm(this, app);
+    },
+    view: () => import("./canvas/editor.js"),
   },
   {
     name: "page",

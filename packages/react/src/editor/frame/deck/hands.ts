@@ -2,9 +2,9 @@
 // another one or in front of it. A press on a picture, a drawing or a box picks it. One in words puts the cursor there
 // (edit.ts) with the frame round them, and that's what they're moved by. Escape picks what's typed in.
 
-import { lined } from "../board/change.js";
-import type { Guide } from "../board/change.js";
 import { byFinger, composes, keyOf } from "../ui.js";
+import { lined } from "../../boxes.js";
+import type { Guide } from "../../boxes.js";
 import { pathOf, placed } from "../../html/source.js";
 import { apart } from "../../weave.js";
 import { Bar } from "./bar.js";

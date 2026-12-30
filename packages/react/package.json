@@ -1,7 +1,7 @@
 {
   "name": "@open-relics/react",
   "version": "0.3.0",
-  "description": "React readers for all seven Open Relics 1.0 types, editors for pages, docs, dashboards, sheets, whiteboards and slides, Word and PowerPoint export, and drafts: quizzes, design systems and 3D models.",
+  "description": "React readers for all seven Open Relics 1.0 types, editors for pages, docs, canvases, dashboards, sheets, whiteboards and slides, Word and PowerPoint export, and drafts: quizzes, design systems and 3D models.",
   "author": "Herval Freire",
   "keywords": ["open-relics", "react", "artifacts", "dashboard"],
   "license": "MIT",
