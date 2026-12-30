@@ -45,7 +45,7 @@ A package's type is its first marker file, in this order.
 
 ### Drafts
 
-These four types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also offers a draft quiz reader that a host can register explicitly.
+These four types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also has readers for the quiz and the design system, which a host registers explicitly, as [the demo](packages/react/demo/main.jsx) does.
 
 | Type | Marker | What it holds |
 | --- | --- | --- |

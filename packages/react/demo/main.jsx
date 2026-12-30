@@ -3,8 +3,9 @@ import { createRoot } from "react-dom/client";
 import { RelicView, officialReaders, quiz } from "@open-relics/react";
 import "@open-relics/react/styles.css";
 import { demoFrame, examples } from "./frames.jsx";
+import { designSystem } from "@open-relics/react";
 
-const readers = [...officialReaders, quiz];
+const readers = [...officialReaders, quiz, designSystem];
 const titles = {
   "dashboard-grid": ["Dashboard", "API health"],
   "dashboard-html": ["HTML dashboard", ""],
@@ -17,7 +18,9 @@ const titles = {
   doc: ["Doc", ""],
   page: ["Page", ""],
   quiz: ["Quiz", "Open Relics in five questions"],
+  "design-system": ["Design system", "Harbor"],
 };
+const notes = { quiz: "Draft format · Progress clears on reload", "design-system": "Draft format" };
 const rows = new Map();
 const byService = {
   api: [19, 28, 21, 32, 16, 7],
@@ -71,7 +74,7 @@ function Demo() {
           <textarea aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} />
         )}
       </div>
-      <footer>{active === "quiz" ? "Draft format · Progress clears on reload" : "Sample data"}</footer>
+      <footer>{notes[active] ?? "Sample data"}</footer>
     </>
   );
 }

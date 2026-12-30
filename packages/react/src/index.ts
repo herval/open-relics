@@ -25,5 +25,8 @@ export { LinkCard, List, Options, Tasks, TaskList, type ListProps, type OptionsP
   type TaskListProps, type WidgetAction } from "./items.js";
 export { dashboard, Dashboard } from "./dashboard.js";
 export { quiz, Quiz } from "./quiz.js";
+export { designSystem, DesignSystem } from "./design-system.js";
+export { designData, readDesignSystem } from "./design-data.js";
+export type { DesignData, DesignPart, DesignPictures, DesignSystemFile, DesignToken } from "./design-data.js";
 export { grade, isRight, questions, readQuiz } from "./study.js";
 export type { Card, Given, Question, Progress, Study } from "./study.js";

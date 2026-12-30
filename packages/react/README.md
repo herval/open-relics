@@ -222,6 +222,8 @@ Set `host.scope` to a stable string for the viewer, artifact and version. Changi
 | --- | --- |
 | `rows` | Supply an authorized, immutable snapshot keyed by row path. Sheets read `sheet/shape` and `<tab>/<row>`. Whiteboards read `board/meta`, `board/pages` and `elements/<id>`. Replace the object on change. Omitting the field reads the package's `rows.json`. An empty object means no rows. |
 | `assetUrl(path)` | Resolve a package-relative asset from authorized files. Return `undefined` for missing or denied assets. |
+| `paths` | The path of every file in the package, as `decodeFiles` returns it. A design system's pictures are found by it. |
+| `theme` | `"light"` or `"dark"`, as the app is now, for a design system that has both. Without it the reader goes by `--or-text`, which is light in a dark app. |
 | `renderFrame(frame)` | Mount an isolated frame for a page, HTML dashboard, Canvas screen, embedded slide or live block. Return `undefined` for the default preview or `null` to hide the frame. |
 | `renderPage(files)` | Earlier page callback, also used for an HTML dashboard when no frame renderer takes over. |
 | `renderBlock(kind, source)` | Draw `math`, `inlineMath` or `mermaid`. The default displays source. |
@@ -243,6 +245,7 @@ For interactive content the app supplies the sandbox, network restrictions, stor
 | `canvas` | The screen at `frame.path`. Call `frame.navigate(packagePath)` for a link to another screen |
 | `embed` | The content of one slide's `x-embed` in a separate frame |
 | `live` | A doc's HTML attachment or a grid widget's HTML, CSS, JS, data and height in the live-block sandbox |
+| `component` | A design system's component: `frame.html`, a whole page, in an `<iframe sandbox="allow-scripts">`. See [Opt into drafts](#opt-into-drafts) |
 
 ### Dashboard data
 
@@ -283,6 +286,30 @@ export function StudyView({ files, host }: { files: Files, host?: Host }) {
 ```
 
 The opt-in quiz reader supports single and multiple choice, true/false, text and flashcards. Grading uses the answer key in the package. Use the reader for practice where viewers may see the answers. Answers resume by question ID. Unknown question kinds remain in the model and contribute nothing to the score.
+
+`designSystem` is the reader of a design system (`design-system.json`): its colors, type, sizes and shadows in each of its themes, its components, its pictures and its documents. A theme called light or dark follows the app, and a button picks any other. A value is what `tokens.css` says, since that's what something made with the system gets; where the tokens say something else, or can't be used, the page says so.
+
+```tsx
+import { useMemo } from "react"
+import { RelicView, decodeFiles, designSystem, officialReaders, type Frame } from "@open-relics/react"
+
+const readers = [...officialReaders, designSystem]
+// Leave this out and no component runs any code.
+const renderFrame = (frame: Frame) => frame.kind === "component"
+  ? <iframe title={frame.title} sandbox="allow-scripts" srcDoc={frame.html} />
+  : undefined
+
+export function Brand({ upload }: { upload: Record<string, string> }) {
+  const { files, assetUrl, paths } = useMemo(() => decodeFiles(upload), [upload])
+  return <RelicView files={files} readers={readers} host={{ assetUrl, paths, renderFrame }} />
+}
+```
+
+With no frame, a component is drawn from its preview's markup and styles, with fields and buttons that can't be used, and one that only a script can draw says so. In a frame its scripts run. `frame.html` has the package's tokens, bundle, libraries, fonts and pictures inside it and a policy that lets it load nothing else, so the frame needs no origin and no server. A script there has nothing of your app's or the viewer's, but it can send its own frame to another address: `frame-src 'none'` in your page's policy stops that, and a `srcDoc` page still opens. The reader gives the frame its size and tells it the theme. To be put in, a picture or a font is fetched from the address that `assetUrl` gives, unless that's a `data:` address as `decodeFiles` makes, so a Content Security Policy needs `connect-src` for it, such as `blob:`. A `srcDoc` page is under your own page's policy too. Where that has no `'unsafe-inline'` for scripts, serve `frame.html` from an origin of its own instead.
+
+A script in `frame.html` can't import another file of the package by its path or fetch one. If your server already serves a package in a sandbox, open `frame.path` there, with `frame.theme` in `data-theme`, and give the page what [the spec](https://github.com/herval/open-relics) says a host has to. For a frame that says no height, the reader hears `{ relic: 1, type: "size", height }` from it.
+
+`designData(readDesignSystem(files["design-system.json"]), files, host)` gives the same facts as plain values, for a page of your own.
 
 ## Add another type
 

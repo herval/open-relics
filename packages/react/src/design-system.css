@@ -1,0 +1,428 @@
+/* A design system's page. These are the app's own colors and type: the system's are in its samples. */
+.or-ds {
+  --well: color-mix(in srgb, currentColor 6%, var(--paper));
+  --edge: rgb(120 120 120 / 0.32);
+  /* It takes a moment, so that the reader hears when the app goes from light to dark. */
+  transition: color 0.01s;
+}
+.or-ds-page {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 32px;
+}
+.or-ds :is(h2, h3, p, ul, figure) {
+  margin: 0;
+}
+.or-ds h2 {
+  margin-bottom: 14px;
+  font-size: 1.3em;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.or-ds h3 {
+  font-size: 1em;
+  font-weight: 620;
+}
+.or-ds ul:not(.or-prose *, .or-ds-problems *) {
+  padding: 0;
+  list-style: none;
+}
+.or-ds code {
+  color: var(--soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82em;
+  overflow-wrap: anywhere;
+}
+.or-ds summary {
+  cursor: pointer;
+  color: var(--soft);
+  font-size: 0.93em;
+}
+.or-ds-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-self: start;
+  max-height: 100vh;
+  padding: 4px 0 24px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.or-ds-top nav {
+  display: block;
+}
+.or-ds-top nav button {
+  display: block;
+  width: 100%;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.93em;
+  font-weight: 560;
+  text-align: start;
+}
+.or-ds-top nav [data-part] {
+  padding: 3px 0 3px 12px;
+  color: var(--soft);
+  font-weight: 400;
+}
+.or-ds-top nav button:hover {
+  color: var(--accent);
+}
+.or-ds-main > section {
+  margin-bottom: 44px;
+}
+.or-ds-main > section:last-child {
+  margin-bottom: 0;
+}
+.or-ds [data-at] {
+  scroll-margin-top: 8px;
+}
+.or-ds-cover {
+  margin-bottom: 36px;
+}
+.or-ds-problems {
+  margin-bottom: 24px;
+  padding: 10px 14px;
+  border: 1px solid var(--or-warning, #b87622);
+  border-radius: 10px;
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+.or-ds .or-ds-problems ul {
+  margin-top: 8px;
+  padding-left: 18px;
+}
+
+.or-ds-name {
+  font-size: 0.93em;
+  font-weight: 540;
+}
+.or-ds-name[data-old] {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+.or-ds .or-ds-sub {
+  margin: 18px 0 8px;
+  color: var(--soft);
+  font-size: 0.93em;
+}
+.or-ds-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 16px 12px;
+}
+.or-ds-colors i {
+  display: block;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+:is(.or-ds-colors, .or-ds-shapes) :is(.or-ds-name, code) {
+  display: block;
+}
+.or-ds-type li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.or-ds-type li:first-child {
+  padding-top: 0;
+}
+.or-ds-type li:last-child {
+  border: 0;
+}
+.or-ds-sample {
+  margin-bottom: 6px;
+}
+.or-ds-sample > .or-shadow {
+  height: auto;
+  overflow: hidden;
+  background: none;
+  color: inherit;
+}
+.or-ds-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.or-ds-sizes li {
+  display: grid;
+  grid-template-columns: minmax(80px, 130px) 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  overflow: hidden;
+}
+.or-ds-sizes i {
+  display: block;
+  height: 12px;
+  min-width: 1px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.or-ds-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 20px 28px;
+}
+.or-ds-shapes i {
+  display: block;
+  width: 72px;
+  height: 56px;
+  margin-bottom: 8px;
+}
+.or-ds-shapes [data-shape="corner"] {
+  border: 2px solid var(--soft);
+  border-right: 0;
+  border-bottom: 0;
+  background: var(--well);
+}
+.or-ds-shapes [data-shape="shadow"] {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 84px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.or-ds-shapes b {
+  width: 60px;
+  height: 40px;
+  border-radius: 8px;
+}
+.or-ds-others li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.or-ds-others .or-ds-name {
+  min-width: 150px;
+}
+.or-ds-others .or-ds-sample {
+  margin: 0;
+}
+.or-ds-others i {
+  width: 120px;
+  height: 20px;
+  border-radius: 6px;
+}
+.or-ds-others code {
+  flex: 1 1 200px;
+}
+
+.or-ds-parts {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: start;
+  gap: 30px 20px;
+}
+.or-ds-part {
+  grid-column: span 6;
+  min-width: 0;
+}
+.or-ds-part[data-span="third"] {
+  grid-column: span 2;
+}
+.or-ds-part[data-span="half"] {
+  grid-column: span 3;
+}
+.or-ds-part > p {
+  margin-top: 2px;
+  color: var(--soft);
+  font-size: 0.93em;
+  text-wrap: pretty;
+}
+.or-ds-part details {
+  margin-top: 10px;
+}
+.or-ds-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.or-ds-part > .or-ds-stage {
+  margin-top: 10px;
+}
+.or-ds-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  pointer-events: none;
+}
+.or-ds-fit {
+  overflow: hidden;
+  transform-origin: 0 0;
+  container-type: size;
+}
+.or-ds-fit > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  color-scheme: normal;
+}
+.or-ds-fit > p[role="status"] {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 12px;
+  background: var(--well);
+  color: var(--soft);
+  font-size: 0.93em;
+  text-align: center;
+}
+.or-ds-still {
+  height: 100%;
+}
+.or-ds-still > .or-shadow {
+  height: auto;
+  overflow: hidden;
+  background: none;
+}
+.or-ds-still[data-sized] > .or-shadow {
+  height: 100%;
+}
+
+.or-ds-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--tile), 100%), 1fr));
+  gap: 14px;
+  margin: 10px 0 28px;
+}
+.or-ds figure {
+  min-width: 0;
+}
+.or-ds-picture {
+  display: grid;
+  place-items: center;
+  height: calc(var(--tile) * 0.7);
+  min-height: 72px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.or-ds-picture[data-pale] {
+  background: #16181d;
+}
+.or-ds-picture img {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  max-height: calc(var(--tile) * 0.7 - 24px);
+}
+.or-ds figcaption {
+  margin-top: 5px;
+  color: var(--soft);
+  font-size: 0.82em;
+  overflow-wrap: anywhere;
+}
+
+.or-ds .or-prose {
+  max-width: 70ch;
+  overflow-wrap: anywhere;
+}
+.or-ds .or-prose :is(p, ul, ol, pre, blockquote) {
+  margin: 0 0 12px;
+}
+.or-ds .or-prose :is(ul, ol) {
+  padding-left: 22px;
+}
+.or-ds .or-prose :is(h3, h4, h5, h6) {
+  margin: 22px 0 8px;
+  font-size: 1.05em;
+  line-height: 1.35;
+}
+.or-ds .or-prose h3 {
+  font-size: 1.15em;
+}
+.or-ds .or-prose > :first-child {
+  margin-top: 0;
+}
+.or-ds .or-prose code {
+  color: inherit;
+}
+.or-ds .or-prose blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--rule);
+  color: var(--soft);
+}
+.or-ds div + div > .or-prose {
+  margin-top: 32px;
+}
+.or-ds-part .or-prose {
+  margin-top: 8px;
+  font-size: 0.93em;
+}
+
+/* With less room the list of sections is a row across the top. */
+@container (max-width: 760px) {
+  .or-ds-page {
+    display: block;
+  }
+  .or-ds-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-height: none;
+    margin-bottom: 18px;
+    padding: 6px 0;
+    overflow: hidden;
+    border-bottom: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter: blur(10px);
+  }
+  .or-ds-top .or-picker {
+    flex: none;
+    flex-wrap: nowrap;
+    order: 1;
+    max-width: 50%;
+    margin: 0;
+    overflow-x: auto;
+  }
+  .or-ds-top nav {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 18px;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .or-ds-top nav button {
+    line-height: 32px;
+    padding: 0;
+    white-space: nowrap;
+  }
+  .or-ds-top nav [data-part] {
+    display: none;
+  }
+  .or-ds [data-at] {
+    scroll-margin-top: 64px;
+  }
+  .or-ds-part[data-span="third"] {
+    grid-column: span 3;
+  }
+  .or-ds-colors {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+  .or-ds-sizes li {
+    grid-template-columns: minmax(70px, 100px) 60px minmax(0, 1fr);
+  }
+}
+@container (max-width: 520px) {
+  .or-ds-part[data-span] {
+    grid-column: span 6;
+  }
+}

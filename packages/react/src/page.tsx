@@ -14,13 +14,13 @@ export function StaticHtml({
   navigate?: (path: string) => void;
 }) {
   const source = files[path];
-  const { body, styles, faces } = useMemo(
+  const { body, page, styles, faces } = useMemo(
     () => project(parseHtml(source ?? ""), { files, host, from: path, navigate }),
     [source, files, host, path, navigate],
   );
   if (typeof source !== "string") return <p role="alert">Missing {path}.</p>;
   return (
-    <Shadow css={styles} faces={faces}>
+    <Shadow css={styles} faces={faces} page={page}>
       {body}
     </Shadow>
   );
