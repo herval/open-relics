@@ -4,6 +4,7 @@
 // written, but for what was changed since.
 
 import type { Rect } from "../../../board-route.js";
+import { pathOf, placed } from "../../html/source.js";
 import { arrived, refOf } from "../files.js";
 import {
   boxed,
@@ -18,7 +19,6 @@ import {
   withStyle,
 } from "./change.js";
 import type { Style } from "./change.js";
-import { pathOf, placed } from "./edit.js";
 import { everyIn, hasWords, isBox, isFree, isPicture, isShown, partsIn, PLACE, Plane, putAt, shows } from "./parts.js";
 import type { Part } from "./parts.js";
 import { drawSlide } from "./slide.js";

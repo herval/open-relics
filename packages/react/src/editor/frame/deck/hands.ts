@@ -5,11 +5,12 @@
 import { lined } from "../board/change.js";
 import type { Guide } from "../board/change.js";
 import { byFinger, composes, keyOf } from "../ui.js";
+import { pathOf, placed } from "../../html/source.js";
 import { apart } from "../../weave.js";
 import { Bar } from "./bar.js";
 import { anew, markupOf, traded, twice, withMore, withStyle, without } from "./change.js";
 import type { Style } from "./change.js";
-import { pathOf, placed, wordsAt } from "./edit.js";
+import { wordsAt } from "./edit.js";
 import { layoutOf, ownMarkup, prompts, restyled } from "./layouts.js";
 import { Over } from "./over.js";
 import {

@@ -455,6 +455,7 @@ export async function editorTest(browser) {
   // What's typed is all that's written, in a list as in a line: the rest of it stays as it was, byte for byte.
   async function bytes() {
     const slide = `<section id="a">
+  <h1>Plan <SPAN style="font-size: 3vw; color: #c00">for spring</SPAN></h1>
   <ul class=big>
     <li class=one>Ana&rsquo;s point<br/>in two lines
     <LI DATA-B='1' data-a="2">Second &copy; one
@@ -483,6 +484,7 @@ one
       was = was.replace(from, to);
       await until((now) => assert.equal(now["slides/a.html"], was), words);
     };
+    await type("Plan", " so far", "</SPAN>", " so far</SPAN>");
     await type("Second", "!", "copy; one", "copy; one!");
     await type("in two lines", " & more", "in two lines", "in two lines &amp; more");
     await type("Third", ["Enter", "Fourth"], "Third", "Third<li>Fourth</li>");

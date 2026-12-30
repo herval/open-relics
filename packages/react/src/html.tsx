@@ -161,7 +161,7 @@ export function project(nodes: Node[], options: HtmlOptions) {
     }
     if (name === "a")
       return (
-        <Link href={a.href ?? ""} navigate={navigate} from={from} files={files} host={host}>
+        <Link href={a.href ?? ""} navigate={navigate} from={from} files={files} host={host} looks={markdown ? undefined : props}>
           {children}
         </Link>
       );

@@ -11,6 +11,8 @@ import { LINE_END } from "./editor-app.mjs";
 import { editorTest } from "./editor-browser.mjs";
 import { layoutTest } from "./layout-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
+import { pageTest } from "./page-browser.mjs";
+import { hand } from "./page-hand.mjs";
 import { previewTest } from "./preview-browser.mjs";
 import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
 import { sheetLooksTest } from "./sheet-looks-browser.mjs";
@@ -97,12 +99,32 @@ try {
       await dashboard.getByLabel("Plan").selectOption("team");
       await dashboard.getByText("2026-12-15: 9").waitFor();
       await check("html");
+      await click("Edit");
+      const { press } = hand(page);
+      await press("Signups");
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type(" by day");
+      await check("html-editor");
+      await page.keyboard.press("Escape");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+      await dashboard.getByRole("heading", { name: "Signups by day" }).waitFor();
 
       await click("Page");
       const poll = page.frameLocator("iframe[title=Page]");
       await clickIn(poll.getByText("Ramen"));
       await poll.getByRole("button", { pressed: true }).getByText("1").waitFor();
       await check("page");
+      // Its scripts put its words there, so it's its files that are changed.
+      await click("Edit");
+      const code = page.getByRole("textbox", { name: "index.html" });
+      await code.evaluate((el) => {
+        el.setSelectionRange(el.value.indexOf("</h1>") + 5, el.value.indexOf("</h1>") + 5);
+        el.focus();
+      });
+      await page.keyboard.type("<p>One vote each</p>");
+      await check("page-editor");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+      await poll.getByText("One vote each").waitFor();
 
       await click("Canvas");
       await button("Open Cart").waitFor();
@@ -233,8 +255,9 @@ try {
   }
   const parts = {
     sheet: sheetTest, host: hostTest, office: officeTest, editor: editorTest, layout: layoutTest,
-    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, dashboard: dashboardTest, draw: drawTest,
-    design: designTest, "design-system": designSystemTest, chart: chartTest, preview: previewTest, range: rangeTest,
+    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, dashboard: dashboardTest, page: pageTest,
+    draw: drawTest, design: designTest, "design-system": designSystemTest, chart: chartTest, preview: previewTest,
+    range: rangeTest,
   };
   for (const [name, part] of Object.entries(parts)) if (runs(name)) await part(browser).catch((error) => fails(name, error));
   if (failed.length) throw new Error(`Failed: ${failed.join(", ")}`);
