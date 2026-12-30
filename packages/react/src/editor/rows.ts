@@ -136,8 +136,9 @@ export function withMore(patch: RowChanges, more: RowChanges): RowChanges {
   }
   return out;
 }
-// Rows with a patch in them. Those that didn't change are the same objects still.
-export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
+// Rows with a patch in them. Those that didn't change are the same objects still. `lost` hears where some words of the patch
+// aren't in them, as others changed those (weave.ts).
+export function applied(rows: Rows, patch: RowChanges, lost?: () => void): Map<string, unknown> {
   const out = new Map(rows);
   for (const [path, change] of Object.entries(patch)) {
     const had = out.get(path);
@@ -146,7 +147,7 @@ export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
     else if ("set" in change) isObj(had) && out.set(path, merged(had, going(change, had)));
     else if (change.over == null || typeof change.put !== "string") out.set(path, change.put);
     // Where the words aren't what they were changed from any more, what's there stays.
-    else if (typeof had === "string") out.set(path, woven(change.over, change.put, had));
+    else if (typeof had === "string") out.set(path, woven(change.over, change.put, had, lost));
   }
   return out;
 }

@@ -1,7 +1,7 @@
 // A whiteboard while it's edited: its rows as a board, each edit as the format has it be, and no more of them than a board
 // holds.
 
-import { Live, Refused } from "../live.js";
+import { Live, Refused } from "../../live.js";
 import { applied, orderMended } from "../../rows.js";
 import type { RowChange, RowChanges, Rows } from "../../rows.js";
 import {

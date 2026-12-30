@@ -20,6 +20,11 @@ export const inks: Record<string, string> = {
   purple: "#7444ab",
   terracotta: "#a74932",
   red: "#a43836",
+  gray: "#5c686c",
+  orange: "#98511b",
+  yellow: "#7a5f0a",
+  teal: "#10696d",
+  pink: "#a03a72",
 };
 export function color(value: unknown, fallback: string, ink = false) {
   const map = ink ? inks : hues;
@@ -106,4 +111,11 @@ export const readable = (fill: string, usual = "#1f302e") =>
 export function filled(value: unknown) {
   const backgroundColor = color(value, "");
   return backgroundColor ? { backgroundColor, color: readable(backgroundColor) } : undefined;
+}
+/** Words in an ink of the file's own. A highlight on them has it too, in the ink's own shade. */
+export const inked = (value: string) => ({ color: inkOn(value, "inherit"), "--or-ink": color(value, "initial", true) });
+/** A highlight of the file's own under words. */
+export function highlit(value: unknown) {
+  const look = filled(value);
+  return look && { ...look, color: `var(--or-ink, ${look.color})` };
 }

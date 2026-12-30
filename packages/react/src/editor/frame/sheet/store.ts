@@ -5,8 +5,8 @@
 // changed, the clock, or a sheet that says something else as it's opened) are shown, and saved once something is changed
 // here: nobody's sheet changes because it was looked at.
 
-import { Live, Refused } from "../live.js";
-import type { Of } from "../live.js";
+import { Live, Refused } from "../../live.js";
+import type { Of } from "../../live.js";
 import type { Need } from "../../calc/came.js";
 import type { Worked } from "../../calc/keeper.js";
 import { applied, changesIn, difference, GONE, isGone, isObj, merged, only, own, put } from "../../rows.js";

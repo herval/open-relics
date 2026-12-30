@@ -6,14 +6,16 @@ interface Hunk {
   readonly to: number;
   readonly text: string;
 }
-// A tag, a word, the space between two, or any other sign.
-const PIECES = /<[^<>]*>|[\p{L}\p{M}\p{N}_]+|\s+|[^]/gu;
-// With more than this many of them changed it's another text, and one change.
+// A tag, a word, a number with all that's in it, the space between two, or any other sign.
+const PIECES = /<[^<>]*>|\d+(?:[.,]\d+)+|[\p{L}\p{M}\p{N}_]+|\s+|[^]/gu;
+// With more than this many of them changed, the fewest changes there can be take too long to find.
 const MOST = 1000;
+/** What two lists have in common, in order: `n` from `x` in the one and from `y` in the other. */
+export type Runs = [x: number, y: number, n: number][];
 
-// The longest runs that two lists have in common, in order: `n` from `x` in the one and from `y` in the other. By Myers' way
-// to the fewest changes: after each round, how far down `a` every diagonal has got with one more.
-function shared(a: readonly string[], b: readonly string[]): [x: number, y: number, n: number][] {
+// The longest runs that two lists have in common, by Myers' way to the fewest changes: after each round, how far down `a`
+// every diagonal has got with one more. Null: there are too many.
+export function fewest<T>(a: readonly T[], b: readonly T[], same = (x: T, y: T) => x === y): Runs | null {
   const most = Math.min(MOST, a.length + b.length);
   const mid = most + 1;
   const far = new Int32Array(2 * mid + 1);
@@ -24,11 +26,11 @@ function shared(a: readonly string[], b: readonly string[]): [x: number, y: numb
     rounds.push(far.slice(mid - d, mid + d + 1));
     for (let k = -d; k <= d; k += 2) {
       let x = isDown(far, mid, d, k) ? far[mid + k + 1] : far[mid + k - 1] + 1;
-      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x++;
+      while (x < a.length && x - k < b.length && same(a[x], b[x - k])) x++;
       far[mid + k] = x;
       if (x < a.length || x - k < b.length) continue;
       // There. The way back is the same rounds, last one first.
-      const runs: [number, number, number][] = [];
+      const runs: Runs = [];
       for (let [on, to, from] = [d, x, k]; ; on--) {
         const at = rounds[on];
         const down = on > 0 && isDown(at, on, on, from);
@@ -41,17 +43,162 @@ function shared(a: readonly string[], b: readonly string[]): [x: number, y: numb
       }
     }
   }
-  return [];
+  return null;
+}
+// What each of them has only once, where the other has it once too, as far as those come in the same order.
+function marks(a: readonly string[], b: readonly string[]): [x: number, y: number][] {
+  const once = (list: readonly string[]) => {
+    const at = new Map<string, number>();
+    list.forEach((one, i) => at.set(one, at.has(one) ? -1 : i));
+    return at;
+  };
+  const [inA, inB] = [once(a), once(b)];
+  // The longest line of them: `ends` has, for each length, the one that such a line ends with soonest.
+  interface Mark {
+    x: number;
+    y: number;
+    after?: Mark;
+  }
+  const ends: Mark[] = [];
+  for (const [one, x] of inA) {
+    const y = inB.get(one) ?? -1;
+    if (x < 0 || y < 0) continue;
+    let [from, to] = [0, ends.length];
+    while (from < to) {
+      const mid = (from + to) >> 1;
+      if (ends[mid].y < y) from = mid + 1;
+      else to = mid;
+    }
+    ends[from] = { x, y, after: ends[from - 1] };
+  }
+  const out: [number, number][] = [];
+  for (let at = ends.at(-1); at; at = at.after) out.push([at.x, at.y]);
+  return out.reverse();
+}
+/** What two lists have in common: with few changes the most there can be, and otherwise what's around the marks they share. */
+export function shared(a: readonly string[], b: readonly string[]): Runs {
+  if (!a.length || !b.length) return [];
+  const all = Math.abs(a.length - b.length) > MOST ? null : fewest(a, b);
+  if (all) return all;
+  const out: Runs = [];
+  let [x, y] = [0, 0];
+  const at = marks(a, b);
+  if (!at.length) return out;
+  for (const [toX, toY] of [...at, [a.length, b.length]]) {
+    for (const [x1, y1, n] of shared(a.slice(x, toX), b.slice(y, toY))) out.push([x + x1, y + y1, n]);
+    if (toX < a.length) out.push([toX, toY, 1]);
+    [x, y] = [toX + 1, toY + 1];
+  }
+  return out;
+}
+// Where something is put in or taken out, that may be at one of some places: "<p>a</p>" in front of "<p>b</p>" is also
+// "a</p><p>" after its first tag. How good a place is, for those from `from` to `to`: whole lines, and each tag with its end.
+function fit(all: readonly string[], from: number, to: number): number {
+  let [deep, least] = [0, 0];
+  for (let i = from; i < to; i++) {
+    if (/^<[a-z]/i.test(all[i])) deep++;
+    else if (all[i].startsWith("</")) least = Math.min(least, --deep);
+  }
+  const lines = !from || all[from - 1].includes("\n") ? 1 : 0;
+  return (least < 0 ? 0 : 2) + lines;
+}
+// The runs that two lists have in common, as few as they can be: a line that's taken out is one change, and not two for a
+// word in it that the next one starts with too.
+function joined(a: readonly string[], b: readonly string[], runs: Runs): Runs {
+  const out: Runs = [];
+  for (const [x, y, n] of runs) {
+    const last = out.at(-1);
+    if (last && last[0] + last[2] === x && last[1] + last[2] === y) last[2] += n;
+    else if (n) out.push([x, y, n]);
+  }
+  for (let i = 0; i < out.length; i++) {
+    const [[x, y, n], before, after] = [out[i], out[i - 1], out[i + 1]];
+    const [x0, y0] = before ? [before[0] + before[2], before[1] + before[2]] : [0, 0];
+    const [x1, y1] = after ?? [a.length, b.length];
+    const taken = y === y0 && y + n === y1 && x > x0 && x + n < x1;
+    const put = x === x0 && x + n === x1 && y > y0 && y + n < y1;
+    if (!taken && !put) continue;
+    let [start, end] = [0, 0];
+    while (start < n && a[x0 + start] === b[y0 + start]) start++;
+    while (end < n - start && a[x1 - 1 - end] === b[y1 - 1 - end]) end++;
+    if (start + end < n) continue;
+    if (after) out[i + 1] = [x1 - end, y1 - end, after[2] + end];
+    else if (end) out.push([x1 - end, y1 - end, end]);
+    if (before) before[2] += start;
+    if (before || !start) out.splice(i--, 1);
+    else out[i] = [0, 0, start];
+  }
+  return out;
+}
+// What the pieces of two texts have in common. A line that each has only once is the same one: where a line is put in before
+// it and another is taken out after it, the fewest changes would be to its words.
+function inLines(a: readonly string[], b: readonly string[]): Runs {
+  const lines = (all: readonly string[]) => {
+    const out: { at: number; n: number; text: string }[] = [];
+    let at = 0;
+    for (let i = 1; i <= all.length; i++) {
+      if (i < all.length && !all[i - 1].includes("\n")) continue;
+      out.push({ at, n: i - at, text: all.slice(at, i).join("") });
+      at = i;
+    }
+    return out;
+  };
+  const [inA, inB] = [lines(a), lines(b)];
+  const out: Runs = [];
+  let [x, y] = [0, 0];
+  const between = (toX: number, toY: number) => {
+    for (const [x1, y1, n] of shared(a.slice(x, toX), b.slice(y, toY))) out.push([x + x1, y + y1, n]);
+  };
+  for (const [i, j] of marks(inA.map(({ text }) => text), inB.map(({ text }) => text))) {
+    const [{ at, n }, there] = [inA[i], inB[j].at];
+    between(at, there);
+    out.push([at, there, n]);
+    [x, y] = [at + n, there + n];
+  }
+  between(a.length, b.length);
+  return out;
+}
+// And with what's between them moved to its best place.
+function placed(a: readonly string[], b: readonly string[]): Runs {
+  const out = joined(a, b, inLines(a, b));
+  for (let i = 0; i <= out.length; i++) {
+    const [before, after] = [out[i - 1], out[i]];
+    const [x, y] = before ? [before[0] + before[2], before[1] + before[2]] : [0, 0];
+    const [toX, toY] = after ?? [a.length, b.length];
+    const all = toX === x ? b : toY === y ? a : null;
+    if (!all) continue;
+    const [from, to] = toX === x ? [y, toY] : [x, toX];
+    if (from === to) continue;
+    let [best, by] = [fit(all, from, to), 0];
+    const look = (step: 1 | -1, most: number) => {
+      for (let n = step; Math.abs(n) <= most; n += step) {
+        if (step < 0 ? all[from + n] !== all[to + n] : all[from + n - 1] !== all[to + n - 1]) return;
+        const is = fit(all, from + n, to + n);
+        if (is > best) [best, by] = [is, n];
+      }
+    };
+    look(-1, before?.[2] ?? 0);
+    look(1, after?.[2] ?? 0);
+    if (!by) continue;
+    if (before) before[2] += by;
+    else out.unshift([0, 0, by]);
+    if (after) [after[0], after[1], after[2]] = [after[0] + by, after[1] + by, after[2] - by];
+    else out.push([a.length + by, b.length + by, -by]);
+    if (!before) i++;
+  }
+  return out.filter(([, , n]) => n);
 }
 function hunks(was: string, now: string): Hunk[] {
   if (was === now) return [];
   // Most changes are at one place: what's the same before it and after it is left out, whole lines and tags at a time, so
-  // that no word is cut in two.
+  // that no word is cut in two. As much of that as changed is looked at with it, for its best place.
   const most = Math.min(was.length, now.length);
   let from = 0;
   while (from < most && was[from] === now[from]) from++;
   let end = 0;
   while (end < most - from && was[was.length - 1 - end] === now[now.length - 1 - end]) end++;
+  const more = Math.max(was.length, now.length) - from - end;
+  [from, end] = [Math.max(0, from - more), Math.max(0, end - more)];
   if (from) from = Math.max(was.lastIndexOf(">", from - 1), was.lastIndexOf("\n", from - 1)) + 1;
   const next = ["<", "\n"].map((sign) => was.indexOf(sign, was.length - end)).filter((at) => at >= 0);
   end = was.length - Math.min(was.length, ...next);
@@ -60,7 +207,7 @@ function hunks(was: string, now: string): Hunk[] {
 
   const out: Hunk[] = [];
   let [x, y, at] = [0, 0, from];
-  for (const [toX, toY, n] of [...shared(a, b), [a.length, b.length, 0]]) {
+  for (const [toX, toY, n] of [...placed(a, b), [a.length, b.length, 0]]) {
     const to = at + a.slice(x, toX).join("").length;
     const text = b.slice(y, toY).join("");
     if (to > at || text) out.push({ from: at, to, text });
@@ -69,24 +216,44 @@ function hunks(was: string, now: string): Hunk[] {
   }
   return out;
 }
+/** Where a place in a text is in what it is now, such as that of a caret: at the same letters, for as long as those are there. */
+export function carried(was: string, now: string, at: number): number {
+  let by = 0;
+  for (const { from, to, text } of hunks(was, now)) {
+    if (from >= at) break;
+    if (to > at) return from + by + text.length;
+    by += text.length - (to - from);
+  }
+  return at + by;
+}
 /** How many letters of either aren't in the other. */
 export const apart = (was: string, now: string): number =>
   hunks(was, now).reduce((sum, { from, to, text }) => sum + to - from + text.length, 0);
 
 /**
  * What `one` and `other` were both made from is `was`: both of their changes to it. Where they changed the same words,
- * `other`'s stay. What both put in at one place is there after one another, or once where one of them goes on from the other.
+ * `other`'s stay, and `lost` hears that some of `one`'s aren't in it. What both put in at one place is there after one
+ * another, or once where one of them goes on from the other.
  */
-export function woven(was: string, one: string, other: string): string {
+export function woven(was: string, one: string, other: string, lost?: () => void): string {
   if (one === other || other === was) return one;
   if (one === was) return other;
   const theirs = hunks(was, other);
   const all = [...theirs];
+  const places = new Map(theirs.map(({ from, to }, i) => [`${from} ${to}`, i]));
+  let next = 0; // the first of theirs that isn't all before it
   for (const mine of hunks(was, one)) {
-    const i = all.findIndex(({ from, to }) => from === mine.from && to === mine.to);
-    if (i >= 0 && all[i].text.startsWith(mine.text)) continue;
-    if (i >= 0 && mine.text.startsWith(all[i].text)) all[i] = mine;
-    else if (!theirs.some(({ from, to }) => from < mine.to && mine.from < to)) all.push(mine);
+    const i = places.get(`${mine.from} ${mine.to}`) ?? -1;
+    if (i >= 0 && theirs[i].text.startsWith(mine.text)) continue;
+    if (i >= 0 && mine.text.startsWith(theirs[i].text)) {
+      all[i] = mine;
+      continue;
+    }
+    while (next < theirs.length && theirs[next].to <= mine.from) next++;
+    // Those that only touch it are no trouble.
+    const over = theirs[next];
+    if (over && over.from < mine.to && mine.from < over.to) lost?.();
+    else all.push(mine);
   }
   all.sort((a, b) => a.from - b.from || a.to - b.to);
   let [out, at] = ["", 0];

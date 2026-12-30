@@ -2,7 +2,11 @@
 
 ## Next
 
+People can edit docs too.
+
 ### New
+
+- **Docs.** `RelicEditor` edits a doc where its reader would show it, with its tabs, its look and its Markdown, in the design system that it follows. The README has [what people can do in it](README.md#let-people-edit-it).
 
 This is a draft, so its fields can change in any release:
 
@@ -11,6 +15,7 @@ This is a draft, so its fields can change in any release:
 ### What looks different from 0.3.0
 
 - **Words on a color that the file gives** read there. In a doc's cells they had the app's text color on any fill, so they were light on pale ones in a dark app. In its labels they were dark on any color, and on a whiteboard's shapes in a middle tone they were white.
+- **Markdown** says a few things in docs that it didn't. `\$` and `\@` are plain signs, `$5 and $6` are two prices, `<br>` starts a new line, an empty `- [ ]` is a to-do, and `@ana.` is a person and a period. A to-do's box is where another item has its dot.
 
 ## 0.3.0
 

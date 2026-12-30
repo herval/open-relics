@@ -5,6 +5,7 @@
 import { arrived, forget } from "../files.js";
 import { listen, openLink, send } from "../page.js";
 import { draws, homeBy, iconButton, isOpen, keyOf, menu, say, el } from "../ui.js";
+import { LOST } from "../../live.js";
 import { again, editWords, freshId, newSlide, wordsAt } from "./edit.js";
 import type { Words } from "./edit.js";
 import { linked, present, presenting } from "./show.js";
@@ -388,7 +389,10 @@ for (const t of ["dragover", "drop"] as const) addEventListener(t, (e) => e.prev
 
 listen({
   start: (rows) => store.start(rows),
-  take: (patch, n) => store.take(patch, n),
+  take(patch, n, _both, _off, lost) {
+    store.take(patch, n);
+    if (lost) say(LOST);
+  },
   has: (n) => store.has(n),
   files(refs) {
     forget(refs);

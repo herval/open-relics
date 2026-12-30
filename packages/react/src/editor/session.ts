@@ -2,6 +2,7 @@
 // by path. What it changes goes in the package's files here, and out to the app at once. What the app shows that isn't
 // that, somebody else changed: it goes to the frame. No React and no DOM.
 
+import { mediaType } from "../decode.js";
 import type { Files, Rows as AppRows } from "../registry.js";
 import { CROSSED, Plain, ROWS, Unreadable } from "./form.js";
 import type { Form, Meant, Sent, State } from "./form.js";
@@ -92,6 +93,17 @@ interface Busy {
   timer?: ReturnType<typeof setTimeout>;
 }
 const isPromise = (v: unknown): v is PromiseLike<unknown> => typeof (v as PromiseLike<unknown>)?.then === "function";
+// Six letters and digits that say what's in a file: another file has others.
+function marked(bytes: Uint8Array): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (const byte of bytes) {
+    a = Math.imul(a ^ byte, 2654435761);
+    b = Math.imul(b ^ byte, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return ((2097151 & b) * 2 ** 32 + (a >>> 0)).toString(36).padStart(6, "0").slice(-6);
+}
 const mentions = (value: unknown, name: string): boolean =>
   typeof value === "string"
     ? value.includes(name)
@@ -136,6 +148,8 @@ export class Session {
   #before: { files?: Files; app?: AppRows } = {};
   // Files that were read, or written here, with their rows: most of what the app shows is what it was given.
   #known: { of: State; app: AppRows | undefined }[] = [];
+  // The last that was read, and not written here.
+  #found: State | undefined;
   // Its JSON files as they're written. `made`: there was none.
   #json = new Map<string, { text: string; file: JsonFile; made: boolean }>();
   // What went to the app and hasn't been seen to come back, in its order: whole, and each field's values by themselves.
@@ -165,6 +179,7 @@ export class Session {
   #unseen: RowChanges = {};
   #fails = 0;
   #news = false; // others changed something since the last one went out
+  #lost = false; // and some words that were changed here too, just then: theirs are there
   #slow: ReturnType<typeof setTimeout> | undefined;
   // Pictures that were put in while it was open: only these leave the files again, once nothing names them. `#fresh`: those
   // that nothing has named so far.
@@ -196,6 +211,7 @@ export class Session {
     this.#now = this.#seen = { files, rows: NONE, out: NONE };
     this.#app = app;
     this.#known = [];
+    this.#found = undefined;
     this.#json.clear();
     this.#sent = [];
     this.#waiting.keep(() => false);
@@ -213,9 +229,14 @@ export class Session {
       this.#now = this.#seen = this.#read(files, app);
       this.broken = "";
     } catch (e) {
-      if (!(e instanceof Unreadable)) throw e;
-      this.broken = e.message;
+      this.broken = e instanceof Unreadable ? e.message : this.#odd(e);
     }
+  }
+  // One that's odd in a way that nobody thought of is one that can't be read either: thrown on, that would take the app's own
+  // page down. -> what can't be read.
+  #odd(e: unknown): string {
+    globalThis.reportError?.(e);
+    return this.#kind.marker;
   }
 
   /* ---------- the files as rows, and back ---------- */
@@ -233,6 +254,7 @@ export class Session {
       throw new Unreadable(this.#kind.marker);
     }
     const of = { files, ...this.#form.read(files, app, [this.#seen, this.#now, ...this.#sent.slice(-8).reverse()]) };
+    this.#found = of;
     this.#know(of, app);
     return of;
   }
@@ -262,11 +284,13 @@ export class Session {
     });
     for (const path of changed) {
       const on = this.#json.get(path)!;
-      files[path] = on.text = String(on.file);
-      if (on.made && !on.file.keys.length) delete files[path];
+      const found = this.#asFound(path, rows, paths);
+      files[path] = on.text = found ?? String(on.file);
+      if (found !== undefined) this.#json.delete(path);
+      else if (on.made && !on.file.keys.length) delete files[path];
     }
     for (const [path, url] of this.#added) {
-      const name = path.slice(0, path.lastIndexOf("."));
+      const name = path.startsWith("_blob/") ? path.slice(0, path.lastIndexOf(".")) : path;
       const named = (all: Rows) => [...all.values()].some((row) => mentions(row, name));
       if (!named(rows)) {
         delete files[path];
@@ -279,6 +303,14 @@ export class Session {
     const of = { files, rows, out: this.#form.out(rows) };
     if (!this.#app) this.#know(of, undefined);
     return of;
+  }
+  // A file as it was found, where its rows are the same again: once all that was done in it is undone, say. Written from
+  // what changed, it may say the same with more in it.
+  #asFound(path: string, rows: Rows, paths: readonly string[]): string | undefined {
+    const { files, rows: had } = (this.#form.byItself && this.#found) || {};
+    if (!files || !had || !Object.hasOwn(files, path)) return undefined;
+    const asItWas = (row: string) => this.#form.fileOf(row) !== path || same(had.get(row), rows.get(row));
+    return [paths, rows.keys(), had.keys()].every((some) => [...some].every(asItWas)) ? files[path] : undefined;
   }
   // To the app: what there is now. `patch` (of the rows as it has them) and `paths` are what's other in it than in the last
   // that it had.
@@ -514,19 +546,49 @@ export class Session {
     if (!(file instanceof Blob)) throw new Error("That isn't a picture.");
     const ending = Object.hasOwn(TYPES, file.type) && TYPES[file.type];
     if (!ending) throw new Error("It has to be a PNG, a JPEG, a GIF, a WebP, an AVIF or an SVG.");
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
+    await this.#add(file, () => `_blob/${id}.${ending}`, file.type);
+    return `/_blob/${id}`;
+  }
+  /**
+   * A file to put in the package, by its own name: it's there once something names it. -> its path. What's in it is part of
+   * its name, as two people may each put in an "image.png" before they have the other's.
+   */
+  attach(file: Blob & { readonly name?: string }): Promise<string> {
+    const said = (file.name ?? "").normalize("NFKD").replace(/\p{M}+/gu, "").replace(/[^A-Za-z0-9._-]+/g, "-");
+    const safe = said.replace(/^[-.]+|[-.]+$/g, "") || "file";
+    const dot = safe.lastIndexOf(".");
+    const ending = dot > 0 ? safe.slice(dot) : Object.hasOwn(TYPES, file.type) ? `.${TYPES[file.type]}` : "";
+    const name = (dot > 0 ? safe.slice(0, dot) : safe).slice(0, 80).replace(/-+$/, "");
+    return this.#add(file, (bytes) => `files/${name}-${marked(bytes)}${ending}`, mediaType(`a${ending}`));
+  }
+  // `type`: none for one that's text.
+  async #add(file: Blob, pathOf: (bytes: Uint8Array) => string, type?: string): Promise<string> {
     if (file.size > PICTURE) throw new Error("It's over 10 MB.");
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const others = Object.entries(this.files).flatMap(([path, url]) => (path.startsWith("_blob/") ? [url] : []));
+    const at = pathOf(bytes);
+    // The same once more: it's there, or was.
+    if (this.#added.has(at) || at in this.files || this.#url(`/${at}`, this.files)) return at;
+    const mine = (path: string) => /^(?:_blob|files)\//.test(path);
+    const others = Object.entries(this.files).flatMap(([path, url]) => (mine(path) ? [url] : []));
     others.push(...Array.from(this.#fresh, (path) => this.#added.get(path)!));
-    if (others.length >= COUNT) throw new Error(`There are ${COUNT} pictures here, the most there can be.`);
+    if (others.length >= COUNT) throw new Error(`There are ${COUNT} files here, the most there can be.`);
     if (others.reduce((sum, url) => sum + url.length * 0.75, bytes.length) > PICTURES)
-      throw new Error("Its pictures would be over 40 MB in all.");
-    let raw = "";
-    for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
-    this.#added.set(`_blob/${id}.${ending}`, `data:${file.type};base64,${btoa(raw)}`);
-    this.#fresh.add(`_blob/${id}.${ending}`);
-    return `/_blob/${id}`;
+      throw new Error("Its files would be over 40 MB in all.");
+    let said = "";
+    if (type) {
+      for (let i = 0; i < bytes.length; i += 8192) said += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      said = `data:${type};base64,${btoa(said)}`;
+    } else
+      try {
+        said = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+        if (said.includes("\0")) throw new Error();
+      } catch {
+        throw new Error("A file of that kind can't go in here.");
+      }
+    this.#added.set(at, said);
+    this.#fresh.add(at);
+    return at;
   }
   async #file(ref: string): Promise<string | Blob | null> {
     const url = this.#url(ref, this.files);
@@ -545,6 +607,14 @@ export class Session {
   // It shows these files now: the ones it was handed, maybe a while ago, or some that others changed something in. `how`:
   // "saved" where it says that they're the newest there are, and "anew" to look at the same again.
   given(files: Files, app: AppRows | undefined, how?: "saved" | "anew"): void {
+    try {
+      this.#given(files, app, how);
+    } catch (e) {
+      this.#odd(e);
+      this.#anew(files, app);
+    }
+  }
+  #given(files: Files, app: AppRows | undefined, how?: "saved" | "anew"): void {
     const anew = how === "anew";
     const before = this.#before;
     if (before.files && sameFiles(files, before.files)) files = this.#seen.files;
@@ -599,6 +669,7 @@ export class Session {
     const back = this.#back(files, seen.rows, shown, how === "saved" ? this.#sent.length - 1 : 0);
     const waiting = this.#waiting;
     const mixed = waiting.some;
+    this.#lost = false;
     if (app)
       waiting.keep(({ n, time }, path) => !!this.#form.fileOf(path) || (n > came && (n > this.#went || time > late)));
     waiting.came = 0;
@@ -621,7 +692,8 @@ export class Session {
       const crossed = this.#puts === "any" && Date.now() - this.#gave < CROSSED;
       const both = mixed || mine.length || crossed ? { both: this.#went } : {};
       const off = mine.length ? { off: changesIn(rows, seen.rows) } : {};
-      this.#tell(was.rows, rows, { patch: news, has: this.#last, ...both, ...off });
+      const lost = this.#lost ? { lost: true } : {};
+      this.#tell(was.rows, rows, { patch: news, has: this.#last, ...both, ...off, ...lost });
     }
     // What it takes to have both goes to the app as one of ours.
     const put = changesIn(both, rows);
@@ -749,6 +821,6 @@ export class Session {
     const both = (value: unknown) => (typeof value === "string" ? woven(base.text, value, theirs) : value);
     const left = waiting.filter(({ n }) => n > base.n).map((one) => ({ ...one, value: both(one.value) }));
     this.#waiting.put(path, left);
-    return woven(base.text, mine, theirs);
+    return woven(base.text, mine, theirs, () => (this.#lost = true));
   }
 }

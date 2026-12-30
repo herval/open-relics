@@ -1,80 +1,42 @@
 import { useId, useMemo } from "react";
-import MarkdownIt from "markdown-it";
-import footnote from "markdown-it-footnote";
-import { filled, inkOn } from "./colors.js";
+import { filled, highlit, inked } from "./colors.js";
 import { asset, resolvePath } from "./files.js";
 import { contents, isTag, parseHtml, project, tags, type Tag } from "./html.js";
 import { attributes } from "./markdown-attrs.js";
+import { htmlOf } from "./markdown-parser.js";
 import { Live } from "./blocks.js";
 import type { Files, Host } from "./registry.js";
-
-// The footnote definitions reference the CommonJS copy of markdown-it's types.
-const md = new MarkdownIt({ html: true }).use(footnote as unknown as (parser: MarkdownIt) => void);
-const escape = md.utils.escapeHtml;
-md.core.ruler.after("inline", "picture_options", (state) => {
-  for (const block of state.tokens) {
-    const nodes = block.children ?? [];
-    nodes.forEach((node, i) => {
-      const after = nodes[i + 1];
-      if (node.type !== "image" || after?.type !== "text") return;
-      const options = /^\{([^}]+)\}/.exec(after.content);
-      if (!options) return;
-      const width = /\bwidth=(\d+)\b/.exec(options[1])?.[1];
-      const align = /\balign=(center|left|right)\b/.exec(options[1])?.[1];
-      if (!width && !align) return;
-      if (width) node.attrSet("data-width", width);
-      if (align) node.attrSet("data-align", align);
-      after.content = after.content.slice(options[0].length);
-    });
-  }
-});
-// Only inline marks are part of the format. Display arbitrary HTML as source.
-md.renderer.rules.html_block = (tokens, i) => escape(tokens[i].content);
-md.renderer.rules.html_inline = (tokens, i) => {
-  const html = tokens[i].content;
-  return /^<\/?(?:mark|u|sup|sub|span)>$|^<span data-c="[#\w]+">$/.test(html) ? html : escape(html);
-};
-md.renderer.rules.text = (tokens, i) =>
-  escape(tokens[i].content)
-    .replace(/^\[([ xX])\]\s/, (_, x: string) => '<or-check done="' + (x !== " ") + '"></or-check> ')
-    .replace(/\[\[([^[\]\n]+)\]\]/g, "<or-chip>$1</or-chip>")
-    .replace(/(^|\s)(@[\w.-]+)/g, "$1<or-person>$2</or-person>")
-    .replace(/\$([^$\n]+?)\$/g, "<or-math>$1</or-math>");
 
 export function fenced(tag: Tag) {
   const code = tag.children.find(isTag);
   const kind = code?.attribs.class?.replace(/^language-/, "");
   return { kind, body: contents(tag).trimEnd() };
 }
+export interface Choices {
+  name: string;
+  options: { label: string; hue?: string }[];
+}
+/** What a `choices` block lists. */
+export const choicesIn = (body: string): Choices[] =>
+  body.split("\n").flatMap((line) => {
+    const [name, ...tail] = line.split(":");
+    const options = tail.join(":").split("|").flatMap((item) => {
+      const [label, hue] = item.trim().split(":");
+      return label ? [{ label: label.trim(), hue: hue?.trim() || undefined }] : [];
+    });
+    return options.length ? [{ name: name.trim(), options }] : [];
+  });
 export function choices(blocks: Tag[]) {
   const colors = new Map<string, string | undefined>();
   for (const block of blocks) {
     const { kind, body } = fenced(block);
     if (kind !== "choices") continue;
-    for (const line of body.split("\n")) {
-      const [group, ...tail] = line.split(":");
-      for (const item of tail.join(":").split("|")) {
-        const [label, hue] = item.trim().split(":");
-        if (label) colors.set(group.trim() + ": " + label.trim(), hue);
-      }
-    }
+    for (const { name, options } of choicesIn(body))
+      for (const { label, hue } of options) colors.set(name + ": " + label, hue);
   }
   return colors;
 }
-export function parse(source: string, inline: boolean) {
-  if (inline) return parseHtml(md.renderInline(source));
-  // Keep attribute lines separate from the preceding table or paragraph.
-  let fence = "";
-  const body = source
-    .split("\n")
-    .map((line) => {
-      const marker = /^ {0,3}(\x60{3,}|~{3,})/.exec(line)?.[1];
-      if (marker) fence = fence ? (marker.startsWith(fence) ? "" : fence) : marker;
-      return !fence && /^\{:\s+.*\}$/.test(line) ? "\n" + line + "\n" : line;
-    })
-    .join("\n");
-  return parseHtml(md.render(body));
-}
+export const parse = (source: string, inline: boolean) => parseHtml(htmlOf(source, inline));
 /** What a line of it says, without the marks. */
 export const unmarked = (source: string) => contents(parse(source, true));
 
@@ -133,7 +95,8 @@ export function Markdown({
       }
       const extra = overrides.get(tag);
       if (extra) Object.assign(props, extra, { style: { ...(props.style as object), ...(extra.style as object) } });
-      if (name === "span" && a["data-c"]) props.style = { color: inkOn(a["data-c"], "inherit") };
+      if (name === "span" && a["data-c"]) props.style = inked(a["data-c"]);
+      if (name === "mark" && a["data-c"]) Object.assign(props, { style: highlit(a["data-c"]), "data-filled": "" });
       if (name === "or-check")
         return (
           <input

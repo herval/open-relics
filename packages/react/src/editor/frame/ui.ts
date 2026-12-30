@@ -1,6 +1,10 @@
 // What's put over an editor: menus, a panel beside what it's about, and a word when something couldn't be done. One at a time
 // is open, and it goes with Escape, a press anywhere else, or the window losing the keyboard.
 
+import { composes } from "../keys.js";
+
+export { composes, keyOf } from "../keys.js";
+
 export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -32,20 +36,10 @@ export function iconButton(name: string, label: string, run: () => void): HTMLBu
   return b;
 }
 
-// The key of a shortcut: the letter on it, or where that's of another alphabet (Russian, Greek) the one that's there on a
-// keyboard with Latin letters.
-const THERE: Record<string, string> = { BracketLeft: "[", BracketRight: "]" };
-export const keyOf = (e: KeyboardEvent): string =>
-  (
-    (/^\p{L}$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key) && (/^Key(.)$/.exec(e.code)?.[1] ?? THERE[e.code])) ||
-    e.key
-  ).toLowerCase();
 export const MAC = /mac|iphone|ipad/i.test(navigator.platform);
 /** A shortcut, as a menu says it. */
 export const shortcut = (k: string, shift = false): string =>
   MAC ? `${shift ? "⇧" : ""}⌘${k}` : `Ctrl+${shift ? "Shift+" : ""}${k}`;
-// One that's for what a keyboard is putting together (Japanese, Chinese), Safari's last one too, which says it's over.
-export const composes = (e: KeyboardEvent): boolean => e.isComposing || e.keyCode === 229;
 
 // Whether a finger pressed last. A click doesn't say so itself in Safari.
 let finger = false;

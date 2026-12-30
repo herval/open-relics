@@ -1,0 +1,765 @@
+/* The editors that are drawn in the app's own page: what's over them, and what's in them besides what their readers have. */
+
+.or-editor[data-view] {
+  height: auto;
+  position: relative;
+}
+.or-editor[data-view][data-theme="dark"] {
+  --paper: var(--or-card, #16191d);
+  --rule: var(--or-border, #343b41);
+  --soft: var(--or-muted, #9aa5a5);
+  --accent: var(--or-accent, #5cc4aa);
+  background: var(--paper);
+  color: var(--or-text, #e4e9e8);
+  color-scheme: dark;
+}
+.or-editor {
+  --over: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+/* An app's own look for buttons and fields isn't for these. */
+.or-editor
+  :is(.or-bar, .or-ui-pop, .or-paper, .or-gutter, .or-tabs, .or-tabletools)
+  :is(button, input, select, textarea),
+.or-editor .or-markdown {
+  box-shadow: none;
+  letter-spacing: inherit;
+  text-transform: none;
+}
+
+/* ---------- a panel ---------- */
+
+.or-ui-pop {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  max-width: calc(100vw - 16px);
+  max-height: min(420px, calc(100vh - 24px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  background: var(--paper);
+  color: var(--or-text, inherit);
+  box-shadow: 0 10px 34px #0a1c1826, 0 2px 6px #0a1c1814;
+  font: 14px/1.4 system-ui, sans-serif;
+  letter-spacing: normal;
+  text-align: start;
+}
+.or-editor[data-theme="dark"] .or-ui-pop {
+  color: var(--or-text, #e4e9e8);
+  box-shadow: 0 10px 34px #0009;
+}
+.or-ui-pop hr {
+  margin: 5px 6px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.or-ui-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 190px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  text-align: start;
+}
+.or-ui-row > i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--soft);
+  font-style: normal;
+}
+.or-ui-row > span {
+  flex: 1;
+}
+.or-ui-row > small {
+  color: var(--soft);
+  font-size: 12px;
+}
+.or-ui-row > svg {
+  color: var(--soft);
+}
+.or-reader .or-ui-row:is(:hover, :focus-visible, [aria-selected="true"]) {
+  background: var(--over);
+  outline: none;
+}
+.or-ui-row[data-bad] {
+  color: var(--or-negative, #b32928);
+}
+.or-editor[data-theme="dark"] .or-ui-row[data-bad] {
+  color: var(--or-negative, #ff9d92);
+}
+.or-ui-up {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.or-ui-h {
+  font: 700 13px/1 system-ui, sans-serif;
+}
+.or-ui-h sub {
+  font-size: 0.75em;
+  vertical-align: baseline;
+}
+.or-ui-dot {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 50%;
+}
+
+/* ---------- its tools ---------- */
+
+.or-ui-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+}
+.or-reader .or-ui-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: 550 13.5px/1 system-ui, sans-serif;
+}
+.or-ui-tool:is(:hover:not(:disabled), [aria-expanded="true"]) {
+  background: var(--over);
+}
+.or-ui-tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.or-ui-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.or-reader .or-ui-turn {
+  padding: 0 4px 0 9px;
+  white-space: nowrap;
+}
+.or-ui-bubble {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+}
+.or-ui-bubble:not(:popover-open) {
+  display: none;
+}
+.or-ui-tip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 3px 2px 11px;
+}
+.or-ui-tip:not(:popover-open) {
+  display: none;
+}
+.or-ui-tip > span {
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.or-ui-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 380px;
+  padding: 3px;
+}
+.or-ui-pop :is(input:not([type="checkbox"]), textarea, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.or-ui-pop :is(input, textarea, select):focus,
+.or-markdown:focus,
+.or-source textarea:focus {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.or-ui-form > input {
+  flex: 1 1 190px;
+}
+.or-ui-form > p {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--or-negative, #b32928);
+}
+.or-ui-form > .or-ui-shows {
+  overflow: auto;
+  color: inherit;
+}
+.or-ui-pop :is(.or-ui-form, .or-ui-list, .or-ui-guide, .or-ui-colors) > button,
+.or-ui-guide > button,
+.or-ui-list > div > button:not(.or-ui-tool),
+.or-ui-colors > div:last-child > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: none;
+  font-weight: 550;
+}
+.or-ui-pop .or-ui-go.or-ui-go {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.or-editor[data-theme="dark"] .or-ui-pop .or-ui-go.or-ui-go {
+  color: #0d1a17;
+}
+.or-ui-colors > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 4px;
+}
+.or-ui-colors small {
+  flex-basis: 100%;
+  color: var(--soft);
+  font-size: 12px;
+}
+.or-ui-colors > div:not(:last-child) > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+}
+.or-ui-colors > div:not(:last-child) > button:hover {
+  background: var(--over);
+}
+.or-ui-colors .or-ui-dot {
+  width: 18px;
+  height: 18px;
+}
+.or-ui-list > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px;
+}
+.or-ui-list > div:last-child {
+  justify-content: space-between;
+  padding-top: 7px;
+}
+.or-ui-list input {
+  flex: 1;
+}
+.or-ui-pop.or-ui-list > div > select {
+  width: 104px;
+  color: #22302e;
+}
+.or-ui-guide {
+  width: 430px;
+  padding: 12px;
+}
+.or-ui-guide textarea {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  line-height: 1.5;
+  resize: vertical;
+}
+.or-ui-said {
+  position: sticky;
+  bottom: 14px;
+  z-index: 5;
+  width: fit-content;
+  max-width: calc(100% - 28px);
+  margin: 0 auto;
+  padding: 9px 15px;
+  border-radius: 10px;
+  background: #1c2a27;
+  color: #fff;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+/* ---------- over a doc ---------- */
+
+.or-bar {
+  position: sticky;
+  top: var(--or-editor-top, 0px);
+  z-index: 4;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-x: auto;
+  margin-bottom: 18px;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--or-background, var(--paper));
+  color: var(--or-text, inherit);
+  scrollbar-width: none;
+}
+.or-bar .or-end {
+  margin-inline-start: auto;
+}
+.or-touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .or-touch {
+    display: contents;
+  }
+  .or-reader .or-ui-tool {
+    min-width: 40px;
+    height: 40px;
+  }
+  .or-ui-row {
+    min-height: 44px;
+  }
+}
+.or-tabs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  overflow-x: auto;
+  margin: -8px 0 16px;
+  scrollbar-width: none;
+}
+.or-tabs > span {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-radius: 8px;
+}
+.or-tabs > span > button {
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--soft);
+  font-weight: 550;
+  font-size: 0.92em;
+}
+.or-tabs > span > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.or-tabs > span[data-on] {
+  background: var(--over);
+}
+.or-tabs > span[data-on] > button {
+  color: inherit;
+}
+.or-tabs > span > .or-tab-more {
+  display: grid;
+  place-items: center;
+  margin-inline-start: -8px;
+  padding: 6px 7px;
+}
+.or-markdown {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-width: 930px;
+  margin: 0 auto;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  background: var(--paper);
+  color: inherit;
+  font: 14px/1.65 ui-monospace, monospace;
+  resize: none;
+  field-sizing: content;
+}
+
+/* ---------- a doc's blocks ---------- */
+
+.or-paper {
+  position: relative;
+  padding: 0 0 max(90px, 14vh);
+}
+@container (min-width: 620px) {
+  .or-paper {
+    padding-inline: 58px;
+  }
+}
+.or-paper > article {
+  outline: none;
+  caret-color: var(--or-text, currentColor);
+}
+.or-paper [data-w] {
+  white-space: pre-wrap;
+  outline: none;
+}
+.or-b {
+  position: relative;
+  margin-inline-start: calc(var(--depth, 0) * 40px);
+}
+.or-doc article blockquote {
+  margin-inline-start: calc(var(--depth, 0) * 40px);
+}
+.or-paper > article > :first-child > :is(h1, h2, h3, h4, h5, h6, p, pre),
+.or-paper > article > :first-child > .or-roll {
+  margin-top: 0;
+}
+.or-item {
+  display: list-item;
+  margin-inline-start: calc((var(--depth, 0) + 1) * 40px);
+  list-style-type: disc;
+}
+.or-item[data-is="number"] {
+  list-style-type: decimal;
+}
+.or-item > * {
+  margin-bottom: 0;
+}
+.or-item[data-near] > * {
+  margin-top: 0;
+}
+.or-item:is([data-is="todo"], [data-is="toggle"]) {
+  list-style: none;
+}
+.or-sign {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 6px);
+  user-select: none;
+}
+.or-b > .or-sign {
+  margin: 0;
+}
+.or-b[data-is="todo"] input {
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin: calc((1.7em - 13px) / 2) 0;
+  cursor: pointer;
+}
+.or-b[data-is="note"] {
+  margin-inline-start: 40px;
+}
+.or-b:not([data-is="note"]) + .or-b[data-is="note"]::before {
+  content: "";
+  display: block;
+  margin: 1.4em 0 1em -40px;
+  border-top: 1px solid var(--rule);
+}
+.or-b[data-is="note"] > p {
+  margin: 0;
+}
+.or-b[data-is="note"] > .or-sign {
+  top: auto;
+}
+.or-sign button {
+  display: block;
+  width: 22px;
+  height: 1.7em;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.or-sign button::before {
+  content: "";
+  display: block;
+  width: 0;
+  margin: auto;
+  border: 5px solid transparent;
+  border-inline-start: 7px solid;
+  border-inline-end: 0;
+  transition: rotate 0.12s;
+}
+.or-sign button[aria-expanded="true"]::before {
+  rotate: 90deg;
+}
+.or-b > .or-inside {
+  display: block;
+  padding: 2px 0 2px 14px;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  font-size: 0.95em;
+}
+.or-paper [data-hint]:has(> br[data-f]:only-child)::before {
+  content: attr(data-hint);
+  float: left;
+  height: 0;
+  color: var(--soft);
+  opacity: 0.75;
+  pointer-events: none;
+}
+/* A plain line says it only where the caret is. */
+.or-paper .or-b:not([data-here]) > p[data-hint]:has(> br[data-f]:only-child)::before {
+  content: "";
+}
+.or-paper [data-t] {
+  user-select: all;
+}
+.or-paper [data-t]:not([data-t="image"]) {
+  cursor: pointer;
+}
+.or-paper [data-t="check"] input {
+  cursor: pointer;
+}
+.or-paper a[data-h] {
+  cursor: text;
+}
+.or-b[data-on]:not([data-on="false"]) > :is(.or-drawn, .or-pic, hr, nav) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.or-b > .or-drawn {
+  margin: 1em 0;
+  cursor: default;
+}
+.or-b > .or-drawn > :first-child {
+  margin-top: 0;
+}
+.or-b > .or-drawn > :last-child {
+  margin-bottom: 0;
+}
+.or-source {
+  margin: 8px 0 1em;
+}
+.or-source textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--paper);
+  color: inherit;
+  font: 13.5px/1.6 ui-monospace, monospace;
+  resize: vertical;
+}
+.or-gone {
+  color: var(--soft);
+}
+.or-b > nav .or-text-link {
+  text-align: start;
+}
+.or-pic {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 1em 0;
+}
+.or-paper .or-pic > :is(img, video) {
+  display: block;
+  width: 100%;
+}
+.or-pic > iframe {
+  width: 100%;
+}
+.or-pic > .or-size {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: nwse-resize;
+  opacity: 0;
+  touch-action: none;
+}
+.or-pic > .or-size[data-side="right"] {
+  right: auto;
+  left: -5px;
+  cursor: nesw-resize;
+}
+.or-pic:hover > .or-size,
+.or-b[data-on] > .or-pic > .or-size {
+  opacity: 1;
+}
+.or-paper pre {
+  position: relative;
+}
+.or-paper pre > code {
+  display: block;
+  min-height: 1.6em;
+  white-space: pre;
+}
+.or-lang {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  user-select: none;
+}
+.or-paper .or-lang input {
+  width: 92px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+  font: 12px/1.5 system-ui, sans-serif;
+  text-align: end;
+}
+.or-paper .or-lang input:is(:hover, :focus) {
+  border-color: var(--rule);
+  background: var(--paper);
+  outline: none;
+}
+.or-paper .or-ask > [data-w] {
+  flex: 1;
+  margin: 0;
+}
+
+/* ---------- in a design system (designed.tsx) ---------- */
+
+/* What's over it has its colors too, and the editor's bar the app's. */
+.or-editor .or-designed[data-paint] {
+  --accent: var(--or-accent);
+  --paper: var(--or-card);
+  --rule: var(--or-border);
+  --soft: var(--or-muted);
+}
+.or-editor .or-designed[data-paint] .or-ui-row[data-bad] {
+  color: var(--or-negative);
+}
+.or-editor .or-designed[data-paint] .or-ui-pop .or-ui-go.or-ui-go {
+  border-color: var(--or-action);
+  background: var(--or-action);
+  color: var(--or-on-action);
+}
+/* The buttons beside a doc's blocks have room enough. */
+@container (min-width: 620px) {
+  .or-editor[data-view="doc"] .or-designed[data-paint] {
+    padding-inline: 0;
+  }
+}
+
+/* ---------- beside a doc's blocks ---------- */
+
+.or-gutter {
+  position: absolute;
+  z-index: 2;
+  display: none;
+  user-select: none;
+}
+@container (min-width: 620px) {
+  .or-gutter {
+    display: flex;
+  }
+}
+.or-gutter button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+}
+.or-gutter button:hover {
+  background: var(--over);
+}
+.or-gutter button:last-child {
+  cursor: grab;
+  touch-action: none;
+}
+.or-drop {
+  position: absolute;
+  z-index: 3;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.or-paper .or-roll {
+  overflow: auto;
+  margin: 1em 0;
+}
+.or-paper .or-roll > table {
+  display: table;
+  max-width: none;
+  margin: 0;
+}
+.or-paper [data-in] {
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent) 0 0);
+}
+.or-paper table:has([data-in]) ::selection {
+  background: transparent;
+}
+.or-tabletools > * {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+}
+.or-tabletools > button {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 7%, var(--paper));
+  color: var(--soft);
+}
+.or-tabletools > button:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--accent) 24%, var(--paper));
+  color: inherit;
+}
+.or-tabletools > .or-of-column {
+  height: 12px;
+}
+.or-tabletools > .or-of-row {
+  width: 12px;
+}
+.or-tabletools > .or-more-columns {
+  width: 16px;
+}
+.or-tabletools > .or-more-rows {
+  height: 16px;
+}
+.or-tabletools > .or-edge {
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.or-tabletools > .or-edge:hover {
+  background: linear-gradient(90deg, transparent 3px, var(--accent) 3px 5px, transparent 5px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .or-sign button::before {
+    transition: none;
+  }
+}
+@media print {
+  .or-bar,
+  .or-tabs {
+    display: none;
+  }
+}

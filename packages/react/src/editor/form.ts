@@ -48,6 +48,8 @@ export interface Form {
   takes(path: string): boolean;
   /** `was`: the rows that the files have. `paths`: those that are other ones now. */
   write(rows: Rows, was: Rows, paths: readonly string[], to: Writer): void;
+  /** What a file says goes by its own rows alone. A sheet's formulas name a cell by which row of another file it's in. */
+  readonly byItself?: boolean;
   /** A JSON file as it's written, where its lists have things that go by something else than their id. */
   open?(path: string, text: string, rows: Rows): JsonFile;
   /**
@@ -92,10 +94,21 @@ export interface Sent {
 }
 
 export class Unreadable extends Error {}
+// Nobody writes one with this much inside one another. What looks through all of it, again and again as it's edited, would
+// run out of room in one that has more.
+const DEEP = 500;
+function isDeep(value: object, left = DEEP): boolean {
+  if (!left) return true;
+  for (const key in value) {
+    const inner = (value as Row)[key];
+    if (inner && typeof inner === "object" && isDeep(inner, left - 1)) return true;
+  }
+  return false;
+}
 export function objectIn(files: Files, path: string): Row {
   try {
     const value: unknown = JSON.parse(files[path]);
-    if (isObj(value)) return value;
+    if (isObj(value) && !isDeep(value)) return value;
   } catch {}
   throw new Unreadable(path);
 }
@@ -123,6 +136,7 @@ export class Plain implements Form {
   out(rows: Rows): Rows {
     return rows;
   }
+  readonly byItself = true;
   fileOf(path: string): string | undefined {
     return this.#kind.file(path) ? path : this.#app ? undefined : ROWS;
   }
