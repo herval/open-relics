@@ -423,7 +423,7 @@ function type(on: HTMLElement, to?: { x: number; y: number }): void {
     box = found;
   }
   const [{ of, drawn }, join] = [shown!, `words ${++typed}`];
-  const isNew = box.hasAttribute(NEW);
+  const mark = box.getAttribute(NEW);
   const path = pathOf(box, drawn.section);
   let latest = of.html;
   let others = false; // somebody else changed something in the slide meanwhile
@@ -431,7 +431,7 @@ function type(on: HTMLElement, to?: { x: number; y: number }): void {
     html: () => htmlOf(of.id),
     write(typed, section, el) {
       others ||= htmlOf(of.id) !== latest;
-      const html = isNew ? filled(typed, section, el) : typed;
+      const html = mark === null ? typed : filled(typed, section, el, mark);
       const kept = store.edit(rewritten(of.id, html), join);
       if (kept) latest = html;
       return kept;
@@ -447,7 +447,7 @@ function type(on: HTMLElement, to?: { x: number; y: number }): void {
         const s = deck.slides[place];
         shown = { ...shown, of: s, slide: sectionFor(s) };
       }
-      if (isNew) unwritten(of.id, path, join);
+      if (mark !== null) unwritten(of.id, path, join);
       hands.placed();
       setTimeout(drawLater, 300);
     },

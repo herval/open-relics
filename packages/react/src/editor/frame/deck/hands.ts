@@ -9,7 +9,7 @@ import { Bar } from "./bar.js";
 import { anew, markupOf, traded, twice, withMore, withStyle, without } from "./change.js";
 import type { Style } from "./change.js";
 import { pathOf, placed, wordsAt } from "./edit.js";
-import { prompts } from "./layouts.js";
+import { layoutOf, ownMarkup, prompts, restyled } from "./layouts.js";
 import { Over } from "./over.js";
 import {
   besides,
@@ -88,7 +88,8 @@ export class Hands {
   #nudged = 0;
   #stop: (() => void) | null = null;
   #went = false; // a click that a drag ends with isn't one
-  #copied: { text: string; html: string; id: string; free: Box | null; times: number } | null = null;
+  // `laid`: as it's written in a layout. `had`: how many of it a slide has at the same place.
+  #copied: { text: string; own: string; laid: { by: string; html: string }; had: Map<string, number> } | null = null;
   #size = new ResizeObserver(() => this.placed());
   #seen: Part | null = null;
 
@@ -492,8 +493,10 @@ export class Hands {
   // The drawn one, whose style `was` another one, looks like that already.
   #styled(says: Style, was: string | null, join?: string): void {
     const el = this.#el!;
+    // A place of its own is the same in every layout.
+    const styled = isFree(el) ? withStyle : restyled;
     const looks = (html: string, section: HTMLElement, el: Element) => ({
-      html: withStyle(html, section, el, says),
+      html: styled(html, section, el, says),
       pick: el,
     });
     if (!this.edit(looks, { join, drawn: true })) back(el, was);
@@ -586,12 +589,13 @@ export class Hands {
     if (to === "front" ? at(el) >= z : at(el) <= z) return;
     const isStill = getComputedStyle(el).position === "static";
     const ground = pathOf(this.around ?? plane.section, plane.section);
+    const styled = isFree(el) ? withStyle : restyled;
     this.edit((html, section, el) => {
-      const more = withStyle(html, section, el, { ...(isStill ? { position: "relative" } : {}), "z-index": String(z) });
+      const more = styled(html, section, el, { ...(isStill ? { position: "relative" } : {}), "z-index": String(z) });
       const box = placed(section, ground)!;
       // Behind the others, and not behind what they're all on.
       const on = z < 0 && (box as HTMLElement).style.isolation !== "isolate";
-      return { html: on ? withStyle(more, section, box, { isolation: "isolate" }) : more, pick: el };
+      return { html: on ? restyled(more, section, box, { isolation: "isolate" }) : more, pick: el };
     });
     this.focus();
   }
@@ -663,10 +667,11 @@ export class Hands {
     const there = section && this.#found(section);
     if (!there || !el || !e.clipboardData || el.matches(PLACE)) return;
     const html = anew(markupOf(slide.html, section, there));
+    const laid = { by: layoutOf(section), html };
     const text = (isPicture(el) ? el.alt : textOf(el)).trim() || " ";
     e.clipboardData.setData("text/plain", text);
     e.preventDefault();
-    this.#copied = { text, html, id: slide.id, free: isFree(el) ? this.plane!.box(el) : null, times: 0 };
+    this.#copied = { text, own: ownMarkup(html), laid, had: new Map([[slide.id, cut ? 0 : 1]]) };
     if (cut) this.remove();
   }
   /** -> whether it was copied here. */
@@ -677,16 +682,22 @@ export class Hands {
     // After what's picked, or last of all that's to be seen.
     const last = [...section.children].filter((el) => !el.matches("aside,style")).at(-1) ?? null;
     const after = this.#found(section) ?? last;
-    const html = withMore(slide.html, section, copied.html, after);
+    const { own, laid, had } = copied;
+    // In another slide, or another layout, it's as it is without that one.
+    const isAlike = had.has(slide.id) && laid.by === layoutOf(section);
+    const html = withMore(slide.html, section, isAlike ? laid.html : own, after);
     const made = after ? after.nextElementSibling! : section.firstElementChild!;
     this.#path = pathOf(made, section);
     this.#was = made;
     const join = `paste ${++this.#nudged}`;
     if (!this.#a.write(slide.id, html, { join })) return true;
     // Not right over the one it was copied from.
-    copied.times += slide.id === copied.id ? 1 : 0;
-    const by = 40 * copied.times;
-    if (copied.free && by) this.put({ x: copied.free.x + by, y: copied.free.y + by }, join);
+    const by = 40 * (had.get(slide.id) ?? 0);
+    had.set(slide.id, by / 40 + 1);
+    if (by && this.#el && isFree(this.#el)) {
+      const { x, y } = this.plane!.box(this.#el);
+      this.put({ x: x + by, y: y + by }, join);
+    }
     this.focus();
     return true;
   }

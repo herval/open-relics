@@ -4,7 +4,18 @@
 
 import type { Rect } from "../../../board-route.js";
 import { arrived } from "../files.js";
-import { boxed, setAside, styleWith, takenBack, unboxed, WAS, withAttrs, withMore, without } from "./change.js";
+import {
+  boxed,
+  setAside,
+  styleWith,
+  takenBack,
+  unboxed,
+  WAS,
+  withAttrs,
+  withMore,
+  without,
+  withStyle,
+} from "./change.js";
 import type { Style } from "./change.js";
 import { pathOf, placed } from "./edit.js";
 import { everyIn, hasWords, isBox, isFree, isPicture, isShown, partsIn, PLACE, Plane, putAt, shows } from "./parts.js";
@@ -21,15 +32,17 @@ export const LAYOUTS: Readonly<Record<Layout, string>> = {
   "picture-text": "Picture and text",
   full: "Full picture",
 };
-/** Of what a layout, or a new slide, has for somebody to fill. Until then only an editor shows it. */
+/** Of what a new slide has for somebody to fill, or what a layout has (`HERS`). Until then only an editor shows it. */
 export const NEW = "data-layout-new";
+const HERS = "layout";
 /** Which one a slide has. None: it's as it was written. */
 export const layoutOf = (section: Element): string => section.getAttribute("data-layout") ?? "";
 /** Whether there's nothing in it yet. */
 export const isEmpty = (el: Element): boolean =>
   !el.textContent!.trim() && !el.querySelector("img,svg,x-embed,x-icon,hr");
 // As high as it will be, so that the rest is where it will be.
-export const empty = (tag: string, style = ""): string => `<${tag} ${NEW}="" style="${style}min-height: 1lh"></${tag}>`;
+export const empty = (tag: string, style = "", mark = ""): string =>
+  `<${tag} ${NEW}="${mark}" style="${style}min-height: 1lh"></${tag}>`;
 /** What an editor shows in those. */
 export const prompts = new CSSStyleSheet();
 prompts.replaceSync(`
@@ -47,16 +60,26 @@ export function laidOff(html: string): string {
   if (!section) return html;
   let now = html;
   const all = (what: string) => [...section.querySelectorAll(what)];
-  for (const el of all(`[${NEW}]`)) now = isEmpty(el) ? without(now, section, el) : filled(now, section, el);
+  for (const el of all(`[${NEW}=${HERS}]`)) now = isEmpty(el) ? without(now, section, el) : filled(now, section, el);
   for (const el of all("[data-layout-box]")) now = unboxed(now, section, el);
   for (const el of [section, ...all(`[${WAS}]`)]) if (el.hasAttribute(WAS)) now = takenBack(now, section, el);
   return layoutOf(section) ? withAttrs(now, section, section, { "data-layout": null }) : now;
 }
-/** With something in it, it's like any other. Without, it's as it was. */
-export function filled(html: string, section: HTMLElement, el: Element): string {
+/** With something in it, it's like any other. Without, it's as it was, with that `mark`. */
+export function filled(html: string, section: HTMLElement, el: Element, mark = ""): string {
   const isNew = isEmpty(el);
   const style = styleWith(el.getAttribute("style") ?? "", { "min-height": isNew ? "1lh" : null });
-  return withAttrs(html, section, el, { [NEW]: isNew ? "" : null, style });
+  return withAttrs(html, section, el, { [NEW]: isNew ? mark : null, style });
+}
+/** A style that somebody gives it by hand. The one that it has in a layout is that layout's: its own comes back without it. */
+export const restyled = (html: string, section: HTMLElement, el: Element, to: Style): string =>
+  layoutOf(section) && !el.hasAttribute(WAS)
+    ? setAside(html, section, el, styleWith(el.getAttribute("style") ?? "", to))
+    : withStyle(html, section, el, to);
+/** Some of a slide's file as it is without a layout. */
+export function ownMarkup(html: string): string {
+  const [open, close] = ["<section>", "</section>"];
+  return laidOff(open + html + close).slice(open.length, -close.length);
 }
 
 /* ---------- drawn, to measure it ---------- */
@@ -65,6 +88,8 @@ const off = document.createElement("div");
 off.className = "off";
 off.ariaHidden = "true";
 document.body.append(off);
+const LONG = 2000; // ms
+let most = LONG;
 /** What `look` sees of a slide that's drawn out of sight, once its pictures are there. */
 export async function seen<T>(look: Look, html: string, n: number, sees: (drawn: Drawn) => T | Promise<T>): Promise<T> {
   const drawn = drawSlide(look, sectionOf(html), n);
@@ -75,8 +100,11 @@ export async function seen<T>(look: Look, html: string, n: number, sees: (drawn:
         await arrived();
         await new Promise((done) => setTimeout(done));
         await Promise.all([...drawn.section.querySelectorAll("img")].map((x) => x.decode().catch(() => {})));
+        return LONG;
       };
-      await Promise.race([ready(), new Promise((late) => setTimeout(late, 2000))]);
+      // One that doesn't come is waited for once, and not in each layout.
+      const late = new Promise<number>((late) => setTimeout(late, most, 100));
+      most = await Promise.race([ready(), late]);
     }
     return await sees(drawn);
   } finally {
@@ -253,8 +281,8 @@ function beside(r: Read, plan: Plan, gap: number, side: "left" | "right"): boole
   if (!some.length)
     plan.place = { position: "absolute", left: px(place.x), top: px(place.y), width: px(place.w), height: px(place.h) };
   const words = units.filter((el) => !some.some((x) => x === el));
-  if (!words.length) plan.blanks = [empty("h2"), empty("p")];
-  else if (words.length === r.head) plan.blanks = [empty("p")];
+  if (!words.length) plan.blanks = ["h2", "p"];
+  else if (words.length === r.head) plan.blanks = ["p"];
   return true;
 }
 const COVERS: Style = { "object-fit": "cover", "z-index": "-1", "border-radius": "0" };
@@ -370,12 +398,12 @@ function made(own: string, r: Read, layout: Layout, plan: Plan): Made {
       .filter((el) => !pictures.has(el))
       .map(of)
       .at(-1) ?? null;
-  for (const blank of plan.blanks) last = put(blank, last);
+  for (const tag of plan.blanks) last = put(empty(tag, "", HERS), last);
   if (plan.columns) {
     const heads = r.units.slice(0, r.head).map(of);
     const [left, right] = plan.columns.map((units) => units.map(of));
-    if (!left.length) left.push(put(empty("p"), heads.at(-1) ?? null));
-    if (!right.length) right.push(put(empty("p"), left.at(-1)!));
+    if (!left.length) left.push(put(empty("p", "", HERS), heads.at(-1) ?? null));
+    if (!right.length) right.push(put(empty("p", "", HERS), left.at(-1)!));
     const both = [left, right].map((units, i) => {
       const top: Style = plan.over[i] ? { "margin-top": px(-plan.over[i]) } : {};
       return round(units[0], units.at(-1)!, "column", { ...PLAIN, display: "block", ...top });
@@ -394,7 +422,7 @@ function made(own: string, r: Read, layout: Layout, plan: Plan): Made {
   }
   if (plan.place) {
     const [end] = [...section.children].filter((el) => !el.matches("aside,style")).slice(-1);
-    const place = `<div data-layout-box="picture" ${NEW} style="${styled({ ...PLAIN, ...plan.place })}"></div>`;
+    const place = `<div data-layout-box="picture" ${NEW}="${HERS}" style="${styled({ ...PLAIN, ...plan.place })}"></div>`;
     html = withMore(html, section, place, end ?? null);
   }
   html = withAttrs(html, section, section, { "data-layout": layout });
