@@ -284,6 +284,13 @@ export class Store extends Live<OfSheet> {
   get stuck(): boolean {
     return this.#calculator.failed;
   }
+  /** The app has nothing for that, so it isn't that it couldn't be loaded. */
+  get none(): boolean {
+    return this.#calculator.none;
+  }
+  set none(none: boolean) {
+    this.#calculator.none = none;
+  }
 
   /* ---------- changes ---------- */
 
@@ -311,9 +318,13 @@ export class Store extends Live<OfSheet> {
       return null;
     }
     const patch = followed(patchOf(was, done.book), this.rows, writtenIn(edits));
-    if (this.stuck && newFormula(patch)) {
+    if ((this.none || this.stuck) && newFormula(patch)) {
       this.#calculator.hear([], false); // which has it tried again, if that's a while ago
-      this.of.say("What calculates formulas couldn't be loaded, so there can't be new ones yet.");
+      this.of.say(
+        this.none
+          ? "Formulas can't be calculated here, so there can't be new ones."
+          : "What calculates formulas couldn't be loaded, so there can't be new ones yet.",
+      );
       return null;
     }
     if (!Object.keys(patch).length) return done;

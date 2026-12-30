@@ -10,7 +10,7 @@ For a published version, run this command in your app.
 npm install @open-relics/react
 ```
 
-For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.2.0.tgz` with the generated file.
+For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.2.0.tgz` with the generated file, and the same with `open-relics-formulas-0.1.0.tgz` to have [formulas](#formulas) calculated in the sheet editor.
 
 Import one stylesheet for the views you use.
 
@@ -98,15 +98,21 @@ The editor runs in a sandboxed frame without your app's origin, so nothing in a 
 
 ### Formulas
 
-A sheet's formulas are calculated in the browser by [Formualizer](https://github.com/PSU3D0/formualizer), in WebAssembly. It comes with this package too: another 4.5 MB compressed, which loads once somebody opens the editor on a sheet with a formula, or types the first one. Vite 8 and webpack put `engine.wasm` beside your app's scripts by themselves. For the dev server of Vite 7 and older, and for esbuild, give its address. In Vite, that's:
+A sheet's formulas are calculated in the browser by [Formualizer](https://github.com/PSU3D0/formualizer), in WebAssembly. It's 4.5 MB compressed, so it's in a package of its own, [`@open-relics/formulas`](../formulas/README.md), for an app in which people edit sheets.
+
+```sh
+npm install @open-relics/formulas
+```
 
 ```tsx
-import engineUrl from "@open-relics/react/editor/engine.wasm?url"
+import { engineUrl } from "@open-relics/formulas"
 
 <RelicEditor files={files} onChange={setFiles} engineUrl={engineUrl} />
 ```
 
-Your page fetches it, so a `connect-src` in your policy has to allow that address. Where it can't be loaded, the editor says so, and tries again as somebody goes on editing. Until then formulas keep the values they have, and nobody can add another. A formula with a function that the calculator doesn't know, such as `IMPORTRANGE`, keeps its value too. So does one that it makes an error of where the file has a value, until something that the formula names changes. Undoing that brings the value back. `SPARKLINE` draws no line yet.
+Vite 8 and webpack put the engine beside your app's scripts by themselves. With other bundlers, and with the dev server of Vite 7 and older, [import its address](../formulas/README.md#other-bundlers). Your page fetches it once somebody opens the editor on a sheet with a formula, or types the first one, so a `connect-src` in your policy has to allow that address.
+
+Without an `engineUrl`, formulas keep the values they have and nobody can add another, and the editor says so. It's the same where the engine can't be loaded, which the editor tries again as somebody goes on editing. A formula with a function that the calculator doesn't know, such as `IMPORTRANGE`, keeps its value too. So does one that it makes an error of where the file has a value, until something that the formula names changes. Undoing that brings the value back. `SPARKLINE` draws no line yet.
 
 ### Save it
 

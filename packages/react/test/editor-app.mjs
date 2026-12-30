@@ -7,7 +7,7 @@ import { build } from "esbuild";
 export const APP = "http://relic.test/";
 export const mac = process.platform === "darwin";
 export const LINE_END = mac ? "Meta+ArrowRight" : "End";
-const engine = fileURLToPath(import.meta.resolve("@open-relics/react/editor/engine.wasm"));
+const engine = fileURLToPath(import.meta.resolve("@open-relics/formulas/engine.wasm"));
 const css = await build({
   entryPoints: [fileURLToPath(import.meta.resolve("@open-relics/react/styles.css"))],
   bundle: true,
@@ -68,11 +68,12 @@ export async function editorApp(browser) {
           const [reading, read] = useState(false);
           const [hidden, setHidden] = useState(false);
           const [unseen, see] = useState(props.unseen);
-          Object.assign(app, { files, set, rows, setRows, read, setHidden, encodeFiles, see: () => see(false) });
+          const [engineUrl, setEngine] = useState("engineUrl" in props ? props.engineUrl : "/engine.wasm");
+          Object.assign(app, { files, set, rows, setRows, read, setHidden, setEngine, encodeFiles, see: () => see(false) });
           const host = { assetUrl, rows, openLink: (url) => app.opened.push(url) };
           if (reading) return <RelicView files={files} host={host} />;
           return <div style={{ display: unseen && "none" }}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
-            frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={props.engineUrl}
+            frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={engineUrl}
             onChange={(files, change) => {
               app.changes.push(change);
               app.handed = files;
@@ -120,6 +121,7 @@ export async function editorApp(browser) {
           }
           app.see = () => show(server.newest());
           return <RelicEditor key={id} files={relic.files} host={{ rows: relic.rows, assetUrl: relic.assetUrl }}
+            engineUrl="/engine.wasm"
             onChange={async (files, change) => {
               app.changes.push(change);
               const written = encodeFiles(files, change.paths);
@@ -155,7 +157,6 @@ export async function editorApp(browser) {
     write: false,
     jsx: "automatic",
     define: { "process.env.NODE_ENV": '"development"' },
-    logOverride: { "empty-import-meta": "silent" },
   };
   const [script, old] = await Promise.all(
     ["esm", "iife"].map(async (format) => (await build({ ...app, format })).outputFiles[0].text),
@@ -169,14 +170,14 @@ export async function editorApp(browser) {
     ),
   );
 
-  // `allowed`: errors that it's right for the console to have. `without`: a file that isn't there. `plain`: a page that says
-  // nothing of its charset, with a script of the kind there was before modules. `soon`: seconds that
-  // are counted go by quickly.
+  // `allowed`: errors that it's right for the console to have. `without`: a file that isn't there. `other`: what's there in
+  // place of the engine. `plain`: a page that says nothing of its charset, with a script of the kind there was before
+  // modules. `soon`: seconds that are counted go by quickly.
   async function open(
     name,
     files,
     props = {},
-    { width = 1200, height = 800, csp, allowed = /^$/, without, plain, soon, ...context } = {},
+    { width = 1200, height = 800, csp, allowed = /^$/, without, other, plain, soon, ...context } = {},
   ) {
     const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
     page.setDefaultTimeout(8000);
@@ -197,7 +198,7 @@ export async function editorApp(browser) {
       const { pathname } = new URL(route.request().url());
       if (pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: plain ? old : script });
       if (pathname === "/engine.wasm" && pathname !== without)
-        return route.fulfill({ contentType: "application/wasm", path: engine });
+        return route.fulfill({ contentType: "application/wasm", ...(other ? { body: other } : { path: engine }) });
       if (editors[pathname]) return route.fulfill({ contentType: "text/html", body: editors[pathname] });
       if (pathname !== "/") return route.fulfill({ status: 404, body: "" });
       return route.fulfill({

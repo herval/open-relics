@@ -7,6 +7,8 @@ export interface Look {
   theme: "light" | "dark";
   // Who's editing: a sticky note's author.
   user: string;
+  // The app has an engine for a sheet's formulas.
+  formulas?: boolean;
 }
 export type FromPage =
   | { rows: [path: string, row: unknown][]; look: Look }
