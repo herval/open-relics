@@ -8,6 +8,8 @@ export interface Value {
   readonly n: number; // the change it was in
   readonly value: unknown;
   readonly time: number;
+  /** What was in an object that's there for its fields alone (`namesIn`), as ours took it out: it takes out no others. */
+  readonly had?: readonly string[];
 }
 const MOST = 200; // of one field's
 const HERE = "here"; // a row's being there
@@ -21,6 +23,14 @@ function* fieldsOf(value: unknown, at: string): Generator<[at: string, value: un
   if (!isFull(value)) yield [at, value];
   else for (const [key, inner] of Object.entries(value)) yield* fieldsOf(inner, at + INTO + key);
 }
+
+// What's in an object that's there for its fields alone, by the names it's under: a chart whole, and each color.
+const namesIn = (value: Row, path: string, keys: readonly string[], isLoose: Loose): string[] =>
+  Object.entries(value).flatMap(([key, inner]) => {
+    const names = [...keys, key];
+    const isMore = isFull(inner) && isLoose(path, names);
+    return isMore ? namesIn(inner, path, names, isLoose).map((to) => key + INTO + to) : [key];
+  });
 
 /** A field that every editor works out by itself (form.ts). */
 export type Follows = (path: string, keys: readonly string[]) => boolean;
@@ -186,13 +196,16 @@ export class Waiting {
   #rows = new Map<string, Map<string, readonly Value[]>>();
   #free: (path: string) => boolean;
   #follows: Follows;
+  #isLoose: Loose;
   /**
    * `free`: a row that the app has itself, where somebody else's value may come while ours are on their way. `follows`:
-   * where ours is there, that doesn't say that a change of ours has come.
+   * where ours is there, that doesn't say that a change of ours has come. `isLoose`: an object that's there for its fields
+   * alone.
    */
-  constructor(free: (path: string) => boolean, follows: Follows) {
+  constructor(free: (path: string) => boolean, follows: Follows, isLoose: Loose = () => false) {
     this.#free = free;
     this.#follows = follows;
+    this.#isLoose = isLoose;
   }
 
   /** Whether something is on its way. */
@@ -210,11 +223,16 @@ export class Waiting {
     if (row.size) this.#rows.set(path, row);
     else this.#rows.delete(path);
   }
-  /** The app got those up to `went`: what it didn't get before this change, it never will. */
-  add(patch: RowChanges, n: number, went: number): void {
+  /** The app got those up to `went`: what it didn't get before this change, it never will. `rows`: what it was made in. */
+  add(patch: RowChanges, n: number, went: number, rows: Rows): void {
     const time = Date.now();
-    const add = (at: string, value: unknown) =>
-      this.put(at, [...this.of(at).filter((one) => one.n <= went), { n, value, time }]);
+    const add = (to: string, value: unknown) => {
+      const [path, ...keys] = to.split(INTO);
+      const out = at(rows.get(path), keys);
+      const had = isFull(out) ? namesIn(out, path, keys, this.#isLoose) : [];
+      const more = isGone(value) && this.#isLoose(path, keys) ? { had } : {};
+      this.put(to, [...this.of(to).filter((one) => one.n <= went), { n, value, time, ...more }]);
+    };
     for (const [path, change] of Object.entries(patch)) {
       if (!change) add(path, GONE);
       else if ("set" in change) for (const [at, value] of fieldsOf(change.set, path)) add(at, value);
@@ -237,12 +255,12 @@ export class Waiting {
   settle(seen: Rows): void {
     for (const [path, row] of [...this.#rows]) {
       if (this.#free(path)) continue;
-      for (const [at, all] of [...row]) {
-        const [, ...keys] = at.split(INTO);
-        let now = seen.has(path) ? seen.get(path) : GONE;
-        for (const key of keys) now = isObj(now) && Object.hasOwn(now, key) ? now[key] : GONE;
-        const last = all.at(-1)!.value;
-        if (last === HERE && !keys.length ? isObj(now) && !isGone(now) : same(now, last)) this.put(at, []);
+      for (const [to, all] of [...row]) {
+        const [, ...keys] = to.split(INTO);
+        const now = at(seen.has(path) ? seen.get(path) : GONE, keys);
+        const { value, had } = all.at(-1)!;
+        const isOut = isFull(now) && !!had?.every((name) => isGone(at(now, name.split(INTO))));
+        if (value === HERE && !keys.length ? isObj(now) && !isGone(now) : same(now, value) || isOut) this.put(to, []);
       }
     }
   }
@@ -268,10 +286,14 @@ export class Waiting {
     if (later) return false;
     if (free && i < 0) return true;
     // In what ours takes out, or puts another one in the place of. In a row or an object that ours only puts there, what
-    // never was one of ours is somebody else's.
+    // never was one of ours is somebody else's, and so is what wasn't in one that ours took out.
     for (let to = at.lastIndexOf(INTO); to > 0; to = at.lastIndexOf(INTO, to - 1)) {
-      const last = this.of(at.slice(0, to)).at(-1)?.value;
-      if (last !== undefined && !(i < 0 && (last === HERE || (isObj(last) && !isGone(last))))) return false;
+      const around = this.of(at.slice(0, to));
+      if (!around.length) continue;
+      const [{ value }, inner] = [around.at(-1)!, at.slice(to + 1) + INTO];
+      const isThere = value === HERE || (isObj(value) && !isGone(value));
+      const isNew = around.every(({ had }) => had && !had.some((one) => inner.startsWith(one + INTO)));
+      if (i >= 0 || !(isThere || isNew)) return false;
     }
     return true;
   }

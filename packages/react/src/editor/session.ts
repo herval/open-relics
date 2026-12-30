@@ -146,7 +146,11 @@ export class Session {
   // What went to the app and hasn't been seen to come back, in its order: whole, and each field's values by themselves.
   #sent: Handed[] = [];
   #follows = (path: string, keys: readonly string[]) => !!this.#form.follows?.(path, keys);
-  #waiting = new Waiting((path) => !this.#form.fileOf(path), this.#follows);
+  #waiting = new Waiting(
+    (path) => !this.#form.fileOf(path),
+    this.#follows,
+    (path, keys) => !!this.#form.isLoose?.(path, keys),
+  );
   // Of an app that has the rows itself: what it was handed of them and hasn't shown, and those of them where it may not have
   // put together what two changed at once.
   #into: (Sent & { n: number; time: number; more: boolean; failed?: boolean })[] = [];
@@ -520,7 +524,7 @@ export class Session {
     this.#form.took?.(change, patch);
     this.#rounds = 0;
     this.#now = this.#written(was, rows, Object.keys(change));
-    this.#waiting.add(change, ++this.#n, this.#went);
+    this.#waiting.add(change, ++this.#n, this.#went, was.rows);
     for (const path of Object.keys(change)) {
       const [before, after] = [was.rows.get(path), rows.get(path)];
       if (!this.#form.lump?.(path) || this.#form.fileOf(path) || !isObj(before) || !isObj(after)) continue;
@@ -660,7 +664,7 @@ export class Session {
     }
     // What it takes to have both goes to the app as one of ours.
     const put = changesIn(both, rows);
-    if (!isNone(put)) waiting.add(put, ++this.#n, this.#went);
+    if (!isNone(put)) waiting.add(put, ++this.#n, this.#went, both);
     for (const path of [...Object.keys(put), ...Object.keys(theirs).filter((path) => this.#form.lump?.(path))])
       if (!this.#form.fileOf(path)) this.#again.add(path);
     if (!back.same || !isNone(put)) {

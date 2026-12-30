@@ -21,12 +21,11 @@ import {
   seriesOf,
   TITLE_MAX,
   withKind,
-  withMore,
   withOne,
 } from "../../workbook/chart.js";
 import type { Kind } from "../../workbook/chart.js";
 import { headerOf } from "../../workbook/filled.js";
-import { withLine } from "../../workbook/guess.js";
+import { withAnother, withLine } from "../../workbook/guess.js";
 import { chartsOf } from "../../workbook/looks.js";
 import { isKept, rangeAt, rangeKept, rangeSaid } from "../../workbook/refs.js";
 import { byFinger, composes, draws, el, icon, iconButton, keyOf } from "../ui.js";
@@ -399,7 +398,7 @@ export class Details {
     const chart = this.#chart;
     if (!chart) return;
     const range = nextLine(store.book, tab(), chart);
-    if (range !== null && this.#set(withMore(chart, this.#named(range)))) {
+    if (range !== null && this.#set(withAnother(store.book, tab(), chart, range))) {
       if (this.#more.hidden) [...this.#ones.values()].at(-1)?.cells.input.focus({ preventScroll: true });
       return;
     }
@@ -415,12 +414,6 @@ export class Details {
     this.#fresh = null;
     this.#gone(box);
     if (isAsked) this.draw();
-  }
-  // A series of some cells, called what's above them, where the reader doesn't see that by itself.
-  #named(values: string): Row {
-    const { store, tab } = this.#d;
-    const { says, before } = headerOf(store.book, tab(), values);
-    return { values, ...(says && !before ? { name: says } : {}) };
   }
 
   /* ---------- its cells ---------- */
@@ -440,7 +433,7 @@ export class Details {
       range === undefined
         ? { ...chart, x: undefined }
         : isFresh
-          ? withMore(chart, this.#named(range), name)
+          ? withAnother(book, t, chart, range, name)
           : withLine(book, t, chart, name, range);
     const why = chartProblem(book, t, next, chart, name);
     if (why) return this.#refused(cells, why);

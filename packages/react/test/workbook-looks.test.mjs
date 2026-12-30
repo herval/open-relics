@@ -5,15 +5,15 @@ import { applied } from "../dist/editor/rows.js";
 import { bookOf, rowsIn, SHAPE, tabIn } from "../dist/editor/workbook/book.js";
 import { keyBetween, rangeOf } from "../dist/editor/workbook/cells.js";
 import { nextLine, seriesFrom, seriesOf, withKind, withMore, withOne } from "../dist/editor/workbook/chart.js";
-import { chartOf, placeBeside, withLine } from "../dist/editor/workbook/guess.js";
+import { chartOf, placeBeside, withAnother, withLine } from "../dist/editor/workbook/guess.js";
 import { chartsOf } from "../dist/editor/workbook/looks.js";
 import { rangeAt, rangeSaid } from "../dist/editor/workbook/refs.js";
 import { Room, tidied } from "../dist/editor/workbook/tidy.js";
 import { styleOf } from "../dist/sheet-looks.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
-import { areaIn, hands, open } from "./workbook-random.mjs";
-import { together } from "./workbook-two.mjs";
+import { areaIn, hands, newId, open } from "./workbook-random.mjs";
+import { namesIn, together } from "./workbook-two.mjs";
 
 const charts = example("sheet-charts", "sheet.json", "rows.json");
 const shapeOf = (files) => JSON.parse(files["sheet.json"]);
@@ -393,6 +393,21 @@ test("a chart of what's selected has its labels, its numbers and what they're ca
     ...{ kind: "bar", series: [{ values: "A1:A3" }] },
     table: "A1:A3",
   });
+  // Several of them are told apart by where they are.
+  const named = (lines, cells, head) => guessed(lines, cells, { head }).series.map(({ name }) => name);
+  const plain = [
+    ["Jan", 4, 1],
+    ["Feb", 8, 5],
+    ["Mar", 15, 2],
+  ];
+  assert.deepEqual(named(plain, "A1", 0), ["Column B", "Column C"]);
+  assert.deepEqual(named([["Month", "Rent", null], ...plain], "A1", 1), [undefined, "Column C"]);
+  const across = [
+    ["Year", 2025, 2026, 2027],
+    ["Rent", 9, 8, 7],
+    [null, 3, 2, 1],
+  ];
+  assert.deepEqual(named(across, "A1", 1), [undefined, "Row 3"]);
   // What sums up a row isn't one more series.
   const sums = month
     .slice(0, 5)
@@ -489,8 +504,15 @@ test("a chart is made, changed, moved and taken out, and its file is right all t
   };
   const [one, two] = seriesOf(chartsOf(off.book(), tabIn(off.book(), "budget"))[0].chart).map(([name]) => name);
   assert.throws(() => line(one, "B3:B7"), /A3:A8 has 6 cells and B3:B7 has 5/);
+  // A count that didn't fit before isn't a reason to take any other.
+  const few = rangeAt(areaAt("A3:A4"), "budget", off.book());
+  assert.throws(
+    () => off.edit(budget("setChart", { chart: "spend", to: { x: few } })),
+    /A3:A4 has 2 cells and B1:B9 has 9/,
+  );
   line(one, "B3:B8");
   assert.throws(() => line(one, "B4:B8"), /A3:A8 has 6 cells and B4:B8 has 5/);
+  assert.throws(() => line(two, "C3:C7"), /A3:A8 has 6 cells and C3:C7 has 5/);
   line(two, "C3:C8");
   assert.deepEqual(
     shapeOf(off.files()).tabs[0].charts[0].series.map(({ values }) => values),
@@ -539,6 +561,33 @@ test("a chart's line is called what its header says, whichever of its cells some
     budget("setChart", { chart: "new", to: { title: "Spent", series: withOne(its, "s1", { name: "Mine" }).series } }),
   );
   assert.deepEqual(line("s1", "B4:B8"), { title: "Spent", x: "A4:A8", series: [{ name: "Mine", values: "B4:B8" }] });
+
+  // Without a header they're called by where they are, once there are two, or where it's a number that's right before one.
+  const plain = {
+    "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "T", columns: [{ id: "a" }, { id: "b" }, { id: "c" }] }] }),
+    "rows.json": JSON.stringify({ t: [4, 8, 15].map((n) => ({ cells: { a: `No. ${n}`, b: n, c: n * 2 } })) }),
+  };
+  const book = open(plain).book();
+  const t = tabIn(book, "t");
+  const range = (cells) => rangeAt(areaAt(cells), "t", book);
+  const said = (chart) => seriesOf(chart).map(([, { name, values }]) => [name, rangeSaid(values, "t", book)]);
+  const alone = { x: range("A1:A3"), series: seriesFrom([{ values: range("B1:B3") }]) };
+  assert.deepEqual(said(withLine(book, t, alone, "s1", range("C1:C3"))), [[undefined, "C1:C3"]]);
+  assert.deepEqual(said(withLine(book, t, alone, "s1", range("C2:C3"))), [["Column C", "C2:C3"]]);
+  const two = withAnother(book, t, alone, range("C1:C3"), "s2");
+  assert.deepEqual(said(two), [
+    ["Column B", "B1:B3"],
+    ["Column C", "C1:C3"],
+  ]);
+  assert.deepEqual(said(withLine(book, t, two, "s1", range("C1:C3")))[0], ["Column C", "C1:C3"]);
+  const mine = withOne(two, "s1", { name: "Mine" });
+  assert.deepEqual(said(withLine(book, t, mine, "s1", range("C1:C3")))[0], ["Mine", "C1:C3"]);
+  // Those that a file has without a name stay that way.
+  const file = { series: seriesFrom([{ values: range("A1:A3") }, { values: range("B1:B3") }]) };
+  assert.deepEqual(
+    said(withAnother(book, t, file, range("C1:C3"), "s3")).map(([name]) => name),
+    [undefined, undefined, "Column C"],
+  );
 });
 
 test("a chart of cells here and there shows them all still when a row goes among some of them, or out", () => {
@@ -580,6 +629,12 @@ test("a chart of cells here and there shows them all still when a row goes among
   total.edit(inT("insertRows", { after: "r1", rows: [{ id: "new" }] }));
   assert.equal(linesOf(total), "A1:A3 B1:B3 B6:B8");
   assert.deepEqual(total.said(), ["The chart “Both” shows fewer cells now."]);
+  // So does one where the row under them is another header.
+  const headed = [...year(1), { cells: {} }, ...year(11), { head: true, cells: {} }, ...year(21)];
+  const under = open(files(headed));
+  under.edit(inT("insertRows", { after: "r1", rows: [{ id: "new" }] }));
+  assert.equal(linesOf(under), "A1:A3 B1:B3 B6:B8");
+  assert.deepEqual(under.said(), ["The chart “Both” shows fewer cells now."]);
 
   // Labels on another tab, and both go on with their tabs: so they do still, whichever gets a row first.
   const [here, there] = [year(1), names.map((a) => ({ cells: { a } }))];
@@ -591,6 +646,202 @@ test("a chart of cells here and there shows them all still when a row goes among
   assert.deepEqual(rowsOf(tabs.files()).n, [...there, { cells: {} }]);
   tabs.edit({ kind: "writeCells", tab: "n", cells: [[rowsIn(tabs.book(), "n")[3].id, "a", "Apr"]] });
   assert.equal(linesOf(tabs), "Names!A1:A B1:B");
+  // A month that's taken out of both leaves nothing behind.
+  const last = (tab) => ({ kind: "deleteRows", tab, rows: [rowsIn(tabs.book(), tab).at(-1).id] });
+  tabs.edit(last("t"));
+  assert.deepEqual([rowsOf(tabs.files()).t.length, linesOf(tabs)], [4, "Names!A1:A B1:B"]);
+  tabs.edit(last("n"));
+  assert.deepEqual(rowsOf(tabs.files()), { t: here, n: there });
+  assert.equal(linesOf(tabs), "Names!A1:A B1:B");
+  // One goes in between, and a blank one was last: that stays last.
+  tabs.edit(inT("insertRows", { after: rowsIn(tabs.book(), "t")[2].id, rows: [{ id: "end" }] }));
+  tabs.edit(inT("insertRows", { after: rowsIn(tabs.book(), "t")[0].id, rows: [{ id: "between" }] }));
+  assert.deepEqual([rowsOf(tabs.files()).t.length, rowsOf(tabs.files()).n.length], [5, 5]);
+  assert.equal(linesOf(tabs), "Names!A1:A B1:B");
+  assert.deepEqual(tabs.said(), []);
+});
+
+test("a chart of cells here and there is called what its headers say, though a row comes in under one", () => {
+  // This year's months, and the last one's under them, each with a header of its own. More names are on another tab.
+  const long = `Last year, ${"and the one before, ".repeat(6)}`;
+  const year = (says, n) =>
+    [says, n, n + 1, n + 2].map((b, i) => ({ cells: { a: ["Month", "Jan", "Feb", "Mar"][i], b } }));
+  const chart = { x: "A2:A4", series: [{ values: "B2:B4" }, { values: "B7:B9" }], at: "D1:G6" };
+  const other = { x: "Names!A2:A4", series: [{ values: "B2:B4" }], at: "D8:G13" };
+  const tab = { columns: [{ id: "a" }, { id: "b" }] };
+  const charts = [
+    { ...chart, id: "c" },
+    { ...other, id: "d" },
+  ];
+  const files = {
+    "sheet.json": JSON.stringify({
+      tabs: [
+        { ...tab, id: "t", name: "T", charts },
+        { ...tab, id: "n", name: "Names" },
+      ],
+    }),
+    "rows.json": JSON.stringify({
+      t: [...year("This year", 1), { cells: {} }, ...year(long, 11)],
+      n: year("Of whom", 5),
+    }),
+  };
+  const own = (sheet) => shapeOf(sheet.files()).tabs[0].charts.map(({ series }) => series.map(({ name }) => name));
+  const sheet = open(files);
+  sheet.edit(inT("insertRows", { after: "r1", rows: [{ id: "new", cells: { b: 9 } }] }));
+  validate(sheet.files());
+  assert.deepEqual(namesIn(sheet.files()), [["This year", long], ["This year"]]);
+  // Only what isn't said by the cell right above any more has it as a name of its own.
+  assert.deepEqual(own(sheet), [["This year", undefined], ["This year"]]);
+  assert.equal(shapeOf(sheet.files()).tabs[0].charts[0].series[0].values, "B3:B5");
+  sheet.edit(inT("insertRows", { after: "r6", rows: [{ id: "its" }] }));
+  validate(sheet.files());
+  assert.deepEqual(own(sheet), [["This year", long.slice(0, 100)], ["This year"]]);
+  assert.deepEqual(sheet.said(), []);
+  sheet.undo();
+  sheet.undo();
+  assert.deepEqual(sheet.files(), files);
+  // One puts a row there while the other one does, or changes the chart.
+  for (const theirs of [
+    inT("insertRows", { after: "r1", rows: [{ id: "also" }] }),
+    inT("setChart", { chart: "c", to: { title: "Two years" } }),
+  ]) {
+    const mine = inT("insertRows", { after: "r1", rows: [{ id: "new" }] });
+    for (const [first, then] of [
+      [mine, theirs],
+      [theirs, mine],
+    ])
+      assert.deepEqual(namesIn(both(files, [first], [then]).files()), [["This year", long], ["This year"]]);
+  }
+  // A number says nothing about those under it.
+  const part = open(files);
+  part.edit(
+    inT("setChart", {
+      chart: "c",
+      to: { x: lineOf(part, "A3:A4"), series: seriesFrom([{ values: lineOf(part, "B3:B4") }]) },
+    }),
+  );
+  assert.deepEqual(namesIn(part.files())[0], ["1"]);
+  part.edit(inT("insertRows", { after: "r2", rows: [{ id: "new" }] }));
+  validate(part.files());
+  assert.deepEqual(own(part)[0], [undefined]);
+  // Somebody names the line in the row that came in, and it stays called that, whatever somebody else does.
+  const [mine, theirs] = [open(files), open(files)];
+  mine.edit(inT("insertRows", { after: "r1", rows: [{ id: "new", cells: { b: "So far" } }] }));
+  const [{ chart: c }] = chartsOf(mine.book(), tabIn(mine.book(), "t"));
+  mine.edit(inT("setChart", { chart: "c", to: { series: withOne(c, "s1", { name: undefined }).series } }));
+  assert.deepEqual(namesIn(mine.files()), [["So far", long], ["This year"]]);
+  theirs.edit(inT("setChart", { chart: "c", to: { title: "Two years" } }));
+  mine.crosses(theirs.files());
+  validate(mine.files());
+  assert.deepEqual(namesIn(mine.files())[0], ["So far", long]);
+});
+
+test("rows that a chart brings to another tab, or takes out there, are blank ones at its end, and change nothing else", () => {
+  // Two charts have their labels on one tab, each with its numbers on a tab of its own.
+  const at = "D1:G6";
+  const names = { id: "n", name: "Names", columns: [{ id: "a" }, { id: "b" }] };
+  const chart = { id: "c", x: "Names!A1:A", series: [{ values: "B1:B" }], at };
+  const one = (id, more = {}) => ({ ...names, id, name: id.toUpperCase(), charts: [chart], ...more });
+  const [label, number] = [(a) => ({ cells: { a } }), (b) => ({ cells: { b } })];
+  const blankRow = { cells: {} };
+  const files = (tabs, rows) => ({ "sheet.json": JSON.stringify({ tabs }), "rows.json": JSON.stringify(rows) });
+  const all = ["Jan", "Feb", "Mar"].map(label);
+  const some = [1, 2, 3].map(number);
+  const tabs = [one("t"), one("u"), names];
+  const linesOf = (sheet, tab) => {
+    const { x, series } = shapeOf(sheet.files()).tabs.find(({ id }) => id === tab).charts[0];
+    return [x, ...series.map(({ values }) => values)].join(" ");
+  };
+  const added = (sheet, tab) => ({
+    kind: "insertRows",
+    tab,
+    after: rowsIn(sheet.book(), tab).at(-1).id,
+    rows: [{ id: newId("r") }],
+  });
+
+  // What the first of them needs, the other one does too, and both go on with their tabs.
+  const both = open(files(tabs, { t: some, u: some, n: all }));
+  both.edit(added(both, "t"));
+  validate(both.files());
+  assert.deepEqual(rowsOf(both.files()), { t: [...some, blankRow], u: [...some, blankRow], n: [...all, blankRow] });
+  assert.deepEqual([linesOf(both, "t"), linesOf(both, "u")], ["Names!A1:A B1:B", "Names!A1:A B1:B"]);
+  both.undo();
+  assert.deepEqual(both.files(), files(tabs, { t: some, u: some, n: all }));
+
+  // Blank rows at the end go from both, and a formula that names one there names the same place.
+  const late = { cells: { a: { formula: "=B5+B9", value: 0 } } };
+  const long = [...all, blankRow, blankRow];
+  const rows = { t: [...some, blankRow, blankRow], n: long, m: [late] };
+  const other = { ...names, id: "m", name: "More" };
+  const ends = open(
+    files([one("t"), names, other], { ...rows, m: [{ cells: { a: { formula: "=Names!B5+Names!B9", value: 0 } } }] }),
+  );
+  ends.edit({ kind: "deleteRows", tab: "t", rows: [rowsIn(ends.book(), "t").at(-1).id] });
+  validate(ends.files());
+  assert.deepEqual([rowsOf(ends.files()).t.length, rowsOf(ends.files()).n.length], [4, 4]);
+  assert.equal(linesOf(ends, "t"), "Names!A1:A B1:B");
+  const formula = () => rowsOf(ends.files()).m[0].cells.a.formula;
+  assert.equal(formula(), "=Names!B5+Names!B9");
+  // A row that's there again is the one that it names, before the page has said so: it goes with that.
+  ends.live.make([added(ends, "t")]);
+  const { id: back } = rowsIn(ends.book(), "n").at(-1);
+  assert(rowsIn(ends.book(), "m")[0].cells.a.formula.includes(back));
+  ends.edit({ kind: "deleteRows", tab: "n", rows: [back] });
+  assert.equal(formula(), "=#REF!+Names!B8");
+
+  // One with something in it, or a style, or under a merged cell, or that another chart goes to, stays: the tab that lost
+  // its own gets a blank one.
+  const own = { ...names, charts: [{ ...chart, x: "A1:A5", series: [{ values: "B1:B5" }] }] };
+  for (const [last, to = names] of [
+    [[blankRow, { cells: { b: "Total" } }]],
+    [[blankRow, { cells: {}, style: { fill: "gray" } }]],
+    [[{ cells: {}, merged: { a: { rows: 2 } } }, blankRow]],
+    [[blankRow, blankRow], own],
+  ]) {
+    const kept = open(files([one("t"), to], { t: [...some, blankRow, blankRow], n: [...all, ...last] }));
+    kept.edit({ kind: "deleteRows", tab: "t", rows: [rowsIn(kept.book(), "t").at(-1).id] });
+    validate(kept.files());
+    assert.deepEqual(rowsOf(kept.files()).n, [...all, ...last]);
+    assert.equal(rowsOf(kept.files()).t.length, 5);
+    assert.equal(linesOf(kept, "t"), "Names!A1:A B1:B");
+  }
+  // So does one that comes with the same edit.
+  const fresh = open(files([one("t"), names], { t: [...some, blankRow], n: [...all, blankRow] }));
+  const lastOut = (tab) => ({ kind: "deleteRows", tab, rows: [rowsIn(fresh.book(), tab).at(-1).id] });
+  const comes = added(fresh, "n");
+  fresh.edit(lastOut("t"), comes, lastOut("n"));
+  validate(fresh.files());
+  assert.deepEqual([rowsIn(fresh.book(), "t").length, rowsIn(fresh.book(), "n").length], [4, 4]);
+  assert.equal(rowsIn(fresh.book(), "n").at(-1).id, comes.rows[0].id);
+
+  // Down to one cell, a line that went across doesn't go down.
+  const across = { ...chart, title: "Two", x: "Names!A1:B1", series: [{ values: "A2:B2" }] };
+  const wide = open(
+    files([one("t", { charts: [across] }), names], {
+      t: [blankRow, { cells: { a: 1, b: 2 } }, blankRow],
+      n: [{ cells: { a: "Jan", b: "Feb" } }],
+    }),
+  );
+  wide.edit({ kind: "deleteColumns", tab: "t", columns: ["b"] });
+  validate(wide.files());
+  assert.equal(linesOf(wide, "t"), "Names!A1:A1 A2:A2");
+  assert.deepEqual(wide.said(), ["The chart “Two” shows fewer cells now."]);
+
+  // Where there's no room for blank rows, somebody's own row goes in all the same.
+  const much = Array.from({ length: 24_998 - 9 }, () => blankRow);
+  const many = [
+    one("t"),
+    one("u", { charts: [{ ...chart, x: "N2!A1:A", series: [{ values: "T!B1:B" }] }] }),
+    names,
+    { ...names, id: "n2", name: "N2" },
+    other,
+  ];
+  const full = open(files(many, { t: some, u: [], n: all, n2: all, m: much }));
+  full.edit(added(full, "t"));
+  const now = rowsOf(full.files());
+  assert.equal(now.t.length, 4);
+  assert.ok(Object.values(now).flat().length <= 25_000);
+  validate(full.files());
 });
 
 test("a chart that's changed letter by letter keeps its cells, and one with its name on another tab keeps its own", () => {
@@ -712,7 +963,13 @@ const lineOf = (sheet, cells) => rangeAt(areaAt(cells), "t", sheet.book());
 
 test("what's taken back leaves what somebody else has put beside it since", () => {
   const column = (sheet) => shapeOf(sheet.files()).tabs[0].columns[1].style;
-  for (const how of ["given", "crosses"]) {
+  // They hear of it before that, in the middle of it, and only then.
+  const comes = (sheet, files, how) => {
+    if (how !== "late") sheet[how](files);
+    sheet.undo();
+    if (how === "late") sheet.given(files);
+  };
+  for (const how of ["given", "crosses", "late"]) {
     // The first color of a column, a row and a cell, and another one of theirs beside it.
     const [sheet, other] = [open(blank), open(blank)];
     const style = (one, to) =>
@@ -724,8 +981,7 @@ test("what's taken back leaves what somebody else has put beside it since", () =
     style(sheet, { fill: "teal" });
     other.given(sheet.files());
     style(other, { color: "red" });
-    sheet[how](other.files());
-    sheet.undo();
+    comes(sheet, other.files(), how);
     const rows = rowsOf(sheet.files()).t;
     assert.deepEqual(
       [column(sheet), rows[2].style, rows[4].styles],
@@ -749,8 +1005,7 @@ test("what's taken back leaves what somebody else has put beside it since", () =
       inT("mergeCells", { rows: ["r2", "r3"], columns: ["d"] }),
       inT("addChart", { id: "theirs", chart: chart(two, "B5:B8", "F8:I13") }),
     );
-    one[how](two.files());
-    one.undo();
+    comes(one, two.files(), how);
     assert.deepEqual(rowsOf(one.files()).t[1].merged, { d: { rows: 2 } }, how);
     assert.deepEqual(
       shapeOf(one.files()).tabs[0].charts.map(({ id }) => id),

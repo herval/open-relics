@@ -67,14 +67,16 @@ function cellsOf(line: Line, book: Book): (Cell | undefined)[] {
 export const isNumber = (c: Cell | undefined): boolean => cellNumber(c) !== null;
 export const isFilled = (c: Cell | undefined): boolean => valueOf(c) !== null;
 
-// Of a chart, or of one of its lines: its labels ("x"), or a series by its name.
+// Of a chart (""), or of one of its lines: its labels ("x"), or a series by its name.
 interface Problem {
   readonly of: string;
   readonly says: string;
+  /** The lines that it's about. */
+  readonly lines: readonly string[];
 }
 function problemsOf(book: Book, tab: Tab, chart: Row): Problem[] {
   const all = seriesOf(chart);
-  const whole = (says: string): Problem[] => [{ of: "", says }];
+  const whole = (says: string): Problem[] => [{ of: "", says, lines: [] }];
   if (!all.length) return whole("A chart shows one series at least.");
   if (all.length > SERIES_MAX) return whole(`A chart has up to ${SERIES_MAX} series.`);
   const count = (n: number) => n.toLocaleString("en-US");
@@ -98,31 +100,33 @@ function problemsOf(book: Book, tab: Tab, chart: Row): Problem[] {
   const isScatter = kindOf(chart) === "scatter";
   if (isScatter && chart.x === undefined) return whole("A scatter chart needs numbers for the bottom axis too.");
   const x = chart.x === undefined ? null : read(chart.x, isScatter);
-  const out: Problem[] = typeof x === "string" ? [{ of: "x", says: x }] : [];
+  const out: Problem[] = typeof x === "string" ? [{ of: "x", says: x, lines: ["x"] }] : [];
   for (const [of, { values }] of all) {
     const one = read(values, true);
-    if (typeof one === "string") out.push({ of, says: one });
+    if (typeof one === "string") out.push({ of, says: one, lines: [of] });
     if (!x || typeof x === "string" || typeof one === "string") continue;
     const [labels, numbers] = [x, one].map(({ line }) => line.last - line.first + 1);
     if (labels === numbers) continue;
     const cells = `${count(labels)} ${labels === 1 ? "cell" : "cells"}`;
-    out.push({ of, says: `${x.said} has ${cells} and ${one.said} has ${count(numbers)}: each number has one label.` });
+    const says = `${x.said} has ${cells} and ${one.said} has ${count(numbers)}: each number has one label.`;
+    out.push({ of, says, lines: ["x", of] });
   }
   return out;
 }
 const lineIn = (chart: Row, of: string): unknown =>
   of === "x" ? chart.x : seriesOf(chart).find(([name]) => name === of)?.[1].values;
 /**
- * Why a chart can't be as it is, in words for whoever changed it, or null. `was`: as it was before. What was wrong with a
- * line then is nobody's fault who leaves that line alone. `changed`: the line that they changed. What's wrong with that comes
- * before what went along with it.
+ * Why a chart can't be as it is, in words for whoever changed it, or null. `was`: as it was before. What was wrong with some
+ * of its lines then is nobody's fault who leaves those alone. `changed`: the line that they changed. What's wrong with that
+ * comes before what went along with it.
  */
 export function chartProblem(book: Book, tab: Tab, chart: Row, was?: Row, changed?: string): string | null {
   const all = problemsOf(book, tab, chart);
   if (!all.length) return null;
   const had = new Map(was && problemsOf(book, tab, was).map(({ of, says }) => [of, says]));
-  const isOld = ({ of, says }: Problem) =>
-    had.get(of) === says || (had.has(of) && !!of && lineIn(chart, of) === lineIn(was!, of));
+  const isAsItWas = (line: string) => lineIn(chart, line) === lineIn(was!, line);
+  const isOld = ({ of, says, lines }: Problem) =>
+    had.get(of) === says || (had.has(of) && lines.length > 0 && lines.every(isAsItWas));
   const fresh = all.filter((one) => !isOld(one));
   return (fresh.find(({ of }) => of === changed) ?? fresh[0])?.says ?? null;
 }

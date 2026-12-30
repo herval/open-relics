@@ -4,7 +4,7 @@ import { cellNumber } from "../../sheet-cells.js";
 import { isObj } from "../rows.js";
 import { rowsIn, tabIn } from "./book.js";
 import type { Book } from "./book.js";
-import { cellOf, isHead, shown, valueOf } from "./cells.js";
+import { cellOf, isHead, letters, shown, valueOf } from "./cells.js";
 import type { Area, Cell, SheetRow, Tab } from "./cells.js";
 import { isFilled, isNumber, lineAt, NAME_MAX } from "./chart.js";
 import { mergedOf } from "./looks.js";
@@ -93,5 +93,18 @@ export function headerOf(book: Book, tab: Tab, range: unknown): { readonly says:
   let i = first - 1;
   while (i >= (across ? table.left : table.top) && !isHeader(i)) i--;
   const isThere = i >= (across ? table.left : table.top);
-  return { says: isThere ? shown(cell(i)).trim().slice(0, NAME_MAX) : "", before: i === first - 1 };
+  return { says: isThere ? shown(cell(i)).trim().slice(0, NAME_MAX) : "", before: isThere && i === first - 1 };
+}
+/**
+ * The name that a chart's line needs for what its header says, or undefined where the cell right before it says that. Without
+ * one it's called by where it is, where it's one of `several`, or would be called what another cell before it holds.
+ */
+export function nameFor(book: Book, tab: Tab, range: unknown, several: boolean): string | undefined {
+  const { says, before } = headerOf(book, tab, range);
+  const line = before || says ? null : lineAt(range, tab.id, book);
+  if (!line) return before ? undefined : says || undefined;
+  const { top, left } = line.area;
+  const [y, x] = line.across ? [top, left - 1] : [top - 1, left];
+  const isOff = isFilled(cellOf(rowsIn(book, line.tab)[y], tabIn(book, line.tab)!.columns[x]?.id ?? ""));
+  return several || isOff ? (line.across ? `Row ${top + 1}` : `Column ${letters(left)}`) : undefined;
 }

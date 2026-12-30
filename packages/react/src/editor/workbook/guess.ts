@@ -8,10 +8,10 @@ import { rowsIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import { cellOf, isFormula, isHead, letters, SERIES_MAX, shown, valueOf, WIDTH, widthOf } from "./cells.js";
 import type { Area, Cell, SheetRow, Tab } from "./cells.js";
-import { isFilled, isNumber, lineAt, NAME_MAX, seriesFrom, seriesOf } from "./chart.js";
+import { isFilled, isNumber, lineAt, NAME_MAX, seriesFrom, seriesOf, withMore } from "./chart.js";
 import type { Kind } from "./chart.js";
 import { sortable } from "./edits.js";
-import { headerOf, isLabel, isYear, tableAt } from "./filled.js";
+import { headerOf, isLabel, isYear, nameFor, tableAt } from "./filled.js";
 import { withSeries } from "./looks.js";
 import { addressed, rangeAt, refsIn } from "./refs.js";
 
@@ -113,7 +113,8 @@ export function chartOf(book: Book, tab: Tab, some: Area, { alone = false, open 
   const turned = isNamed && numbers.length > body.length;
   const goesOn = open && !turned && at.bottom >= list.length - 1 && bottom === list.length - 1;
   const range = (area: Area): string => rangeAt(area, tab.id, book, false, goesOn);
-  // By what's right before its numbers, or else by a name of its own.
+  // By what's right before its numbers, or else by a name of its own. Where nothing says what one has, it isn't called what
+  // the cell before says of that one, and several are called by where they are.
   const named = (name: string, before: boolean, area: Area): { name: string; said: boolean; area: Area } => ({
     ...{ name, area },
     said: !before && !!name,
@@ -121,16 +122,15 @@ export function chartOf(book: Book, tab: Tab, some: Area, { alone = false, open 
   const lines = turned
     ? body
         .filter(([y]) => numbers.some((x) => isNumber(cell(y, x))))
-        .map(([y]) =>
-          named(labels === undefined ? "" : word(y, labels), labels === first - 1, {
-            ...{ top: y, bottom: y, left: first },
-            right: last,
-          }),
-        )
+        .map(([y], _, { length }) => {
+          const name = labels === undefined ? "" : word(y, labels);
+          const other = !name && (length > 1 || isFilled(cell(y, first - 1))) ? `Row ${y + 1}` : "";
+          const area = { top: y, bottom: y, left: first, right: last };
+          return named(name || other, !!name && labels === first - 1, area);
+        })
     : numbers.map((x) => {
-        // Where nothing says what a column has, it isn't called what the row before says of that one.
         const name = isNamed ? word(names, x) : "";
-        const other = !name && isFilled(cell(top - 1, x)) ? `Column ${letters(x)}` : "";
+        const other = !name && (numbers.length > 1 || isFilled(cell(top - 1, x))) ? `Column ${letters(x)}` : "";
         return named(name || other, !!name && names === top - 1, { top, bottom, left: x, right: x });
       });
   const x = turned
@@ -201,10 +201,19 @@ export function withLine(book: Book, tab: Tab, chart: Row, which: string, range:
   const next = withSeries(chart, (one, name) => {
     const values = name === which ? range : along(one.values);
     if (values === one.values) return one;
-    const [had, has] = [one.values, values].map((cells) => headerOf(book, tab, cells));
-    if (all.length === 1 && title && title === had.says) title = has.says || undefined;
-    const isOwn = typeof one.name === "string" && one.name && one.name !== had.says;
-    return withFields(one, { values, name: isOwn ? one.name : has.before ? undefined : has.says || undefined });
+    const [had, has] = [one.values, values].map((cells) => headerOf(book, tab, cells).says);
+    if (all.length === 1 && title && title === had) title = has || undefined;
+    const isOwn = !!one.name && one.name !== had && one.name !== nameFor(book, tab, one.values, true);
+    return withFields(one, { values, name: isOwn ? one.name : nameFor(book, tab, values, all.length > 1) });
   });
   return withFields(next, { x: which === "x" ? range : along(chart.x), title });
+}
+/** A chart with one more series, of some cells. The one that it had by itself until then may have needed no name. */
+export function withAnother(book: Book, tab: Tab, chart: Row, values: string, name?: string): Row {
+  const had = seriesOf(chart);
+  return withSeries(withMore(chart, { values }, name), (one, its) => {
+    const isOld = had.length > 1 && had.some(([other]) => other === its);
+    const says = isOld || one.name ? undefined : nameFor(book, tab, one.values, true);
+    return says ? { ...one, name: says } : one;
+  });
 }

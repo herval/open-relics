@@ -1,8 +1,9 @@
-// What two people change in one row that an app takes whole, as it does a sheet's tabs with their charts: whoever writes last
-// may not have had what the other wrote, and that's put in again.
+// What two people change in one row at once. Some of them an app takes whole, as it does a sheet's tabs with their charts:
+// whoever writes last may not have had what the other wrote, and that's put in again.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withMissing, withoutOld } from "../dist/editor/waiting.js";
+import { GONE } from "../dist/editor/rows.js";
+import { Waiting, withMissing, withoutOld } from "../dist/editor/waiting.js";
 import { isLoose, SHAPE } from "../dist/editor/workbook/book.js";
 
 const series = { s1: { "#": "a0", values: "B3:B8", color: "blue" } };
@@ -70,4 +71,28 @@ test("what an app shows from before one of ours that's on its way is no news", (
   assert.deepEqual(without({ title: "One" }, [ours(mine, last)], last, [ours(was, mine)]), {});
   // Nor is what's in a chart that ours took out.
   assert.deepEqual(without({ kind: "line" }, [ours(was, shape())], shape()), {});
+});
+
+test("one that takes out all the colors there are takes out no others, while it's on its way", () => {
+  const path = "t/r1";
+  const row = (styles) => new Map([[path, { at: "a0", cells: {}, ...(styles && { styles }) }]]);
+  const waiting = new Waiting(
+    () => false,
+    () => false,
+    isLoose,
+  );
+  waiting.add({ [path]: { set: { styles: GONE } } }, 1, 0, row({ a: { fill: "teal" } }));
+  const theirs = (styles) => waiting.theirs({ [path]: { set: { styles } } }, row(), () => undefined)[path].set;
+  assert.deepEqual(theirs({ a: { fill: "teal", color: "red" }, b: { fill: "blue" } }), {
+    styles: { a: { color: "red" }, b: { fill: "blue" } },
+  });
+  assert.deepEqual(theirs({ a: { fill: "green" } }), {});
+  // It has come where none of those are there any more.
+  waiting.settle(row({ a: { fill: "teal", color: "red" } }));
+  assert(waiting.some);
+  waiting.settle(row({ a: { color: "red" } }));
+  assert(!waiting.some);
+  // There were none.
+  waiting.add({ [path]: { set: { styles: GONE } } }, 2, 1, row({}));
+  assert.deepEqual(theirs({ a: { fill: "teal" } }), { styles: { a: { fill: "teal" } } });
 });

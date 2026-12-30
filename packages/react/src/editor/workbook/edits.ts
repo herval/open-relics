@@ -7,7 +7,7 @@
 import { msFrom, serialOf } from "../../sheet-values.js";
 import { isObj, put, same } from "../rows.js";
 import type { Row } from "../rows.js";
-import { inTurn, isKeyed, isThing, rowsIn, tabIn, withFields } from "./book.js";
+import { inTurn, isKeyed, isThing, pathOf, rowsIn, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import {
   cellOf,
@@ -59,7 +59,7 @@ import {
 import type { Moved } from "./refs.js";
 import { styled } from "./style.js";
 import type { Look } from "./style.js";
-import { asLong, headless, named, shorter, tidied, uneven, withChart } from "./tidy.js";
+import { asLong, chartIn, headless, named, shorter, tidied, uneven, withChart } from "./tidy.js";
 
 export type CellAt = readonly [row: string, column: string, cell: Cell | null];
 export interface NewRow {
@@ -112,12 +112,13 @@ const count = (n: number) => n.toLocaleString("en-US");
 export function applyEdits(book: Book, edits: readonly Edit[]): Done {
   const w = new Work(book);
   for (const e of edits) w.make(e);
+  const made = w.now;
   w.even(book);
   let rows = 0;
   for (const list of w.now.rows.values()) rows += list.length;
   if (rows > ROWS_MAX) no(`A sheet holds up to ${count(ROWS_MAX)} rows, and this makes ${count(rows)}.`);
   const out = tidied([book], w.now);
-  for (const title of shorter(w.now, out))
+  for (const title of shorter(made, out))
     w.said.push(title ? `The chart “${title}” shows fewer cells now.` : "A chart shows fewer cells now.");
   return { book: out, said: w.said };
 }
@@ -292,24 +293,32 @@ class Work {
     const now = this.now;
     this.#refs((ref, own) => placed(ref, own, now, tab, more.rows ?? 0, more.columns ?? 0));
   }
-  /**
-   * Where rows were put in some of a chart's lines and not in the others, or taken out, the others go on over the blank cells
-   * after them, and where a tab ends there, over blank rows at its end: so it shows all that it did. `was`: the book before.
-   */
+  // Blank rows come at the end of a tab, or go there, and it has `n`. What names one names the same place then.
+  #long(tab: string, n: number): void {
+    const was = this.now;
+    const rows = rowsIn(was, tab);
+    const more = Array.from({ length: n - rows.length }, (): SheetRow => ({ id: newId("r"), at: "", cells: {} }));
+    this.#set(tab, rowsPlaced([...rows.slice(0, n), ...more]));
+    if (more.length) return this.#more(tab, {});
+    const now = this.now;
+    const isGone = (ref: string, own: string) => addressed(ref, own, now).includes(LOST);
+    this.#refs((ref, own) => (isGone(ref, own) ? inPlace(ref, own, was, now) : ref));
+  }
+  /** Each chart has as many cells in each of its lines again, if it had in `was`, and can without losing any (tidy.ts). */
   even(was: Book): void {
-    let left = ROWS_MAX;
-    for (const list of this.now.rows.values()) left -= list.length;
-    for (const { tab, name, chart, n, lacks } of uneven(was, this.now, Math.max(0, left))) {
-      for (const [at, last] of lacks) {
-        const rows = rowsIn(this.now, at);
-        const more = Array.from({ length: last - rows.length }, (): SheetRow => ({
-          id: newId("r"),
-          at: "",
-          cells: {},
-        }));
-        if (more.length) this.#set(at, rowsPlaced([...rows, ...more]));
-      }
+    // What one needs may be too much for another that goes by the same tab: they don't go on taking turns.
+    const turns = new Map<string, number>();
+    const turn = (tab: string, name: string) => turns.get(pathOf(tab, name)) ?? 0;
+    for (;;) {
+      let left = ROWS_MAX;
+      for (const rows of this.now.rows.values()) left -= rows.length;
+      const one = uneven(was, this.now, left, (tab, name) => turn(tab, name) > 1);
+      if (!one) return;
+      const { tab, name, n, rows } = one;
+      for (const [id, many] of rows) this.#long(id, many);
+      const chart = chartIn(this.now, tab, name)!;
       this.#change(withChart(this.#tab(tab), name, asLong(chart, tab, this.now, n)));
+      turns.set(pathOf(tab, name), turn(tab, name) + 1);
     }
   }
   // Rows or columns are where they weren't: among a chart's, where they're between its names and its numbers.
