@@ -8,6 +8,7 @@ import { bookOf, cutPath, isKeyed, isThing, patchOf, rowsIn, SHAPE, tabIn, withF
 import type { Book } from "./book.js";
 import { cellOf, isFormula, isSpill, PLACE } from "./cells.js";
 import type { Cell, SheetRow, Tab, Value } from "./cells.js";
+import { even } from "./even.js";
 import { CELLS, tabWith } from "./looks.js";
 import type { For, Says } from "./looks.js";
 import {
@@ -28,11 +29,16 @@ import type { Count, Ends, Moved, Names } from "./refs.js";
 import { tidied } from "./tidy.js";
 
 /**
- * `had`: what each had before: whoever's change is in these rows already first, then whoever's came on top, where that's a
- * whole sheet too. `before`: what isn't right in these stays. `back`: nobody's came on top: something is undone, or done
- * again, and these are as `had[1]` was, where that's given, but for what was changed since.
+ * How these rows came to be. `both`: two people's changes were put together, on the page, for good. `for now`: they were in
+ * the editor's frame, until the page has done that. `back`: something is undone, or done again.
  */
-export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Rows[], back = false): Rows {
+export type Mending = "both" | "for now" | "back";
+/**
+ * `had`: what each had before: whoever's change is in these rows already first, then whoever's came on top, where that's a
+ * whole sheet too. `before`: what isn't right in these stays. With `back` nobody's came on top: these are as `had[1]` was,
+ * where that's given, but for what was changed since.
+ */
+export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Rows[], how: Mending = "both"): Rows {
   if (had.some((one) => one === rows)) return rows;
   const patch: Record<string, RowChange> = {};
   const shape = restored(rows.get(SHAPE), had);
@@ -48,13 +54,11 @@ export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Ro
   const book = bookOf(start, had[0]);
   let now = renamed(book, was);
   now = { ...now, rows: new Map([...now.rows].map(([tab, list]) => [tab, cellsMended(list, tab, was, now)])) };
-  now = refsMended(now, was, back);
+  now = refsMended(now, was, how === "back");
+  const stays = [...new Set(before)].map((one) => bookOf(one, had[0]));
+  if (how !== "for now") now = even(stays, now, how === "both");
   // Whoever changes something has their charts' headers right already.
-  now = tidied(
-    [...new Set(before)].map((one) => bookOf(one, had[0])),
-    now,
-    had.length > 1 ? was : [],
-  );
+  now = tidied(stays, now, had.length > 1 ? was : [], how === "for now");
   const more = patchOf(book, now);
   return Object.keys(more).length ? applied(start, more) : start === rows ? rows : start;
 }

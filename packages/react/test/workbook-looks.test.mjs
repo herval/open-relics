@@ -12,6 +12,7 @@ import { Room, tidied } from "../dist/editor/workbook/tidy.js";
 import { styleOf } from "../dist/sheet-looks.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
+import { APPS, pair, sheetOf } from "./workbook-pair.mjs";
 import { areaIn, hands, newId, open } from "./workbook-random.mjs";
 import { mergedIn, namesIn, together } from "./workbook-two.mjs";
 
@@ -1037,6 +1038,46 @@ test("of what two people merge at once, nothing overlaps, and a file says what's
   const between = inT("moveRows", { rows: ["r8"], after: "r4" });
   assert.deepEqual(merged(both(blank, [first], [between])), [[4, { c: { rows: 4 } }]]);
   assert.deepEqual(merged(both(blank, [between], [first])), [[4, { c: { rows: 4 } }]]);
+});
+
+test("a merged cell has no more rows than there are, but for one that came so, until there are others", (t) => {
+  const files = sheetOf({ id: "t", rows: [["A", 1], { cells: ["B", 2], merged: { a: { rows: 9 } } }, [null, 3]] });
+  const sheet = open(files);
+  const rowsAfter = (does) => (does(), rowsOf(sheet.files()).t[1].merged.a.rows);
+  assert.equal(
+    rowsAfter(() => sheet.edit(inT("writeCells", { cells: [["r1", "a", "New"]] }))),
+    9,
+  );
+  assert.equal(
+    rowsAfter(() => sheet.edit(inT("insertRows", { after: "r3", rows: [{ id: "new" }] }))),
+    2,
+  );
+  assert.equal(
+    rowsAfter(() => sheet.undo()),
+    9,
+  );
+  sheet.undo();
+  assert.deepEqual(sheet.files(), files);
+  // An app that puts what two people did together by itself has one for a moment that goes past the last row.
+  for (const app of APPS) {
+    const { people, ...both } = pair(
+      t,
+      sheetOf({
+        id: "t",
+        rows: [
+          ["A", 1],
+          ["B", 2],
+          [null, 3],
+          [null, 4],
+        ],
+      }),
+      app,
+    );
+    people[0].edit(inT("mergeCells", { rows: rows(2, 4), columns: ["a"] }));
+    people[1].edit(inT("deleteRows", { rows: ["r4"] }));
+    assert.deepEqual(rowsOf(both.files()).t[1].merged, { a: { rows: 2 } }, app);
+    t.mock.timers.reset();
+  }
 });
 
 test("two people change one chart at once, and it has what both did, and no more than the format lets it", () => {

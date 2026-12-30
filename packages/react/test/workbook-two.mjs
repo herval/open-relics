@@ -246,17 +246,20 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
           me.look("calculated something");
         },
         do() {
-          const [before, had] = [Object.keys(saidBy(store.book)), picksIn(store.book)];
+          const [before, had, first] = [Object.keys(saidBy(store.book)), picksIn(store.book), firstsIn(store.book)];
           me.edit();
           const [after, has] = [new Set(Object.keys(saidBy(store.book))), picksIn(store.book)];
           for (const who of before) if (!after.has(who)) gone.add(who);
           for (const what of new Set([...Object.keys(had), ...Object.keys(has)])) {
             if (had[what] === has[what]) continue;
-            // With one series more, or one less, nobody picked another color. With the chart taken out, or put back, they did.
+            // With one series more, or one less, nobody picked another color, unless it's another one that's left. With the
+            // chart taken out, or put back, they did.
             const kind = what.replace("the color of chart", "the kind of chart");
             const isThere = [had, has].every((all) => all[kind] !== undefined);
-            if (kind !== what && isThere && [had, has].some((all) => all[what] === undefined)) continue;
-            picked.set(what, { ...picked.get(what), [name]: has[what] });
+            const isMore = kind !== what && isThere && [had, has].some((all) => all[what] === undefined);
+            if (isMore && first[what] === firstsIn(store.book)[what]) continue;
+            if (isMore && has[what] === undefined) picked.delete(what);
+            else picked.set(what, { ...picked.get(what), [name]: has[what] });
           }
           left = mine();
         },
@@ -469,8 +472,13 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
       problems.push(`${what} is ${picks[what]}, and they left it ${JSON.stringify(by)}`);
   if (formulas) {
     problems.push(...wrong(end));
-    for (const name of namesIn(end).flat())
-      if (!/^(Number|Column [A-Z])$/.test(name)) problems.push(`The chart's line is called "${name}"`);
+    const charts = says(end)[0].tabs.flatMap((tab) => tab.charts ?? []);
+    namesIn(end).forEach((names, i) => {
+      // One that somebody made of cells with no header has nothing to be called.
+      const isBare = names.length === 1 && !names[0] && /^(ann|bob)k/.test(charts[i].id);
+      for (const name of isBare ? [] : names)
+        if (!/^(Number|Column [A-Z])$/.test(name)) problems.push(`The chart's line is called "${name}"`);
+    });
   }
   return { files: end, problems, views };
 }
@@ -488,6 +496,14 @@ function picksIn(book) {
   }
   return Object.fromEntries(all.map(([what, value]) => [what, JSON.stringify(value ?? null)]));
 }
+// The series that a chart's color is of, where it has one.
+const firstsIn = (book) =>
+  Object.fromEntries(
+    (book.shape.tabs[0] ? chartsOf(book, book.shape.tabs[0]) : []).map(({ name, chart }) => [
+      `the color of chart ${name}`,
+      seriesOf(chart)[0]?.[0],
+    ]),
+  );
 /** The rows that an app has once a change is in them. */
 export function mergedIn(rows, changes) {
   const out = { ...rows };

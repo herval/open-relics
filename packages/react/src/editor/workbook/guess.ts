@@ -6,13 +6,15 @@ import { isObj } from "../rows.js";
 import type { Row } from "../rows.js";
 import { rowsIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
-import { cellOf, isFormula, isHead, letters, SERIES_MAX, shown, valueOf, WIDTH, widthOf } from "./cells.js";
+import { cellOf, isFormula, isHead, SERIES_MAX, valueOf, WIDTH, widthOf } from "./cells.js";
 import type { Area, Cell, SheetRow, Tab } from "./cells.js";
-import { isFilled, isNumber, lineAt, NAME_MAX, seriesFrom, seriesOf, withMore } from "./chart.js";
+import { isFilled, isNumber, NAME_MAX, seriesFrom, seriesOf, withMore } from "./chart.js";
 import type { Kind } from "./chart.js";
 import { sortable } from "./edits.js";
-import { headerOf, isLabel, isYear, nameFor, tableAt } from "./filled.js";
+import { isLabel, isYear, tableAt } from "./filled.js";
+import { lineAt } from "./lines.js";
 import { withSeries } from "./looks.js";
+import { nameFor, nameNow, placeName, titleNow, wordsAt } from "./names.js";
 import { addressed, rangeAt, refsIn } from "./refs.js";
 
 const BARS = 24; // more of them can't be told apart
@@ -108,7 +110,7 @@ export function chartOf(book: Book, tab: Tab, some: Area, { alone = false, open 
     (isHead(list[y]) || numbers.every((x) => !isNumber(cell(y, x)) || isYear(cell(y, x))));
   while (names >= table.top && !isNames(names)) names--;
   const isNamed = names >= table.top;
-  const word = (y: number, x: number): string => shown(cell(y, x)).trim().slice(0, NAME_MAX);
+  const word = (y: number, x: number): string => wordsAt(book, tab, y, x).trim().slice(0, NAME_MAX);
 
   const turned = isNamed && numbers.length > body.length;
   const goesOn = open && !turned && at.bottom >= list.length - 1 && bottom === list.length - 1;
@@ -124,14 +126,17 @@ export function chartOf(book: Book, tab: Tab, some: Area, { alone = false, open 
         .filter(([y]) => numbers.some((x) => isNumber(cell(y, x))))
         .map(([y], _, { length }) => {
           const name = labels === undefined ? "" : word(y, labels);
-          const other = !name && (length > 1 || isFilled(cell(y, first - 1))) ? `Row ${y + 1}` : "";
           const area = { top: y, bottom: y, left: first, right: last };
+          const other =
+            !name && (length > 1 || isFilled(cell(y, first - 1))) ? placeName({ along: "columns", ...area }) : "";
           return named(name || other, !!name && labels === first - 1, area);
         })
     : numbers.map((x) => {
         const name = isNamed ? word(names, x) : "";
-        const other = !name && (numbers.length > 1 || isFilled(cell(top - 1, x))) ? `Column ${letters(x)}` : "";
-        return named(name || other, !!name && names === top - 1, { top, bottom, left: x, right: x });
+        const area = { top, bottom, left: x, right: x };
+        const other =
+          !name && (numbers.length > 1 || isFilled(cell(top - 1, x))) ? placeName({ along: "rows", ...area }) : "";
+        return named(name || other, !!name && names === top - 1, area);
       });
   const x = turned
     ? { top: names, bottom: names, left: first, right: last }
@@ -189,11 +194,11 @@ export function withLine(book: Book, tab: Tab, chart: Row, which: string, range:
   const isSame = !!was && !!now && now.first === was.first && now.last === was.last && now.open === was.open;
   const along = (other: unknown): unknown => {
     const line = lineAt(other, tab.id, book);
-    if (!was || !now || isSame || !line || line.tab !== was.tab || line.across !== was.across) return other;
+    if (!was || !now || isSame || !line || line.tab !== was.tab || line.along !== was.along) return other;
     if (line.first !== was.first || line.last !== was.last || line.open !== was.open) return other;
-    if (now.across !== was.across) return other;
-    const { left, right, top, bottom } = now.area;
-    const area = now.across ? { ...line.area, left, right } : { ...line.area, top, bottom };
+    if (now.along !== was.along) return other;
+    const { left, right, top, bottom } = now;
+    const area = now.along === "columns" ? { ...line, left, right } : { ...line, top, bottom };
     return rangeAt(area, line.tab, book, line.tab !== tab.id, now.open);
   };
   const all = seriesOf(chart);
@@ -201,10 +206,13 @@ export function withLine(book: Book, tab: Tab, chart: Row, which: string, range:
   const next = withSeries(chart, (one, name) => {
     const values = name === which ? range : along(one.values);
     if (values === one.values) return one;
-    const [had, has] = [one.values, values].map((cells) => headerOf(book, tab, cells).says);
-    if (all.length === 1 && title && title === had) title = has || undefined;
-    const isOwn = !!one.name && one.name !== had && one.name !== nameFor(book, tab, one.values, true);
-    return withFields(one, { values, name: isOwn ? one.name : nameFor(book, tab, values, all.length > 1) });
+    const [had, has] = [one.values, values].map((cells) => lineAt(cells, tab.id, book));
+    const several = all.length > 1;
+    if (!had || !has) return { ...one, values };
+    const [from, to] = [had, has].map((line) => ({ book, line }));
+    if (!several) title = titleNow(title, from, to);
+    const own = typeof one.name === "string" ? one.name : "";
+    return withFields(one, { values, name: nameNow(own, from, to, several) });
   });
   return withFields(next, { x: which === "x" ? range : along(chart.x), title });
 }
@@ -213,7 +221,7 @@ export function withAnother(book: Book, tab: Tab, chart: Row, values: string, na
   const had = seriesOf(chart);
   return withSeries(withMore(chart, { values }, name), (one, its) => {
     const isOld = had.length > 1 && had.some(([other]) => other === its);
-    const says = isOld || one.name ? undefined : nameFor(book, tab, one.values, true);
+    const says = isOld || one.name ? undefined : nameFor(book, lineAt(one.values, tab.id, book), true);
     return says ? { ...one, name: says } : one;
   });
 }

@@ -6,9 +6,9 @@ import { isObj, put } from "../rows.js";
 import type { Row } from "../rows.js";
 import { inTurn, isKeyed, isThing, keyed, rowsIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
-import { meet, PLACE } from "./cells.js";
+import { isFormula, isSpill, meet, PLACE } from "./cells.js";
 import type { Area, Column, SheetRow, Tab } from "./cells.js";
-import { areaIn, isKept, rangeSaid } from "./refs.js";
+import { areaIn, isKept, LOST, rangeSaid } from "./refs.js";
 
 /* ---------- merged cells ---------- */
 
@@ -163,6 +163,59 @@ export const chartsOf = (book: Book, tab: Tab): Placed[] =>
     const at = isKept(chart.at) ? areaIn(chart.at, tab.id, book) : null;
     return at?.tab === tab.id && !at.open ? [{ name, chart, area: at.area }] : [];
   });
+
+/* ---------- all that names cells ---------- */
+
+/** What names some cells: a formula, what one fills, a merged cell, or what's for a conditional format or a chart. */
+export type What = "formula" | "spill" | "merged" | For;
+/** What it says now, or null when it's gone. A range comes as a formula has it. `column`: the one whose cell has it. */
+export type SayRef = (ref: string, tab: string, row: SheetRow | null, what: What, column: string) => string | null;
+/** A book where all that names cells says what `say` has for it. */
+export function refsWith(book: Book, say: SayRef): Book {
+  const rows = new Map(book.rows);
+  for (const [tab, list] of book.rows) {
+    let next: SheetRow[] | null = null;
+    list.forEach((r, y) => {
+      const now = rowWith(r, (ref, what, column) => say(ref, tab, r, what, column));
+      if (now !== r) (next ??= [...list])[y] = now;
+    });
+    if (next) rows.set(tab, next);
+  }
+  const tabs = book.shape.tabs.map((tab) =>
+    tabWith(tab, (range, what) => {
+      const said = say(`=${range}`, tab.id, null, what, "");
+      return said === null || said.includes(LOST) ? null : said.slice(1);
+    }),
+  );
+  const same = tabs.every((tab, i) => tab === book.shape.tabs[i]);
+  return { ...book, rows, shape: same ? book.shape : { ...book.shape, tabs } };
+}
+function rowWith(r: SheetRow, say: (ref: string, what: What, column: string) => string | null): SheetRow {
+  let cells: Row | null = null;
+  for (const [id, cell] of Object.entries(r.cells)) {
+    if (isFormula(cell)) {
+      const formula = say(cell.formula, "formula", id) ?? cell.formula;
+      if (formula !== cell.formula) put((cells ??= { ...r.cells }), id, { ...cell, formula });
+    } else if (isSpill(cell) && isKept(cell.spill)) {
+      const spill = say(`=${cell.spill}`, "spill", id);
+      if (spill === null || spill.includes(LOST)) delete (cells ??= { ...r.cells })[id];
+      else if (spill.slice(1) !== cell.spill) put((cells ??= { ...r.cells }), id, { ...cell, spill: spill.slice(1) });
+    }
+  }
+  let merged: Row | null = null;
+  if (isObj(r.merged))
+    for (const [id, size] of Object.entries(r.merged)) {
+      if (!isObj(size) || !isKept(size[CELLS])) continue;
+      const now = say(`=${size[CELLS]}`, "merged", id);
+      if (now === null || now.includes(LOST)) delete (merged ??= { ...r.merged })[id];
+      else if (now.slice(1) !== size[CELLS]) put((merged ??= { ...r.merged }), id, { ...size, [CELLS]: now.slice(1) });
+    }
+  if (!cells && !merged) return r;
+  return withFields(r, {
+    ...(cells ? { cells } : {}),
+    ...(merged ? { merged: Object.keys(merged).length ? merged : undefined } : {}),
+  });
+}
 
 /* ---------- as the reader has a tab ---------- */
 

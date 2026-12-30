@@ -72,6 +72,8 @@ export interface Form {
   follows?(path: string, keys: readonly string[]): boolean;
   /** An object in a row that's there for its fields alone (`leaving`, rows.ts). */
   isLoose?: Loose;
+  /** A value that names rows: it's another one as those go, though nobody has changed it. */
+  isRange?(value: unknown): boolean;
   /** Something was changed here, as the editor's frame `said`: some of that may only follow from the rest (`when`, rows.ts). */
   took?(change: RowChanges, said: RowChanges): void;
   /** Of a change to the rows in `out`, those that the app gets by path. `had`: what it has in `out`. */

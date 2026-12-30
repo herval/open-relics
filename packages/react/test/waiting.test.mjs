@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { GONE } from "../dist/editor/rows.js";
 import { Waiting, withMissing, withoutOld } from "../dist/editor/waiting.js";
 import { isLoose, SHAPE } from "../dist/editor/workbook/book.js";
+import { isKept } from "../dist/editor/workbook/refs.js";
 
 const series = { s1: { "#": "a0", values: "B3:B8", color: "blue" } };
 const one = { "#": "a0", id: "one", title: "One", kind: "bar", at: "F1:I9", series };
@@ -12,7 +13,8 @@ const shape = (charts) => ({ tabs: { t: { "#": "a0", name: "T", ...(charts && { 
 const was = shape({ one });
 const as = (to) => shape({ one: { ...one, ...to } });
 const ours = (before, now) => ({ was: before, now, again: new Map() });
-const missing = (theirs, list, since, shown, here) => withMissing(theirs, list, SHAPE, isLoose, since, shown, here);
+const missing = (theirs, list, since, shown, here) =>
+  withMissing(theirs, list, SHAPE, isLoose, since, shown, here, isKept);
 
 test("what somebody wrote over who hadn't seen it is there again, beside what they changed", () => {
   const mine = ours(was, as({ title: "Mine" }));
@@ -80,6 +82,33 @@ test("what one of ours took out isn't back because somebody hadn't seen that", (
     missing(shape({ one, two: { ...two, title: "Mine", kind: "line" } }), [less]),
     shape({ two: { ...two, title: "Mine", kind: "line" } }),
   );
+});
+
+test("a chart that ours took out stays out, though the tab's last one goes right after it", () => {
+  const two = { ...one, "#": "a1", id: "two" };
+  const [both, last] = [shape({ one, two }), shape({ two })];
+  const less = () => ours(both, last);
+  const left = (...all) => Object.keys(missing(...all).tabs.t.charts ?? {});
+  // There's no list of charts then, or one with nothing in it, which may go later.
+  const empty = shape({});
+  for (const none of [shape(), empty]) {
+    assert.deepEqual(left(both, [less()], [ours(last, none)]), ["two"]);
+    assert.deepEqual(left(both, [less(), ours(last, none)], [], both, none), []);
+    assert.deepEqual(left(last, [ours(last, shape())], [], last, none), []);
+  }
+  assert.deepEqual(left(both, [less(), ours(last, empty)], [ours(empty, shape())], both, shape()), []);
+});
+
+test("what somebody has had something else in the place of isn't back once they take that back", () => {
+  const [mine, next, theirs] = ["Mine", "Next", "Theirs"].map((title) => as({ title }));
+  assert.equal(missing(was, [ours(was, mine)], [], was, theirs), was);
+  assert.equal(missing(was, [ours(was, mine), ours(mine, next)], [], was, theirs), was);
+  assert.deepEqual(missing(was, [ours(was, mine), ours(mine, next)], [], was, next), next);
+  // Which cells a chart is of says so in other words as rows go: that's still ours.
+  const [some, fewer] = ["\u00abb.r3:b.r8\u00bb", "\u00abb.r3:b.r7\u00bb"].map((values) =>
+    as({ series: { s1: { ...series.s1, values } } }),
+  );
+  assert.deepEqual(missing(was, [ours(was, some)], [], was, fewer), fewer);
 });
 
 test("what an app shows from before one of ours that's on its way is no news", () => {

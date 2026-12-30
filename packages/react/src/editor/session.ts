@@ -310,8 +310,13 @@ export class Session {
     const to = this.#now;
     const from = this.#unsure ? NONE : this.#into.length ? this.#has : (this.#base ?? this.#seen).out;
     const rows = this.#form.handed(patch, to, from);
-    // It was undone before it went, say.
-    if (!paths.length && isNone(rows)) return this.#waiting.keep(({ n }) => n <= this.#went);
+    // It was undone before it went, say. Or somebody else did the same: what the app shows are our rows then, whatever they
+    // were called as it came.
+    if (!paths.length && isNone(rows)) {
+      const isSame = !this.#app && !differing(this.#seen.files, to.files).length;
+      if (isSame) this.#seen = { ...this.#seen, rows: to.rows, out: to.out };
+      return this.#waiting.keep(({ n }) => n <= this.#went);
+    }
     this.#news = false;
     this.#unseen = {};
     this.#again.clear();
@@ -726,7 +731,8 @@ export class Session {
       if (!isObj(theirs)) continue;
       const since = this.#lately.filter((one) => one.path === path && one.n > mine.at(-1)!.n);
       const here = this.#now.rows.get(path);
-      const both = withMissing(theirs, mine, path, this.#form.isLoose, since, seen.get(path), here);
+      const { isLoose, isRange } = this.#form;
+      const both = withMissing(theirs, mine, path, isLoose, since, seen.get(path), here, isRange);
       if (both === theirs) continue;
       rows.set(path, both);
       this.#again.add(path);

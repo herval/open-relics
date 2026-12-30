@@ -7,7 +7,7 @@
 import { msFrom, serialOf } from "../../sheet-values.js";
 import { isObj, put, same } from "../rows.js";
 import type { Row } from "../rows.js";
-import { inTurn, isKeyed, isThing, pathOf, rowsIn, tabIn, withFields } from "./book.js";
+import { inTurn, isKeyed, isThing, rowsIn, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import {
   cellOf,
@@ -21,23 +21,24 @@ import {
   isSpill,
   inOrder,
   keyBetween,
-  keysBetween,
   letters,
   meet,
-  newId,
   nameProblem,
   PLACE,
-  room,
   ROWS_MAX,
+  rowsPlaced,
   shown,
   TABS_MAX,
   valueOf,
   within,
+  withPlaces,
 } from "./cells.js";
 import type { Area, Cell, Cells, Column, NewColumn, NewTab, SheetRow, Tab, Value } from "./cells.js";
 import { chartProblem } from "./chart.js";
-import { CELLS, columnsTested, mergedOf, tabWith } from "./looks.js";
-import type { For, Merged } from "./looks.js";
+import { even } from "./even.js";
+import { withChart, withTab } from "./lines.js";
+import { CELLS, columnsTested, mergedOf, refsWith } from "./looks.js";
+import type { Merged, SayRef } from "./looks.js";
 import { mergedInto, split, without as apartIn } from "./merge.js";
 import { movedCells, movedFormats } from "./move.js";
 import type { BlockAt } from "./move.js";
@@ -46,7 +47,6 @@ import {
   carrier,
   indexOf,
   inPlace,
-  isKept,
   kept,
   LOST,
   mended,
@@ -59,7 +59,8 @@ import {
 import type { Moved } from "./refs.js";
 import { styled } from "./style.js";
 import type { Look } from "./style.js";
-import { asLong, chartIn, headless, named, shorter, tidied, uneven, withChart } from "./tidy.js";
+import { named } from "./names.js";
+import { headless, shorter, tidied } from "./tidy.js";
 
 export type CellAt = readonly [row: string, column: string, cell: Cell | null];
 export interface NewRow {
@@ -117,39 +118,16 @@ export function applyEdits(book: Book, edits: readonly Edit[]): Done {
   let rows = 0;
   for (const list of w.now.rows.values()) rows += list.length;
   if (rows > ROWS_MAX) no(`A sheet holds up to ${count(ROWS_MAX)} rows, and this makes ${count(rows)}.`);
-  const out = tidied([book], w.now);
+  const out = tidied([book], w.now, [w.had]);
   for (const title of shorter(made, out))
     w.said.push(title ? `The chart “${title}” shows fewer cells now.` : "A chart shows fewer cells now.");
   return { book: out, said: w.said };
 }
 
-// `list` with new places for those that lack one, given where they go: spread out again where there's no room.
-function withPlaces<T>(list: readonly T[], placeOf: (one: T) => string, to: (one: T, place: string) => T): T[] {
-  const out = [...list];
-  for (let i = 0; i < out.length; i++) {
-    if (placeOf(out[i])) continue;
-    let end = i;
-    while (end < out.length && !placeOf(out[end])) end++;
-    const keys = room(i ? placeOf(out[i - 1]) : null, end < out.length ? placeOf(out[end]) : null, end - i);
-    if (!keys) {
-      const even = keysBetween(null, null, out.length);
-      return out.map((one, n) => (placeOf(one) === even[n] ? one : to(one, even[n])));
-    }
-    keys.forEach((key, n) => (out[i + n] = to(out[i + n], key)));
-    i = end;
-  }
-  return out;
-}
 const placeOf = (one: { readonly [PLACE]: string }): string => one[PLACE];
 const columnsPlaced = (list: readonly Column[]): Column[] =>
   withPlaces(list, placeOf, (c, place) => ({ ...c, [PLACE]: place }));
 const tabsPlaced = (list: readonly Tab[]): Tab[] => withPlaces(list, placeOf, (t, place) => ({ ...t, [PLACE]: place }));
-const rowsPlaced = (list: readonly SheetRow[]): SheetRow[] =>
-  withPlaces(
-    list,
-    (r) => r.at,
-    (r, at) => ({ ...r, at }),
-  );
 // Rows in another order than they were. Two that somebody put in at one place at once go by their ids there: with others in
 // that place it's one for each.
 const rowsInTurn = (list: readonly SheetRow[]): readonly SheetRow[] =>
@@ -185,14 +163,13 @@ function withoutColumns(r: SheetRow, ids: ReadonlySet<string>): SheetRow {
 // How two cells are the same to whoever types: a formula, whatever it comes to.
 const alike = (a: Cell | undefined, b: Cell): boolean =>
   isFormula(a) && isFormula(b) ? a.formula === b.formula && a.format === b.format : same(a, b);
-type What = "formula" | "spill" | "merged" | For;
-
 class Work {
   now: Book;
+  had: Book; // as it was, but for what a sort puts elsewhere, and what charts are set to
   said: string[] = [];
   #written = 0;
   constructor(book: Book) {
-    this.now = book;
+    this.now = this.had = book;
   }
 
   #tab(id: string): Tab {
@@ -221,53 +198,11 @@ class Work {
 
   /* ---------- what names cells ---------- */
 
-  // All of it, as `say` has it now, null for what's gone: formulas, what they fill, merged cells, and the cells of
-  // conditional formats and charts. A range comes as a formula has it. `column`: the one whose cell has it.
-  #refs(say: (ref: string, tab: string, row: SheetRow | null, what: What, column: string) => string | null): void {
-    for (const [tab, rows] of this.now.rows) {
-      let next: SheetRow[] | null = null;
-      rows.forEach((r, y) => {
-        const now = this.#rowWith(r, (ref, what, column) => say(ref, tab, r, what, column));
-        if (now !== r) (next ??= [...rows])[y] = now;
-      });
-      if (next) this.#set(tab, next);
-    }
-    const tabs = this.now.shape.tabs.map((tab) => {
-      const now = tabWith(tab, (range, what) => {
-        const said = say(`=${range}`, tab.id, null, what, "");
-        return said === null || said.includes(LOST) ? null : said.slice(1);
-      });
-      this.#lost(tab, now);
-      return now;
-    });
-    if (tabs.some((tab, i) => tab !== this.now.shape.tabs[i])) this.#tabs(tabs);
-  }
-  #rowWith(r: SheetRow, say: (ref: string, what: What, column: string) => string | null): SheetRow {
-    let cells: Row | null = null;
-    for (const [id, cell] of Object.entries(r.cells)) {
-      if (isFormula(cell)) {
-        const formula = say(cell.formula, "formula", id) ?? cell.formula;
-        if (formula !== cell.formula) put((cells ??= { ...r.cells }), id, { ...cell, formula });
-      } else if (isSpill(cell) && isKept(cell.spill)) {
-        const spill = say(`=${cell.spill}`, "spill", id);
-        if (spill === null || spill.includes(LOST)) delete (cells ??= { ...r.cells })[id];
-        else if (spill.slice(1) !== cell.spill) put((cells ??= { ...r.cells }), id, { ...cell, spill: spill.slice(1) });
-      }
-    }
-    let merged: Row | null = null;
-    if (isObj(r.merged))
-      for (const [id, size] of Object.entries(r.merged)) {
-        if (!isObj(size) || !isKept(size[CELLS])) continue;
-        const now = say(`=${size[CELLS]}`, "merged", id);
-        if (now === null || now.includes(LOST)) delete (merged ??= { ...r.merged })[id];
-        else if (now.slice(1) !== size[CELLS])
-          put((merged ??= { ...r.merged }), id, { ...size, [CELLS]: now.slice(1) });
-      }
-    if (!cells && !merged) return r;
-    return withFields(r, {
-      ...(cells ? { cells } : {}),
-      ...(merged ? { merged: Object.keys(merged).length ? merged : undefined } : {}),
-    });
+  // All of it, as `say` has it now (looks.ts).
+  #refs(say: SayRef): void {
+    const { tabs } = this.now.shape;
+    this.now = refsWith(this.now, say);
+    tabs.forEach((tab, i) => this.#lost(tab, this.now.shape.tabs[i]));
   }
   // Charts that went with their cells.
   #lost(was: Tab, now: Tab): void {
@@ -293,33 +228,9 @@ class Work {
     const now = this.now;
     this.#refs((ref, own) => placed(ref, own, now, tab, more.rows ?? 0, more.columns ?? 0));
   }
-  // Blank rows come at the end of a tab, or go there, and it has `n`. What names one names the same place then.
-  #long(tab: string, n: number): void {
-    const was = this.now;
-    const rows = rowsIn(was, tab);
-    const more = Array.from({ length: n - rows.length }, (): SheetRow => ({ id: newId("r"), at: "", cells: {} }));
-    this.#set(tab, rowsPlaced([...rows.slice(0, n), ...more]));
-    if (more.length) return this.#more(tab, {});
-    const now = this.now;
-    const isGone = (ref: string, own: string) => addressed(ref, own, now).includes(LOST);
-    this.#refs((ref, own) => (isGone(ref, own) ? inPlace(ref, own, was, now) : ref));
-  }
-  /** Each chart has as many cells in each of its lines again, if it had in `was`, and can without losing any (tidy.ts). */
+  /** Each chart has as many cells in each of its lines again, if it had in `was` (even.ts). */
   even(was: Book): void {
-    // What one needs may be too much for another that goes by the same tab: they don't go on taking turns.
-    const turns = new Map<string, number>();
-    const turn = (tab: string, name: string) => turns.get(pathOf(tab, name)) ?? 0;
-    for (;;) {
-      let left = ROWS_MAX;
-      for (const rows of this.now.rows.values()) left -= rows.length;
-      const one = uneven(was, this.now, left, (tab, name) => turn(tab, name) > 1);
-      if (!one) return;
-      const { tab, name, n, rows } = one;
-      for (const [id, many] of rows) this.#long(id, many);
-      const chart = chartIn(this.now, tab, name)!;
-      this.#change(withChart(this.#tab(tab), name, asLong(chart, tab, this.now, n)));
-      turns.set(pathOf(tab, name), turn(tab, name) + 1);
-    }
+    this.now = even([was], this.now);
   }
   // Rows or columns are where they weren't: among a chart's, where they're between its names and its numbers.
   #charted(was: Book, ids: readonly string[]): void {
@@ -562,7 +473,7 @@ class Work {
         if (wrong) no(wrong);
         const last = had.at(-1)?.[1][PLACE] as string | undefined;
         const chart = { [PLACE]: keyBetween(last ?? null, null), id: e.id, ...fresh };
-        return this.#change(withChart(t, e.id, chart));
+        return this.#picked(t, e.id, chart);
       }
       case "setChart": {
         const [t, chart] = this.#chart(e.tab, e.chart);
@@ -571,7 +482,7 @@ class Work {
         const next = chartProblem(was, t, chart) ? now : headless(now, t.id, was);
         const wrong = chartProblem(was, t, next, chart);
         if (wrong) no(wrong);
-        return this.#change(withChart(t, e.chart, next));
+        return this.#picked(t, e.chart, next);
       }
       case "deleteChart": {
         const [t] = this.#chart(e.tab, e.chart);
@@ -579,6 +490,11 @@ class Work {
         return this.#change(withFields(t, { charts: Object.keys(left).length ? left : undefined }));
       }
     }
+  }
+  #picked(tab: Tab, name: string, chart: Row): void {
+    this.#change(withChart(tab, name, chart));
+    const had = tabIn(this.had, tab.id);
+    if (had) this.had = withTab(this.had, withChart(had, name, chart));
   }
   #chart(tab: string, name: string): [Tab, Row] {
     const t = this.#tab(tab);
@@ -675,6 +591,7 @@ class Work {
       const by = what === "formula" && own === tab ? (down.get(row!.id) ?? 0) : 0;
       return ref.includes("«") ? kept(shifted(addressed(ref, own, was), by, 0), own, now) : ref;
     });
+    this.had = this.now;
   }
 
   // A block goes over another: its cells, how they look, and the merged ones among them. Formulas and charts go on naming

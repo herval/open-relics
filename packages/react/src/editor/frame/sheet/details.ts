@@ -15,7 +15,6 @@ import {
   isNumber,
   kindOf,
   KINDS,
-  lineAt,
   NAME_MAX,
   nextLine,
   seriesOf,
@@ -24,8 +23,9 @@ import {
   withOne,
 } from "../../workbook/chart.js";
 import type { Kind } from "../../workbook/chart.js";
-import { headerOf } from "../../workbook/filled.js";
 import { withAnother, withLine } from "../../workbook/guess.js";
+import { lineAt } from "../../workbook/lines.js";
+import { headerOf } from "../../workbook/names.js";
 import { chartsOf } from "../../workbook/looks.js";
 import { isKept, rangeAt, rangeKept, rangeSaid } from "../../workbook/refs.js";
 import { byFinger, composes, draws, el, icon, iconButton, keyOf } from "../ui.js";
@@ -243,7 +243,7 @@ export class Details {
     all.forEach(([name, one], i) => {
       const row = this.#ones.get(name) ?? this.#row(name);
       this.#ones.set(name, row);
-      const says = headerOf(book, t, one.values);
+      const says = headerOf(book, lineAt(one.values, t.id, book));
       row.color.style.setProperty("--hue", String(markOf(one.color) ?? palette[i % palette.length]));
       this.#words(row.name, one.name);
       row.name.placeholder = (says.before && says.says) || `Series ${i + 1}`;
@@ -458,8 +458,8 @@ export class Details {
     const ranges = [seriesOf(chart).find(([name]) => name === cells.of)?.[1].values, chart.x];
     for (const range of [...ranges, ...seriesOf(chart).map(([, { values }]) => values)]) {
       const line = lineAt(range, t.id, book);
-      if (line && line.tab === t.id && !line.across && line.last > line.first)
-        return rangeAt({ ...line.area, left: x, right: x }, t.id, book, false, line.open);
+      if (line && line.tab === t.id && line.along === "rows" && line.last > line.first)
+        return rangeAt({ ...line, left: x, right: x }, t.id, book, false, line.open);
     }
     const rows = rowsIn(book, t.id);
     const cell = (y: number) => cellOf(rows[y], t.columns[x].id);
@@ -475,7 +475,8 @@ export class Details {
     const [{ book }, t, chart] = [store, tab(), this.#chart ?? {}];
     for (const range of [chart.x, ...seriesOf(chart).map(([, { values }]) => values)]) {
       const line = lineAt(range, t.id, book);
-      if (line && line.tab === t.id && line.across) return rangeAt({ ...line.area, top: y, bottom: y }, t.id, book);
+      if (line && line.tab === t.id && line.along === "columns")
+        return rangeAt({ ...line, top: y, bottom: y }, t.id, book);
     }
     const row = rowsIn(book, t.id)[y];
     const has = t.columns.map(({ id }) => cellOf(row, id));

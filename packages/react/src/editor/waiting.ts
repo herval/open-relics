@@ -86,9 +86,9 @@ interface Field {
  * What somebody else wrote, of a row that goes to the app whole (form.ts, `lump`): `theirs`. They may not have had all of
  * `ours` then, the oldest first, which the app has shown already. Of the first where everything's as it was before that,
  * and of those since, what they haven't changed themselves is in it again: but for what ours that are still on their way
- * (`since`) change once more, and what somebody wrote over again and again. It goes in as it is `here` by now: a chart
- * without the rows that are gone since. `shown`: the row as the app shows it, which may have ours again by now. -> `theirs`
- * where nothing's missing.
+ * (`since`) change once more, and what somebody wrote over again and again, or has had something else in the place of. It
+ * goes in as it is `here` by now: a chart without the rows that are gone since (`isRange`, form.ts). `shown`: the row as the
+ * app shows it, which may have ours again by now. -> `theirs` where nothing's missing.
  */
 export function withMissing(
   theirs: Row,
@@ -98,8 +98,18 @@ export function withMissing(
   since: readonly Whole[] = [],
   shown: unknown = theirs,
   here: unknown = (since.at(-1) ?? ours.at(-1))?.now,
+  isRange: (value: unknown) => boolean = () => false,
 ): Row {
-  const over = since.flatMap(({ was, now }) => [...fieldsOf(difference(was, now), "")].map(([to]) => to));
+  // Something that's only there for what's in it goes with the last of that: what was in it by then.
+  const goes = (to: string, was: unknown): string[] =>
+    isObj(was) && isLoose?.(path, to.split(INTO).slice(1))
+      ? Object.entries(was).flatMap(([key, one]) => goes(to + INTO + key, one))
+      : [to];
+  const over = since.flatMap(({ was, now }) =>
+    [...fieldsOf(difference(was, now), "")].flatMap(([to, its]) =>
+      isGone(its) ? goes(to, at(was, to.split(INTO).slice(1))) : [to],
+    ),
+  );
   const isOver = (to: string): boolean => over.some((one) => one === to || one.startsWith(to + INTO));
   const isOut = (to: string): boolean => over.some((one) => to.startsWith(one + INTO));
   // What was in something that one of ours took out, where a later one puts others in it.
@@ -140,6 +150,18 @@ export function withMissing(
     const { keys, lacks } = field;
     return lacks.length < keys.length ? !isGone(at(shown, lacks)) : isObj(shown) && isOurs(shown, field);
   };
+  // Whether what's here by now is what ours made it: where somebody has put something else there since, that's theirs.
+  const isNone = (value: unknown): boolean => isObj(value) && !isFull(value);
+  const isIt = (value: unknown, other: unknown): boolean => same(value, other) || (isNone(value) && isNone(other));
+  const isStill = (one: Whole, { keys, made, is, lacks }: Field): boolean => {
+    if (lacks.length < keys.length || isRange(made) || isFull(is)) return true;
+    let mine = made;
+    for (const next of [...ours.slice(ours.indexOf(one) + 1), ...since]) {
+      if (!isIt(at(next.was, keys), mine)) return false;
+      mine = at(next.now, keys);
+    }
+    return isIt(is, mine);
+  };
   const lost = ours.map((one) => fieldsIn(one, theirs).filter((field) => field.over && !isShown(field)));
   const goingIn = (one: Whole, into: Row): Field[] => {
     const later = lost.slice(ours.indexOf(one) + 1).flat();
@@ -148,6 +170,7 @@ export function withMissing(
       if (over && !isShown(field)) return false;
       // Somebody took it out here since.
       if (!over && isGone(is) && !isGone(made)) return false;
+      if (!over && !isStill(one, field)) return false;
       // Where a later one of ours is lost, this isn't what's there instead.
       return !later.some(({ lacks }) => (to + INTO).startsWith(["", ...lacks, ""].join(INTO)));
     });

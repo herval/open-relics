@@ -2,26 +2,39 @@
 // numbers. Only where the change made it so: what a file came with stays as it is.
 
 import { LINE_MAX } from "../../sheet-chart-data.js";
-import { isObj, put } from "../rows.js";
+import { isObj } from "../rows.js";
 import type { Row } from "../rows.js";
 import { inTurn, isKeyed, keyed, rowsIn, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
-import { cellOf, CHARTS_MAX, COLUMNS_MAX, isHead, isSpill, meet, SERIES_MAX, shown } from "./cells.js";
-import type { Area, Cell, SheetRow, Tab } from "./cells.js";
-import { isNumber, NAME_MAX } from "./chart.js";
-import { Filled, headerOf, isYear } from "./filled.js";
+import { cellOf, CHARTS_MAX, COLUMNS_MAX, isHead, isSpill, meet, SERIES_MAX } from "./cells.js";
+import type { Area, Tab } from "./cells.js";
+import { Filled } from "./filled.js";
+import {
+  cellAt,
+  chartIn,
+  isEven,
+  leastOf,
+  lineAt,
+  linesOf,
+  linesTo,
+  partOf,
+  sizeOf,
+  valuesOf,
+  withChart,
+  withTab,
+} from "./lines.js";
+import type { Line } from "./lines.js";
 import { CELLS, chartsOf, chartWith, mergedOf, overlapsOf, seriesOf, tabWith, withSeries } from "./looks.js";
 import type { Merged } from "./looks.js";
 import { without } from "./merge.js";
-import { areaIn, indexOf, isKept, rangeAt, startingAt } from "./refs.js";
+import { called, named } from "./names.js";
+import { areaIn, isKept, rangeAt } from "./refs.js";
 
-const withTab = (book: Book, tab: Tab): Book => ({
-  ...book,
-  shape: { ...book.shape, tabs: book.shape.tabs.map((t) => (t.id === tab.id ? tab : t)) },
-});
-
-/** `now`, which `was` was changed to: what isn't right in one of those stays. `had`: what a chart's headers were in. */
-export function tidied(was: readonly Book[], now: Book, had = was): Book {
+/**
+ * `now`, which `was` was changed to: what isn't right in one of those stays. `had`: what a chart's headers were in. `uneven`:
+ * a chart may have more labels than numbers.
+ */
+export function tidied(was: readonly Book[], now: Book, had = was, uneven = false): Book {
   let out = now;
   const changed = now.shape.tabs.filter((t) =>
     was.every((book) => tabIn(book, t.id) !== t || rowsIn(book, t.id) !== rowsIn(now, t.id)),
@@ -29,7 +42,7 @@ export function tidied(was: readonly Book[], now: Book, had = was): Book {
   for (const { id } of changed) out = unmerged(was, out, id);
   if (changed.length) {
     out = called(had, named(had, upright(was, out)));
-    for (const { id, charts } of now.shape.tabs) if (isKeyed(charts)) out = fitting(was, out, id);
+    for (const { id, charts } of now.shape.tabs) if (isKeyed(charts)) out = fitting(was, out, id, uneven);
   }
   for (const { id, charts } of changed) if (isKeyed(charts)) out = apart(was, out, id);
   return out;
@@ -114,50 +127,6 @@ function unmerged(was: readonly Book[], now: Book, id: string): Book {
 
 /* ---------- charts ---------- */
 
-export const withChart = (tab: Tab, name: string, chart: Row): Tab =>
-  withFields(tab, { charts: put({ ...(tab.charts as Row) }, name, chart) });
-export const chartIn = (book: Book, tab: string, name: string): Row | undefined => {
-  const charts = tabIn(book, tab)?.charts;
-  const chart = isKeyed(charts) && Object.hasOwn(charts, name) ? charts[name] : undefined;
-  return isObj(chart) ? chart : undefined;
-};
-// One row or one column of cells, as the reader takes them.
-interface Run extends Area {
-  tab: string;
-  along: "rows" | "columns";
-  first: number;
-  last: number;
-  open: boolean; // down to the last row, wherever that is
-}
-function runOf(range: unknown, own: string, book: Book): Run | null {
-  const at = isKept(range) ? areaIn(range, own, book) : null;
-  if (!at) return null;
-  const { top, left, bottom, right } = at.area;
-  const across = !at.open && top === bottom && right > left;
-  return {
-    ...{ ...at.area, tab: at.tab, open: at.open },
-    ...(across ? { along: "columns", first: left, last: right } : { along: "rows", first: top, last: bottom }),
-  };
-}
-const valuesOf = (chart: Row): unknown[] => seriesOf(chart).map(([, one]) => one.values);
-// A chart whose labels and numbers are what `to` makes of them: null leaves one as it is.
-function linesTo(chart: Row, id: string, book: Book, to: (run: Run) => string | null): Row {
-  const now = (range: unknown): unknown => {
-    const run = runOf(range, id, book);
-    return (run && to(run)) ?? range;
-  };
-  const next = withSeries(chart, (one) => (one.values === undefined ? one : { ...one, values: now(one.values) }));
-  return chart.x === undefined ? next : withFields(next, { x: now(chart.x) });
-}
-// A line without its first `skip` cells, and with up to `n` of the others: null when that's none.
-function partOf(run: Run, skip: number, n: number, id: string, book: Book): string | null {
-  const { top, bottom, left, right } = run;
-  const [first, last] = [run.first + skip, Math.min(run.last, run.first + skip + n - 1)];
-  if (first > last) return null;
-  const area =
-    run.along === "rows" ? { top: first, bottom: last, left, right } : { top, bottom, left: first, right: last };
-  return rangeAt(area, run.tab, book, run.tab !== id, run.open && last === run.last);
-}
 /**
  * A chart whose lines have no header among their numbers, and up to `most` cells: of those that go down, the longest part
  * between two headers, the first of its labels with the first of its numbers. The same one when they're right.
@@ -165,13 +134,14 @@ function partOf(run: Run, skip: number, n: number, id: string, book: Book): stri
 export function headless(chart: Row, id: string, book: Book, most = Infinity): Row {
   const heads = new Set<number>();
   let all = 0;
-  const isDown = (run: Run) => run.along === "rows" && run.left === run.right && (run.open || run.top < run.bottom);
+  const isDown = (line: Line) =>
+    line.along === "rows" && line.left === line.right && (line.open || line.top < line.bottom);
   for (const range of [chart.x, ...valuesOf(chart)]) {
-    const run = runOf(range, id, book);
-    if (!run || !isDown(run)) continue;
-    const rows = rowsIn(book, run.tab).slice(run.top, run.bottom + 1);
+    const line = lineAt(range, id, book);
+    if (!line || !isDown(line)) continue;
+    const rows = rowsIn(book, line.tab).slice(line.top, line.bottom + 1);
     rows.forEach((r, i) => isHead(r) && heads.add(i));
-    all = Math.max(all, run.bottom - run.top + 1);
+    all = Math.max(all, line.bottom - line.top + 1);
   }
   let [skip, n, from] = [0, 0, 0];
   for (const y of [...[...heads].sort((a, b) => a - b), all]) {
@@ -180,133 +150,22 @@ export function headless(chart: Row, id: string, book: Book, most = Infinity): R
   }
   n = Math.min(n, most);
   if (!n || n === all) return chart;
-  return linesTo(chart, id, book, (run) => (isDown(run) ? partOf(run, skip, n, id, book) : null));
+  return linesTo(chart, id, book, (line) => (isDown(line) ? partOf(line, skip, n, id, book) : null));
 }
-const sizeOf = (run: Run): number => run.last - run.first + 1;
-// Its labels ("x") and its numbers, by the names of their series, which there are as many of. None where it has no labels.
-function runsOf(chart: Row, id: string, book: Book): Map<string, Run> {
-  const out = new Map<string, Run>();
-  if (runOf(chart.x, id, book) === null) return out;
-  for (const [name, range] of [
-    ["x", chart.x] as const,
-    ...seriesOf(chart).map(([name, one]) => [name, one.values] as const),
-  ]) {
-    const run = runOf(range, id, book);
-    if (run && sizeOf(run) > 0) out.set(name, run);
-  }
-  return out;
-}
-const leastOf = (runs: Iterable<Run>): number => Math.min(...[...runs].map(sizeOf));
-const isEven = (runs: ReadonlyMap<string, Run>): boolean => {
-  const least = leastOf(runs.values());
-  return [...runs.values()].every((run) => sizeOf(run) === least);
-};
 // One with as many labels as numbers: where rows of only some of them are gone, the first ones of each.
 function evened(chart: Row, id: string, book: Book): Row {
-  const runs = runsOf(chart, id, book);
-  if (isEven(runs)) return chart;
-  const least = leastOf(runs.values());
-  return linesTo(chart, id, book, (run) => (sizeOf(run) > least ? partOf(run, 0, least, id, book) : null));
+  const lines = linesOf(chart, id, book);
+  if (isEven(lines)) return chart;
+  const least = leastOf(lines.values());
+  return linesTo(chart, id, book, (line) => (sizeOf(line) > least ? partOf(line, 0, least, id, book) : null));
 }
-// What a line has in a place along it, and past its end.
-const cellAt = ({ tab, along, top, left }: Run, i: number, book: Book): Cell | undefined => {
-  const [y, x] = along === "rows" ? [i, left] : [top, i];
-  return cellOf(rowsIn(book, tab)[y], tabIn(book, tab)!.columns[x]?.id ?? "");
-};
-// How many rows of a tab have to stay: those after them are blank, were there in `was`, and are in no merged cell and no line
-// of a chart that ends there.
-function staying(was: Book, now: Book, tab: string): number {
-  const rows = rowsIn(now, tab);
-  const had = indexOf(rowsIn(was, tab));
-  const isBlank = ({ id, at, cells, ...more }: SheetRow) =>
-    had.has(id) && !Object.keys(more).length && Object.values(cells).every((cell) => cell == null);
-  let n = rows.length;
-  while (n && isBlank(rows[n - 1])) n--;
-  for (const { area } of mergedOf(now, tabIn(now, tab)!)) n = Math.max(n, area.bottom + 1);
-  for (const { id, charts } of now.shape.tabs)
-    for (const [, chart] of inTurn(charts))
-      for (const range of [chart.x, ...valuesOf(chart)]) {
-        const run = runOf(range, id, now);
-        if (run?.tab === tab && !run.open) n = Math.max(n, run.bottom + 1);
-      }
-  return Math.min(n, rows.length);
-}
-/** What gives a chart as many cells in each line again: `n` in each, and tabs with that many rows. */
-interface Evening {
-  readonly tab: string;
-  readonly name: string;
-  readonly n: number;
-  readonly rows: ReadonlyMap<string, number>;
-}
-/**
- * The first chart that has fewer cells in some lines than in others now, as it hadn't in `was`, and can have as many in each
- * without losing one that somebody filled. Where a line got more, the others go on over the blank cells after them, and at a
- * tab's end over blank rows that come there. Where one got fewer, blank cells at the end of the others aren't needed: a line
- * that goes on to the end of its tab ends with that, so blank rows go there. `left`: how many rows there may be yet.
- */
-export function uneven(
-  was: Book,
-  now: Book,
-  left: number,
-  isDone: (tab: string, name: string) => boolean,
-): Evening | null {
-  for (const { id, charts } of now.shape.tabs)
-    for (const [name, chart] of inTurn(charts)) {
-      const runs = runsOf(chart, id, now);
-      if (isEven(runs) || isDone(id, name)) continue;
-      const before = chartIn(was, id, name);
-      const had = before ? runsOf(before, id, was) : new Map<string, Run>();
-      const all = [...runs.values()];
-      const least = leastOf(all);
-      // One cell of a line that went across doesn't say so any more.
-      const isTurned = [...runs].some(([line, run]) => run.along !== (had.get(line) ?? run).along);
-      if (!isEven(had) || isTurned) continue;
-      const grew = [...runs].some(([line, run]) => sizeOf(run) > (had.has(line) ? sizeOf(had.get(line)!) : 0));
-      const needs = (run: Run): number => {
-        if (run.open) return grew ? sizeOf(run) : Math.max(0, staying(was, now, run.tab) - run.first);
-        let n = sizeOf(run);
-        while (n && cellAt(run, run.first + n - 1, now) == null) n--;
-        return n;
-      };
-      const goesTo = (run: Run): number => {
-        const list = listOf(now, run);
-        let end = run.last + 1;
-        while (end < list.length && cellAt(run, end, now) == null && !isHead(list[end])) end++;
-        return end === list.length && run.along === "rows" ? Infinity : end - run.first;
-      };
-      const most = Math.min(LINE_MAX, Math.max(least, ...all.map(needs)));
-      let n = Math.min(most, ...all.flatMap((run) => (sizeOf(run) < most ? goesTo(run) : [])));
-      // How many rows its tabs have to have for that.
-      const down = all.filter(({ along }) => along === "rows");
-      const long = (n: number) => {
-        const out = new Map<string, number>();
-        for (const { tab, first } of down) out.set(tab, Math.max(first + n, out.get(tab) ?? 0));
-        return out;
-      };
-      const lacks = (n: number) =>
-        [...long(n)].reduce((sum, [tab, rows]) => sum + Math.max(0, rows - rowsIn(now, tab).length), 0);
-      while (n > least && lacks(n) > left) n--;
-      const ends = new Set(down.flatMap((run) => (run.open && sizeOf(run) > n && needs(run) <= n ? [run.tab] : [])));
-      const rows = [...long(n)].filter(([tab, many]) => many > rowsIn(now, tab).length || ends.has(tab));
-      if (n > least || rows.length) return { tab: id, name, n, rows: new Map(rows) };
-    }
-  return null;
-}
-/** A chart with `n` cells in each line, from where that starts. */
-export const asLong = (chart: Row, id: string, book: Book, n: number): Row =>
-  linesTo(chart, id, book, (run) => {
-    const last = run.first + n - 1;
-    if (run.last === last) return null;
-    const area = run.along === "rows" ? { bottom: last } : { right: last };
-    return rangeAt({ ...run, ...area }, run.tab, book, run.tab !== id);
-  });
 /** The titles of charts that show fewer cells than in `was`, "" for one that has none: some couldn't stay among the others. */
 export function shorter(was: Book, now: Book): string[] {
   const held = (chart: Row, id: string, book: Book): number =>
     [chart.x, ...valuesOf(chart)].reduce((sum: number, range) => {
-      const run = runOf(range, id, book);
+      const line = lineAt(range, id, book);
       let n = 0;
-      if (run) for (let i = run.first; i <= run.last; i++) if (cellAt(run, i, book) != null) n++;
+      if (line) for (let i = line.first; i <= line.last; i++) if (cellAt(line, i, book) != null) n++;
       return sum + n;
     }, 0);
   return now.shape.tabs.flatMap(({ id, charts }) =>
@@ -321,12 +180,12 @@ export function shorter(was: Book, now: Book): string[] {
 // out while somebody else changed the chart.
 function ending(chart: Row, id: string, book: Book): Row | null {
   return chartWith(chart, (range, what) => {
-    const run = what === "place" ? null : runOf(range, id, book);
-    if (!run || run.open) return range;
-    const [rows, columns] = [rowsIn(book, run.tab).length, tabIn(book, run.tab)!.columns.length];
-    if (run.top >= rows || run.left >= columns) return null;
-    const most = run.along === "rows" ? rows : columns;
-    return run.last < most ? range : partOf(run, 0, most - run.first, id, book);
+    const line = what === "place" ? null : lineAt(range, id, book);
+    if (!line || line.open) return range;
+    const [rows, columns] = [rowsIn(book, line.tab).length, tabIn(book, line.tab)!.columns.length];
+    if (line.top >= rows || line.left >= columns) return null;
+    const most = line.along === "rows" ? rows : columns;
+    return line.last < most ? range : partOf(line, 0, most - line.first, id, book);
   });
 }
 // One with up to eight series: two people may each have added the eighth.
@@ -338,11 +197,12 @@ function fewer(chart: Row): Row {
   );
   return over.size ? withSeries(chart, (one, name) => (over.has(name) ? null : one)) : chart;
 }
-function fitting(was: readonly Book[], now: Book, id: string): Book {
+function fitting(was: readonly Book[], now: Book, id: string, uneven: boolean): Book {
   let tab = tabIn(now, id)!;
   const fitted = (chart: Row, book: Book): Row | null => {
     const its = ending(fewer(chart), id, book);
-    return its && evened(headless(its, id, book, LINE_MAX), id, book);
+    const right = its && headless(its, id, book, LINE_MAX);
+    return right && !uneven ? evened(right, id, book) : right;
   };
   const less = (names: ReadonlySet<string>): Tab => {
     const left = inTurn(tab.charts).filter(([name]) => !names.has(name));
@@ -362,133 +222,6 @@ function fitting(was: readonly Book[], now: Book, id: string): Book {
     if (!had) tab = next ? withChart(tab, name, next) : less(new Set([name]));
   }
   return tab === tabIn(now, id) ? now : withTab(now, tab);
-}
-
-const listOf = (book: Book, { tab, along }: Run): readonly { readonly id: string; readonly head?: unknown }[] =>
-  along === "rows" ? rowsIn(book, tab) : tabIn(book, tab)!.columns;
-// Where a chart's labels and numbers all start, side by side, or null when they don't.
-function startOf(chart: Row, id: string, book: Book): Run | null {
-  const [one, ...others] = [chart.x, ...valuesOf(chart)].flatMap((range) => runOf(range, id, book) ?? []);
-  const isBeside = (run: Run) => run.tab === one.tab && run.along === one.along && run.first === one.first;
-  return one && others.every(isBeside) ? one : null;
-}
-// What each of a chart's series is called by the cell just before its numbers. null: it has a name of its own.
-function namesOf(chart: Row, id: string, book: Book): Map<string, string | null> {
-  const nameOf = (one: Row): string | null => {
-    const run = typeof one.name === "string" && one.name ? null : runOf(one.values, id, book);
-    if (!run) return null;
-    const tab = tabIn(book, run.tab)!;
-    const [top, left] = run.along === "rows" ? [run.top - 1, run.left] : [run.top, run.left - 1];
-    const over = mergedOf(book, tab).find(({ area }) => meet(area, { top, left, bottom: top, right: left }))?.area;
-    return shown(cellOf(rowsIn(book, tab.id)[over?.top ?? top], tab.columns[over?.left ?? left]?.id ?? ""));
-  };
-  return new Map(seriesOf(chart).map(([name, one]) => [name, nameOf(one)]));
-}
-// Whether a series is called what a number says that's right before its own.
-function isOff(one: Row | undefined, id: string, book: Book): boolean {
-  const run = one && !(typeof one.name === "string" && one.name) ? runOf(one.values, id, book) : null;
-  if (!run || !run.first) return false;
-  const [y, x] = run.along === "rows" ? [run.first - 1, run.left] : [run.top, run.first - 1];
-  const cell = cellOf(rowsIn(book, run.tab)[y], tabIn(book, run.tab)!.columns[x]?.id ?? "");
-  return isNumber(cell) && !isYear(cell);
-}
-// One whose labels and numbers aren't side by side: where something came between a header and its numbers, that can't be the
-// chart's as well, as the others have nothing beside it. The series has what it was called as a name of its own then.
-function namedAlone(was: readonly Book[], chart: Row, id: string, name: string, now: Book): Row {
-  const names = namesOf(chart, id, now);
-  return withSeries(chart, (one, its) => {
-    const run = names.get(its) === null ? null : runOf(one.values, id, now);
-    if (!run) return one;
-    const list = listOf(now, run);
-    const [head, first] = [list[run.first - 1]?.id, list[run.first]?.id];
-    const had = was.flatMap((book) => {
-      const before = chartIn(book, id, name);
-      const old = before && seriesOf(before).find(([other]) => other === its)?.[1];
-      const from = old ? runOf(old.values, id, book) : null;
-      if (!from || from.tab !== run.tab || from.along !== run.along) return [];
-      const all = listOf(book, from);
-      const says = isOff(old, id, book) ? "" : (namesOf(before!, id, book).get(its) ?? "").trim();
-      return [{ head: all[from.first - 1]?.id, first: all[from.first]?.id, says }];
-    });
-    // It starts where it did in one of those.
-    if (had.some((there) => there.head === head && there.first === first)) return one;
-    const at = indexOf(list);
-    const says = had.find(({ head, says }) => says && (at.get(head!) ?? Infinity) < run.first - 1)?.says;
-    return says && says !== names.get(its) ? { ...one, name: says.slice(0, NAME_MAX) } : one;
-  });
-}
-/**
- * A header that a series is called by belongs to its chart as much as the numbers next to it. Where rows or columns came
- * between the two they're the chart's as well, or it would be called what they say: those that were `put` there, those that
- * were the chart's in one of the books that `now` was made of, and those that came there as two books were put together.
- */
-export function named(was: readonly Book[], now: Book, put?: ReadonlySet<string>): Book {
-  let out = now;
-  for (const { id, charts } of now.shape.tabs)
-    for (const [name, chart] of inTurn(charts)) {
-      const start = startOf(chart, id, now);
-      if (!start) {
-        const next = namedAlone(was, chart, id, name, now);
-        if (next !== chart) out = withTab(out, withChart(tabIn(out, id)!, name, next));
-        continue;
-      }
-      const list = listOf(now, start);
-      const had = was.flatMap((book) => {
-        const before = chartIn(book, id, name);
-        const run = before ? startOf(before, id, book) : null;
-        return before && run?.tab === start.tab && run.along === start.along ? [{ book, before, run }] : [];
-      });
-      const isIts = (one: string): boolean =>
-        !!put?.has(one) ||
-        had.some(({ book, run }) => {
-          const at = indexOf(listOf(book, run)).get(one);
-          return at !== undefined && at >= run.first && at <= run.last;
-        });
-      const [last, first] = [list[start.first - 1]?.id, list[start.first]?.id];
-      const lasts = had.map(({ book, run }) => [listOf(book, run), run.first] as const);
-      // It starts where it did in one of those.
-      if (lasts.some(([all, at]) => all[at - 1]?.id === last && all[at]?.id === first)) continue;
-      const crossed = was.length > 1 && lasts.every(([all, at]) => all[at - 1]?.id !== last);
-      for (const { book, before, run } of had) {
-        const at = indexOf(list).get(listOf(book, run)[run.first - 1]?.id);
-        const between = at === undefined ? [] : list.slice(at + 1, start.first);
-        if (!between.length || between.some(isHead)) continue;
-        if (!crossed && ![...between, list[start.first]].every((one) => isIts(one?.id))) continue;
-        const names = namesOf(chart, id, now);
-        if ([...namesOf(before, id, book)].every(([name, one]) => !one || (names.get(name) ?? one) === one)) continue;
-        const from = (range: unknown) => (isKept(range) ? startingAt(range, start.along, between[0].id) : range);
-        const next = withSeries(chart, (one) => ({ ...one, values: from(one.values) }));
-        const x = chart.x === undefined ? {} : { x: from(chart.x) };
-        out = withTab(out, withChart(tabIn(out, id)!, name, withFields(next, x)));
-        break;
-      }
-    }
-  return out;
-}
-
-// One has other cells for a series, with what their header says as its name, while the other takes that name back: it isn't
-// called what the number before them says.
-function called(was: readonly Book[], now: Book): Book {
-  if (was.length < 2) return now;
-  let out = now;
-  for (const { id, charts } of now.shape.tabs)
-    for (const [name, chart] of inTurn(charts)) {
-      const next = withSeries(chart, (one, its) => {
-        if (!isOff(one, id, now)) return one;
-        const were = was.flatMap((book) => {
-          const before = chartIn(book, id, name);
-          return before
-            ? seriesOf(before)
-                .filter(([same]) => same === its)
-                .map(([, one]) => isOff(one, id, book))
-            : [];
-        });
-        const { says, before } = headerOf(now, tabIn(now, id)!, one.values);
-        return were.includes(true) || before || !says ? one : { ...one, name: says };
-      });
-      if (next !== chart) out = withTab(out, withChart(tabIn(out, id)!, name, next));
-    }
-  return out;
 }
 
 const COLUMN = 3.3; // rows that a column is as wide as

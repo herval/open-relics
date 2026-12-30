@@ -7,10 +7,12 @@ import { put } from "../rows.js";
 import type { Row } from "../rows.js";
 import { keyed, rowsIn, tabIn, withFields } from "./book.js";
 import type { Book, Keyed } from "./book.js";
-import { cellOf, keyBetween, keysBetween, letters, meet, newId, PLACE, SERIES_MAX, valueOf } from "./cells.js";
+import { keyBetween, keysBetween, letters, meet, newId, PLACE, SERIES_MAX, valueOf } from "./cells.js";
 import type { Area, Cell, Tab } from "./cells.js";
+import { cellsOf, lineAt, sizeOf } from "./lines.js";
+import type { Line } from "./lines.js";
 import { seriesOf, withSeries } from "./looks.js";
-import { areaIn, isKept, rangeAt, rangeSaid } from "./refs.js";
+import { isKept, rangeAt, rangeSaid } from "./refs.js";
 
 export const TITLE_MAX = 200;
 export const NAME_MAX = 100;
@@ -38,32 +40,8 @@ export function withMore(chart: Row, more: Row, name = newId("s")): Row {
   return { ...chart, series: put({ ...(chart.series as Row) }, name, { [PLACE]: place, ...more }) };
 }
 
-/* ---------- one line of cells ---------- */
+/* ---------- what's wrong with it ---------- */
 
-/** One row or one column of cells, as the reader takes them: `across` a row, from `first` to `last`. */
-export interface Line {
-  readonly tab: string;
-  readonly area: Area;
-  readonly open: boolean; // down to the last row, wherever that is
-  readonly across: boolean;
-  readonly first: number;
-  readonly last: number;
-}
-/** null: it's gone, or isn't a range. */
-export function lineAt(range: unknown, own: string, book: Book): Line | null {
-  const at = isKept(range) ? areaIn(range, own, book) : null;
-  if (!at) return null;
-  const { top, bottom, left, right } = at.area;
-  const across = !at.open && top === bottom && right > left;
-  return { ...at, across, first: across ? left : top, last: across ? right : bottom };
-}
-function cellsOf(line: Line, book: Book): (Cell | undefined)[] {
-  const [rows, columns] = [rowsIn(book, line.tab), tabIn(book, line.tab)!.columns];
-  const { top, bottom, left, right } = line.area;
-  return line.across
-    ? columns.slice(left, right + 1).map(({ id }) => cellOf(rows[top], id))
-    : rows.slice(top, bottom + 1).map((r) => cellOf(r, columns[left]?.id ?? ""));
-}
 export const isNumber = (c: Cell | undefined): boolean => cellNumber(c) !== null;
 export const isFilled = (c: Cell | undefined): boolean => valueOf(c) !== null;
 
@@ -84,14 +62,13 @@ function problemsOf(book: Book, tab: Tab, chart: Row): Problem[] {
     const line = lineAt(range, tab.id, book);
     const said = isKept(range) ? rangeSaid(range, tab.id, book) : null;
     if (!line || !said) return "Some of the chart's cells are gone.";
-    const { area, open } = line;
     const [rows, on] = [rowsIn(book, line.tab), tabIn(book, line.tab)!];
-    if (area.left !== area.right && (open || area.top !== area.bottom))
+    if (line.left !== line.right && (line.open || line.top !== line.bottom))
       return `${said} is several rows and columns: each line of a chart is one row, or one column.`;
-    if (area.right >= on.columns.length) return `${said} is past the last column, ${letters(on.columns.length - 1)}.`;
-    if (!open && area.bottom >= rows.length)
+    if (line.right >= on.columns.length) return `${said} is past the last column, ${letters(on.columns.length - 1)}.`;
+    if (!line.open && line.bottom >= rows.length)
       return rows.length ? `${said} is past the last row, ${count(rows.length)}.` : `There's nothing in ${said}.`;
-    const n = line.last - line.first + 1;
+    const n = sizeOf(line);
     if (n > LINE_MAX) return `${said} has ${count(n)} cells: a chart shows up to ${count(LINE_MAX)}.`;
     const cells = cellsOf(line, book);
     if (isNumbers && cells.some(isFilled) && !cells.some(isNumber)) return `There are no numbers in ${said}.`;
@@ -105,7 +82,7 @@ function problemsOf(book: Book, tab: Tab, chart: Row): Problem[] {
     const one = read(values, true);
     if (typeof one === "string") out.push({ of, says: one, lines: [of] });
     if (!x || typeof x === "string" || typeof one === "string") continue;
-    const [labels, numbers] = [x, one].map(({ line }) => line.last - line.first + 1);
+    const [labels, numbers] = [x, one].map(({ line }) => sizeOf(line));
     if (labels === numbers) continue;
     const cells = `${count(labels)} ${labels === 1 ? "cell" : "cells"}`;
     const says = `${x.said} has ${cells} and ${one.said} has ${count(numbers)}: each number has one label.`;
@@ -148,14 +125,15 @@ export function nextLine(book: Book, tab: Tab, chart: Row): string | null {
   const last = all.at(-1);
   if (!last) return null;
   const has = (area: Area) =>
-    [...all, lineAt(chart.x, tab.id, book)].some((line) => line?.tab === last.tab && meet(line.area, area));
-  const most = last.across ? rowsIn(book, last.tab).length : tabIn(book, last.tab)!.columns.length;
-  const from = last.across ? last.area.top : last.area.left;
+    [...all, lineAt(chart.x, tab.id, book)].some((line) => line?.tab === last.tab && meet(line, area));
+  const isAcross = last.along === "columns";
+  const most = isAcross ? rowsIn(book, last.tab).length : tabIn(book, last.tab)!.columns.length;
+  const from = isAcross ? last.top : last.left;
   for (let n = 1; n < most; n++) {
     const i = (from + n) % most;
-    const area = last.across ? { ...last.area, top: i, bottom: i } : { ...last.area, left: i, right: i };
-    if (has(area) || !cellsOf({ ...last, area }, book).some(isNumber)) continue;
-    return rangeAt(area, last.tab, book, last.tab !== tab.id, last.open);
+    const line = isAcross ? { ...last, top: i, bottom: i } : { ...last, left: i, right: i };
+    if (has(line) || !cellsOf(line, book).some(isNumber)) continue;
+    return rangeAt(line, last.tab, book, last.tab !== tab.id, last.open);
   }
   return null;
 }

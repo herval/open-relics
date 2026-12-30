@@ -10,7 +10,8 @@ import { markOf } from "../../../sheet-looks.js";
 import { rowsIn } from "../../workbook/book.js";
 import { COLUMNS_MAX, rangeOf, ROWS_MAX } from "../../workbook/cells.js";
 import type { Area, Tab } from "../../workbook/cells.js";
-import { kindOf, KINDS, lineAt, seriesOf, withKind } from "../../workbook/chart.js";
+import { kindOf, KINDS, seriesOf, withKind } from "../../workbook/chart.js";
+import { lineAt } from "../../workbook/lines.js";
 import type { Kind } from "../../workbook/chart.js";
 import { chartsOf } from "../../workbook/looks.js";
 import type { Placed } from "../../workbook/looks.js";
@@ -226,9 +227,9 @@ export class Picked {
     ];
     const boxes = lines.flatMap(([range, color]) => {
       const line = lineAt(range, t.id, book);
-      if (!line || line.tab !== t.id || line.area.bottom >= rows) return [];
-      const [top, end] = [lineOf(line.area.top), lineOf(line.area.bottom + 1)];
-      const at = end > top ? grid.rect({ ...line.area, top, bottom: end - 1 }) : null;
+      if (!line || line.tab !== t.id || line.bottom >= rows) return [];
+      const [top, end] = [lineOf(line.top), lineOf(line.bottom + 1)];
+      const at = end > top ? grid.rect({ ...line, top, bottom: end - 1 }) : null;
       if (!at) return [];
       const box = el("div");
       box.style.setProperty("--o", String(color));

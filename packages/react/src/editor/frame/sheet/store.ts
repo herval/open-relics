@@ -395,7 +395,7 @@ export class Store extends Live<OfSheet> {
     // What names a row that goes may have come after the step: a chart that made room, or something of somebody else's.
     const isAlone = back && (takesOut(out) || putsIn(out));
     const before = had ? [rows, had] : isAlone ? [applied(rows, emptied(out, rows) ?? {})] : [];
-    const right = before.length ? mendedRows(now, before, before, true) : now;
+    const right = before.length ? mendedRows(now, before, before, "back") : now;
     if (right !== now) [out, now] = [followed(changesIn(rows, right), rows, backIn(out)), right];
     if (now.size > rows.size && now.size - 1 > ROWS_MAX)
       throw new Refused(`A sheet holds up to ${ROWS_MAX.toLocaleString("en")} rows.`);
@@ -408,7 +408,7 @@ export class Store extends Live<OfSheet> {
   // The page puts theirs together with what's on its way there once it has that. Until then a range may be the wrong way
   // round here, and somebody may go on from it.
   protected override mend(was: Rows): RowChanges {
-    const right = this.sends ? mendedRows(this.rows, [was, this.page], [was, this.page]) : this.rows;
+    const right = this.sends ? mendedRows(this.rows, [was, this.page], [was, this.page], "for now") : this.rows;
     return right === this.rows ? {} : followed(changesIn(this.rows, right), this.rows, new Set());
   }
   // A row that came blank, and that somebody else typed in since, stays when what it came with is undone.
