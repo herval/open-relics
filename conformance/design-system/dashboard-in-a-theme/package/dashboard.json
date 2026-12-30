@@ -8,7 +8,7 @@
       "id": "way",
       "type": "filter",
       "width": "full",
-      "data": { "values": ["Departures", "Crossings"], "all": "Everything" }
+      "data": { "values": ["Departures", "Crossings"], "all": "Whichever" }
     },
     {
       "id": "count",

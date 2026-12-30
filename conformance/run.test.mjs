@@ -154,6 +154,7 @@ const fair = [
   g.putImageData(photo, 0, 0);
 </script>`), ["no-relic", "own-font", "ground-alone", "dashboard"]],
   ["is dense, and has no lines in a doc's table", styles(".or-designed .or-figure { font-size: 18px !important } .or-panel h3, .or-filter button { font-size: 12px !important } .or-doc table { border-collapse: separate; border-spacing: 3px } .or-doc :is(td, th) { border: 0 !important }"), ["doc", "dashboard", "few-names"]],
+  ["puts each letter on a whole pixel, as on Linux", styles(".or-panel h3 { font-size: 12.8px !important; letter-spacing: -0.96px !important }"), ["dashboard", "few-names"]],
   ["has see-through bars in a chart, and its deepest heading in muted", styles(".or-chart svg rect { fill-opacity: 0.8 } .or-doc h6 { color: var(--or-muted) !important }"), ["dashboard", "doc-type"]],
   ["draws a quote for a callout", styles(".or-callout { background: none !important; border-left: 3px solid var(--or-border) }"), ["doc"]],
 ];

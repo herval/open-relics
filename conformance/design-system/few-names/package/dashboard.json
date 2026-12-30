@@ -8,7 +8,7 @@
       "id": "way",
       "type": "filter",
       "width": "full",
-      "data": { "values": ["Departures", "Crossings"], "all": "Everything" }
+      "data": { "values": ["Departures", "Crossings"], "all": "Whichever" }
     },
     {
       "id": "count",
@@ -20,7 +20,7 @@
     {
       "id": "days",
       "type": "chart",
-      "title": "Weekly",
+      "title": "Daily",
       "width": "third",
       "data": { "kind": "bar", "x": ["Wednesday", "Friday"], "series": [{ "name": "Outward", "values": [50, 60] }] }
     }

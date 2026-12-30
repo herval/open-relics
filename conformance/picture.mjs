@@ -78,9 +78,11 @@ async function inPicture({ picture, drawn, absent }) {
   /** Where a word may be, and what it lies on, told from three sides: a line may be close by on the fourth. */
   function placesOf(word, { letter = 1, high, least = high ? high - 2 : 5, most = high ? high + 2 : 100, wide: due }) {
     const times = word.length * letter;
+    // Of a small word every letter may be half a pixel narrower: Chrome puts each on a whole pixel on Linux.
     function long({ wide, high: is, boxes, least }) {
       if (due) return Math.abs(wide - due) <= 3;
-      return boxes > 1 && boxes === word.length ? least > is * letter * 0.6 : wide > times * is * 0.93 - 2 && wide < times * (is + 2) * 1.12 + 3;
+      if (boxes > 1 && boxes === word.length) return least > is * letter * 0.6;
+      return wide > times * Math.min(is * 0.93, is - 1) - 2 && wide < times * (is + 2) * 1.12 + 3;
     }
     return words.filter((one) => one.high >= least && one.high <= most && long(one)).flatMap(({ x, y, wide, high: is, color }) => {
       const [middle, half] = [x + (wide >> 1), y + (is >> 1)];

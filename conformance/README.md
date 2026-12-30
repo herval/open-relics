@@ -66,7 +66,7 @@ Each folder of [`design-system/`](design-system) is a case: a package, and in `e
 
 ### What's told from a picture
 
-The packages with `drawn` follow a system called Test card. No two of its colors are alike, and each letter of its fonts is a box, so that a word is a bar. A host may draw them any way it likes, on a canvas too, with its own bars round them. [`picture.mjs`](picture.mjs) looks at the window's first 1200 by 1000 px and finds a word by its letters: "Timetable" is a bar 9 times as wide as it's high.
+The packages with `drawn` follow a system called Test card. No two of its colors are alike, and each letter of its fonts is a box, so that a word is a bar. A host may draw them any way it likes, on a canvas too, with its own bars round them. [`picture.mjs`](picture.mjs) looks at the window's first 1200 by 1000 px and finds a word by its letters: "Timetable" is a bar 9 times as wide as it's high. Small letters are drawn on whole pixels, so a bar may pass for a word with a third fewer letters, or with one or two more. In a new case, words on the same color have to differ by more than that.
 
 | Of a word | Is |
 | --- | --- |
