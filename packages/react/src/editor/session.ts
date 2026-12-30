@@ -45,6 +45,8 @@ export interface Of {
   url(ref: string, files: Files): string | undefined;
   // Whether the editor is on the page still.
   there(): boolean;
+  // Its frame answers.
+  ready(): void;
 }
 
 const PICTURE = 10 * 1024 * 1024; // bytes
@@ -455,6 +457,7 @@ export class Session {
       this.#take(m.patch, m.first);
       if (!m.more) this.#release();
     } else if ("heard" in m) this.#heard();
+    else if ("ready" in m) this.#of.ready();
     else if ("ask" in m) {
       const answer: Promise<unknown> =
         m.op === "picture"

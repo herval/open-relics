@@ -7,6 +7,10 @@ import type { Engine } from "./messages.js";
 import { mergeRows as rowsWith, type RowChanges } from "./rows.js";
 import { Session, type RelicChange } from "./session.js";
 
+// How many seconds a frame that has loaded may take to say something. They're counted: a computer that sleeps for an hour in
+// one of them has waited for one.
+const SILENT = 8;
+
 export type { EditorName } from "./kinds.js";
 export { mergeRow } from "./rows.js";
 export type { RowChange, RowChanges } from "./rows.js";
@@ -104,6 +108,7 @@ function Frame({
   const [failed, setFailed] = useState(false);
   const [full, setFull] = useState(false);
   const [nth, again] = useState(0);
+  const silent = useRef<ReturnType<typeof setInterval>>(undefined);
   const now = useRef({ host, onChange, engineUrl });
   const frame = useRef<HTMLIFrameElement>(null);
   const opened = useRef<HTMLIFrameElement>(null);
@@ -117,6 +122,7 @@ function Frame({
         save: keepFile,
         engine: () => engineFrom(now.current.engineUrl),
         there: () => !!opened.current?.isConnected,
+        ready: () => clearInterval(silent.current),
       }),
   );
   const [broken, setBroken] = useState(session.broken);
@@ -149,6 +155,7 @@ function Frame({
   useEffect(() => {
     clearTimeout(closing.current);
     return () => {
+      clearInterval(silent.current);
       closing.current = setTimeout(() => opened.current?.isConnected || session.close(), 1000);
     };
   }, [session]);
@@ -161,6 +168,17 @@ function Frame({
     opened.current = frame.current;
     const { port1, port2 } = new MessageChannel();
     to.postMessage(session.open(port1, { theme, user }), "*", [port2]);
+    let left = SILENT;
+    clearInterval(silent.current);
+    silent.current = setInterval(() => {
+      if (--left) return;
+      clearInterval(silent.current);
+      console.error(
+        "RelicEditor's page doesn't answer. Where a content security policy lets it have no script, serve it yourself, " +
+          "and say where it is in frameUrl.",
+      );
+      setFailed(true);
+    }, 1000);
   }
   const alert = broken ? "Cannot open " + broken + "." : failed ? "Cannot load the editor." : "";
   return (

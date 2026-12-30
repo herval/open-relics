@@ -22,6 +22,8 @@ export type FromFrame =
   // `first`: what's changed before the patch is, where it takes something out that would stay otherwise. `more`: what comes
   // of it, a formula's value, is on its way, and the two are one change to the app.
   | { n: number; patch: RowChanges; first?: RowChanges; more?: boolean }
+  // It's there, and has been told what to show.
+  | { ready: true }
   // It has the next of the rows or the patches that it was told: what it changes from here on goes by those.
   | { heard: true }
   // `picture`: one to put in the package, -> its src. `file`: one of the package's by what names it, -> a data: URL or its

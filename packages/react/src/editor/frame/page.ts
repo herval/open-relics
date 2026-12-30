@@ -62,6 +62,7 @@ export function listen(to: Hears): void {
       if ("rows" in data || "patch" in data) post({ heard: true });
       hear(data);
     };
+    post({ ready: true });
     hear(e.data as FromPage);
   });
 }
