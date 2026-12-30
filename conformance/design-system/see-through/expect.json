@@ -1,0 +1,18 @@
+{
+  "type": "doc",
+  "rule": "A color may be see-through. A callout and code in one are what it comes to on the ground, and words on them read.",
+  "drawn": {
+    "light": {
+      "Winter": { "in": "#3b1466", "on": "#d9f0e3" },
+      "Sailings": { "in": "#3b1466", "on": ["#c9dad7", "#d9f0e3"] },
+      "timetable.csv": { "in": "#3b1466", "on": "#c9dad7", "letter": 2 },
+      "a block of code": { "fill": "#c9dad7", "on": "#d9f0e3", "round": 24 }
+    },
+    "dark": {
+      "Winter": { "in": "#ffe3a8", "on": "#0e1f33" },
+      "Sailings": { "in": "#ffe3a8", "on": ["#2b3a4b", "#0e1f33"] },
+      "timetable.csv": { "in": "#ffe3a8", "on": "#2b3a4b", "letter": 2 },
+      "a block of code": { "fill": "#2b3a4b", "on": "#0e1f33", "round": 24 }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "title": "Harbor today",
+  "layout": "grid",
+  "params": { "pier": null },
+  "datasets": {},
+  "panels": [
+    { "id": "pier", "type": "filter", "width": "full", "data": { "values": ["Pier 1", "Pier 2"], "all": "Both piers" } },
+    {
+      "id": "passengers", "type": "metric", "title": "Passengers", "width": "third",
+      "data": {
+        "value": "1,284", "change": "+8%", "good": "up", "vs": "last Tuesday", "series": [1090, 1142, 1121, 1188, 1203, 1189, 1284],
+        "per": { "pier": { "Pier 1": { "value": "862", "change": "+11%", "series": [700, 741, 736, 780, 791, 777, 862] }, "Pier 2": { "value": "422", "change": "+2%", "series": [390, 401, 385, 408, 412, 412, 422] } } }
+      }
+    },
+    {
+      "id": "on-time", "type": "metric", "title": "On time", "width": "third",
+      "data": {
+        "value": 94, "unit": "%", "change": "-3", "good": "up", "vs": "last Tuesday",
+        "per": { "pier": { "Pier 1": { "value": 97, "change": "+1" }, "Pier 2": { "value": 88, "change": "-9" } } }
+      }
+    },
+    {
+      "id": "late", "type": "metric", "title": "Late now", "width": "third",
+      "data": {
+        "value": 1, "status": { "status": "bad", "text": "14:05, now 14:25" },
+        "per": { "pier": { "Pier 1": { "value": 0, "status": { "status": "ok", "text": "All on time" } } } }
+      }
+    },
+    {
+      "id": "by-hour", "type": "chart", "title": "Passengers by hour", "width": "half",
+      "data": {
+        "kind": "bar", "x": ["07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00"],
+        "series": [
+          { "name": "To Seal Island", "values": [148, 171, 96, 64, 58, 71, 83] },
+          { "name": "From Seal Island", "values": [121, 139, 88, 52, 49, 66, 78] }
+        ]
+      }
+    },
+    {
+      "id": "next", "type": "table", "title": "Next boats", "width": "half",
+      "data": {
+        "columns": ["Time", "Pier", "To", "Boat"],
+        "rows": [
+          ["14:05", "Pier 2", "Seal Island", { "status": "bad", "text": "Late, now 14:25" }],
+          ["14:20", "Pier 1", "Mill Point", { "status": "ok", "text": "On time" }],
+          ["14:50", "Pier 1", "Seal Island", { "status": "ok", "text": "On time" }],
+          ["15:10", "Pier 2", "Heron Quay", { "status": "warn", "text": "Few seats" }]
+        ],
+        "match": { "pier": "Pier" }
+      }
+    }
+  ]
+}

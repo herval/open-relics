@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { looker } from "./picture.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const isObj = (value) => !!value && typeof value === "object" && !Array.isArray(value);
@@ -159,9 +160,9 @@ const flat = (text) => text.replace(/\s+/g, " ").toLowerCase();
 
 /**
  * What's wrong with a page, once it's all there and stays so, or once it has had its time: some seconds at its end.
- * `stray`: scripts that needn't run. What one that does run finds has to be right.
+ * `stray`: scripts that needn't run. What one that does run finds has to be right. `pictured`: looks at a picture of it.
  */
-async function seen(page, { looks = {}, runs = [], stray = [], words = [], names = [] }) {
+async function seen(page, { looks = {}, runs = [], stray = [], words = [], names = [] }, pictured) {
   const found = {};
   let [unsaid, unnamed, steady] = [words, names, 0];
   const least = Date.now() + (stray.length ? 2500 : 0);
@@ -177,7 +178,8 @@ async function seen(page, { looks = {}, runs = [], stray = [], words = [], names
     }
     Object.assign(found, now);
     const off = [...Object.keys(looks), ...runs].filter((name) => found[name] !== "");
-    steady = off.length + unsaid.length + unnamed.length ? 0 : steady + 1;
+    const undrawn = Object.entries((await pictured?.()) ?? {}).filter(([, wrong]) => wrong);
+    steady = off.length + unsaid.length + unnamed.length + undrawn.length ? 0 : steady + 1;
     if ((steady >= 3 && Date.now() > least) || Date.now() > until) {
       const said = (name) => `${name}: ${found[name] ?? "it isn't there"}`;
       return {
@@ -186,10 +188,11 @@ async function seen(page, { looks = {}, runs = [], stray = [], words = [], names
         sandbox: line(stray.filter((name) => found[name]).map(said)),
         words: line(unsaid.map((word) => `it doesn't say "${word}"`)),
         names: line(unnamed.map((name) => `it doesn't name ${name}`)),
+        drawn: line(undrawn.map(([name, wrong]) => `${name}: ${wrong}`)),
       };
     }
-    // A screen has the time of three looks, to draw what's on it.
-    if (turn % 3) continue;
+    // A screen has the time of three looks, to draw what's on it. What's in a picture is all on the first.
+    if (turn % 3 || pictured) continue;
     const further = await Promise.all(page.frames().map((frame) => frame.evaluate(onward).catch(() => false)));
     if (further.some(Boolean) && turn < 200) until = Date.now() + 6000;
   }
@@ -197,8 +200,9 @@ async function seen(page, { looks = {}, runs = [], stray = [], words = [], names
 
 /** Goes to what a host answered, an address or a whole page. */
 async function visit(browser, { url, html }, theme, wanted) {
+  const { drawn, absent } = wanted;
   const colorScheme = /dark/i.test(theme) ? "dark" : "light";
-  const context = await browser.newContext({ viewport: { width: 1200, height: 4000 }, colorScheme });
+  const context = await browser.newContext({ viewport: { width: 1200, height: drawn ? 1000 : 4000 }, colorScheme });
   // Something of the host's own, which no preview may read.
   await context.addInitScript(() => {
     try {
@@ -214,8 +218,13 @@ async function visit(browser, { url, html }, theme, wanted) {
     // A page that's given whole gets an address, since a sandboxed frame needs one round it.
     const at = "http://host.test/";
     if (html !== undefined) await page.route(at, (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+    // The address that's in the packages: what's at it is somebody else's, and nothing is.
+    const strays = {};
+    page.on("request", (request) => request.url().includes("open-relics.invalid") && (strays[request.url()] = "it's asked for, on the web"));
     await page.goto(url ?? at);
-    return await seen(page, wanted);
+    if (!drawn) return await seen(page, wanted);
+    const look = await looker(context);
+    return await seen(page, wanted, async () => ({ ...(await look(page, { drawn, absent })), ...strays }));
   } finally {
     await context.close();
   }
@@ -223,18 +232,21 @@ async function visit(browser, { url, html }, theme, wanted) {
 
 /** The themes to open a case in, and what to look at in each. The words are the same in all of them. */
 function visits(expect) {
-  const all = themed(expect), { words, names, runs, never } = expect;
+  const { words, names, runs, never, drawn, absent } = expect;
+  // Those with no markup of their own have a picture in place of looks.
+  if (drawn) return Object.keys(drawn).map((theme) => ({ theme, drawn: drawn[theme], absent }));
+  const all = themed(expect);
   if (!all.length && (words || names || runs)) all.push([expect.themes?.[0] ?? "light", undefined]);
   return all.map(([theme, looks], i) => ({ theme, looks, runs, ...(!i && { words, names, never }) }));
 }
 async function open(host, { folder, expect, claims }, browser) {
-  const all = visits(expect).map(async ({ theme, looks, words, names, never, runs = [] }) => {
+  const all = visits(expect).map(async ({ theme, looks, words, names, never, drawn, absent, runs = [] }) => {
     // A Reader needn't run anything. One that does is held to the sandbox too.
     const isHost = claims.includes("Host"), stray = never && [...never, ...(isHost ? [] : runs)];
-    const off = await visit(browser, await host.open(folder, theme), theme, { looks, words, names, stray, runs: isHost ? runs : [] });
+    const off = await visit(browser, await host.open(folder, theme), theme, { looks, words, names, stray, drawn, absent, runs: isHost ? runs : [] });
     const ran = Object.entries(off.runs).map(([name, why]) => [`${name} in ${theme}`, why]);
     const { words: unsaid, names: unnamed, sandbox } = off;
-    return { [`looks in ${theme}`]: off.looks, ...Object.fromEntries(ran), ...(words && { words: unsaid }), ...(names && { names: unnamed }), ...(never && { sandbox }) };
+    return { [`looks in ${theme}`]: off.looks, [`drawn in ${theme}`]: off.drawn, ...Object.fromEntries(ran), ...(words && { words: unsaid }), ...(names && { names: unnamed }), ...(never && { sandbox }) };
   });
   return Object.assign({}, ...(await Promise.all(all)));
 }
@@ -302,8 +314,9 @@ function asked(expect) {
   const edits = change ? ["other values", "a valid package", ...Object.keys(change.looks).map((theme) => `tokens.css in ${theme}`)] : [];
   return {
     read: [...facts, "problems"].filter((key) => key in expect).map((key) => ["Reader", key]),
-    open: visits(expect).flatMap(({ theme, looks, words, names, never, runs = [] }) => [
+    open: visits(expect).flatMap(({ theme, looks, words, names, never, drawn, runs = [] }) => [
       ...(looks ? [["Reader", `looks in ${theme}`]] : []),
+      ...(drawn ? [["Reader", `drawn in ${theme}`]] : []),
       ...(words ? [["Reader", "words"]] : []),
       ...(names ? [["Reader", "names"]] : []),
       ...(never ? [["Reader", "sandbox"]] : []),

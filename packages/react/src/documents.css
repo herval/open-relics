@@ -76,8 +76,8 @@
 }
 .or-chip {
   display: inline-block;
-  color: #233538;
-  background: #e7eff1;
+  color: var(--or-own-ink, #233538);
+  background: var(--or-own-chip, #e6eeef);
   border-radius: 6px;
   font:
     550 0.87em/1.45 system-ui,
@@ -91,6 +91,10 @@
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* On a color of the doc's own, what reads there. */
+.or-doc [data-filled] :is(a, .or-text-link) {
+  color: inherit;
 }
 .or-reader .or-text-link {
   font: inherit;

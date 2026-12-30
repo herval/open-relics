@@ -1,0 +1,5 @@
+{
+  "spec": "1.0",
+  "title": "Tickets",
+  "design": { "files": "ds/test-card", "title": "Test card", "theme": "dark" }
+}

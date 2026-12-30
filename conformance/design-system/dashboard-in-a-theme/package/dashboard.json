@@ -1,0 +1,28 @@
+{
+  "title": "As it is",
+  "layout": "grid",
+  "params": { "way": "Departures" },
+  "datasets": {},
+  "panels": [
+    {
+      "id": "way",
+      "type": "filter",
+      "width": "full",
+      "data": { "values": ["Departures", "Crossings"], "all": "Whichever" }
+    },
+    {
+      "id": "count",
+      "type": "metric",
+      "title": "Reservations",
+      "width": "third",
+      "data": { "good": "up", "value": "84", "change": "+8.5%" }
+    },
+    {
+      "id": "late",
+      "type": "metric",
+      "title": "To go",
+      "width": "third",
+      "data": { "good": "up", "value": "91", "change": "-9%" }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "type": "doc",
+  "rule": "A doc takes the type styles its system has under relic: the font, size, weight, letter spacing and line height. Words in bold are in the bold face of the font. The title is smaller in dark, as the system says. A heading of the third level or deeper is smaller than the second, and no smaller than the body.",
+  "drawn": {
+    "light": {
+      "Winter": { "in": "#3b1466", "on": "#d9f0e3", "high": 45, "wide": 295 },
+      "Departures": { "in": "#3b1466", "on": "#d9f0e3", "high": 14 },
+      "Ferries": { "in": "#3b1466", "on": "#d9f0e3", "high": 14, "under": { "Departures": 40 } },
+      "Cancelled": { "in": "#3b1466", "on": "#d9f0e3", "high": 14, "letter": 0.5 },
+      "Harbours": { "in": "#3b1466", "on": "#d9f0e3", "letter": 2, "high": 28 },
+      "Crossings": { "in": "#3b1466", "on": "#d9f0e3", "letter": 2, "least": 13, "most": 26 },
+      "Tickets": { "in": ["#3b1466", "#6e4a1f"], "on": "#d9f0e3", "letter": 2, "least": 13, "most": 26 }
+    },
+    "dark": {
+      "Winter": { "in": "#ffe3a8", "on": "#0e1f33", "high": 34, "wide": 226 },
+      "Departures": { "in": "#ffe3a8", "on": "#0e1f33", "high": 14 },
+      "Ferries": { "in": "#ffe3a8", "on": "#0e1f33", "high": 14, "under": { "Departures": 40 } },
+      "Cancelled": { "in": "#ffe3a8", "on": "#0e1f33", "high": 14, "letter": 0.5 },
+      "Harbours": { "in": "#ffe3a8", "on": "#0e1f33", "letter": 2, "high": 28 },
+      "Crossings": { "in": "#ffe3a8", "on": "#0e1f33", "letter": 2, "least": 13, "most": 26 },
+      "Tickets": { "in": ["#ffe3a8", "#c9b3e6"], "on": "#0e1f33", "letter": 2, "least": 13, "most": 26 }
+    }
+  }
+}

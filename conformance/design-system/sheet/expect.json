@@ -1,0 +1,16 @@
+{
+  "type": "sheet",
+  "rule": "A sheet is drawn in the system's colors and font, at its own size. It's light in a light host, by the theme's name, though the system's first is dark.",
+  "drawn": {
+    "light": {
+      "Passengers": { "in": "#3b1466", "on": "#f6dfae", "most": 28 },
+      "the lines between rows": { "some": "#8fb7d4", "on": "#f6dfae" },
+      "A": { "in": "#6e4a1f", "most": 28, "maybe": 4 }
+    },
+    "dark": {
+      "Passengers": { "in": "#ffe3a8", "on": "#1d3a2c", "most": 28 },
+      "the lines between rows": { "some": "#55708c", "on": "#1d3a2c" },
+      "A": { "in": "#c9b3e6", "most": 28, "maybe": 4 }
+    }
+  }
+}

@@ -1,0 +1,118 @@
+/* A doc, a sheet, a whiteboard or a dashboard that follows a design system (designed.tsx, which sets the variables). */
+.or-in-app {
+  color: var(--or-text, #1f302e);
+  /* It takes a moment, so that the reader hears when the app goes from light to dark. */
+  transition: color 0.01s;
+}
+.or-designed[data-paint] {
+  padding: clamp(14px, 4vw, 28px);
+  border-radius: 14px;
+  background: var(--or-workspace);
+  color: var(--or-text);
+  color-scheme: light;
+}
+.or-designed[data-paint="dark"] {
+  color-scheme: dark;
+  --or-marked: screen;
+}
+.or-designed[data-has~="body"] {
+  font-family: var(--or-body-font-family);
+}
+.or-designed[data-has~="heading"] :is(.or-panel h3, .or-figure) {
+  font-family: var(--or-heading-font-family);
+}
+.or-designed[data-has~="code"] :is(code, pre, .or-formula) {
+  font-family: var(--or-code);
+}
+.or-designed[data-has~="radius"] :is(.or-panel, .or-callout, .or-ask, article pre) {
+  border-radius: var(--or-radius);
+}
+.or-designed .or-chip {
+  font-family: inherit;
+}
+.or-designed[data-paint] .or-doc article :is(.or-callout, .or-ask, td, pre, code) {
+  background: var(--or-card);
+}
+.or-designed[data-paint] .or-doc article th {
+  background: var(--or-own-head);
+}
+.or-designed[data-paint] :is(.or-callout, pre) code {
+  background: none;
+}
+.or-designed[data-paint] .or-panel pre {
+  background: var(--or-workspace);
+}
+.or-designed[data-paint] hr {
+  border: 0;
+  border-top: 1px solid var(--or-border);
+}
+.or-designed[data-paint] .or-unknown {
+  background: var(--or-card);
+}
+/* A board's lines, which are the reader's in an app that gives colors and no system. */
+.or-designed[data-paint] :is(.or-unknown, .or-element[data-element="container"]) {
+  border-color: var(--or-border);
+}
+.or-designed[data-paint] .or-element[data-element="table"] {
+  box-shadow: 0 0 0 1px var(--or-border);
+}
+.or-designed[data-paint] .or-element[data-element="table"] :is(th, td) {
+  box-shadow: inset 1px 1px var(--or-border);
+}
+
+/* On a color of the file's own, what reads there. */
+.or-designed [data-filled] {
+  --or-own-ink: currentColor;
+}
+.or-designed .or-reader [data-filled] a {
+  color: inherit;
+}
+
+/* What's picked, and marks on a color, where the reader's own white may not read. */
+.or-designed[data-paint] .or-tools [aria-pressed="true"] {
+  border-color: var(--or-action);
+  background: var(--or-action);
+  color: var(--or-on-action);
+}
+.or-designed[data-paint] .or-status > span {
+  color: var(--or-card);
+}
+.or-designed[data-paint] .or-status[data-status="warn"] > span {
+  background: var(--or-warning);
+}
+
+/* Only a doc takes a style's size, weight and spacing. In the others a column, a shape or a panel is as large as it is. */
+.or-designed[data-has~="body"] .or-doc article {
+  font-size: var(--or-body-font-size);
+  font-weight: var(--or-body-font-weight);
+  line-height: var(--or-body-line-height);
+  letter-spacing: var(--or-body-letter-spacing);
+}
+.or-designed[data-has~="heading"] .or-doc article :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: var(--or-heading-font-weight);
+  line-height: var(--or-heading-line-height);
+  letter-spacing: var(--or-heading-letter-spacing);
+}
+.or-designed[data-has~="heading"] .or-doc article h2 {
+  font-size: min(var(--or-heading-font-size), 10cqw);
+}
+/* Halfway from the words' size, then at it. */
+.or-designed[data-has~="heading"] .or-doc article h3 {
+  font-size: calc((var(--or-heading-font-size) + var(--or-body-font-size, 1em)) / 2);
+}
+.or-designed[data-has~="heading"] .or-doc article :is(h4, h5, h6) {
+  font-size: 1em;
+}
+.or-designed[data-has~="title"] .or-doc article h1 {
+  font-size: min(var(--or-title-font-size), 12cqw);
+  font-weight: var(--or-title-font-weight);
+  line-height: var(--or-title-line-height);
+  letter-spacing: var(--or-title-letter-spacing);
+}
+/* The font that doc.json names is the doc's own. */
+.or-designed[data-has~="heading"] .or-doc:not([data-font="serif"], [data-font="mono"]) article :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--or-heading-font-family);
+}
+.or-designed[data-has~="title"] .or-doc:not([data-font="serif"], [data-font="mono"]) article h1 {
+  font-family: var(--or-title-font-family);
+}

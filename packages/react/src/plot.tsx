@@ -15,6 +15,11 @@ const palette = [
   "#455188",
   "#855f51",
 ];
+// The color of a line that names none: the design system's, as many as it gives, or the reader's.
+const inTurn = (index: number) => {
+  const i = index % palette.length;
+  return `var(--or-series-${i + 1},${palette[i]})`;
+};
 
 export function threshold(panel: Panel | undefined, data: PanelData, value: unknown) {
   if (!panel?.thresholds || !scalar(value) || !Number.isFinite(Number(value))) return;
@@ -115,7 +120,7 @@ export function plot(
         });
       }
       // Ignore paint strings in imported data. Only the host supplies theme colors.
-      const color = colors?.[index] || palette[index % palette.length];
+      const color = colors?.[index] || inTurn(index);
       const shown = (n: number) => formatValue(n, index);
       return { name: label(s.name), before: s.before === true || s.dash === true, points, values, color, shown };
     })

@@ -129,11 +129,13 @@
     }
   })(values, [], "", values.$type);
   const typeOf = (t, seen = 0) => t.own ?? (seen < 9 && typeof t.value === "string" && tokens.has(t.value.slice(1, -1)) ? typeOf(tokens.get(t.value.slice(1, -1)), seen + 1) : t.inherited);
+  // What a doc, a sheet and the like are drawn in. It's nearly all other names for the values here, so it's in a list of its own.
+  const given = [...tokens.values()].filter((t) => t.id.startsWith("relic."));
   const kinds = {};
-  for (const t of tokens.values()) (kinds[typeOf(t) === "dimension" && /radi|corner|round/i.test(t.id) ? "corner" : typeOf(t)] ||= []).push(t);
+  for (const t of tokens.values()) if (!given.includes(t)) (kinds[typeOf(t) === "dimension" && /radi|corner|round/i.test(t.id) ? "corner" : typeOf(t)] ||= []).push(t);
   const of = (kind) => kinds[kind] || [];
   // A token goes by its name in its group, and by all of it where two groups have the same.
-  const short = (t) => { const last = t.id.split(".").slice(1).join(" ") || t.id; return [...tokens.values()].some((o) => o !== t && typeOf(o) === typeOf(t) && o.id.split(".").slice(1).join(" ") === last) ? t.id : last; };
+  const short = (t) => { const last = t.id.split(".").slice(1).join(" ") || t.id; return [...tokens.values()].some((o) => o !== t && !given.includes(o) && typeOf(o) === typeOf(t) && o.id.split(".").slice(1).join(" ") === last) ? t.id : last; };
   const said = (t, value) => [el("p", {}, el("b", { textContent: short(t) })), value, t.about && el("p", { className: "quiet", textContent: t.about })];
   // What a value comes to in the theme that's shown, worked out by the browser.
   const live = (get) => { const p = el("p", { className: "quiet" }); changes.push(() => (p.textContent = get())); return p; };
@@ -171,6 +173,8 @@
   section("Shadows", ...grid(of("shadow"), (t) => el("div", {}, look("shadow", { boxShadow: use(t) }), ...said(t))));
   const drawn = ["color", "gradient", "typography", "fontFamily", "dimension", "corner", "shadow"];
   section("Other values", ...grid(Object.entries(kinds).filter(([k]) => !drawn.includes(k)).flatMap(([, list]) => list), (t) => el("div", {}, ...said(t, live(() => variable(t))))));
+  const comes = (t) => (typeof t.value === "string" && tokens.has(t.value.slice(1, -1)) ? t.value.slice(1, -1) : variable(t));
+  section("In docs, sheets, whiteboards and dashboards", ...(given.length ? [el("table", {}, el("tbody", {}, ...given.map((t) => el("tr", {}, el("th", { textContent: t.id.slice("relic.".length) }), el("td", { textContent: comes(t) })))))] : []));
 
   /* ---------- the components: each preview in a frame, with its addresses made whole ---------- */
 

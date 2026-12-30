@@ -1,7 +1,7 @@
 // The draft fields of a sheet that say how its cells look: merged cells, colors, and conditional formats. The reader and the
 // editor both draw by this, so there's no React here.
 import type { CSSProperties } from "react";
-import { color as fillOf, contrast, mix } from "./colors.js";
+import { color as fillOf, contrast, mix, readable } from "./colors.js";
 import { field, record, text } from "./data.js";
 import {
   areaOf,
@@ -33,9 +33,6 @@ const hues: Record<string, [ink: string, mark: string]> = {
 const hue = (v: unknown) => (typeof v === "string" && Object.hasOwn(hues, v) ? hues[v] : undefined);
 /** A color of the file's for a chart's line or bar. */
 export const markOf = (v: unknown) => (hex(v) ? v : hue(v)?.[1]);
-
-// One of the three always reads (4.5:1), whatever the fill.
-const readable = (fill: string) => ["#1f302e", "#ffffff"].find((ink) => contrast(ink, fill) >= 4.5) ?? "#000000";
 
 export type Style = { fill?: unknown; color?: unknown };
 export function paint({ fill, color }: Style): CSSProperties | undefined {

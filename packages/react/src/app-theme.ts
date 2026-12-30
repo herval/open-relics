@@ -1,13 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
+import { isLight } from "./colors.js";
 import type { Host } from "./registry.js";
-
-// Whether a color, as a browser says what it computed, is a light one.
-export function isLight(color: string) {
-  const [a = 0, b = 0, c = 0] = (color.replace(/^color\([\w-]+/, "").match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
-  // The first of these is its lightness.
-  if (/^(?:ok)?l(?:ab|ch)\(/.test(color)) return a > (color.startsWith("ok") ? 0.6 : 60);
-  return 0.2126 * a + 0.7152 * b + 0.0722 * c > (color.startsWith("rgb") ? 140 : 0.55);
-}
 
 /**
  * Whether the app is in `light` or `dark`, as the app says, or else by the color it gives a reader's words, which are
