@@ -7,6 +7,7 @@
 
 import { Live, Refused } from "../live.js";
 import type { Of } from "../live.js";
+import type { Need } from "../../calc/came.js";
 import type { Worked } from "../../calc/keeper.js";
 import { applied, changesIn, difference, GONE, isGone, isObj, merged, only, own, put } from "../../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../../rows.js";
@@ -190,6 +191,27 @@ const hasOne =
       const cell = isObj(r) && isObj(r.cells) ? own(r.cells, column) : undefined;
       return isFormula(cell) && cell.formula === formula;
     });
+// Whether they have one that needs more rows or columns there, too, as it does in `now`: those that take out what it filled
+// have made it need some.
+function needsOne(now: Book, all: readonly Need[]): (rows: Rows) => boolean {
+  let last: Rows | undefined;
+  return (rows) => {
+    const then = bookOf(rows, last);
+    last = rows;
+    return all.some((need) => {
+      const { tab, row, column } = need;
+      const goesOver = (id: string, end: number, here: readonly { id: string }[], there: readonly { id: string }[]) => {
+        const [at, was] = [here, there].map((list) => list.findIndex((one) => one.id === id));
+        return end > here.length && was + end - at > there.length;
+      };
+      const [columns, others] = [now, then].map((book) => tabIn(book, tab)?.columns ?? []);
+      const isOver =
+        goesOver(row, need.rows, rowsIn(now, tab), rowsIn(then, tab)) ||
+        goesOver(column, need.columns, columns, others);
+      return isOver && hasOne([need])(rows);
+    });
+  };
+}
 // Whether a change is more than what formulas came to.
 const isMore = (patch: RowChanges): boolean =>
   Object.values(patch).some((change) => {
@@ -398,7 +420,7 @@ export class Store extends Live<OfSheet> {
         const was = this.book;
         const patch = followed(patchOf(was, applyEdits(was, room).book), this.rows, new Set());
         for (const [path, change] of Object.entries(patch)) if (change && "put" in change) this.#spare.add(path);
-        this.along(patch, hasOne(w.needs));
+        this.along(patch, needsOne(was, w.needs));
         this.fix(patch);
       } else if (last) this.#settled();
     }

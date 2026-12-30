@@ -1141,6 +1141,79 @@ test("what comes of a formula goes with it when it's undone, whenever it's calcu
   }
 });
 
+test("what's undone leaves what somebody else has put there since, and finds a formula that names their rows by now", async () => {
+  const [f, by] = [(formula, value) => ({ formula, value }), (value) => ({ spill: "B1", value })];
+  const type = (row, column, cell) => inT("writeCells", { cells: [[row, column, cell]] });
+  for (const [what, rows, mine, theirs, then] of [
+    [
+      "A word where it filled a cell",
+      [[1], [2], [3]],
+      type("r1", "b", f("=SEQUENCE(3)", null)),
+      (list) => (list[1].cells.b = "Theirs"),
+      [[1], [2, "Theirs"], [3]],
+    ],
+    [
+      "A formula where it filled one",
+      [[1], [2], [3]],
+      type("r1", "b", f("=SEQUENCE(3)", null)),
+      (list) => (list[1].cells.b = f("=A2*10", 20)),
+      [[1], [2, f("=A2*10", 20)], [3]],
+    ],
+    [
+      "A formula where one only followed its cells, and another fills less",
+      [
+        [1, f("=SEQUENCE(SUM(A1:A3))", 1), f("=MAX(A1:A3)", 2)],
+        [1, by(2)],
+        [2, by(3)],
+        [9, by(4)],
+      ],
+      inT("deleteRows", { rows: ["r3"] }),
+      (list) => (list[0].cells.c = f("=MIN(A1:A2)", 1)),
+      [
+        [1, f("=SEQUENCE(SUM(A1:A3))", 1), f("=MIN(A1:A2)", 1)],
+        [1, by(2)],
+        [2, by(3)],
+        [9, by(4)],
+      ],
+    ],
+    [
+      "Rows below, which a formula names once it's sorted",
+      [[3, f("=SUM(A1:A2)", 5)], [2], [1]],
+      inT("orderRows", { rows: ["r3", "r2", "r1"] }),
+      (list) => list.push({ cells: { a: 40 } }),
+      [[3, f("=SUM(A1:A2)", 5)], [2], [1], [40]],
+    ],
+  ])
+    for (const app of [false, true]) {
+      const files = tabOf(rows);
+      const byPath = rowsOf(files).t.map((row, i) => [`t/r${i + 1}`, { at: `a${i}`, ...row }]);
+      let has = { "sheet/shape": shapeOf(files), ...Object.fromEntries(byPath) };
+      const sheet = await calculated(files, { calculator: calculator(), ...(app ? { app: has } : {}) });
+      // What the package has, or the app.
+      const listNow = () => {
+        if (!app) return rowsOf(sheet.files()).t;
+        for (const change of sheet.sent.splice(0)) has = mergedIn(has, change.rows);
+        const list = Object.entries(has).filter(([path]) => path.startsWith("t/"));
+        return list.map(([, row]) => row).sort((a, b) => (a.at < b.at ? -1 : 1));
+      };
+      sheet.edit(mine);
+      await sheet.ready();
+      sheet.calculate();
+      const list = structuredClone(listNow());
+      theirs(list);
+      if (app) {
+        const pathOf = ({ at }) => (at ? Object.keys(has).find((path) => has[path].at === at) : "t/new");
+        has = { ...has, ...Object.fromEntries(list.map((row) => [pathOf(row), { at: "z", ...row }])) };
+        sheet.given(files, has);
+      } else sheet.given({ ...sheet.files(), "rows.json": JSON.stringify({ t: list }) });
+      sheet.calculate();
+      sheet.undo();
+      sheet.calculate();
+      const wants = then.map((r) => Object.fromEntries(r.map((cell, i) => ["abc"[i], cell])));
+      assert.deepEqual(listNow().map((r) => r.cells), wants, `${what}, ${app ? "by rows" : "in files"}`); // prettier-ignore
+    }
+});
+
 test("a chart that made room and a formula that named blank cells are as they were, however fast all is undone", async () => {
   const at = (tab, kind, more) => ({ kind, tab, ...more });
   const blank = (tab, after, ...ids) => at(tab, "insertRows", { after, rows: ids.map((id) => ({ id, cells: {} })) });
@@ -1163,6 +1236,10 @@ test("a chart that made room and a formula that named blank cells are as they we
       blank("budget", "r9", "x", "y"),
       blank("budget", "r2", "z"),
     ],
+    // Rows that the formula filled go, so it needs others, which were none of its own before that.
+    [type("hours", "r6", "h8", "=SEQUENCE(4)"), at("hours", "deleteRows", { rows: ["r7", "r8", "r9"] })],
+    // It makes room twice while rows above are gone, and the second time that's where it was at first.
+    [type("hours", "r9", "h8", "=SEQUENCE(4)"), at("hours", "deleteRows", { rows: ["r1", "r2"] })],
     // It's beside columns that go, one that was put in and then one that was made for the formula.
     [
       blank("budget", "r9", "x"),
