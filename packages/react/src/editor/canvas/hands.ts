@@ -267,6 +267,7 @@ export class Hands {
     const { shown } = view ?? { shown: { w: PICTURE, h: PICTURE } };
     const most = Math.max(64, Math.min(PICTURE, shown.w * 0.7, shown.h * 0.7));
     const some = [...files].filter(isPicture);
+    if (some.length && !link.attaches) return link.say("No picture can be put in here.");
     const all: { src: string; w: number; h: number }[] = [];
     if (some.length > 3) link.say(`Reading ${Math.min(some.length, PICTURES)} pictures…`);
     for (const file of some.slice(0, PICTURES)) {

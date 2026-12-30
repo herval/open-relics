@@ -85,7 +85,7 @@ export async function taken(file: File): Promise<{ src: string; type: string } &
   const url = URL.createObjectURL(file);
   try {
     const img = await opened(url).catch(() => {
-      throw new Error(`This browser can't open ${file.name || "it"}.`);
+      throw new Error(`This browser can't open ${file.name || "that picture"}.`);
     });
     const size = sizeOf(img);
     const kept = await small(file, img, size);
@@ -95,7 +95,7 @@ export async function taken(file: File): Promise<{ src: string; type: string } &
   }
 }
 async function small(file: File, img: HTMLImageElement, { w, h }: Size): Promise<Blob> {
-  const over = () => new Error(`${file.name || "It"} is over ${MOST / 1024 / 1024} MB.`);
+  const over = () => new Error(`${file.name || "That picture"} is over ${MOST / 1024 / 1024} MB.`);
   const kept = TYPES.includes(file.type);
   // One that moves or is drawn in lines is only ever itself.
   const itself = file.type === "image/gif" || file.type === "image/svg+xml";

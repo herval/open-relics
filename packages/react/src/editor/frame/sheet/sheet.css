@@ -77,9 +77,13 @@ a {
 }
 #type {
   height: 44px;
+  overflow: hidden;
   border: 0;
   resize: none;
   clip-path: inset(0 0 12px);
+}
+#type.is-open {
+  overflow-y: auto;
 }
 #bar .ib {
   flex: none;
@@ -377,13 +381,21 @@ a {
   display: inline-block;
   padding: 2px 7px;
   border-radius: 6px;
-  color: #233538;
+  background: var(--of);
+  color: var(--on);
   font:
     550 0.87em/1.45 system-ui,
     sans-serif;
 }
 .chip + .chip {
   margin-left: 4px;
+}
+/* On a dark sheet, its color as dark as that, and its words in a light one of the same. */
+@supports (color: oklab(from red 0.4 calc(a / 2) b)) {
+  :root[data-theme="dark"] .chip {
+    background: oklab(from var(--of) 0.37 a b);
+    color: oklab(from var(--of) 0.91 calc(a / 2) calc(b / 2));
+  }
 }
 .tick {
   display: inline-grid;
@@ -402,6 +414,30 @@ a {
 }
 .tick svg {
   stroke-width: 3;
+}
+
+/* SPARKLINE's numbers (spark.ts). */
+.spark {
+  display: inline-flex;
+  width: 100%;
+  height: 20px;
+  color: var(--blue);
+  vertical-align: middle;
+}
+.spark svg {
+  width: 100%;
+  height: 100%;
+}
+.spark.is-bar {
+  height: 14px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.spark i {
+  background: currentColor;
+}
+.spark i:nth-child(even) {
+  opacity: 0.5;
 }
 
 /* ---------- charts ---------- */

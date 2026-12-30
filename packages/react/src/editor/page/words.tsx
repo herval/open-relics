@@ -94,6 +94,7 @@ export function Words(props: WordsProps) {
         one.pick(null);
         press(null);
       },
+      links: () => void ((one.selects || one.caret?.closest("a")) && hold({ is: "link" })),
       say: (says) => link.say(says),
     });
     one.title = now.current.title;
@@ -146,7 +147,7 @@ export function Words(props: WordsProps) {
           <div className="or-ui-group" data-on={!!on || undefined} onMouseDown={stay}>
             {typing && !el?.closest("h1,h2,h3,h4,h5,h6,th") && <Tool icon="bold" label={`Bold (${keys("Mod+B")})`} on={one!.looks("bold")} run={() => one!.look("bold")} />}
             {typing && <Tool icon="italic" label={`Italic (${keys("Mod+I")})`} on={one!.looks("italic")} run={() => one!.look("italic")} />}
-            {(typing || way) && <Tool icon="link" label="Link" on={!!way} off={!way && !one!.selects} run={(by) => hold({ is: "link", by })} />}
+            {(typing || way) && <Tool icon="link" label={typing ? `Link (${keys("Mod+K")})` : "Link"} on={!!way} off={!way && !one!.selects} run={(by) => hold({ is: "link", by })} />}
             {el && <Tool icon="more" label="More" opens on={form?.is === "more"} run={(by) => hold(form ? null : { is: "more", by })} />}
             {on ? (
               <button type="button" className="or-ui-tool or-done" onClick={() => pick(null)}>
@@ -173,7 +174,7 @@ export function Words(props: WordsProps) {
       {!form && on?.as === "pressed" && el?.matches("input,textarea") && (
         <Popup at={at} close={close} label="Words">
           <Field
-            label={edits.saysBy(el) === "value" ? "What it says" : "What it asks for"}
+            label={edits.saysBy(el) === "value" ? "Words" : "Hint"}
             value={el.getAttribute(edits.saysBy(el)) ?? ""}
             done={(says) => {
               close(true);
@@ -185,7 +186,7 @@ export function Words(props: WordsProps) {
       {!form && on?.as === "pressed" && el?.closest("svg") && (
         <Popup at={at} close={close} label="Words">
           <Field
-            label="What it says"
+            label="Words"
             value={el.textContent!.trim()}
             done={(says) => {
               close(true);
@@ -235,7 +236,7 @@ function LinkForm({ link, path, at, change, back, still, way, el }: LinkFormProp
   return (
     <Popup at={at} label="Link" close={back}>
       <Field
-        label="Where it goes"
+        label="Address"
         hint="https://… or a page here"
         value={way?.getAttribute("href") ?? ""}
         button={way ? "Change" : "Link"}
@@ -250,7 +251,7 @@ function LinkForm({ link, path, at, change, back, still, way, el }: LinkFormProp
             Remove
           </button>
         )}
-        {bad && <p role="alert">Write an address, such as https://example.com, or the name of one of its files.</p>}
+        {bad && <p role="alert">Write an address, such as https://example.com, or the name of a file here.</p>}
       </Field>
     </Popup>
   );
@@ -262,27 +263,29 @@ function Picture({ link, path, el, at, place, change, close }: WordsProps & Abou
   return (
     <Popup at={at} close={close} label="Picture">
       <Field
-        label="What it shows"
+        label="Description"
         value={el!.getAttribute("alt") ?? ""}
         done={(says) => {
           close(true);
           change(place!, (at) => edits.described(at, says.trim()));
         }}
       >
-        <button
-          type="button"
-          onClick={() =>
-            pickFile("image/png,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml", (file) => {
-              close(true);
-              link.attach(file).then(
-                (to) => change(place!, (at) => edits.pictured(at, edits.nameIn(path, to))),
-                (e: Error) => link.say(e.message),
-              );
-            })
-          }
-        >
-          <Icon name="picture" size={16} /> Another picture…
-        </button>
+        {link.attaches && (
+          <button
+            type="button"
+            onClick={() =>
+              pickFile("image/png,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml", (file) => {
+                close(true);
+                link.attach(file).then(
+                  (to) => change(place!, (at) => edits.pictured(at, edits.nameIn(path, to))),
+                  (e: Error) => link.say(e.message),
+                );
+              })
+            }
+          >
+            <Icon name="picture" size={16} /> Another picture…
+          </button>
+        )}
       </Field>
     </Popup>
   );
@@ -329,6 +332,6 @@ function partMenu(typing: boolean, el: Element, still: Still, path: string, chan
     ...moves,
     { label: `Delete${the}`, icon: <Icon name="trash" />, bad: true, run: does(edits.removed, null) },
     null,
-    ...(around ? [{ label: "Select the part around it", icon: <Icon name="size" />, run: () => pick(around) }] : []),
+    ...(around ? [{ label: "Select the part around", icon: <Icon name="size" />, run: () => pick(around) }] : []),
   ];
 }

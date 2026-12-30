@@ -1,9 +1,11 @@
 // An editor that's drawn in the app's own page, and not in a frame, has the package's rows here. The session gets each change
 // as it's made, before anything else happens to the page, so nothing is lost when the editor is taken off it.
 
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Files, Host } from "../../registry.js";
 import { LOST, type Live, type Of } from "../live.js";
+import type { PanelWays } from "../dashboard/ways.js";
+import type { DocWays } from "../doc/ways.js";
 import type { FromFrame, FromPage, Look } from "../messages.js";
 import type { Session } from "../session.js";
 
@@ -12,6 +14,16 @@ export interface ViewProps {
   session: Session;
   host?: Host;
   look: Look;
+  /** The file to start with, or to go to. */
+  at?: string;
+  /** The package as its readers have it. */
+  read(files: Files): ReactNode;
+  /** The same as the app shows it. Null: nothing does. */
+  preview?: ((files: Files, at: string) => ReactNode) | null;
+  /** Of a dashboard. */
+  panels?: PanelWays;
+  /** Of a doc. */
+  doc?: DocWays;
 }
 export class Link<L extends Live = Live> {
   readonly live: L;
@@ -48,7 +60,7 @@ export class Link<L extends Live = Live> {
         }),
     };
     this.#port = port;
-    this.#hear(this.#session.open(port as unknown as MessagePort, { theme: "light", user: "" }));
+    this.#hear(this.#session.open(port as unknown as MessagePort, { theme: "light", user: "", edit: true }));
   }
   #say(m: FromFrame): void {
     this.#port?.onmessage?.({ data: m });
@@ -59,15 +71,32 @@ export class Link<L extends Live = Live> {
       this.live.take(m.patch, m.has, m.both);
       if (m.lost) this.say(LOST);
     } else if ("has" in m) this.live.has(m.has);
+    else if ("say" in m) this.say(m.say);
     else this.tell();
   }
   /** The package with all that was changed in it. */
   get files(): Files {
     return this.#session.files;
   }
+  /** What the editor has of a file: its text, say. Undefined: it's one that it only names. */
+  kindOf(path: string): ReturnType<Session["kindOf"]> {
+    return this.#session.kindOf(path);
+  }
+  /** Throws where a file can't say that, for its type. */
+  check(path: string, text: string): void {
+    this.#session.check(path, text);
+  }
+  /** What's typed in some files and waits, for the app to know: what's wrong in each, by path. */
+  holds(held: Readonly<Record<string, string>>): void {
+    this.#session.holds(held);
+  }
   /** A file to put in the package: it's there once something names it. -> its path. */
   attach(file: File): Promise<string> {
     return this.#session.attach(file);
+  }
+  /** Whether one can be put in. */
+  get attaches(): boolean {
+    return this.#session.attaches;
   }
   say(text: string): void {
     this.said = { text };
@@ -83,7 +112,7 @@ export class Link<L extends Live = Live> {
   };
 }
 /** What an editor asks of its link. One that's inside another has it go through that one's. */
-export interface Linked extends Pick<Link, "files" | "attach" | "say" | "tell" | "subscribe"> {
+export interface Linked extends Pick<Link, "files" | "attach" | "attaches" | "say" | "tell" | "subscribe"> {
   readonly live: Pick<Live, "rows" | "edit" | "undo" | "redo" | "undoes" | "redoes">;
 }
 export function useLink<L extends Live>(session: Session, make: (of: Of) => L): Link<L> {

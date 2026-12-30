@@ -6,6 +6,7 @@ import { choicesOf } from "../../dashboard.js";
 import { record, scalar, type Grid, type Panel } from "../../data.js";
 import { asset } from "../../files.js";
 import { Sparkline } from "../../metric.js";
+import { asApp } from "../../own.js";
 import { MetricPanel, PanelBody } from "../../panels.js";
 import type { Files, Host, PanelData } from "../../registry.js";
 import { StatusBadge } from "../../status.js";
@@ -25,6 +26,7 @@ import { begin, withChoice } from "./edits.js";
 import { atEnd, atStart, Box, NumBox, Pick, Setting, Tick, useKeys, useNext, useTyped, useWaiting } from "./fields.js";
 import * as values from "./values.js";
 import { list, wordsOf } from "./values.js";
+import type { PanelWays } from "./ways.js";
 
 export interface FormProps {
   board: Board;
@@ -35,6 +37,7 @@ export interface FormProps {
   set: (make: (data: PanelData) => PanelData, join?: string) => void;
   files: Files;
   host?: Host;
+  ways?: PanelWays;
 }
 const icon = (name: string) => <Icon name={name} />;
 export const STATUSES = [["ok", "Good"], ["warn", "Warning"], ["bad", "Bad"], ["idle", "Idle"]] as const;
@@ -44,6 +47,14 @@ const did = (_: unknown): true => true;
 const optional = (typed: string): string | undefined => typed || undefined;
 const some = (fields: Row): Row | undefined => (Object.keys(fields).length ? fields : undefined);
 const numbersOf = (value: unknown): (number | null)[] => (Array.isArray(value) ? value.map((v) => (typeof v === "number" ? v : null)) : []);
+
+/** What the app draws of a panel itself. Nothing: it leaves that to its reader. */
+export const own = (ways: PanelWays | undefined, panel: Panel, params: NonNullable<Host["params"]>): ReactNode => asApp(ways?.draw?.(panel, params));
+
+/** A panel that's open, drawn as when it's closed. What the filters leave of it is in its data by now. */
+function shown({ panel, data: { per: _, match: __, ...data }, files, host, ways }: FormProps): ReactNode {
+  return own(ways, { ...panel, data }, {}) ?? <PanelBody panel={panel} data={data} files={files} host={host} />;
+}
 
 /** Where a number, or a chart's, is one to look at. */
 function Limits({ board, panel }: Pick<FormProps, "board" | "panel">) {
@@ -66,7 +77,7 @@ function Limits({ board, panel }: Pick<FormProps, "board" | "panel">) {
 
 function Note({ board, panel, files, host }: FormProps) {
   const [text] = useState(() => new Text(board, panel.id));
-  const [ed] = useState(() => new Editing(text));
+  const [ed] = useState(() => new Editing(text, host?.breaks));
   // The words may be others: undone, or changed by somebody else.
   useLayoutEffect(() => board.link.subscribe(text.tell), [board, text]);
   useSyncExternalStore(text.subscribe, () => text.n);
@@ -84,7 +95,7 @@ function Note({ board, panel, files, host }: FormProps) {
 
 /* ---------- a number ---------- */
 
-function Metric({ board, panel, data, set }: FormProps) {
+function Metric({ board, panel, data, set, ways }: FormProps) {
   const field = (key: string) => (typed: string) => set((data) => values.withFields(data, { [key]: typed }), key);
   const status = record(data.status) ? data.status.status : data.status;
   return (
@@ -113,8 +124,8 @@ function Metric({ board, panel, data, set }: FormProps) {
           options={[["", "None"], ...STATUSES] as never}
           set={(now) => set((data) => values.withFields(data, { status: now && record(data.status) ? { ...data.status, status: now } : optional(now) }))}
         />
-        <Limits board={board} panel={panel} />
-        <Numbers label="Line under it" value={data.series} set={(series) => set((data) => values.withFields(data, { series }), "series")} />
+        {!ways?.without?.includes("limits") && <Limits board={board} panel={panel} />}
+        <Numbers label="Line under the number" value={data.series} set={(series) => set((data) => values.withFields(data, { series }), "series")} />
       </div>
     </>
   );
@@ -161,7 +172,7 @@ function addressed(board: Board, typed: string, set: (now: string | undefined) =
   if (now || !typed.trim()) set(now);
   else board.link.say(`“${typed.trim().slice(0, 60)}” isn't an address.`);
 }
-function Lines({ board, panel, data, set }: FormProps) {
+function Lines({ board, panel, data, set, ways }: FormProps) {
   const tasks = panel.type === "tasks";
   const boxes = tasks || data.check === true;
   const box = useRef<HTMLUListElement>(null);
@@ -280,7 +291,7 @@ function Lines({ board, panel, data, set }: FormProps) {
                 <Words name={`line-${i}`} label={item ? `Line ${i + 1}` : "A new line"} hint={item ? "" : tasks ? "Something to do" : "A line"} value={wordsOf(item?.text)} set={(text) => type(i, text)} keys={keys(i)} paste={paste(i)} />
                 {item && (below || here === key) && (
                   <small>
-                    <Words label={`Note of line ${i + 1}`} hint="A note under it" value={below} set={(typed) => put(i, { [under]: typed }, `${under} ${i}`)} />
+                    <Words label={`Note of line ${i + 1}`} hint="Note" value={below} set={(typed) => put(i, { [under]: typed }, `${under} ${i}`)} />
                   </small>
                 )}
                 {item?.ask === "ok" && <span className="or-decision">{item.ok === true ? "Approved" : item.ok === false ? "Declined" : "Asks for an OK"}</span>}
@@ -298,7 +309,7 @@ function Lines({ board, panel, data, set }: FormProps) {
           );
         })}
       </ul>
-      {!tasks && (
+      {!tasks && !ways?.without?.includes("boxes") && (
         <div className="or-sets">
           <Tick label="With boxes to tick" on={data.check === true} set={(on) => set((data) => values.withFields(data, { check: on || undefined }))} />
         </div>
@@ -309,7 +320,7 @@ function Lines({ board, panel, data, set }: FormProps) {
       {menu && about >= 0 && menu.is === "link" && (
         <Popup at={beside(menu.by)} by={menu.by} label="Link" close={() => setMenu(null)}>
           <Field
-            label="Where it goes"
+            label="Address"
             hint="https://…"
             value={wordsOf(items[about].link)}
             done={(typed) => {
@@ -444,13 +455,13 @@ const numericKind = (cell: unknown): string => {
 export const CHARTS: readonly (readonly [values.ChartKind, string])[] = [["line", "Line"], ["bar", "Bars"], ["stacked", "Stacked bars"], ["scatter", "Dots"]];
 const goalOf = (data: PanelData): Row => (record(data.target) ? data.target : {});
 function Chart(props: FormProps) {
-  const { board, panel, data, set, files, host } = props;
+  const { board, panel, data, set, ways } = props;
   const kind = values.chartKind(data);
   const field = (key: string) => (typed: string) => set((data) => values.withFields(data, { [key]: typed }), key);
   const goal = goalOf(data);
   return (
     <>
-      <PanelBody panel={panel} data={data} files={files} host={host} />
+      {shown(props)}
       <div className="or-sets">
         <Pick label="Kind of chart" value={kind} options={CHARTS} set={(to) => set((data) => values.asChart(data, to))} />
       </div>
@@ -472,7 +483,7 @@ function Chart(props: FormProps) {
             <Box value={wordsOf(goal.label)} hint="Goal" set={(label) => set((data) => ({ ...data, target: values.withFields(goalOf(data), { label }) }), "goal's name")} />
           </Setting>
         )}
-        <Limits board={board} panel={panel} />
+        {!ways?.without?.includes("limits") && <Limits board={board} panel={panel} />}
       </div>
     </>
   );
@@ -524,8 +535,8 @@ function Numbered({ panel, data, set }: FormProps) {
             : undefined
         }
         rowMenu={(r) => [
-          { label: values.markerAt(data, labels[r]) ? "Change its mark…" : "Mark it on the chart…", icon: icon("note"), stays: true, run: () => setMarks(lines.all[r]) },
-          ...(values.markerAt(data, labels[r]) ? [{ label: "Take its mark off", icon: icon("x"), run: () => set((data) => values.withMarker(data, labels[r], undefined)) }] : []),
+          { label: values.markerAt(data, labels[r]) ? "Change the mark…" : "Mark on the chart…", icon: icon("note"), stays: true, run: () => setMarks(lines.all[r]) },
+          ...(values.markerAt(data, labels[r]) ? [{ label: "Take the mark off", icon: icon("x"), run: () => set((data) => values.withMarker(data, labels[r], undefined)) }] : []),
           null,
           ...(n < 400
             ? [
@@ -596,10 +607,10 @@ function Link({ data, set }: FormProps) {
       <div className="or-link-card">
         {domain && <small>{domain}</small>}
         <strong>
-          <Words label="Its name" hint={domain ?? "What it's called"} value={wordsOf(data.title)} set={field("title")} />
+          <Words label="Name" hint={domain ?? "Name"} value={wordsOf(data.title)} set={field("title")} />
         </strong>
         <span>
-          <Words lines label="A line about it" hint="A line about it" value={wordsOf(data.text)} set={field("text")} />
+          <Words lines label="A line about the page" hint="A line about the page" value={wordsOf(data.text)} set={field("text")} />
         </span>
       </div>
       <div className="or-sets">
@@ -639,7 +650,7 @@ function Side({ i, name, side, data, set, go }: SideProps) {
       <Words
         name={`${side}-${i}-${k}`}
         label={`${side === "pros" ? "For" : "Against"} ${name || `option ${i + 1}`}, ${k + 1}`}
-        hint={says === null ? (side === "pros" ? "Good about it" : "Bad about it") : ""}
+        hint={says === null ? (side === "pros" ? "A reason for" : "A reason against") : ""}
         value={says ?? ""}
         set={(typed) => {
           if (says === null) lines.took();
@@ -700,7 +711,7 @@ function Options({ board, data, set, files, host }: FormProps) {
                 <Words name={`option-${i}`} label={`Option ${i + 1}`} hint={`Option ${i + 1}`} value={name} set={(name) => put(i, { name: name.slice(0, 120) }, `name ${i}`)} />
               </strong>
               <p>
-                <Words lines label={`About option ${i + 1}`} hint="What it is" value={wordsOf(item.text)} set={(text) => put(i, { text }, `text ${i}`)} />
+                <Words lines label={`About option ${i + 1}`} hint="What that means" value={wordsOf(item.text)} set={(text) => put(i, { text }, `text ${i}`)} />
               </p>
               <Side side="pros" {...{ i, name, data, set, go }} />
               <Side side="cons" {...{ i, name, data, set, go }} />
@@ -724,7 +735,7 @@ function Options({ board, data, set, files, host }: FormProps) {
           label="Option"
           close={() => setMenu(null)}
           items={[
-            { label: items[about].image ? "Another picture…" : "Picture…", icon: icon("picture"), run: () => picture(menu.key) },
+            ...(board.link.attaches ? [{ label: items[about].image ? "Another picture…" : "Picture…", icon: icon("picture"), run: () => picture(menu.key) }] : []),
             ...(items[about].image ? [{ label: "Take the picture out", icon: icon("x"), run: () => put(about, { image: undefined }) }] : []),
             null,
             ...(about ? [{ label: "Move earlier", icon: icon("before"), run: () => set((data) => values.moveItem(data, about, about - 1)) }] : []),
@@ -740,13 +751,14 @@ function Options({ board, data, set, files, host }: FormProps) {
 /* ---------- boxes and arrows ---------- */
 
 const STATES = [["", "Plain"], ["on", "Going on"], ["done", "Done"], ["failed", "Failed"], ["off", "Off"]] as const;
-function Diagram({ panel, data, set, files, host }: FormProps) {
+function Diagram(props: FormProps) {
+  const { data, set } = props;
   const box = useRef<HTMLDivElement>(null);
   const next = useNext();
   const [boxes, arrows] = [values.boxesOf(data), values.arrowsOf(data)];
   const [lines, ways] = [useKeys(boxes), useKeys(arrows)];
   const code = useField<HTMLTextAreaElement>(wordsOf(data.mermaid), (mermaid) => set((data) => ({ ...data, mermaid }), "mermaid"));
-  const drawn = <PanelBody panel={panel} data={data} files={files} host={host} />;
+  const drawn = shown(props);
   if (typeof data.mermaid === "string")
     return (
       <>
@@ -765,7 +777,18 @@ function Diagram({ panel, data, set, files, host }: FormProps) {
     });
   };
   const put = (i: number, fields: Row, join?: string) => set((data) => values.withBox(data, i, fields), join);
-  const bend = (i: number, fields: Row, join?: string) => set((data) => values.withArrow(data, i, fields), join);
+  const End = ({ i, end }: { i: number; end: "from" | "to" }) => {
+    const ends = values.endsOf(data, i, end);
+    return (
+      <Pick
+        label={`Arrow ${i + 1}: ${end}`}
+        value={wordsOf(arrows[i][end])}
+        options={all.filter(([id]) => ends.includes(id))}
+        set={(box) => set((data) => values.withArrow(data, i, values.bent(values.arrowsOf(data)[i], end, box)))}
+      />
+    );
+  };
+  const free = arrows.length < 60 ? values.freeArrow(data) : undefined;
   return (
     <>
       {boxes.length > 0 && drawn}
@@ -780,17 +803,17 @@ function Diagram({ panel, data, set, files, host }: FormProps) {
               set={(title) => put(i, { title }, `box ${i}`)}
               keys={(e) => e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing && add()}
             />
-            <Box label={`Under box ${i + 1}`} hint="A line under it" value={wordsOf(one.text)} set={(text) => put(i, { text }, `under ${i}`)} />
+            <Box label={`Under box ${i + 1}`} hint="Second line" value={wordsOf(one.text)} set={(text) => put(i, { text }, `under ${i}`)} />
             <Pick label={`State of box ${i + 1}`} value={wordsOf(one.state) as ""} options={STATES as never} set={(state) => put(i, { state: optional(state) })} />
             <Tool icon="trash" label={`Delete ${all[i][1]}`} run={() => set((data) => values.dropBox(data, i))} />
           </div>
         ))}
         {arrows.map((one, i) => (
           <div key={`arrow ${ways.all[i]}`}>
-            <Pick label={`Arrow ${i + 1}: from`} value={wordsOf(one.from)} options={all} set={(from) => bend(i, { from })} />
+            {End({ i, end: "from" })}
             <Icon name="after" size={15} />
-            <Pick label={`Arrow ${i + 1}: to`} value={wordsOf(one.to)} options={all} set={(to) => bend(i, { to })} />
-            <Box label={`Words on arrow ${i + 1}`} hint="Words on it" max={40} value={wordsOf(one.label)} set={(label) => bend(i, { label }, `arrow ${i}`)} />
+            {End({ i, end: "to" })}
+            <Box label={`Words on arrow ${i + 1}`} hint="Words" max={40} value={wordsOf(one.label)} set={(label) => set((data) => values.withArrow(data, i, { label }), `arrow ${i}`)} />
             <Tool icon="trash" label={`Delete arrow ${i + 1}`} run={() => set((data) => values.dropArrow(data, i))} />
           </div>
         ))}
@@ -800,8 +823,8 @@ function Diagram({ panel, data, set, files, host }: FormProps) {
               <Icon name="plus" size={16} /> Add a box
             </button>
           )}
-          {boxes.length > 1 && arrows.length < 60 && (
-            <button type="button" className="or-add-one" onClick={() => set((data) => values.addArrow(data, all.at(-2)![0], all.at(-1)![0]))}>
+          {free && (
+            <button type="button" className="or-add-one" onClick={() => set((data) => values.addArrow(data, ...free))}>
               <Icon name="plus" size={16} /> Add an arrow
             </button>
           )}
@@ -819,19 +842,20 @@ function Diagram({ panel, data, set, files, host }: FormProps) {
 /* ---------- a live block, and any other ---------- */
 
 const PARTS = [["html", "HTML"], ["css", "CSS"], ["js", "JavaScript"], ["data", "Data"]] as const;
-function Html({ panel, data, set, files, host }: FormProps) {
+function Html(props: FormProps) {
+  const { data, set } = props;
   const [part, setPart] = useState<(typeof PARTS)[number][0]>("html");
   return (
     <>
-      {wordsOf(data.html) && <PanelBody panel={panel} data={data} files={files} host={host} />}
+      {wordsOf(data.html) && shown(props)}
       <div className="or-sets">
-        <Pick label="Its code" value={part} options={PARTS} set={setPart} />
+        <Pick label="Code" value={part} options={PARTS} set={setPart} />
         <Setting label="Height">
           <NumBox value={data.height} hint="300" to={(n) => Math.max(40, Math.min(1600, n))} set={(height) => set((data) => values.withFields(data, { height }), "height")} />
         </Setting>
       </div>
       {part === "data" ? (
-        <Json key="data" value={data.data} set={(now) => set((data) => values.withFields(data, { data: now }), "data")} label="Its data" />
+        <Json key="data" value={data.data} set={(now) => set((data) => values.withFields(data, { data: now }), "data")} label="Data" />
       ) : (
         <Later
           key={part}
@@ -888,7 +912,7 @@ export function Json({ label, value, set, whole, check }: {
     if (!text.trim() && !whole) return { value: undefined };
     try {
       const now: unknown = JSON.parse(text);
-      const error = whole && !record(now) ? "It has to be an object: { … }" : check?.(now);
+      const error = whole && !record(now) ? "Write an object: { … }" : check?.(now);
       return error ? { error } : { value: now };
     } catch (e) {
       return { error: (e as Error).message };
@@ -924,7 +948,8 @@ export function Json({ label, value, set, whole, check }: {
 /* ---------- a filter ---------- */
 
 const PERIODS = ["15m", "1h", "4h", "12h", "24h", "2d", "7d", "30d", "90d"];
-function Filter({ board, panel, data, set }: FormProps) {
+function Filter({ board, panel, data, set, ways }: FormProps) {
+  const begins = !ways?.without?.includes("begins");
   const box = useRef<HTMLDivElement>(null);
   const next = useNext();
   const all = list(data.values).map(wordsOf);
@@ -948,7 +973,7 @@ function Filter({ board, panel, data, set }: FormProps) {
         {PERIODS.map((one) => (
           <Tick key={one} label={one} on={all.includes(one)} set={tick(one)} />
         ))}
-        <Pick says label="Begins with" value={first} options={all.map((one) => [one, one] as const)} set={(value) => board.do(begin(board.rows, panel.id, value))} />
+        {begins && <Pick says label="Begins with" value={first} options={all.map((one) => [one, one] as const)} set={(value) => board.do(begin(board.rows, panel.id, value))} />}
       </div>
     );
   }
@@ -997,22 +1022,24 @@ function Filter({ board, panel, data, set }: FormProps) {
             <Box value={wordsOf(data.all)} hint="All" set={(typed) => set((data) => values.withFields(data, { all: typed.slice(0, 60) }), "all")} />
           </Setting>
         )}
-        <Pick
-          says
-          label="Begins with"
-          value={first}
-          options={[["", shown.all ?? "None of them"], ...shown.values.filter(Boolean).map((one) => [one, one] as const)]}
-          set={(value) => board.do(begin(board.rows, panel.id, value || null))}
-        />
+        {begins && (
+          <Pick
+            says
+            label="Begins with"
+            value={first}
+            options={[["", shown.all ?? "None of them"], ...shown.values.filter(Boolean).map((one) => [one, one] as const)]}
+            set={(value) => board.do(begin(board.rows, panel.id, value || null))}
+          />
+        )}
       </div>
-      {missing.length > 0 && <p className="or-asked">{`Not shown, because a query here doesn't take ${missing.length > 1 ? "them" : "it"}: ${missing.join(", ")}.`}</p>}
+      {missing.length > 0 && <p className="or-asked">{`Not shown: a query here doesn't take ${missing.join(", ")}.`}</p>}
     </>
   );
 }
 
 /* ---------- what a query fills ---------- */
 
-const REDUCES = [["", "As it comes"], ["last", "The last one"], ["avg", "Their average"], ["sum", "Their sum"], ["max", "The highest"], ["min", "The lowest"]] as const;
+const REDUCES = [["", "As usual"], ["last", "The last one"], ["avg", "Their average"], ["sum", "Their sum"], ["max", "The highest"], ["min", "The lowest"]] as const;
 /** Its numbers are asked for each time somebody looks. What can be changed is how they're shown. */
 export function Asked({ board, panel, body }: Pick<FormProps, "board" | "panel"> & { body: (panel: Panel) => ReactNode }) {
   const shape = panel.shape ?? {};
@@ -1039,13 +1066,13 @@ export function Asked({ board, panel, body }: Pick<FormProps, "board" | "panel">
               <NumBox value={shape.decimals} to={(n) => Math.max(0, Math.min(10, Math.round(n)))} set={(decimals) => put({ decimals }, "decimals")} />
             </Setting>
             <Pick says label="Good when it goes" value={wordsOf(shape.good) as ""} options={WAYS as never} set={(good) => put({ good: optional(good) })} />
-            <Tick label="A line under it" on={shape.spark === true} set={(on) => put({ spark: on || undefined })} />
+            <Tick label="Line under the number" on={shape.spark !== false} set={(on) => put({ spark: on })} />
           </>
         )}
         {(type === "metric" || type === "chart") && <Limits board={board} panel={panel} />}
       </div>
       <p className="or-asked">
-        {`Filled by ${record(dataset) && dataset.title ? `“${wordsOf(dataset.title)}”` : "a query"}${record(source) && source.source ? `, from ${wordsOf(source.source)}` : ""}. It's asked each time somebody looks.`}
+        {`Filled by ${record(dataset) && dataset.title ? `“${wordsOf(dataset.title)}”` : "a query"}${record(source) && source.source ? `, from ${wordsOf(source.source)}` : ""}, each time somebody looks.`}
         {text && <code>{text}</code>}
       </p>
     </>

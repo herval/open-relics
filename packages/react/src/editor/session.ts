@@ -7,7 +7,8 @@ import type { Files, Rows as AppRows } from "../registry.js";
 import { CROSSED, Plain, ROWS, Unreadable } from "./form.js";
 import type { Form, Meant, Sent, State } from "./form.js";
 import { JsonFile } from "./json.js";
-import type { Engine, FromFrame, FromPage, Look } from "./messages.js";
+import { Refused } from "./live.js";
+import type { Asked, Engine, FromFrame, FromPage, Look } from "./messages.js";
 import { applied, changesIn, difference, isGone, isObj, leaving, mergeRows, only, own, same } from "./rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "./rows.js";
 import { isMore, Waiting, withMissing, withoutOld } from "./waiting.js";
@@ -21,6 +22,10 @@ export interface Kind {
   read(marker: string): unknown;
   /** Of its files: a row of what its JSON says, one of its text, or one it only looks at. Undefined: not one of its own. */
   file(path: string): "json" | "text" | "shown" | undefined;
+  /** What's text in the package is all its own, whatever the file. */
+  readonly whole?: boolean;
+  /** For one that has its marker as text: throws where that says something else than its type may have. */
+  check?(marker: string): unknown;
   /** Of the relic's rows, one of its own. */
   row(path: string): boolean;
   /** How they're in its files, where that isn't as they stand. */
@@ -45,10 +50,23 @@ export interface Of {
   engine(): Promise<Engine>;
   // Where the browser has a file from, by what names it in the package.
   url(ref: string, files: Files): string | undefined;
+  // Keeps a picture that's put in, for an app that doesn't have those in the package's files. -> what names it from then on.
+  keep?(picture: Blob): Promise<string> | undefined;
+  // The same for any file, in an editor that's drawn in the app's page. `attaches`: whether one can be put in at all.
+  file?(file: File): Promise<string> | undefined;
+  attaches?(): boolean;
+  // Who there is, by some words of their name: each as a sheet's cell has them.
+  people?(words: string): Promise<unknown> | undefined;
+  // Whoever has it is at another place in it now (messages.ts, `at`).
+  at?(place: string): void;
+  // What's typed in some files and isn't in the package yet: why, by path.
+  held?(held: Readonly<Record<string, string>>): void;
   // Whether the editor is on the page still.
   there(): boolean;
   // Its frame answers.
   ready(): void;
+  // The editor is in this same page, and may have a file from where the page does.
+  here?: boolean;
 }
 
 const PICTURE = 10 * 1024 * 1024; // bytes
@@ -92,6 +110,8 @@ interface Handed extends State {
 }
 interface Busy {
   patch: RowChanges;
+  from: State; // what the app had before it
+  seen: State; // and what it showed
   shown?: boolean; // something new since
   came?: boolean; // and all of the patch was in it
   not?: boolean; // or it said what it has, without that
@@ -121,6 +141,8 @@ const sameFiles = (a: Files, b: Files, alike = (path: string) => a[path] === b[p
 const differing = (a: Files, b: Files): string[] =>
   [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((path) => a[path] !== b[path]);
 const isNone = (patch: RowChanges): boolean => !Object.keys(patch).length;
+const merging = (rows: AppRows, patch: RowChanges): AppRows =>
+  Object.fromEntries(mergeRows(new Map(Object.entries(rows)), patch));
 const NONE: Rows = new Map();
 // Rows with something else in each place that a patch changes something in: what there is now is a change from it, whatever
 // it is. Of a new row that's in them already, only its own fields: others may have put more in it.
@@ -200,7 +222,8 @@ export class Session {
   #added = new Map<string, string>();
   #fresh = new Set<string>();
   #asked = new Map<string, string | undefined>(); // the files that the frame shows, by what names them
-  #look: Look = { theme: "light", user: "" };
+  #look: Look = { theme: "light", user: "", edit: true };
+  #at = ""; // where it is, or goes once it's open
   #port: MessagePort | null = null;
   #last = 0; // the frame's last change
   // What the frame was told and hasn't heard yet: the rows with that, and the last of its own in them. `#there`: what it has
@@ -222,6 +245,22 @@ export class Session {
   }
   get files(): Files {
     return this.#now.files;
+  }
+  /** The file that says what type it is. */
+  get marker(): string {
+    return this.#kind.marker;
+  }
+  /** What the editor has of a file (`Kind`). */
+  kindOf(path: string): ReturnType<Kind["file"]> {
+    return this.#kind.file(path);
+  }
+  /** Throws where a file can't say that, for its type. */
+  check(path: string, text: string): void {
+    if (path === this.#kind.marker) this.#kind.check?.(text);
+  }
+  /** What the app showed last, or said that it has. */
+  get seen(): { files: Files; rows: AppRows | undefined } {
+    return { files: this.#seen.files, rows: this.#app };
   }
   #start(files: Files, app: AppRows | undefined): void {
     this.#now = this.#seen = { files, rows: NONE, out: NONE };
@@ -356,6 +395,7 @@ export class Session {
     this.#gave = Date.now();
     const letters = paths.reduce((sum, path) => sum + (to.files[path]?.length ?? 0), 0);
     const one: Handed = { n: this.#n, of: this.#seen, ...to, paths, letters };
+    const had = { from: this.#sent.at(-1) ?? this.#seen, seen: this.#seen };
     this.#sent.push(one);
     if (this.#form.meant && !isNone(rows)) {
       const more = isMore(patch, this.#follows);
@@ -364,7 +404,7 @@ export class Session {
     }
     let all = this.#sent.reduce((sum, one) => sum + one.letters, 0);
     while (this.#sent.length > SENT || (all > LETTERS && this.#sent.length > 1)) all -= this.#sent.shift()!.letters;
-    const busy: Busy = (this.#busy = { patch });
+    const busy: Busy = (this.#busy = { patch, ...had });
     let saved: unknown;
     try {
       saved = this.#of.change(to.files, { paths, rows });
@@ -420,10 +460,27 @@ export class Session {
     saved.then(
       (now) => done(true, now),
       (e: unknown) => {
-        globalThis.reportError?.(e);
-        done(false);
+        if (!Refused.is(e)) {
+          globalThis.reportError?.(e);
+          done(false);
+        } else if (this.#busy === busy) this.#refused(one, rows, busy, e.message);
       },
     );
+  }
+  // The app won't have this one. It's as if it had it, and somebody took it back at once: what was changed here since goes on
+  // top of what's there without it, and out.
+  #refused(one: Handed, given: RowChanges, { from, seen }: Busy, why: string): void {
+    const has = this.#seen === seen ? from : this.#seen;
+    const app = this.#app && this.#into.slice(0, -1).reduce((rows, { rows: ours }) => merging(rows, ours), this.#app);
+    const change = changesIn(from.rows, one.rows);
+    this.#seen = this.#written(has, applied(has.rows, change), Object.keys(change));
+    this.#app = app && merging(app, given);
+    this.#busy = this.#base = this.#unsure = null;
+    [this.#before, this.#unseen, this.#sent, this.#into, this.#fails] = [{}, {}, [], [], 0];
+    this.#waiting.keep(({ n }) => n > one.n);
+    this.#lately = this.#lately.filter(({ n, came }) => n > one.n || came !== undefined);
+    this.given(has.files, app, "saved");
+    this.#say({ say: why });
   }
   // What the app says it has now.
   #said(now: unknown): { files?: Files; rows?: AppRows } | null {
@@ -481,7 +538,13 @@ export class Session {
     this.#told = [];
     this.#since = [];
     port.onmessage = (e: MessageEvent) => this.#hear(e.data as FromFrame, port);
-    return { rows: [...this.#now.rows], look };
+    return { rows: [...this.#now.rows], look, ...(this.#at ? { at: this.#at } : {}) };
+  }
+  /** To a place in it, once it's open if it isn't yet. */
+  go(at: string): void {
+    if (at === this.#at) return;
+    this.#at = at;
+    this.#say({ go: at });
   }
   look(look: Look): void {
     if (same(look, this.#look)) return;
@@ -520,13 +583,7 @@ export class Session {
     } else if ("heard" in m) this.#heard();
     else if ("ready" in m) this.#of.ready();
     else if ("ask" in m) {
-      const answer: Promise<unknown> =
-        m.op === "picture"
-          ? this.#picture(m.value)
-          : m.op === "engine"
-            ? this.#of.engine()
-            : this.#file(String(m.value));
-      answer.then(
+      this.#answerTo(m.op, m.value).then(
         (value) => this.#say({ answer: m.ask, value }, port),
         (e: Error) => this.#say({ answer: m.ask, error: e.message }, port),
       );
@@ -534,6 +591,16 @@ export class Session {
       if (/^(https?:\/\/|mailto:)/i.test(m.open)) this.#of.open(m.open);
     } else if ("save" in m) this.#of.save(String(m.save), String(m.text));
     else if ("full" in m) this.#of.full(m.full === true);
+    else if ("at" in m) {
+      this.#at = String(m.at);
+      this.#of.at?.(this.#at);
+    }
+  }
+  async #answerTo(op: Asked, value: unknown): Promise<unknown> {
+    if (op === "picture") return this.#picture(value);
+    if (op === "engine") return this.#of.engine();
+    if (op === "people") return (await this.#of.people?.(String(value))) ?? [];
+    return this.#file(String(value));
   }
   // Changed in the frame. `first`: what goes before that, and isn't there by itself.
   #take(patch: RowChanges, first: RowChanges = {}): void {
@@ -558,7 +625,8 @@ export class Session {
         if (row) now = new Map(now).set(path, row);
       }
     }
-    const rows = this.#form.mend?.(now, had, before, this.#crosses) ?? now;
+    const right = this.#form.mend?.(now, had, before, this.#crosses) ?? now;
+    const rows = this.#form.worked?.(right, this.#seen.rows) ?? right;
     const change = changesIn(was.rows, rows);
     // The frame hears of what it takes to put it right.
     const put = rows === comes ? {} : changesIn(comes, rows);
@@ -592,26 +660,39 @@ export class Session {
   async #picture(file: unknown): Promise<string> {
     if (!(file instanceof Blob)) throw new Error("That isn't a picture.");
     const ending = Object.hasOwn(TYPES, file.type) && TYPES[file.type];
-    if (!ending) throw new Error("It has to be a PNG, a JPEG, a GIF, a WebP, an AVIF or an SVG.");
+    if (!ending) throw new Error("Only a PNG, a JPEG, a GIF, a WebP, an AVIF or an SVG can go in here.");
+    const kept = this.#of.keep?.(file);
+    if (kept) return kept;
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
     await this.#add(file, () => `_blob/${id}.${ending}`, file.type);
     return `/_blob/${id}`;
+  }
+  get attaches(): boolean {
+    return this.#of.attaches?.() ?? true;
+  }
+  /** What's typed in some files and waits: what's wrong in each, by path. */
+  holds(held: Readonly<Record<string, string>>): void {
+    this.#of.held?.(held);
   }
   /**
    * A file to put in the package, by its own name: it's there once something names it. -> its path. What's in it is part of
    * its name, as two people may each put in an "image.png" before they have the other's.
    */
   attach(file: Blob & { readonly name?: string }): Promise<string> {
+    const kept = this.#of.file?.(file as File);
+    if (kept) return kept;
     const said = (file.name ?? "").normalize("NFKD").replace(/\p{M}+/gu, "").replace(/[^A-Za-z0-9._-]+/g, "-");
     const safe = said.replace(/^[-.]+|[-.]+$/g, "") || "file";
     const dot = safe.lastIndexOf(".");
     const ending = dot > 0 ? safe.slice(dot) : Object.hasOwn(TYPES, file.type) ? `.${TYPES[file.type]}` : "";
     const name = (dot > 0 ? safe.slice(0, dot) : safe).slice(0, 80).replace(/-+$/, "");
-    return this.#add(file, (bytes) => `files/${name}-${marked(bytes)}${ending}`, mediaType(`a${ending}`));
+    // An app may have a drawing as text.
+    const type = this.#kind.file(`files/a${ending}`) === "text" ? undefined : mediaType(`a${ending}`);
+    return this.#add(file, (bytes) => `files/${name}-${marked(bytes)}${ending}`, type);
   }
   // `type`: none for one that's text.
   async #add(file: Blob, pathOf: (bytes: Uint8Array) => string, type?: string): Promise<string> {
-    if (file.size > PICTURE) throw new Error("It's over 10 MB.");
+    if (file.size > PICTURE) throw new Error("A file can have up to 10 MB.");
     const bytes = new Uint8Array(await file.arrayBuffer());
     const at = pathOf(bytes);
     // The same once more: it's there, or was.
@@ -621,7 +702,7 @@ export class Session {
     others.push(...Array.from(this.#fresh, (path) => this.#added.get(path)!));
     if (others.length >= COUNT) throw new Error(`There are ${COUNT} files here, the most there can be.`);
     if (others.reduce((sum, url) => sum + url.length * 0.75, bytes.length) > PICTURES)
-      throw new Error("Its files would be over 40 MB in all.");
+      throw new Error("That's more than the 40 MB that all files here can have.");
     let said = "";
     if (type) {
       for (let i = 0; i < bytes.length; i += 8192) said += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -640,7 +721,7 @@ export class Session {
   async #file(ref: string): Promise<string | Blob | null> {
     const url = this.#url(ref, this.files);
     this.#asked.set(ref, url);
-    if (!url || /^data:/i.test(url)) return url ?? null;
+    if (!url || this.#of.here || /^data:/i.test(url)) return url ?? null;
     // Only this page can open one that's its own.
     const got = await fetch(url);
     return got.ok ? got.blob() : null;
@@ -652,8 +733,9 @@ export class Session {
   /* ---------- the app ---------- */
 
   // It shows these files now: the ones it was handed, maybe a while ago, or some that others changed something in. `how`:
-  // "saved" where it says that they're the newest there are, and "anew" to look at the same again.
-  given(files: Files, app: AppRows | undefined, how?: "saved" | "anew"): void {
+  // "saved" where it says that they're the newest there are, "anew" to look at the same again, and "new" from an app that
+  // only says what's new, so one that looks as it did before our last was saved isn't from before that.
+  given(files: Files, app: AppRows | undefined, how?: "saved" | "anew" | "new"): void {
     try {
       this.#given(files, app, how);
     } catch (e) {
@@ -661,8 +743,9 @@ export class Session {
       this.#anew(files, app);
     }
   }
-  #given(files: Files, app: AppRows | undefined, how?: "saved" | "anew"): void {
+  #given(files: Files, app: AppRows | undefined, how?: "saved" | "anew" | "new"): void {
     const anew = how === "anew";
+    if (how === "new") this.#before = {};
     const before = this.#before;
     if (before.files && sameFiles(files, before.files)) files = this.#seen.files;
     else delete before.files;
@@ -741,7 +824,8 @@ export class Session {
     const over = waiting.over(this.#form.meant ? came : Infinity, seen.rows, news);
     const both = isNone(over) ? news : applied(news, over);
     const crossed = this.#crosses;
-    const rows = this.#form.mend?.(both, [was.rows, without], undefined, crossed) ?? both;
+    const right = this.#form.mend?.(both, [was.rows, without], undefined, crossed) ?? both;
+    const rows = this.#form.worked?.(right, without) ?? right;
     const change = changesIn(was.rows, rows);
     const mine = Object.keys(changesIn(seen.rows, rows));
     if (!isNone(change)) {
@@ -752,7 +836,7 @@ export class Session {
       this.#tell(was.rows, rows, { patch: change, has: this.#last, ...both, ...off, ...lost });
     }
     // What it takes to have both goes to the app as one of ours.
-    const put = changesIn(both, rows);
+    const put = changesIn(both, right);
     if (!isNone(put)) waiting.add(put, ++this.#n, this.#went, both);
     for (const path of [...Object.keys(put), ...Object.keys(theirs).filter((path) => this.#form.lump?.(path))])
       if (!this.#form.fileOf(path)) this.#again.add(path);

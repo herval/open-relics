@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { filled } from "./colors.js";
 import { field, record } from "./data.js";
 import { Designed } from "./designed.js";
-import { jsonObject, number, text, useRows } from "./files.js";
+import { number, text, useRows } from "./files.js";
 import { Markdown, unmarked } from "./markdown.js";
 import { defineReader, type Files, type Host, type Rows } from "./registry.js";
 import {
@@ -11,6 +11,7 @@ import {
   cellText,
   letters,
   readShape,
+  readSheet,
   tabRows,
   unwrap,
   type Column,
@@ -23,7 +24,7 @@ import { ChartOfCells } from "./sheet-charts.js";
 import { lookOf, mergedIn, rulesOf, todayIn } from "./sheet-looks.js";
 import { Picker, useSize, type Box } from "./viewport.js";
 
-export const readSheet = (source: string) => readShape(jsonObject(source));
+export { readSheet };
 
 // Conditional formats may ask for the same cell's words many times.
 const known = new Map<string, string>();
@@ -73,6 +74,17 @@ function Cell({
       </>
     );
   }
+  const people = [actual].flat().flatMap((p) => (field(p, "user") ? text(field(p, "name")) || [] : []));
+  if (people.length)
+    return (
+      <>
+        {people.map((name, i) => (
+          <span key={i} className="or-chip">
+            {name}
+          </span>
+        ))}
+      </>
+    );
   if (record(actual) && actual.error) return <span className="or-error">{label}</span>;
   return label;
 }

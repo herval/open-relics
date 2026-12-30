@@ -16,16 +16,21 @@ import { Live as LiveBlock } from "../../blocks.js";
 import { filled } from "../../colors.js";
 import { Markdown } from "../../markdown.js";
 import { asset } from "../../files.js";
-import { resolvePath } from "../../paths.js";
+import { asApp } from "../../own.js";
+import { resolvePath, SOUND, VIDEO } from "../../paths.js";
 import type { Files, Host } from "../../registry.js";
 import { LOST } from "../live.js";
 import { useField, useKept } from "../view/field.js";
+import { stay } from "../view/ui.js";
+import { Words as Typed } from "../view/words.js";
 import { alignIn, depthIn, isCallout, sourceOf, wordsIn, type Block, type Code, type Doc, type Quote, type Table, type Text } from "./blocks.js";
-import { thingIn } from "./draw.js";
+import { attributesOf, NOTHING, thingIn, type Shown } from "./draw.js";
 import * as edits from "./edits.js";
-import { isHidden, isPicture, shapeOf } from "./edits.js";
+import { cardOf, isHidden, isPicture, shapeOf } from "./edits.js";
+import { blockFor } from "./lines.js";
 import type { Editing } from "./state.js";
 import { alignsOf, cellAt, covered, looksOf, sizeOf, type Cell } from "./table.js";
+import type { DocMark, DocWays } from "./ways.js";
 import { pictureOf, plain, type Names, type Thing, type Words } from "./words.js";
 
 /** What the blocks are drawn with. It's another object when something in it is other than it was. */
@@ -36,22 +41,47 @@ export interface With {
   hue: (says: string) => string | undefined;
   /** The number that a footnote has. */
   note: (name: string) => number;
+  /** Nobody can change it. */
+  still: boolean;
+  /** How the app shows some of it by itself. */
+  show?: DocWays["show"];
+  card?: DocWays["card"];
+  captions?: boolean;
 }
-const VIDEO = /\.(?:mp4|webm|mov)$/i;
-const SOUND = /\.(?:mp3|wav|ogg|m4a)$/i;
+/** What the app marks in a block, by the cell for a table, and else by "". The same object for as long as it says the same. */
+export type Marked = Readonly<Record<string, readonly DocMark[]>>;
 const PAGE = /\.html?$/i;
 
 /* ---------- a thing among the words ---------- */
 
+// What the app was asked to show an element's as, and whether it did.
+const asked = new WeakMap<Element, { show: DocWays["show"]; source: string; did: boolean }>();
 /** Has an element show a thing. Again when it shows it already: only what's other changes. */
-export function dressing({ ed, files, hue, note }: With): (el: HTMLElement, thing: Thing) => void {
+export function dressing({ ed, files, hue, note, still, show }: With): (el: HTMLElement, thing: Shown) => void {
   const set = (el: HTMLElement, key: string, make: () => Node | string) => {
     if (el.dataset.is === key) return;
     el.dataset.is = key;
     el.replaceChildren(make());
   };
-  return (el, { kind, says, src = "", width, align, title }) => {
-    if (kind === "chip") {
+  const byApp = (el: HTMLElement, { kind, source, says }: Shown): boolean => {
+    const had = asked.get(el);
+    if (had?.show === show && had?.source === source) return had.did;
+    const own = show?.({ kind, source, says });
+    asked.set(el, { show, source, did: !!own });
+    if (!own) return false;
+    el.className = "or-own";
+    el.style.backgroundColor = el.style.color = "";
+    el.dataset.is = "";
+    el.replaceChildren(own);
+    return true;
+  };
+  return (el, thing) => {
+    const { kind, source, says, src = "", width, align, title } = thing;
+    if ((kind === "chip" || kind === "name") && byApp(el, thing)) return;
+    if (kind === "name") {
+      el.className = "or-chip";
+      set(el, source, () => source);
+    } else if (kind === "chip") {
       el.className = "or-chip";
       Object.assign(el.style, { backgroundColor: "", color: "", ...filled(hue(says)) });
       set(el, says, () => {
@@ -74,8 +104,8 @@ export function dressing({ ed, files, hue, note }: With): (el: HTMLElement, thin
         return sup;
       });
     } else if (kind === "check") {
-      set(el, says, () => {
-        const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: says !== " " });
+      set(el, says + still, () => {
+        const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: says !== " ", disabled: still });
         box.setAttribute("aria-label", says !== " " ? "Done" : "To do");
         return box;
       });
@@ -102,6 +132,7 @@ type LineProps = {
   by: With;
   host?: Host;
   words: Words;
+  over?: readonly DocMark[];
   as?: string;
   cell?: Cell;
   style?: CSSProperties;
@@ -110,24 +141,26 @@ type LineProps = {
   rowSpan?: number;
   spellCheck?: boolean;
   className?: string;
+  /** What it calls its color. */
+  "data-c"?: string;
 };
-function Line({ by, host, words, as = "p", cell, hint, ...rest }: LineProps) {
+function Line({ by, host, words, over, as = "p", cell, hint, ...rest }: LineProps) {
   const ref = useRef<HTMLElement>(null);
   const [formulas, setFormulas] = useState<readonly HTMLElement[]>([]);
   // Each time it's drawn: the browser may have changed it since.
   useLayoutEffect(() => {
     const el = ref.current!;
-    by.ed.draw(el, words);
+    by.ed.draw(el, words, over ?? NOTHING);
     if (!host?.renderBlock) return;
     const now = [...el.querySelectorAll<HTMLElement>('[data-t="math"]')];
     if (now.length !== formulas.length || now.some((one, i) => one !== formulas[i])) setFormulas(now);
   });
   return createElement(
     as,
-    { ref, "data-w": cell ? cell.join(",") : "", "data-hint": hint, ...rest },
+    { ref, "data-w": cell ? cell.join(",") : "", "data-hint": by.still ? undefined : hint, ...rest },
     formulas.map((el, i) => {
       const tex = thingIn(el)?.says ?? "";
-      return createPortal(host?.renderBlock?.("inlineMath", tex) ?? <code>{`$${tex}$`}</code>, el, `${i} ${tex}`);
+      return createPortal(asApp(host?.renderBlock?.("inlineMath", tex), "span") ?? <code>{`$${tex}$`}</code>, el, `${i} ${tex}`);
     }),
   );
 }
@@ -195,8 +228,15 @@ function Source({ by, block, body, label, live, children }: {
   );
 }
 function Picture({ by, host, block, thing }: { by: With; host?: Host; block: Text; thing: Thing }) {
-  const { ed, files } = by;
+  const { ed, files, still, captions } = by;
   const { src = "", says, width, align } = thing;
+  const { id } = block;
+  const describe = (make: (was: string) => string) => {
+    const now = ed.wordsAt({ id })?.things.get(0);
+    if (now && now.says !== make(now.says)) ed.do(edits.withThing(ed.doc, { id, at: 0 }, pictureOf(now, { says: make(now.says) })), `says ${id}`);
+  };
+  // A space after its words is there only while they're typed.
+  const trim = () => describe((says) => says.trim());
   const [wide, setWide] = useState<number | null>(null);
   const box = useRef<HTMLSpanElement>(null);
   const path = resolvePath(src);
@@ -224,7 +264,7 @@ function Picture({ by, host, block, thing }: { by: With; host?: Host; block: Tex
       if (now !== was) resize(ed, block, now >= most ? undefined : now);
     };
   }
-  return (
+  const pic = (
     <span ref={box} className="or-pic" data-side={align} style={style}>
       {live ? (
         <LiveBlock host={host} frame={{ kind: "live", path, files, html: files[path], title: says || path }} />
@@ -237,10 +277,38 @@ function Picture({ by, host, block, thing }: { by: With; host?: Host; block: Tex
       ) : (
         <img src={from} alt={says} title={thing.title} draggable={false} />
       )}
-      {from && !SOUND.test(src) && (
-        <i className="or-size" data-side={align} title="Drag to make it larger or smaller" onPointerDown={size} />
+      {from && !still && !SOUND.test(src) && (
+        <i className="or-size" data-side={align} title="Drag to change the size" onPointerDown={size} />
       )}
     </span>
+  );
+  if (!captions || (still && !says)) return pic;
+  return (
+    <>
+      {pic}
+      <span className="or-caption" data-side={align}>
+        {still ? (
+          says
+        ) : (
+          <Typed
+            value={says}
+            label="Description"
+            hint="Add a description"
+            set={(typed) => describe(() => typed)}
+            leave={trim}
+            keys={(e) => {
+              if (e.key !== "Enter" && e.key !== "Escape") return false;
+              e.stopPropagation();
+              trim();
+              if (e.key === "Enter") ed.do(edits.split(ed.doc, { id, at: 1 }));
+              else ed.pick(id);
+              ed.focus();
+              return true;
+            }}
+          />
+        )}
+      </span>
+    </>
   );
 }
 /** A picture as wide as this, or as it comes. */
@@ -271,27 +339,40 @@ export interface BlockProps {
   /** A table of contents': the headings. */
   heads?: readonly Text[];
   alone?: boolean;
+  over?: Marked;
+  /** What the app has under it. */
+  under?: ReactNode;
 }
-export const BlockView = memo(function BlockView({ by, host, block, words, names, number, near, open, full, heads, alone }: BlockProps) {
-  const { ed, files } = by;
+export const BlockView = memo(function BlockView(props: BlockProps) {
+  const { by, host, block, words, names, number, near, open, full, heads, alone, over, under } = props;
+  const { ed, files, still } = by;
   const { id, depth, item } = block;
   const shape = shapeOf(block);
   const picture = block.kind === "text" && isPicture(block, names);
+  const card = cardOf(block, names);
   const typed = edits.typesIn(block, names);
   const align = alignIn(block.attrs);
   const own: CSSProperties & Record<string, unknown> = { "--depth": depth };
-  if (item && number !== undefined) own.listStyleType = `"${number}${item.mark.trim().at(-1)} "`;
   const note = block.kind === "text" && block.note !== undefined;
   const sign = !item ? undefined : item.folds ? "toggle" : item.done !== undefined ? "todo" : number !== undefined ? "number" : "bullet";
+  if (sign === "number") own.listStyleType = `"${number}${item!.mark.trim().at(-1)} "`;
+  // As a browser draws a list in a list.
+  else if (sign === "bullet" && depth) own.listStyleType = depth > 1 ? "square" : "circle";
   let body: ReactNode;
   if (picture) body = <Picture by={by} host={host} block={block as Text} thing={words!.things.get(0)!} />;
+  else if (card)
+    body = (
+      <div className="or-drawn">
+        {asApp(by.card?.(card.href, card.says))}
+      </div>
+    );
   else if (block.kind === "text" && words) {
     const as = block.level ? `h${block.level}` : "p";
     const hint = block.level ? `Heading ${block.level}` : item?.folds ? "Toggle" : alone ? "Write, or type / to add something" : item || note ? "" : "Write, or type /";
-    body = <Line by={by} host={host} as={as} words={words} style={{ textAlign: align }} hint={hint || undefined} />;
-  } else if (block.kind === "code" && typed) body = <CodeView by={by} host={host} block={block} />;
+    body = <Line by={by} host={host} as={as} words={words} over={over?.[""]} style={{ textAlign: align }} hint={hint || undefined} />;
+  } else if (block.kind === "code" && typed) body = <CodeView by={by} host={host} block={block} over={over?.[""]} />;
   else if (block.kind === "code") body = <Drawn by={by} host={host} block={block} heads={heads} />;
-  else if (block.kind === "table") body = <TableView by={by} host={host} table={block} names={names} />;
+  else if (block.kind === "table") body = <TableView by={by} host={host} table={block} names={names} over={over} />;
   else if (block.kind === "rule") body = <hr />;
   else
     body = (
@@ -299,14 +380,18 @@ export const BlockView = memo(function BlockView({ by, host, block, words, names
         <Markdown source={sourceOf(block)} files={files} host={host} />
       </Source>
     );
+  // One without a line to type in is marked whole.
+  const whole = typed ? [] : (over?.[""] ?? []);
+  const mark = whole.at(-1);
   return (
     <div
-      className={sign ? "or-b or-item" : "or-b"}
+      {...(mark && { ...Object.fromEntries(attributesOf(mark)), title: mark.title, "data-o": mark.key })}
+      className={["or-b", sign && "or-item", ...whole.map(({ className }) => className)].filter(Boolean).join(" ")}
       data-b={id}
-      data-is={sign ?? (note ? "note" : picture ? "picture" : block.kind === "text" ? (shape ?? "text") : block.kind === "code" ? /^\w*/.exec(block.lang)![0] || "code" : block.kind)}
+      data-is={sign ?? (note ? "note" : picture ? "picture" : card ? "card" : block.kind === "text" ? (shape ?? "text") : block.kind === "code" ? /^\w*/.exec(block.lang)![0] || "code" : block.kind)}
       data-done={item?.done || undefined}
       data-near={near || undefined}
-      style={own as CSSProperties}
+      style={{ ...(mark?.style as CSSProperties), ...own }}
       contentEditable={typed ? undefined : false}
       suppressContentEditableWarning
     >
@@ -315,6 +400,7 @@ export const BlockView = memo(function BlockView({ by, host, block, words, names
           <input
             type="checkbox"
             checked={item!.done}
+            disabled={still}
             aria-label={item!.done ? "Done" : "To do"}
             onChange={(e) => ed.do(edits.check(ed.doc, id, e.target.checked))}
           />
@@ -331,7 +417,12 @@ export const BlockView = memo(function BlockView({ by, host, block, words, names
         </span>
       )}
       {body}
-      {open && !full && (
+      {under && (
+        <div className="or-under" contentEditable={false} onMouseDown={stay}>
+          {asApp(under)}
+        </div>
+      )}
+      {open && !full && !still && (
         <button type="button" className="or-inside" contentEditable={false} onClick={() => ed.do(edits.split(ed.doc, { id, at: words?.text.length ?? 0 }))}>
           Nothing in it yet
         </button>
@@ -344,7 +435,7 @@ export function fold(ed: Editing, id: number): void {
   ed.link.tell();
 }
 
-function CodeView({ by, host, block }: { by: With; host?: Host; block: Code }) {
+function CodeView({ by, host, block, over }: { by: With; host?: Host; block: Code; over?: readonly DocMark[] }) {
   const { ed } = by;
   const body = sourceOf(block);
   const lang = useKept(block.lang, (typed) => {
@@ -356,7 +447,7 @@ function CodeView({ by, host, block }: { by: With; host?: Host; block: Code }) {
   if (/^ask\b/.test(block.lang))
     return (
       <aside className="or-ask">
-        <Line by={by} words={plain(body)} hint="What to ask" />
+        <Line by={by} words={plain(body)} over={over} hint="What to ask" />
         {host?.draftMessage && (
           <button type="button" className="or-button" contentEditable={false} onClick={() => host.draftMessage?.(body)}>
             Draft message
@@ -370,7 +461,8 @@ function CodeView({ by, host, block }: { by: With; host?: Host; block: Code }) {
         <input
           {...field}
           aria-label="Language"
-          placeholder="Language"
+          placeholder={by.still ? undefined : "Language"}
+          readOnly={by.still}
           spellCheck={false}
           onBlur={lang.leave}
           onKeyDown={(e) => {
@@ -383,7 +475,7 @@ function CodeView({ by, host, block }: { by: With; host?: Host; block: Code }) {
           }}
         />
       </span>
-      <Line by={by} as="code" words={plain(body)} spellCheck={false} />
+      <Line by={by} as="code" words={plain(body)} over={over} spellCheck={false} />
     </pre>
   );
 }
@@ -405,7 +497,7 @@ function Drawn({ by, host, block, heads = [] }: { by: With; host?: Host; block: 
         )}
       </nav>
     );
-  const drawn = body.trim() ? host?.renderBlock?.(kind as "math" | "mermaid", body) : undefined;
+  const drawn = body.trim() ? asApp(host?.renderBlock?.(kind as "math" | "mermaid", body)) : undefined;
   return (
     <Source by={by} block={block} body={body} label={kind === "math" ? "The formula, in TeX" : "The diagram, in Mermaid"} live>
       {drawn ??
@@ -419,7 +511,8 @@ function Drawn({ by, host, block, heads = [] }: { by: With; host?: Host; block: 
     </Source>
   );
 }
-const TableView = memo(function TableView({ by, host, table, names }: { by: With; host?: Host; table: Table; names: Names }) {
+type TableProps = { by: With; host?: Host; table: Table; names: Names; over?: Marked };
+const TableView = memo(function TableView({ by, host, table, names, over }: TableProps) {
   const { rows, columns } = sizeOf(table);
   const { widths, fills, spans } = looksOf(table);
   const aligns = alignsOf(table);
@@ -438,6 +531,8 @@ const TableView = memo(function TableView({ by, host, table, names }: { by: With
             as={r ? "td" : "th"}
             cell={[r, c]}
             words={cellAt(table, r, c, names)!.words}
+            over={over?.[`${r},${c}`]}
+            data-c={hue}
             colSpan={w && w > 1 ? Math.min(w, columns - c) : undefined}
             rowSpan={h && h > 1 ? Math.min(h, rows - r) : undefined}
             style={{
@@ -534,7 +629,8 @@ function byApp(block: Block, words?: Words): boolean {
   for (const { kind } of words?.things.values() ?? []) if (kind === "math" || kind === "image") return true;
   return false;
 }
-export function Blocks({ by, host, doc, names }: { by: With; host?: Host; doc: Doc; names: Names }) {
+type BlocksProps = { by: With; host?: Host; doc: Doc; names: Names; marks: ReadonlyMap<number, Marked>; under?: DocWays["under"] };
+export function Blocks({ by, host, doc, names, marks, under: beneath }: BlocksProps) {
   const { ed } = by;
   const numbers = numbersOf(doc.blocks);
   const shut = ed.unseen(doc);
@@ -579,6 +675,8 @@ export function Blocks({ by, host, doc, names }: { by: With; host?: Host; doc: D
         source={ed.source === twig.id}
         heads={twig.kind === "code" && /^toc\b/.test(twig.lang) ? heads : undefined}
         alone={alone}
+        over={marks.get(twig.id)}
+        under={beneath?.(blockFor(twig))}
       />
     );
   };

@@ -24,6 +24,8 @@
   --i-blue: #8ec1f2;
   --i-green: #97d8a8;
   --i-purple: #c3aef2;
+  --edge: var(--ink);
+  --edge-fill: 80%;
 }
 #app,
 #board,
@@ -38,13 +40,26 @@
   overflow: hidden;
   outline: 0;
   touch-action: none;
-  cursor: default;
+  cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
 }
-#board.is-over {
+#board.can-edit {
+  cursor: default;
+}
+#board.can-edit.is-over {
   cursor: move;
+}
+.is-empty::after {
+  content: "Empty whiteboard.";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  color: var(--soft);
+  text-align: center;
+  pointer-events: none;
 }
 #board.is-making,
 #board.is-making * {
@@ -407,7 +422,7 @@ svg .mono {
     left: 8px;
     max-width: calc(100vw - 100px);
   }
-  #tools ~ :is(#zoom, #pages) {
+  #tools:not([hidden]) ~ :is(#zoom, #pages) {
     top: 66px;
   }
   #pen {

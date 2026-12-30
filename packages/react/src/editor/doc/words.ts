@@ -44,6 +44,8 @@ export interface Thing {
   readonly title?: string;
   readonly width?: string;
   readonly align?: string;
+  /** What else is said of a picture beside those two, by an app of its own. */
+  readonly more?: string;
   /** A picture's: as it's written without its width and side, and its description as that's written. */
   readonly bare?: string;
   readonly label?: string;
@@ -142,7 +144,13 @@ md.core.ruler.disable(["text_join", "footnote_tail"]);
 export interface Names {
   references?: Record<string, unknown>;
   footnotes?: { refs?: Record<string, number> };
+  /** A line of it ends where one does in the Markdown. Otherwise that's a space. */
+  breaks?: boolean;
+  /** Whether a line with nothing in it but this link is more than that, and has no words to type in (`DocWays.card`). */
+  card?: (href: string, says: string) => boolean;
 }
+/** What of it doesn't come from the doc, but from the app that shows it. */
+export const given = ({ breaks, card }: Names): Names => ({ ...(breaks && { breaks }), ...(card && { card }) });
 const env = ({ references, footnotes }: Names) => ({
   references,
   ...(footnotes?.refs && { footnotes: { refs: Object.fromEntries(Object.keys(footnotes.refs).map((k) => [k, -1])) } }),
@@ -153,7 +161,7 @@ const TAGS: Record<string, Mark["t"]> = { strong: "strong", em: "em", s: "s" };
 const DEEP = 40;
 const HTML = /^<(\/?)(\w+)(?: data-c="([#\w]+)")?/;
 /** Undefined where marks are across one another, which no editor could keep. */
-export function wordsOf(source: string, tokens: readonly Token[]): Written | undefined {
+export function wordsOf(source: string, tokens: readonly Token[], breaks = false): Written | undefined {
   let text = "";
   const [list, from, to]: [(readonly Mark[])[], number[], number[]] = [[], [], []];
   const things = new Map<number, Thing>();
@@ -194,7 +202,7 @@ export function wordsOf(source: string, tokens: readonly Token[]): Written | und
     if ((from.length && a < to.at(-1)!) || open.length > DEEP) return undefined;
     if (type === "text") add(content, a, b, true);
     else if (type === "text_special") add(content, a, b, content === markup);
-    else if (type === "softbreak") add(" ", a, b);
+    else if (type === "softbreak") add(breaks ? "\n" : " ", a, b);
     else if (type === "hardbreak") add("\n", a, b);
     else if (type === "code_inline") {
       // A space at each side of its words isn't one of them.
@@ -230,6 +238,7 @@ export function wordsOf(source: string, tokens: readonly Token[]): Written | und
         title,
         width: has?.width,
         align: has?.align,
+        more: has?.more,
         bare: source.slice(a, b),
         label: content,
       });
@@ -251,9 +260,9 @@ export function wordsOf(source: string, tokens: readonly Token[]): Written | und
 const says = new WeakMap<Names, string>();
 function sayingOf(names: Names): string {
   if (!says.has(names)) {
-    const { references = {}, footnotes } = names;
+    const { references = {}, footnotes, breaks } = names;
     const links = Object.entries(references).map(([name, to]) => [name, to]);
-    says.set(names, JSON.stringify([links, Object.keys(footnotes?.refs ?? {})]));
+    says.set(names, JSON.stringify([links, Object.keys(footnotes?.refs ?? {}), breaks]));
   }
   return says.get(names)!;
 }
@@ -263,7 +272,7 @@ export function inlineOf(source: string, names: Names): Written | undefined {
   const as = sayingOf(names);
   if (known.names !== as || known.words.size > 9999) Object.assign(known, { names: as, words: new Map() });
   if (!known.words.has(source))
-    known.words.set(source, wordsOf(source, md.parseInline(source, env(names))[0]?.children ?? []));
+    known.words.set(source, wordsOf(source, md.parseInline(source, env(names))[0]?.children ?? [], names.breaks));
   return known.words.get(source);
 }
 
@@ -414,7 +423,7 @@ export const escaped = (text: string): string =>
   text.replace(/[\\`*_~[\]<&${]|[!^](?=\[|$)/g, "\\$&").replace(/(^|\s)(?=#+\s*$)/, "$1\\");
 /** A picture with something else said of it. The rest stays as it's written. */
 export function pictureOf(was: Omit<Thing, "source">, now: Partial<Thing> = {}): Thing {
-  const { says, src = "", title, width, align } = { ...was, ...now };
+  const { says, src = "", title, width, align, more: own } = { ...was, ...now };
   let { label } = was;
   if (label === undefined || says !== was.says) {
     label = says.replace(/[\\[\]]/g, "\\$&");
@@ -423,8 +432,8 @@ export function pictureOf(was: Omit<Thing, "source">, now: Partial<Thing> = {}):
   const same = label === was.label && src === was.src && title === was.title;
   const said = title ? ` "${title.replace(/["\\]/g, "\\$&")}"` : "";
   const bare = (same && was.bare) || `![${label}](${hrefOf(src)}${said})`;
-  const more = [width && `width=${width}`, align && `align=${align}`].filter(Boolean).join(" ");
-  return { kind: "image", says, src, title, width, align, bare, label, source: bare + (more && `{${more}}`) };
+  const more = [width && `width=${width}`, align && `align=${align}`, own].filter(Boolean).join(" ");
+  return { kind: "image", says, src, title, width, align, more: own, bare, label, source: bare + (more && `{${more}}`) };
 }
 // What would make another block of a line that starts with it.
 const guarded = (line: string): string =>
@@ -501,7 +510,14 @@ function write(words: Words, start: readonly Open[], end: readonly Open[], how: 
 }
 
 /** What a line may be: words that say what these do, or undefined when it's something else. */
-export type Reads = (source: string) => Written | undefined;
+export interface Reads {
+  (source: string): Written | undefined;
+  /** As in `Names`. */
+  readonly breaks?: boolean;
+}
+export const readsBy = (names: Names, reads: (source: string) => Written | undefined): Reads => Object.assign(reads, { breaks: names.breaks });
+// How a line break is written. `one`: in a line that can't have two.
+const breakIn = (reads: Reads, one: boolean): string => (one ? "<br>" : reads.breaks ? "\n" : "  \n");
 // The places between two letters, or at an end, where something could go: in a mark, and past it.
 function cuts(was: Written, i: number): { at: number; open: Span[] }[] {
   const [a, b] = [i ? was.to[i - 1] : 0, i < was.text.length ? was.from[i] : was.source.length];
@@ -539,10 +555,10 @@ export function between(was: Words, now: Words, at?: number): { from: number; wa
 }
 
 // A line with nothing in it would end them. Between two breaks it's a row with nothing in it.
-const tidy = (source: string): string =>
+const tidy = (source: string, { breaks }: Reads): string =>
   source
     .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, "")
-    .replace(/\n[ \t]*(?=\n)/g, (_, at: number, all: string) => (/(?: {2}|\\)$/.test(all.slice(Math.max(0, at - 2), at)) ? "\n\\" : ""))
+    .replace(/\n[ \t]*(?=\n)/g, (_, at: number, all: string) => (breaks || /(?: {2}|\\)$/.test(all.slice(Math.max(0, at - 2), at)) ? "\n\\" : ""))
     .replace(/^[ \t]+/, "")
     .replace(/(^|[^ \t])[ \t]+$/, "$1");
 
@@ -564,7 +580,7 @@ function lighter(said: string, attempt: (said: string) => Written | undefined): 
  * a line only, as in a heading or a table.
  */
 export function rewritten(was: Written, now: Words, reads: Reads, one = false): Written | undefined {
-  const br = one ? "<br>" : "  \n";
+  const br = breakIn(reads, one);
   const change = between(was, now);
   const middle = part(now, change.from, change.now);
   const tried = new Set<string>();
@@ -596,7 +612,7 @@ export function rewritten(was: Written, now: Words, reads: Reads, one = false): 
         const letter = at < 0 ? -1 : was.from.indexOf(at < from ? at : at - said.length - from + to);
         if (how.guard && letter >= 0 && !was.things.has(letter) && source[at] === was.text[letter])
           source = source.slice(0, line) + guarded(source.slice(line));
-        return attempt(tidy(source));
+        return attempt(tidy(source, reads));
       };
       const said = write(middle, start, end, how, !before.slice(line).trim());
       const found = put(said);
@@ -609,13 +625,13 @@ export function fresh(
   now: Words,
   reads: Reads,
   one = false,
-  attempt: Reads = (source) => {
+  attempt = (source: string): Written | undefined => {
     const words = reads(source);
     return words && sameWords(words, now) ? words : undefined;
   },
 ): Written | undefined {
-  const br = one ? "<br>" : "  \n";
-  const all = (words: Words, how: How) => tidy(write(words, [], [], how, true));
+  const br = breakIn(reads, one);
+  const all = (words: Words, how: How) => tidy(write(words, [], [], how, true), reads);
   for (const how of ways(br)) {
     const said = all(now, how);
     const found = attempt(said);

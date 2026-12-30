@@ -19,6 +19,7 @@ import {
   frozenOf,
   isFormula,
   isHead,
+  isPerson,
   rangeOf,
   ROWS_MAX,
   typeOf,
@@ -30,7 +31,8 @@ import { mergedOf, readerRows, readerTab } from "../../workbook/looks.js";
 import { addressed } from "../../workbook/refs.js";
 import { blockFrom, saidOut, shownIn } from "../../workbook/words.js";
 import type { Engine } from "../../messages.js";
-import { ask, listen, openLink, saveFile, send } from "../page.js";
+import { ask, isAt, openLink, saveFile, send } from "../page.js";
+import type { Hears } from "../page.js";
 import { byFinger, composes, draws, el, homeBy, icon, iconButton, isOpen, keyOf, say, shut } from "../ui.js";
 import type { At } from "../ui.js";
 import { Change } from "./change.js";
@@ -44,6 +46,7 @@ import { Grid } from "./grid.js";
 import type { Block, Line } from "./grid.js";
 import { Menus } from "./menus.js";
 import { Picked } from "./pick.js";
+import { sparkIn } from "./spark.js";
 import { Store } from "./store.js";
 import { Tools } from "./tools.js";
 import { fromLeft, Typing } from "./type.js";
@@ -74,10 +77,14 @@ const [bar, name, holds, host, over, tabs, sum] = [
   $("sum"),
 ];
 
+// What whoever has it may do, and what the app does itself.
+let can = { edit: true, values: false, people: false };
 const store = new Store({
   send,
   changed: () => drawAll(),
   say: (text, undo) => say(text, undo ? { label: "Undo", run: () => back(false) } : undefined),
+  edits: () => can.edit,
+  worked: () => can.values,
   engine: () => ask<Engine>("engine", null),
   worker: (script) => new Worker(URL.createObjectURL(new Blob([script], { type: "text/javascript" }))),
 });
@@ -93,8 +100,10 @@ const toGrid = (): void => {
 const grid: Grid = new Grid(host, {
   cell(box, { row }, col) {
     const c = cellOf(row, col.id);
-    if (c != null) drawCell(box, c, column(isHead(row), col), store.book.locale);
-    else if (row && !isHead(row) && typeOf(col) === "checkbox") box.append(tick(false));
+    const spark = sparkIn(c, here, store.book);
+    if (spark) box.append(spark);
+    else if (c != null) drawCell(box, c, column(isHead(row), col), store.book.locale);
+    else if (can.edit && row && !isHead(row) && typeOf(col) === "checkbox") box.append(tick(false));
   },
   // A blank line past the last has no colors yet, as it isn't in the reader.
   paint(box, { y, row }, col, x) {
@@ -110,7 +119,8 @@ const grid: Grid = new Grid(host, {
     const b = iconButton(on ? "filter" : "down", "Column", () => menus.column(placeOf(b), x));
     b.className = "lm";
     b.tabIndex = -1;
-    box.append(b, el("span", "size"));
+    box.append(b);
+    if (can.edit) box.append(el("span", "size"));
   },
   moved,
   placed() {
@@ -136,6 +146,7 @@ const grid: Grid = new Grid(host, {
   // A finger names the cell it taps in the formula that's typed, or in the field for a chart's cells, or goes there, and
   // what's typed is kept. Its second tap on a cell types in it, and on a row's number, its menu.
   tapped(h) {
+    if (!can.edit) return h ? grid.select(h) : undefined;
     if (h && (details.picks(h, true) || typing.picks(h, true))) return;
     typing.commit(0, 0, false);
     if (!h) return;
@@ -186,6 +197,7 @@ const menus: Menus = new Menus({
   clip,
   clips: () => !!copied,
   looks: (at) => tools.items(at),
+  edits: () => can.edit,
 });
 const typing: Typing = new Typing({
   grid,
@@ -201,8 +213,15 @@ const typing: Typing = new Typing({
   shown: holdsShown,
   options: (x) => menus.options(placeOf(host.querySelector(`.hd > .l[data-x="${x}"]`)), x),
   open,
-  lost: (text) => say("The cell you were typing in was deleted.", { label: "Copy it", run: () => copyWords(text) }),
+  lost: (text) => say("The cell you were typing in was deleted.", { label: "Copy the text", run: () => copyWords(text) }),
   key: pressed,
+  edits: () => can.edit,
+  knows: () => can.people,
+  people: (words) =>
+    ask<unknown>("people", words).then(
+      (all) => (Array.isArray(all) ? all.filter(isPerson) : []),
+      () => [],
+    ),
 });
 homeBy(() => void (picked.home() || toGrid()));
 // The cells have the keyboard again, or what's typed in one: no chart is picked any more.
@@ -259,37 +278,44 @@ function drawAll(): void {
       return on;
     });
     before = n;
-  } else
+  } else if (can.edit)
     for (let y = rows.length; y < Math.min(ROWS_MAX, Math.max(BLANK, rows.length + 30)); y++)
       lines.push({ y, row: null });
   const merged = mergedOf(book, t).flatMap(({ area }): Block[] => {
     const shown = shownArea(area);
     return shown ? [{ y: area.top, row: rows[area.top], area: shown }] : [];
   });
-  grid.set({ columns: t.columns, lines, merged, held: frozenOf(t), over: laid().map(({ area }) => area) });
+  const over = laid().map(({ area }) => area);
+  grid.set({ columns: t.columns, lines, merged, held: frozenOf(t), over, edits: can.edit });
   drawCharts();
   moved();
   drawTabs();
+  host.classList.toggle("can-edit", can.edit);
+  for (const b of [undo, redo, more, ...tools.all]) b.hidden = !can.edit;
   undo.disabled = !store.undoes;
   redo.disabled = !store.redoes;
   drawStuck();
 }
-// That formulas keep the values they have, and to whoever makes the app, what it takes.
+// That formulas keep the values they have, for whoever may change what those come of. And to whoever makes the app, what it
+// takes.
 let hinted = false;
 function drawStuck(): void {
   const why = store.none ? "Formulas can't be calculated here" : "What calculates formulas couldn't be loaded";
-  $("stuck").hidden = !store.stuck;
-  $("stuck").textContent = store.stuck ? `${why}, so they keep the values they have.` : "";
-  if (hinted || !store.stuck || !store.none) return;
+  const isStuck = store.stuck && can.edit;
+  $("stuck").hidden = !isStuck;
+  $("stuck").textContent = isStuck ? `${why}, so they keep the values they have.` : "";
+  if (hinted || !isStuck || !store.none) return;
   hinted = true;
   console.info("RelicEditor calculates formulas with an engineUrl, which is in @open-relics/formulas.");
 }
-// The charts, and the lines each lies over: as many as it's over in the sheet, from where the first of them shows.
+// The charts, and the lines each lies over: as many as it's over in the sheet, from where the first of them shows. None can be
+// picked by somebody who only looks.
 const laid = () =>
   chartsIn(store.book, tab()).map((one) => {
     const { top, bottom } = one.item.area;
     const first = lineOf(top);
-    return { ...one, area: { ...one.item.area, top: first, bottom: first + bottom - top } };
+    const name = can.edit ? one.name : "";
+    return { ...one, name, area: { ...one.item.area, top: first, bottom: first + bottom - top } };
   });
 function boxOf(a: Area): Box {
   const INSET = 6;
@@ -322,7 +348,7 @@ function tabButton(id: string): HTMLButtonElement {
     open(id);
     if (!typing.on) toGrid();
   };
-  b.ondblclick = () => rename(id);
+  b.ondblclick = () => can.edit && rename(id);
   b.oncontextmenu = (e) => {
     e.preventDefault();
     menus.tab(placeOf(b), id);
@@ -343,7 +369,8 @@ function drawTabs(): void {
     if (id === here) b.insertAdjacentHTML("beforeend", icon("down", 14));
     return b;
   });
-  list.push(addTab);
+  if (can.edit) list.push(addTab);
+  tabs.hidden = !can.edit && list.length < 2;
   for (const b of [...tabs.children]) if (!list.includes(b as HTMLElement)) b.remove();
   list.forEach((b, i) => tabs.children[i] === b || tabs.insertBefore(b, tabs.children[i] ?? null));
 }
@@ -375,7 +402,8 @@ function rename(id: string): void {
   input.focus();
   input.select();
 }
-function open(id: string, at?: { line: number; x: number }): void {
+// `goes`: whoever has it goes there, and the app didn't take them.
+function open(id: string, at?: { line: number; x: number }, goes = true): void {
   if (id !== here) {
     picked.off();
     places.set(here, { ...grid.at, top: host.scrollTop, left: host.scrollLeft });
@@ -385,8 +413,20 @@ function open(id: string, at?: { line: number; x: number }): void {
     grid.go(p?.line ?? 0, p?.x ?? 0, { show: false });
     host.scrollTo(p?.left ?? 0, p?.top ?? 0);
     tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (goes) isAt(id);
   }
   if (at) grid.go(at.line, at.x);
+}
+// A tab, or a cell of one: "t1", "t1/r5/b". "" is the first.
+function go(at: string): boolean {
+  const [id, row, col] = at.split("/");
+  const t = id ? tabIn(store.book, id) : store.book.shape.tabs[0];
+  if (!t) return false;
+  open(t.id, undefined, false);
+  const line = row ? grid.view.lines.findIndex((l) => l.row?.id === row) : -1;
+  const x = Math.max(0, col ? t.columns.findIndex((c) => c.id === col) : grid.at.x);
+  if (line >= 0) grid.go(line, x);
+  return !row || line >= 0;
 }
 
 /* ---------- the cell you're at ---------- */
@@ -553,7 +593,8 @@ function around(box: HTMLElement, a: Area | null): void {
 }
 function corners(): void {
   const { bottom, right } = grid.area;
-  const r = !typing.on && bottom < grid.view.lines.length - 1 && grid.rect({ top: bottom, bottom, left: right, right });
+  const isIn = can.edit && !typing.on && bottom < grid.view.lines.length - 1;
+  const r = isIn && grid.rect({ top: bottom, bottom, left: right, right });
   corner.hidden = !r || r.left + r.width > host.clientWidth - 2 || picked.name !== null;
   if (r) Object.assign(corner.style, { left: `${r.left + r.width - 5}px`, top: `${r.top + r.height - 5}px` });
   around(leaves, copied?.cut && copied.tab === here ? change.areaOf(copied) : null);
@@ -652,9 +693,10 @@ function does(e: KeyboardEvent, far: boolean): boolean {
     return true;
   }
   if (far && !e.altKey) {
-    if (key === "z") back(e.shiftKey);
+    if (key === "a") grid.select({ line: 0, x: 0, what: "all" });
+    else if (!can.edit) return false;
+    else if (key === "z") back(e.shiftKey);
     else if (key === "y") back(true);
-    else if (key === "a") grid.select({ line: 0, x: 0, what: "all" });
     // The first line goes in the rest, or the one above in this one. The same across.
     else if (key === "d") {
       const top = a.bottom > a.top ? a.top : Math.max(0, a.top - 1);
@@ -665,7 +707,7 @@ function does(e: KeyboardEvent, far: boolean): boolean {
     } else return false;
     return true;
   }
-  if (far || e.altKey) return false;
+  if (far || e.altKey || !can.edit) return false;
   if (key === "contextmenu" || (key === "f10" && e.shiftKey)) menuHere();
   else if (key === "delete" || key === "backspace") change.clear(a);
   else if (key === " " && change.ticks(line, x)) change.tick(a);
@@ -722,7 +764,7 @@ function fits(x: number): number {
 }
 host.addEventListener("contextmenu", (e) => {
   const h = grid.hit(e.target);
-  if (!h || (e.target as Element).closest("a")) return;
+  if (!h || (e.target as Element).closest("a") || (!can.edit && h.what !== "letter")) return;
   e.preventDefault();
   const at = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
   if (h.what === "letter") menus.column(at, h.x);
@@ -787,7 +829,7 @@ function taken(cut: boolean): { text: string; html: string } | null {
 }
 for (const what of ["copy", "cut"] as const) {
   document.addEventListener(what, (e) => {
-    const block = atGrid() && taken(what === "cut");
+    const block = atGrid() && taken(what === "cut" && can.edit);
     if (!block) return;
     e.clipboardData!.setData("text/plain", block.text);
     e.clipboardData!.setData("text/html", block.html);
@@ -811,7 +853,7 @@ function copyWords(text: string): void {
   toGrid();
 }
 document.addEventListener("paste", (e) => {
-  if (!atGrid()) return;
+  if (!atGrid() || !can.edit) return;
   const [text, html] = ["text/plain", "text/html"].map((type) => e.clipboardData?.getData(type) ?? "");
   const mine = copied && html.includes(copied.id) ? copied : null;
   // Something else has been copied since, somewhere else.
@@ -831,7 +873,7 @@ function pasted(what: Copied | string[][]): void {
 // Taken off the page, by an app that goes on to another, it still has what's being typed.
 addEventListener("pagehide", () => typing.commit(0, 0, false));
 
-listen({
+export const hears: Hears = {
   start(rows) {
     if (typing.on) typing.cancel();
     menus.again();
@@ -840,5 +882,17 @@ listen({
   take: (patch, n, both, off) => store.take(patch, n, both, off),
   has: (n) => store.has(n),
   files() {},
-  look: ({ formulas }) => void (store.none = !formulas),
-});
+  look({ edit, formulas, sheet }) {
+    const could = can.edit;
+    can = { edit, values: !!sheet?.values, people: !!sheet?.people };
+    store.none = !formulas && !can.values;
+    if (could === edit) return;
+    if (!edit) {
+      shut();
+      picked.off();
+    }
+    typing.turned();
+    if (here) drawAll();
+  },
+  go,
+};

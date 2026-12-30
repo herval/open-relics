@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Panel } from "./data.js";
 import { number, text } from "./files.js";
+import { asApp } from "./own.js";
 import type { Files, Frame, Host, PanelData } from "./registry.js";
 
 export type TextBlockProps = { children: ReactNode; collapseAfterRem?: number; className?: string };
@@ -37,7 +38,7 @@ export function TextBlock({ children, collapseAfterRem, className = "or-prose" }
 export function Live({ frame, host }: { frame: Extract<Frame, { kind: "live" | "embed" }>; host?: Host }) {
   const output = host?.renderFrame?.(frame);
   if (output === undefined) return <span role="status">Live block unavailable.</span>;
-  return <>{output}</>;
+  return <>{asApp(output, "span")}</>;
 }
 
 export type HtmlPanelProps = {

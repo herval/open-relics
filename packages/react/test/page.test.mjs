@@ -127,9 +127,13 @@ test("a page and a dashboard that draws itself have an editor, and what the app 
 
 test("a new file has a name that a package can have", () => {
   const files = ["index.html", "css/site.css"];
-  for (const path of ["about.html", "css/print.css", "notes/2026 plan.md", "a+b@c~d.json", "é.html", "data/x.csv"]) assert.equal(badName(path, files), undefined, path);
+  const isText = (path) => /\.(html|css|json|md|csv)$/.test(path);
+  for (const path of ["about.html", "css/print.css", "notes/2026 plan.md", "a+b@c~d.json", "é.html", "data/x.csv"]) assert.equal(badName(path, files, isText), undefined, path);
   const bad = ["", " ", "about", "a//b.html", ".env.html", "a/.git/b.html", "node_modules/a.js", "a:b.html", 'a".html', "../a.html", "rows.json", "a.png", "Index.html", "index.html/a.css", "css", "1/2/3/4/5/6/7/8/9.html", `${"a".repeat(200)}.html`];
-  for (const path of bad) assert.equal(typeof badName(path, files), "string", path);
+  for (const path of bad) assert.equal(typeof badName(path, files, isText), "string", path);
+  // One that the app has another kind for.
+  assert.equal(typeof badName("site.webmanifest", files, isText), "string");
+  assert.equal(badName("site.webmanifest", files, (path) => path.endsWith("manifest")), undefined);
   assert.match(blank("about.html"), /^<!doctype html>/);
   assert.deepEqual([JSON.parse(blank("a.json")), blank("a.css")], [{}, ""]);
 });

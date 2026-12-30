@@ -160,16 +160,16 @@ export async function canvasTest(browser) {
       await whole("And as they were");
       // By its size: as a device, as another screen, or as somebody types it.
       await press(screen("cart"));
-      const size = float.getByRole("button", { name: /^Its size/ });
+      const size = float.getByRole("button", { name: /^Size/ });
       assert.equal(await size.innerText().then((text) => text.trim()), "390 × 640");
       await size.click();
-      assert.deepEqual((await rows()).map((text) => text.replace(/\s+/g, " ")), ["Phone 390 × 844", "Tablet 820 × 1180", "Laptop 1440 × 900", "As Cart 390 × 640", "As Board 900 × 600", "Another size…", "Fill the window when it's opened", "No shadow around it"]);
+      assert.deepEqual((await rows()).map((text) => text.replace(/\s+/g, " ")), ["Phone 390 × 844", "Tablet 820 × 1180", "Laptop 1440 × 900", "As Cart 390 × 640", "As Board 900 × 600", "Another size…", "Fill the window when opened", "No shadow"]);
       assert.equal(await page.locator('.or-ui-pop .or-ui-row[aria-checked="true"]').innerText().then((text) => text.replace(/\s+/g, " ").trim()), "As Cart 390 × 640");
       await row("Phone");
       await until(async () => assert.deepEqual((await boxes())("cart"), [0, 0, 390, 844]), "As large as a phone");
       await size.click();
       await row("Another size");
-      const field = (name) => page.getByRole("dialog", { name: "Its size" }).getByLabel(name);
+      const field = (name) => page.getByRole("dialog", { name: "Size" }).getByLabel(name);
       await field("Width").fill("1");
       assert.equal(await field("Width").getAttribute("aria-invalid"), "true", "One that's too small isn't");
       await field("Width").fill("1000");
@@ -474,11 +474,25 @@ export async function canvasTest(browser) {
       await stage.waitFor();
       await page.evaluate((file) => app.set({ ...app.files, [file]: '<div id="all"></div>\n<script>all.textContent = "Drawn by a script, all of it"</script>\n' }), DONE);
       await press(screen("done"), undefined, { clickCount: 2 });
-      await page.getByRole("button", { name: "Change them in its file" }).click();
+      await page.getByRole("button", { name: "Change them in the file" }).click();
       assert.match(await page.locator(".or-text").inputValue(), /Drawn by a script/);
       await tool("Edit");
-      await page.getByText("Its scripts put its words there.").waitFor();
+      await page.getByText("Scripts put the words there.").waitFor();
       await done();
+    },
+
+    async function where() {
+      // Where the app says: a screen alone, and a file that's none, in the files.
+      const at = (name, where) => app(name, orders(), { where }, { height: 900, allowed: /^Blocked script execution|font load failed/ });
+      const one = await at("canvas-at-a-screen", PAY);
+      await one.page.locator(".or-alone").waitFor();
+      assert.match(await one.page.locator(".or-bar").innerText(), /Pay/i);
+      assert.deepEqual(await one.page.evaluate(() => app.changes), []);
+      await one.done();
+      const other = await at("canvas-at-a-file", "css/app.css");
+      await other.page.locator(".or-files .or-text").waitFor();
+      assert.equal(await other.page.locator(".or-names [data-on]").innerText(), "css/app.css");
+      await other.done();
     },
 
     async function pages() {
@@ -489,7 +503,7 @@ export async function canvasTest(browser) {
         for (const name of names) await row(name);
       };
       await turn.click();
-      assert.deepEqual(await rows(), ["The app", "In the shop", "Add a page", "Rename this page", "Move it later", "Rename the canvas", "Delete this page"]);
+      assert.deepEqual(await rows(), ["The app", "In the shop", "Add a page", "Rename this page", "Move later", "Rename the canvas", "Delete this page"]);
       await row("In the shop");
       await stage.locator(`[data-path="${note("ask")}"]`).waitFor();
       assert.equal(await stage.locator(".or-plane > [data-path]").count(), 2);
@@ -521,7 +535,7 @@ export async function canvasTest(browser) {
         assert.deepEqual(pages[2], { id, name: "Later on" });
         assert.equal(Object.values(notes).find(({ text }) => text === "First").page, id);
       }, "A page, and a note on it");
-      await menu("Move it earlier");
+      await menu("Move earlier");
       await until(async () => assert.deepEqual((await read()).pages.map(({ id }) => id), ["app", id, "shop"]), "It's earlier");
       await valid();
       await menu("Delete this page");
@@ -529,7 +543,7 @@ export async function canvasTest(browser) {
         const { pages, notes } = await read();
         assert.deepEqual([pages.length, Object.values(notes).some(({ text }) => text === "First")], [2, false]);
       }, "Gone with what was on it");
-      await page.getByText("Later on is gone, with what was on it. Undo brings it back.").waitFor();
+      await page.getByText("Deleted Later on, with everything there.").waitFor();
       await undo();
       await until(async () => assert.equal((await read()).pages.length, 3), "It's back");
       assert.equal(await turn.innerText().then((text) => text.trim()), "Later on");
@@ -1032,7 +1046,7 @@ export async function canvasTest(browser) {
       await gone.press(screen("pay"), [0.5, 0.8]);
       await gone.float.getByRole("button", { name: "More" }).click();
       const rows = await gone.rows();
-      assert.ok(rows.includes("Delete") && !rows.includes("Edit its file"), rows.join(", "));
+      assert.ok(rows.includes("Delete") && !rows.includes("Edit the file"), rows.join(", "));
       await gone.done();
     },
 
@@ -1175,7 +1189,7 @@ export async function canvasTest(browser) {
         for (let i = 0; i < 2; i++) {
           await ask(screen("cart"), type);
           await menu.first().waitFor();
-          assert.ok((await rows()).includes("Edit its file"), type);
+          assert.ok((await rows()).includes("Edit the file"), type);
           assert.deepEqual(await picked(), [CART]);
           assert.equal(await page.locator(".or-still").count(), 0, `${type}: it isn't opened too`);
           await page.keyboard.press("Escape");
@@ -1316,7 +1330,7 @@ export async function canvasTest(browser) {
       await at(screen("pay")).locator("textarea").waitFor();
       await itsOwn(page, "A name that's typed");
       await page.keyboard.press("Escape");
-      await float.getByRole("button", { name: /^Its size/ }).click();
+      await float.getByRole("button", { name: /^Size/ }).click();
       await row("Another size");
       await page.locator(".or-sizes input").first().waitFor();
       await itsOwn(page, "A size in numbers");

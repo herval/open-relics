@@ -1,4 +1,4 @@
-import { field, record, text, uniqueIds } from "./data.js";
+import { field, jsonObject, record, text, uniqueIds } from "./data.js";
 import type { Rows } from "./registry.js";
 import { formatMoment, formatNumber, plainMarkdown } from "./sheet-values.js";
 
@@ -32,6 +32,7 @@ export function readShape(raw: unknown) {
   }
   return raw as Workbook;
 }
+export const readSheet = (source: string) => readShape(jsonObject(source));
 
 export function tabRows(rows: Rows, id: string): Row[] {
   const list = field(rows, id);

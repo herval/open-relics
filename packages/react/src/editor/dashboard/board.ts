@@ -50,6 +50,8 @@ export class Board {
   seen: string | null = null;
   /** All that's drawn of it. */
   root: HTMLElement | null = null;
+  /** What the id of a new one is like: its type, or another's id, unless the app has it otherwise. */
+  named: ((like: string) => string) | undefined;
   /** What's typed and isn't in the file: see fields.tsx. */
   readonly waits = new Set<() => boolean>();
   // The panel that has the keyboard, "" for none of them. What's changed may take away what has it.
@@ -112,7 +114,7 @@ export class Board {
   add({ id: own, type, width, data }: Sort, after?: string): void {
     // Another that's new and has nothing in it yet goes first.
     this.edit(null);
-    const id = own ?? edits.freeId(this.rows, type);
+    const id = own ?? edits.freeId(this.rows, this.named?.(type) ?? type);
     const panel: Panel = { id, type, ...(width && { width }), data };
     this.over = null;
     this.open = id;
@@ -122,7 +124,7 @@ export class Board {
     this.link.tell();
   }
   duplicate(id: string): void {
-    const made = edits.duplicate(this.rows, id);
+    const made = edits.duplicate(this.rows, id, this.named);
     if (!made) return;
     this.seen = made.id;
     this.do(made.changes);
@@ -220,6 +222,9 @@ export class Text implements Linked {
   }
   attach(file: File): Promise<string> {
     return this.#board.link.attach(file);
+  }
+  get attaches(): boolean {
+    return this.#board.link.attaches;
   }
   say(text: string): void {
     this.#board.link.say(text);

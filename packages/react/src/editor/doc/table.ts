@@ -3,7 +3,7 @@
 
 import { pairs } from "../pairs.js";
 import { lineOf, newId, same, type Line, type Table } from "./blocks.js";
-import { escaped as plainly, fresh, inlineOf, rewritten, type Names, type Reads, type Words, type Written } from "./words.js";
+import { escaped as plainly, fresh, inlineOf, readsBy, rewritten, type Names, type Reads, type Words, type Written } from "./words.js";
 
 export type Align = "left" | "center" | "right";
 export type Cell = readonly [row: number, column: number];
@@ -37,6 +37,18 @@ function slots(text: string): [from: number, to: number][] {
 }
 const cells = (text: string): string[] =>
   slots(text).map(([from, to]) => text.slice(from, to).trim().replaceAll("\\|", "|"));
+/** Where each letter that a cell is made of is in the text of its row, and where the last ends. */
+export function lettersOf(table: Table, row: number, column: number): number[] {
+  const { text } = rowsOf(table)[row];
+  const [from, to] = slots(text)[column] ?? [0, 0];
+  const own = text.slice(from, to);
+  const [out, end]: [number[], number] = [[], from + own.trimEnd().length];
+  for (let i = from + own.length - own.trimStart().length; i < end; i++) {
+    out.push(i);
+    if (text.startsWith("\\|", i)) i++;
+  }
+  return [...out, end];
+}
 const written = (source: string): string => source.replaceAll("|", "\\|");
 const rowOf = (all: readonly string[]): string => `| ${all.map(written).join(" | ")} |`;
 const rowsOf = ({ lines }: Table): Line[] => [lines[0], ...lines.slice(2)];
@@ -57,10 +69,7 @@ const from = (table: Table, rows: readonly Line[], rule = table.lines[1]): Table
 const said = (line: Line, text: string): Line => (line.text === text ? line : { ...line, text });
 
 /** How a cell would be read if it said something. */
-export const readsCell =
-  (names: Names): Reads =>
-  (source) =>
-    /\n/.test(source) ? undefined : inlineOf(source, names);
+export const readsCell = (names: Names): Reads => readsBy(names, (source) => (/\n/.test(source) ? undefined : inlineOf(source, names)));
 /** A cell, or undefined when there's none there. */
 export function cellAt(table: Table, row: number, column: number, names: Names): { words: Written } | undefined {
   const { rows, columns } = sizeOf(table);

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
+const browsers = ["chrome120", "firefox121", "safari17"];
 const here = dirname(fileURLToPath(import.meta.url));
 const engine = dirname(dirname(fileURLToPath(import.meta.resolve("formualizer"))));
 const patterns = dirname(dirname(fileURLToPath(import.meta.resolve("re2js"))));
@@ -20,7 +21,7 @@ const patterns = dirname(dirname(fileURLToPath(import.meta.resolve("re2js"))));
     minify: true,
     format: "iife",
     charset: "utf8",
-    target: ["chrome120", "firefox121", "safari17"],
+    target: browsers,
     legalComments: "none",
     // Its own start loads the WebAssembly by itself, which a frame that loads nothing can't.
     plugins: [
@@ -66,7 +67,11 @@ const pages = [
 for (const { name, folder, title, runs, workers } of pages) {
   const { outputFiles } = await build({
     absWorkingDir: here,
-    entryPoints: [`dist/editor/frame/${folder}/main.js`, `src/editor/frame/${folder}/${folder}.css`],
+    stdin: {
+      resolveDir: join(here, "dist/editor/frame"),
+      contents: `import { listen } from "./page.js"; import { hears } from "./${folder}/main.js"; listen(hears);`,
+    },
+    entryPoints: [`src/editor/frame/${folder}/${folder}.css`],
     entryNames: "[name]",
     outdir: "page",
     write: false,
@@ -74,7 +79,7 @@ for (const { name, folder, title, runs, workers } of pages) {
     minify: true,
     format: "iife",
     charset: "utf8",
-    target: ["chrome120", "firefox121", "safari17"],
+    target: browsers,
     legalComments: "none",
     plugins: [drawing],
   });
@@ -105,3 +110,21 @@ for (const { name, folder, title, runs, workers } of pages) {
     `// The ${name} editor's page, made by build-editor.mjs from src/editor/frame.\nexport default ${JSON.stringify(html)};\n`,
   );
 }
+
+// The same for an app that has a page for one already (standalone/): a module that has all of it but React, and its styles.
+await build({
+  absWorkingDir: here,
+  entryPoints: pages.flatMap(({ name, folder }) => [
+    { in: `dist/editor/standalone/${name}.js`, out: name },
+    { in: `src/editor/frame/${folder}/${folder}.css`, out: name },
+  ]),
+  outdir: "dist/editor/standalone",
+  allowOverwrite: true,
+  bundle: true,
+  format: "esm",
+  charset: "utf8",
+  target: browsers,
+  legalComments: "none",
+  external: ["../calculator.js"],
+  plugins: [drawing],
+});

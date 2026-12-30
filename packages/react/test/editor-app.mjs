@@ -64,7 +64,7 @@ export async function editorApp(browser) {
       resolveDir: fileURLToPath(new URL("./", import.meta.url)),
       loader: "jsx",
       contents: `
-        import { Activity, StrictMode, useRef, useState } from "react";
+        import { Activity, StrictMode, useMemo, useRef, useState } from "react";
         import { flushSync } from "react-dom";
         import { createRoot } from "react-dom/client";
         import { decodeFiles, encodeFiles, RelicView } from "@open-relics/react";
@@ -98,7 +98,70 @@ export async function editorApp(browser) {
           app.asked.push(asked);
           return app.answers;
         };
+        // What it adds to a doc: marks on words, by what they say, or by their Markdown, and names after an @.
+        const el = (name, own, says) => Object.assign(document.createElement(name), own, { textContent: says });
+        const namesOf = (names) => ({
+          like: /@(?:note:[a-z0-9][a-z0-9-]*|[a-z0-9][\\w-]*(?:\\/[\\w.-]*\\w)?)(?![\\w/-])/i,
+          has: (name) => names.some((one) => one.name === name),
+          find(typed, { cell }) {
+            app.typed = [typed, cell];
+            const words = typed.toLowerCase().split(" ").filter(Boolean);
+            return names.filter(({ name, label }) => words.every((word) => (name + " " + label).toLowerCase().includes(word)));
+          },
+          label: "Who and what",
+          picked: ({ name }, { cell }) => app.picked.push([name, cell]),
+        });
+        const cardOf = (href, says) =>
+          /^(?:files|#\\/notes)\\//.test(href) && <a className="app-card" href="#card" onClick={(e) => (e.preventDefault(), app.opened.push(href))}>{says}</a>;
+        const waysOf = ({ marks = [], names, shows, bare, cards, captions, under, tools, menu, adds, keys, links }) => ({
+          bare,
+          captions,
+          open: ({ says }, on) => app.opened.push(says + " " + on.localName),
+          ...(links && { link: (href) => (href.startsWith(links) ? () => app.opened.push("to " + href) : undefined) }),
+          ...(cards && { card: cardOf }),
+          ...(under && {
+            under: ({ kind, lang, markdown }) =>
+              markdown.includes(under) && <button type="button" className="app-under" onClick={() => app.did.push([kind, lang, markdown])}>Under it</button>,
+          }),
+          ...(tools && { tools: ({ parts, markdown }) => tools.map((tool) => ({ ...tool, run: () => app.did.push([tool.label, parts, markdown]) })) }),
+          ...(menu && { menu: ({ kind, markdown }) => menu.map((label) => ({ label, run: () => app.did.push([label, kind, markdown]) })) }),
+          ...(adds && {
+            adds: adds.map(({ label, md, late }) => ({
+              label,
+              also: "other",
+              put: () => (late ? new Promise((done, fail) => setTimeout(() => (md ? done(md) : fail(new Error("There's none today."))), late)) : md),
+            })),
+          }),
+          ...(keys && {
+            onKey(e, { parts }) {
+              if (!keys.includes(e.key)) return false;
+              app.did.push([e.key, parts]);
+              return true;
+            },
+          }),
+          ...(names && { names: namesOf(names) }),
+          ...(shows && {
+            show({ kind, says }) {
+              const one = kind === "name" ? names.find(({ name }) => name === says) : undefined;
+              if (one) return el("b", { className: "app-name", title: one.says ?? "" }, one.label);
+              if (kind === "chip" && says.includes(": ")) return el("i", { className: "app-choice" }, says.split(": ")[1]);
+            },
+          }),
+          marks(lines, source) {
+            app.lines = lines;
+            return marks.flatMap(({ says, md, after, ...mark }) => {
+              const line = lines.find(({ text }) => says && text.includes(says));
+              const at = md ? source.text.indexOf(md) : -1;
+              const from = line?.text.indexOf(says);
+              const parts = line ? [{ id: line.id, cell: line.cell, from, to: from + says.length }] : at < 0 ? [] : source.letters(at, at + md.length);
+              const ins = after && (() => el("ins", {}, after));
+              return parts.map((part, i) => ({ ...mark, ...part, ...(ins && i === parts.length - 1 && { after: ins }) }));
+            });
+          },
+        });
         function App({ given, assetUrl, props }) {
+          const [added, add] = useState(props.ways);
+          const ways = useMemo(() => added && waysOf(added), [added]);
           const [files, setFiles] = useState(given);
           // Somebody else's change, which the tests make with this, is drawn at once. In an app that's late, what the editor
           // handed over before that may go in a millisecond later, and React would draw no more than that.
@@ -107,15 +170,20 @@ export async function editorApp(browser) {
           const [reading, read] = useState(false);
           const [hidden, setHidden] = useState(false);
           const [unseen, see] = useState(props.unseen);
+          const [reads, setReads] = useState(props.reads);
           const [engineUrl, setEngine] = useState("engineUrl" in props ? props.engineUrl : "/engine.wasm");
           // What somebody else did is there at once: one that's late would take its place before it's drawn.
           const theirs = (files) => flushSync(() => set(files));
-          Object.assign(app, { files, set: theirs, rows, setRows, read, setHidden, setEngine, encodeFiles, see: () => see(false) });
+          Object.assign(app, { files, set: theirs, rows, setRows, read, setHidden, setEngine, encodeFiles, see: () => see(false), reads: (on) => flushSync(() => setReads(on)), add: (more) => flushSync(() => add({ ...added, ...more })) });
           const host = { assetUrl: props.at ? (path) => assetUrl(path) && "/at/" + path : assetUrl, rows, openLink: (url) => app.opened.push(url), ...(props.draws && drawn), ...(props.answers && { query }) };
           if (reading) return <RelicView files={files} host={{ ...host, theme: props.theme }} />;
-          return <div style={{ display: unseen && "none" }}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
+          // What it hears of what's pressed.
+          const key = (e) => (e.metaKey || e.ctrlKey) && !/^(Meta|Control)$/.test(e.key) && app.keys.push(e.key);
+          const preview = props.preview && ((files, at) => <p data-seen={at}>{Object.keys(files).length} files</p>);
+          return <div style={{ display: unseen && "none" }} onKeyDown={key}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
+            as={props.as} at={props.where} preview={preview} doc={ways} onHeld={(held) => (app.held = held)}
             frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={engineUrl}
-            onChange={(files, change) => {
+            onChange={reads ? undefined : (files, change) => {
               app.changes.push(change);
               app.handed = files;
               if (rows) setRows((rows) => kept(rows, change.rows));
@@ -176,7 +244,7 @@ export async function editorApp(browser) {
             }} />;
         }
         let root;
-        window.app = { changes: [], opened: [], drafts: [], asked: [], saves: 0, refused: 0 };
+        window.app = { changes: [], opened: [], drafts: [], asked: [], keys: [], held: {}, picked: [], did: [], saves: 0, refused: 0 };
         window.show = (all, props = {}) => {
           const { files, assetUrl } = decodeFiles(all);
           const { rows } = props;

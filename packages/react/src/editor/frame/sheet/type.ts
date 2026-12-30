@@ -40,6 +40,11 @@ interface Does {
   lost(text: string): void;
   // A key in the box that waits is the grid's.
   key(e: KeyboardEvent): void;
+  // Whether anything can be typed.
+  edits(): boolean;
+  // Who there is with some words in their name, where the app `knows`. Otherwise it's those who are in the sheet.
+  knows(): boolean;
+  people(words: string): Promise<readonly Person[]>;
 }
 /** A formula goes from the left, whatever words are in it. Others go from the side that they're written from (sheet.css). */
 export const fromLeft = (box: HTMLElement, is: boolean): void =>
@@ -133,7 +138,7 @@ export class Typing {
   // Whether the box has the grid's keyboard before anything's typed, empty and out of sight. What puts words together from
   // several keys only gets those that are pressed in a box already: the first would be a letter of its own.
   get #waits(): boolean {
-    return !coarse() && (this.#together || navigator.languages.some((l) => TOGETHER.test(l)));
+    return this.#d.edits() && !coarse() && (this.#together || navigator.languages.some((l) => TOGETHER.test(l)));
   }
   /** Whether it has it now. */
   get waiting(): boolean {
@@ -156,8 +161,18 @@ export class Typing {
     this.#tells();
   }
 
+  /** Whether anything can be typed is something else now. */
+  turned(): void {
+    const had = this.waiting;
+    if (this.on) this.cancel();
+    else this.#rests();
+    const { host } = this.#d.grid;
+    if (had || document.activeElement === host) this.wait() || host.focus({ preventScroll: true });
+  }
+
   /** At the cell you're at. `quick`: begun by a key, which is about to be typed in an empty box, or was in the one that waits. */
   start({ quick = false, bar = false }: { quick?: boolean; bar?: boolean } = {}): void {
+    if (!this.#d.edits()) return;
     const { grid } = this.#d;
     const waited = quick && this.waiting;
     const { line, x } = grid.at;
@@ -193,8 +208,27 @@ export class Typing {
   // Whether its column has something to pick from.
   #lists(): boolean {
     const type = this.on && !this.on.head && typeOf(this.on.col);
-    return type === "dropdown" || (type === "person" && peopleIn(this.#d.book()).length > 0);
+    if (type !== "person") return type === "dropdown";
+    return this.#d.knows() || peopleIn(this.#d.book()).length > 0;
   }
+  // Those with some words in their name. An app says who a moment later, and until then it's those of its last answer
+  // (not `sure`) that have them.
+  #who(q: string): { all: readonly Person[]; sure: boolean } {
+    const [d, on] = [this.#d, this.on];
+    if (!d.knows()) return { all: peopleIn(d.book()), sure: false };
+    const has = this.#asked.get(q);
+    if (has === undefined) {
+      this.#asked.set(q, null);
+      void d.people(q).then((all) => {
+        if (this.on !== on) return;
+        this.#asked.set(q, (this.#people = all));
+        if (this.#q === q) this.#choose(this.#words);
+      });
+    }
+    return { all: has ?? this.#people, sure: !!has };
+  }
+  #asked = new Map<string, readonly Person[] | null>(); // null: it hasn't said yet
+  #people: readonly Person[] = [];
   #set(text: string): void {
     this.#box.value = text;
     this.#d.bar.value = text;
@@ -309,6 +343,8 @@ export class Typing {
   #over(): void {
     this.on = null;
     this.#ref = null;
+    this.#asked.clear();
+    this.#people = [];
     this.#list.hidden = true;
     this.#choices = null;
     this.#rests();
@@ -440,8 +476,12 @@ export class Typing {
 
   /* ---------- a list to pick from ---------- */
 
+  #words: string | null | false = false; // the last it was chosen by
+  #q: string | null = null;
   // The options, or the people, that have these words in them (null: all, as it opens). false: none.
   #choose(words: string | null | false): void {
+    this.#words = words;
+    this.#q = null;
     this.#choices = null;
     this.#list.hidden = true;
     this.#tells();
@@ -455,9 +495,9 @@ export class Typing {
     const q = (words === null ? "" : several ? parts.pop()! : words).trim().toLowerCase();
     const chosen = new Set(parts.flatMap((s) => optionNamed(col, s) ?? []));
     const found: { b: HTMLElement; far: number }[] = [];
-    const add = (label: string, inside: Node, run: () => void, on = false) => {
+    const add = (label: string, inside: Node, run: () => void, on = false, sure = false) => {
       const at = label.toLowerCase().indexOf(q);
-      if (at < 0) return;
+      if (at < 0 && !sure) return;
       const b = el("button", `ch${on ? " is-on" : ""}`);
       Object.assign(b, { type: "button", tabIndex: -1, onclick: run });
       b.setAttribute("role", "option");
@@ -471,9 +511,11 @@ export class Typing {
       Object.assign(b, { type: "button", tabIndex: -1, onclick: run });
       return b;
     };
-    if (person)
-      for (const p of peopleIn(this.#d.book())) add(p.name, new Text(p.name), () => this.#take({ cell: { ...p } }));
-    else
+    this.#q = q;
+    if (person) {
+      const { all, sure } = this.#who(q);
+      for (const p of all) add(p.name, new Text(p.name), () => this.#take({ cell: { ...p } }), false, sure);
+    } else
       for (const { label, color } of options) {
         const on = chosen.has(label);
         const pick = () => {

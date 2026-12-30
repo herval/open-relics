@@ -18,31 +18,31 @@
 .or-designed[data-has~="body"] {
   font-family: var(--or-body-font-family);
 }
-.or-designed[data-has~="heading"] :is(.or-panel h3, .or-figure) {
+.or-designed[data-has~="heading"] :is(.or-panel h3, .or-figure):where(:not(.or-own *)) {
   font-family: var(--or-heading-font-family);
 }
-.or-designed[data-has~="code"] :is(code, pre, .or-formula) {
+.or-designed[data-has~="code"] :is(code, pre, .or-formula):where(:not(.or-own *)) {
   font-family: var(--or-code);
 }
-.or-designed[data-has~="radius"] :is(.or-panel, .or-callout, .or-ask, article pre) {
+.or-designed[data-has~="radius"] :is(.or-panel, .or-callout, .or-ask, article pre):where(:not(.or-own *)) {
   border-radius: var(--or-radius);
 }
 .or-designed .or-chip {
   font-family: inherit;
 }
-.or-designed[data-paint] .or-doc article :is(.or-callout, .or-ask, td, pre, code) {
+.or-designed[data-paint] .or-doc article :is(.or-callout, .or-ask, td, pre, code):where(:not(.or-own *)) {
   background: var(--or-card);
 }
-.or-designed[data-paint] .or-doc article th {
+.or-designed[data-paint] .or-doc article th:where(:not(.or-own *)) {
   background: var(--or-own-head);
 }
 .or-designed[data-paint] :is(.or-callout, pre) code {
   background: none;
 }
-.or-designed[data-paint] .or-panel pre {
+.or-designed[data-paint] .or-panel pre:where(:not(.or-own *)) {
   background: var(--or-workspace);
 }
-.or-designed[data-paint] hr {
+.or-designed[data-paint] hr:where(:not(.or-own *)) {
   border: 0;
   border-top: 1px solid var(--or-border);
 }
@@ -88,31 +88,31 @@
   line-height: var(--or-body-line-height);
   letter-spacing: var(--or-body-letter-spacing);
 }
-.or-designed[data-has~="heading"] .or-doc article :is(h1, h2, h3, h4, h5, h6) {
+.or-designed[data-has~="heading"] .or-doc article :is(h1, h2, h3, h4, h5, h6):where(:not(.or-own *)) {
   font-weight: var(--or-heading-font-weight);
   line-height: var(--or-heading-line-height);
   letter-spacing: var(--or-heading-letter-spacing);
 }
-.or-designed[data-has~="heading"] .or-doc article h2 {
+.or-designed[data-has~="heading"] .or-doc article h2:where(:not(.or-own *)) {
   font-size: min(var(--or-heading-font-size), 10cqw);
 }
 /* Halfway from the words' size, then at it. */
-.or-designed[data-has~="heading"] .or-doc article h3 {
+.or-designed[data-has~="heading"] .or-doc article h3:where(:not(.or-own *)) {
   font-size: calc((var(--or-heading-font-size) + var(--or-body-font-size, 1em)) / 2);
 }
-.or-designed[data-has~="heading"] .or-doc article :is(h4, h5, h6) {
+.or-designed[data-has~="heading"] .or-doc article :is(h4, h5, h6):where(:not(.or-own *)) {
   font-size: 1em;
 }
-.or-designed[data-has~="title"] .or-doc article h1 {
+.or-designed[data-has~="title"] .or-doc article h1:where(:not(.or-own *)) {
   font-size: min(var(--or-title-font-size), 12cqw);
   font-weight: var(--or-title-font-weight);
   line-height: var(--or-title-line-height);
   letter-spacing: var(--or-title-letter-spacing);
 }
 /* The font that doc.json names is the doc's own. */
-.or-designed[data-has~="heading"] .or-doc:not([data-font="serif"], [data-font="mono"]) article :is(h1, h2, h3, h4, h5, h6) {
+.or-designed[data-has~="heading"] .or-doc:not([data-font="serif"], [data-font="mono"]) article :is(h1, h2, h3, h4, h5, h6):where(:not(.or-own *)) {
   font-family: var(--or-heading-font-family);
 }
-.or-designed[data-has~="title"] .or-doc:not([data-font="serif"], [data-font="mono"]) article h1 {
+.or-designed[data-has~="title"] .or-doc:not([data-font="serif"], [data-font="mono"]) article h1:where(:not(.or-own *)) {
   font-family: var(--or-title-font-family);
 }

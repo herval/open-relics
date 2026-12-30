@@ -41,7 +41,7 @@ export function saidBook(book: Book): SaidBook {
   }
   return out;
 }
-/** A chart, and what it's called here: "" for one in a list that can't be edited. */
+/** A chart, and what it's called here: "" for one that can't be edited. */
 export interface Named {
   readonly name: string;
   readonly item: SheetChart;
@@ -90,7 +90,7 @@ export class Charts {
         one.box.tabIndex = 0;
         one.box.setAttribute("aria-describedby", "chart-way");
         one.box.dataset.chart = name;
-      }
+      } else for (const own of ["tabindex", "aria-describedby", "data-chart"]) one.box.removeAttribute(own);
       now.set(key, one);
       this.#drawn.delete(key);
     }

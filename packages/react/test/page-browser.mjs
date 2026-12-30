@@ -156,7 +156,7 @@ export async function pageTest(browser) {
 
     async function tools() {
       const { page, press, change, tool, see, undo, whole, valid, done } = await open("page-tools");
-      const field = () => page.getByRole("textbox", { name: "Where it goes" });
+      const field = () => page.getByRole("textbox", { name: "Address" });
       const tip = page.getByRole("dialog", { name: "Link" });
       // How words look: those that are selected.
       const word = async (text) => {
@@ -253,11 +253,11 @@ export async function pageTest(browser) {
       // A card: what a line of it is in.
       await press("Dark rye");
       await tool("More");
-      assert.deepEqual(await rows(), ["Make a copy", "Move up", "Move down", "Delete", "Select the part around it"]);
-      await row("Select the part around it");
+      assert.deepEqual(await rows(), ["Make a copy", "Move up", "Move down", "Delete", "Select the part around"]);
+      await row("Select the part around");
       assert.match(await picked(), /^<article class="card reveal"/);
       await tool("More");
-      assert.deepEqual(await rows(), ["Make a copy", "Move right", "Delete", "Select the part around it"]);
+      assert.deepEqual(await rows(), ["Make a copy", "Move right", "Delete", "Select the part around"]);
       await row("Make a copy");
       const card = site()[HOME].split("\n").slice(37, 42);
       await change({ out: [], in: ['    <article class="card reveal">'] }, "The copy has no name, which is the other's");
@@ -334,12 +334,12 @@ export async function pageTest(browser) {
       const field = (name) => page.getByRole("textbox", { name });
       // What one shows, for who doesn't see it.
       await page.mouse.click(...(await placeOf("#rye img")));
-      assert.equal(await field("What it shows").inputValue(), "A dark loaf");
-      await field("What it shows").fill('A "dark" loaf & a knife');
+      assert.equal(await field("Description").inputValue(), "A dark loaf");
+      await field("Description").fill('A "dark" loaf & a knife');
       await page.keyboard.press("Enter");
       await until((files) => on(files, /knife/, [
         '      <img src="img/rye.svg" alt="A &quot;dark&quot; loaf &amp; a knife" srcset="img/rye.svg 1x, img/rye.svg 2x">',
-      ]), "What it shows");
+      ]), "The description");
       // Another in its place. Those it had for other screens go with it.
       const another = async (selector, name) => {
         await page.mouse.click(...(await placeOf(selector)));
@@ -358,13 +358,13 @@ export async function pageTest(browser) {
       await valid();
       // Words in a drawing, and in a form.
       await press("Rest");
-      await field("What it says").fill("Rest <8 h>");
+      await field("Words").fill("Rest <8 h>");
       await page.keyboard.press("Enter");
       await page.mouse.click(...(await placeOf("[type=email]")));
-      await field("What it asks for").fill("you@example.com");
+      await field("Hint").fill("you@example.com");
       await page.keyboard.press("Enter");
       await page.mouse.click(...(await placeOf("[type=submit]")));
-      await field("What it says").fill("Sign up");
+      await field("Words").fill("Sign up");
       await page.keyboard.press("Enter");
       await until((files) => on(files, /Rest|<form/, [
         '      <text x="150" y="35" text-anchor="middle" font-size="14">Rest &lt;8 h&gt;</text>',
@@ -373,7 +373,7 @@ export async function pageTest(browser) {
       assert.equal(Object.keys(await now()).filter((path) => path.startsWith("files/")).length, 2);
       // Out of one, nothing's another.
       await press("Mix");
-      await field("What it says").fill("Not this");
+      await field("Words").fill("Not this");
       await page.keyboard.press("Escape");
       await press("Hours");
       await page.keyboard.press("Escape");
@@ -428,10 +428,10 @@ export async function pageTest(browser) {
       // One more, by a name that a file may have.
       const add = async (name) => {
         await page.getByRole("button", { name: "Add a file" }).click();
-        await page.getByRole("textbox", { name: "Its name" }).fill(name);
+        await page.getByRole("textbox", { name: "Name" }).fill(name);
         await page.keyboard.press("Enter");
       };
-      for (const [name, says] of [["a:b.css", /letters, digits/], [".env.txt", /letters, digits/], ["About.html", /about\.html already/], ["css", /ending/], ["css/site.css/x.css", /in the way/], ["pic.png", /Only a file of text/], ["", /letters, digits/]]) {
+      for (const [name, says] of [["a:b.css", /letters, digits/], [".env.txt", /letters, digits/], ["About.html", /about\.html already/], ["css", /End the name with/], ["css/site.css/x.css", /in the way/], ["pic.png", /Only a file of text/], ["", /letters, digits/]]) {
         await add(name);
         assert.match(await page.getByRole("alert").innerText(), says, name);
         await page.keyboard.press("Escape");
@@ -450,7 +450,7 @@ export async function pageTest(browser) {
       await tool("Files");
       await page.getByRole("button", { name: "Delete menu/bread.html" }).click();
       await until((files) => assert.equal("menu/bread.html" in files, false), "Gone");
-      await page.getByRole("status").getByText("Undo brings it back").waitFor();
+      await page.getByRole("status").getByText("Deleted ").waitFor();
       assert.equal(await page.getByRole("button", { name: `Delete ${HOME}` }).count(), 0, "There's no page without it");
       await tool(/^Undo/);
       await file("menu/bread.html").waitFor();
@@ -468,19 +468,24 @@ export async function pageTest(browser) {
       assert.match(await code.inputValue(), /Three loaves left/);
       await page.locator(".or-files iframe").waitFor();
       await tool("Edit");
-      await page.getByRole("button", { name: "Change them in its files" }).click();
+      await page.getByRole("button", { name: "Change them in the files" }).click();
       await code.waitFor();
       // What a host opens it by has to be right: it's kept once it is.
       await page.locator(".or-names").getByRole("button", { name: "relic.json" }).click();
       await code.fill('{ "title": "Tally", ');
-      await page.getByText("Not kept until it's right").waitFor();
+      await page.getByText("Not kept yet").waitFor();
       assert.equal(await code.getAttribute("aria-invalid"), "true");
       await until((files) => assert.equal(files["relic.json"], drawn()["relic.json"]), "It's as it was");
+      // An app that saves when somebody says so hears of it.
+      const held = () => page.evaluate(() => app.held);
+      assert.deepEqual(Object.keys(await held()), ["relic.json"]);
+      assert.match((await held())["relic.json"], /\S/);
       await page.locator(".or-names").getByRole("button", { name: HOME }).click();
       await page.locator(".or-names").getByRole("button", { name: "relic.json" }).click();
       assert.equal(await code.inputValue(), '{ "title": "Tally", ', "And what was typed is there still");
       await code.fill('{ "spec": "1.0", "title": "Count" }');
       await until((files) => assert.equal(files["relic.json"], '{ "spec": "1.0", "title": "Count" }'), "Right again");
+      assert.deepEqual(await held(), {});
       await valid();
       await tool("Preview");
       await page.locator(".or-shown iframe[data-drawn=page]").waitFor();
@@ -556,7 +561,7 @@ export async function pageTest(browser) {
       // The part that it's in, which is picked: gone, though there's another before it since.
       await tool("More");
       await theirs("<section>\n", `<section>\n${card("Saturday", "We shop")}`);
-      await row("Select the part around it");
+      await row("Select the part around");
       assert.match(await see(`doc.querySelector("[data-or-on]").textContent`), /Tuesday/);
       await tool("More");
       await theirs(card("Saturday", "We shop"), "");
@@ -565,7 +570,7 @@ export async function pageTest(browser) {
       // One that was moved goes back, with what others changed in it since.
       await press("Monday");
       await tool("More");
-      await row("Select the part around it");
+      await row("Select the part around");
       await tool("More");
       await row("Move down");
       await cards("Sunday: a loaf, Wednesday: a loaf, Monday: a loaf", "Moved");
@@ -577,13 +582,13 @@ export async function pageTest(browser) {
       // What the second picture shows, as somebody puts one in before it.
       await page.keyboard.press("Escape");
       await page.mouse.click(...(await placeOf('img[alt="The lake"]')));
-      await page.getByRole("textbox", { name: "What it shows" }).fill("The lake at dawn");
+      await page.getByRole("textbox", { name: "Description" }).fill("The lake at dawn");
       await theirs('<img src="a.svg" alt="The hills">', '<img src="b.svg" alt="The road">\n<img src="a.svg" alt="The hills">');
       await page.keyboard.press("Enter");
       await line('<img src="b.svg" alt="The road">\n<img src="a.svg" alt="The hills">\n<img src="b.svg" alt="The lake at dawn">', "The one that was pressed");
       // One that's gone by then isn't another.
       await page.mouse.click(...(await placeOf('img[alt="The road"]')));
-      await page.getByRole("textbox", { name: "What it shows" }).fill("Not this");
+      await page.getByRole("textbox", { name: "Description" }).fill("Not this");
       await theirs('<img src="b.svg" alt="The road">\n', "");
       await page.keyboard.press("Enter");
       await page.waitForTimeout(100);
@@ -807,7 +812,7 @@ export async function pageTest(browser) {
       await go("ArrowUp", 2);
       // What a picture shows, and back to it.
       await go("Enter");
-      const field = page.getByRole("textbox", { name: "What it shows" });
+      const field = page.getByRole("textbox", { name: "Description" });
       await field.waitFor();
       await go("Escape");
       await field.waitFor({ state: "detached" });
@@ -837,7 +842,7 @@ export async function pageTest(browser) {
       await page.getByRole("alert").getByText("Your changes are kept").waitFor();
       await page.locator(".or-editor iframe[data-drawn=page]").waitFor();
       await page.evaluate(() => mend());
-      await page.getByRole("button", { name: "Open it again" }).click();
+      await page.getByRole("button", { name: "Open again" }).click();
       await press("We leave");
       await page.keyboard.press(LINE_END);
       await page.keyboard.type("!");
@@ -921,6 +926,50 @@ export async function pageTest(browser) {
       await done();
     },
 
+    async function asTheAppSays() {
+      // It has a doc in it, and is a page all the same, as the app knows. That shows it in its own way.
+      const files = { ...site(), "doc.md": "# Notes\n" };
+      const one = await open("page-as-the-app-says", files, { as: "page", where: "about.html", preview: true });
+      const { page, press, tool, line } = one;
+      const seen = page.locator("[data-seen]");
+      assert.equal(await page.locator(".or-editor").getAttribute("data-view"), "page");
+      assert.equal(await page.locator(".or-ui-turn").innerText(), "about.html");
+      await tool("Files");
+      assert.equal(await seen.getAttribute("data-seen"), "about.html");
+      await tool("Preview");
+      assert.equal(await seen.innerText(), `${Object.keys(await one.now()).length} files`);
+      await tool("Edit");
+      await one.shown();
+
+      // What isn't for the words that are typed in is the app's: it saves, say.
+      const heard = () => page.evaluate(() => app.keys.splice(0));
+      await press("We started");
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type("!");
+      for (const key of ["s", "a", "b", "z", "Shift+z", "j"]) await page.keyboard.press(`ControlOrMeta+${key}`);
+      await line("!", "Typed", "about.html");
+      assert.deepEqual(await heard(), ["s", "j"]);
+      // The link's, once some of them are selected.
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByRole("textbox", { name: "Address" }).waitFor();
+      await page.keyboard.press("Escape");
+      await heard();
+      // And with none that are typed in, all but the editor's own.
+      await page.keyboard.press("Escape");
+      for (const key of ["b", "k", "s", "z"]) await page.keyboard.press(`ControlOrMeta+${key}`);
+      assert.deepEqual(await heard(), ["b", "k", "s"]);
+      await one.done();
+
+      // Nothing beside it, where the app has nothing to show.
+      const bare = await open("page-with-no-preview", files, { as: "page", preview: null });
+      assert.deepEqual(await bare.page.getByRole("group", { name: "What to change" }).getByRole("button").allInnerTexts(), ["Edit", "Files"]);
+      await bare.tool("Files");
+      await bare.page.locator(".or-text").waitFor();
+      assert.equal(await bare.page.locator(".or-shown").count(), 0);
+      await bare.done();
+    },
+
     async function phone() {
       for (const width of [390, 320]) {
         const { page, press, placeOf, tool, change, undo, whole, done } = await open(`page-phone-${width}`, site(), {}, { width, hasTouch: true, isMobile: true });
@@ -949,6 +998,19 @@ export async function pageTest(browser) {
         await tool("Edit");
         await tool(/^Undo/);
         await whole("Undone");
+        await done();
+      }
+      // Of many files, the name of the one that's open is in sight: in a row on a phone, and in a column on a computer.
+      const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`pages/week-${i + 1}.html`, "<p>A week</p>"]));
+      for (const width of [390, 1280]) {
+        const { page, done } = await open(`page-many-files-${width}`, { ...site(), ...many }, { as: "files", where: "pages/week-38.html", shown: false }, { width });
+        const on = page.locator(".or-names [data-on]");
+        await on.waitFor();
+        assert.match(await on.innerText(), /^pages\/week-38\.html/);
+        const [names, one] = [await page.locator(".or-names").boundingBox(), await on.boundingBox()];
+        const isIn = (from, size) => one[from] >= names[from] - 1 && one[from] + one[size] <= names[from] + names[size] + 1;
+        assert.ok(isIn("x", "width") && isIn("y", "height"), `${JSON.stringify(one)} in ${JSON.stringify(names)}`);
+        assert.equal(await page.evaluate(() => scrollX + scrollY), 0, "And the page around stays where it was");
         await done();
       }
     },

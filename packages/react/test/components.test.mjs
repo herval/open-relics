@@ -140,7 +140,7 @@ test("HTML and navigation are inert by default, and host callbacks receive their
   assert.doesNotMatch(render(HtmlPanel, { panel, data }), /bad|<iframe|<script/);
   const frames = [];
   const host = { renderFrame: (frame) => { frames.push(frame); return h("strong", null, frame.title); } };
-  assert.equal(render(HtmlPanel, { panel, data, host }), "<strong>Forecast</strong>");
+  assert.equal(render(HtmlPanel, { panel, data, host }), '<span class="or-own"><strong>Forecast</strong></span>');
   assert.deepEqual(frames, [{ kind: "live", title: "Forecast", path: "frame", files: {}, ...data }]);
   const link = { title: 0, text: "Summary", url: "https://example.org/help" };
   assert.doesNotMatch(render(LinkCard, { data: link }), /href=|<button/);
@@ -161,7 +161,7 @@ test("diagrams handle a cycle, self-loop and missing link, with unique markers a
   assert.doesNotMatch(html, /NaN|Infinity/);
   const mermaid = { mermaid: "graph LR; a-->b" };
   assert.match(render(Diagram, { data: mermaid }), /<pre>graph/);
-  assert.equal(render(Diagram, { data: mermaid, host: { renderBlock: (kind) => kind } }), "mermaid");
+  assert.equal(render(Diagram, { data: mermaid, host: { renderBlock: (kind) => kind } }), '<div class="or-own">mermaid</div>');
 });
 
 test("target labels keep the supplied value and unit exactly once", () => {

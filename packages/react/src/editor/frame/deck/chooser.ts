@@ -76,7 +76,7 @@ export function choose(
     const picture = el("span", "lay-s");
     picture.inert = true;
     picture.ariaHidden = "true";
-    const { host } = drawSlide(look, sectionOf(choice.html), n);
+    const { host } = drawSlide(look, sectionOf(choice.html), n, { small: true });
     host.shadowRoot!.adoptedStyleSheets = [...host.shadowRoot!.adoptedStyleSheets, prompts, plainer];
     picture.append(host);
     b.append(picture, el("span", "", choice.label));

@@ -128,8 +128,8 @@ export function canvasOf(raw: Record<string, unknown>, named?: readonly (readonl
 }
 
 export const looksOf = ({ data, kind, size, h }: Annotation): CSSProperties => ({
-  // As tall as its words take, or taller.
-  ...(kind === "sticky" && { height: "auto", minHeight: h }),
+  // As tall as its words take, and at least as it says, or as the app does.
+  ...(kind === "sticky" && { height: "auto", minHeight: number(data.h) > 0 ? h : `var(--or-note-height, ${h}px)` }),
   background: color(data.fill, kind === "sticky" ? "#fff1ab" : "transparent"),
   color: color(data.color, "#233037", true),
   fontSize: size,

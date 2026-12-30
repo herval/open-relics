@@ -75,9 +75,9 @@ const only = (was, now, out, into) => {
   assert.deepEqual([gone, added], [out, into]);
 };
 
-export async function docTest(browser) {
+/** What opens a doc in its editor, with what a test does there. */
+export async function docApp(browser) {
   const open = await editorApp(browser);
-  const engine = browser.browserType().name();
   const start = async (files, props, page) => {
     const given = typeof files === "string" ? { "doc.md": files } : files;
     const on = await open("doc", given, props, page);
@@ -99,7 +99,7 @@ export async function docTest(browser) {
           while (all.nextNode()) {
             const node = all.currentNode;
             const from = node.data.search(/\w/);
-            if (from < 0 || node.parentElement.closest("a, button, [data-t]")) continue;
+            if (from < 0 || node.parentElement.closest("a, button, [data-t], [data-n]")) continue;
             const range = document.createRange();
             range.setStart(node, from);
             range.setEnd(node, from + 1);
@@ -137,6 +137,11 @@ export async function docTest(browser) {
       tool: (name) => at.getByRole("button", { name, exact: true }).click(),
     };
   };
+  return { open, start };
+}
+export async function docTest(browser) {
+  const { open, start } = await docApp(browser);
+  const engine = browser.browserType().name();
 
   async function typing() {
     const on = await start("# Plan\n\nFirst line.\n");
@@ -358,7 +363,7 @@ After
       await page.mouse.up();
     };
     await to("first", 4, "first", 9);
-    await page.getByRole("toolbar", { name: "How it looks" }).getByRole("button", { name: /^Bold/ }).click();
+    await page.getByRole("toolbar", { name: "Look of the words" }).getByRole("button", { name: /^Bold/ }).click();
     await says("bold", "# Plan\n\nThe **first** line.\n\nThe second line.\n\n- an item\n- another\n");
     await k.press("ControlOrMeta+b");
     await says("not bold", "# Plan\n\nThe first line.\n\nThe second line.\n\n- an item\n- another\n");
@@ -382,7 +387,7 @@ After
     await says("typed in an empty doc", "New\n");
     // The looks over what's selected go with that, however soon a key is there.
     await on.again({ "doc.md": "Some words\n\nEnd\n" });
-    const looks = page.getByRole("toolbar", { name: "How it looks" });
+    const looks = page.getByRole("toolbar", { name: "Look of the words" });
     await to("Some", 0, "Some", 4);
     await looks.waitFor();
     await line("End").click();
@@ -464,7 +469,7 @@ After
     assert.deepEqual(await page.evaluate(() => window.app.opened), ["https://example.com/"]);
     await paper.locator("a[data-h]").click();
     await on.tool("Change the link");
-    await page.getByRole("textbox", { name: "Where it goes" }).fill("open-relics.org/spec");
+    await page.getByRole("textbox", { name: "Address" }).fill("open-relics.org/spec");
     await k.press("Enter");
     await is("another address", "https://example.com/", "https://open-relics.org/spec");
     await paper.locator("a[data-h]").click();
@@ -493,7 +498,7 @@ After
     await picture.locator("img").click();
     await on.tool("More");
     await on.menu("Description…");
-    await page.getByRole("textbox", { name: "What it shows" }).fill("One [dot]");
+    await page.getByRole("textbox", { name: "Description" }).fill("One [dot]");
     await k.press("Enter");
     await says("described", md.replace("A dot", "One \\[dot\\]"));
     await on.undo();

@@ -33,7 +33,7 @@ try {
   };
   const pack = packed(name, manifest, "packages/react");
   for (const { path } of pack.files) {
-    assert.match(path, /^((README|CHANGELOG)\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/(editor\/calculator|office\/command-page)\.LICENSE|src\/([\w-]+\.css|styles\.d\.ts))$/);
+    assert.match(path, /^((README|CHANGELOG)\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/(editor\/calculator|office\/command-page)\.LICENSE|dist\/editor\/standalone\/\w+\.css|src\/([\w-]+\.css|styles\.d\.ts))$/);
   }
   // The engine of a sheet's formulas is a package of its own, which only an app that wants it gets. The calculator is made
   // for the version that's in there.
@@ -107,6 +107,11 @@ try {
       type Save = (files: Files, change: RelicChange) => Promise<void>
       export const Edit = ({ files, save }: { files: Files, save: Save }) =>
         <>{editorOf(files)} <RelicEditor files={files} onChange={save} /></>`,
+    alone: `import { openEditor as sheet } from "@open-relics/react/editor/standalone/sheet"
+      import { openEditor as slides } from "@open-relics/react/editor/standalone/slides"
+      import { openEditor as whiteboard, type OpenEditor, type OpenProps } from "@open-relics/react/editor/standalone/whiteboard"
+      export const open = (at: Omit<OpenProps, "files">, text: string): Promise<OpenEditor>[] =>
+        [sheet({ ...at, files: { "sheet.json": text } }), slides({ ...at, files: { "index.html": text } }), whiteboard({ ...at, files: { "board.json": text } })]`,
     office: `import type { Files } from "@open-relics/react"
       import { docToDocx, type DocxOptions } from "@open-relics/react/docx"
       import { deckToPptx, type Lost, type OfficeFile } from "@open-relics/react/pptx"
@@ -117,7 +122,7 @@ try {
       }`,
   };
   for (const [style, code] of Object.entries(entries)) {
-    writeFileSync(join(app, style + ".tsx"), `import "@open-relics/react/${{ widgets: "dashboard", editor: "styles", office: "styles" }[style] ?? style}.css"\n` + code);
+    writeFileSync(join(app, style + ".tsx"), `import "@open-relics/react/${{ widgets: "dashboard", editor: "styles", alone: "editor/standalone/whiteboard", office: "styles" }[style] ?? style}.css"\n` + code);
   }
   writeFileSync(join(app, "server.tsx"), `
     import { renderToStaticMarkup } from "react-dom/server"
@@ -162,7 +167,7 @@ try {
     absWorkingDir: app, entryPoints, bundle: true, jsx: "automatic", format: "esm", platform: "browser",
     minify: true, outdir: "build", write: false, metafile: true, external: ["node:*"],
   });
-  for (const [entry, selector] of [["styles", ".or-reader"], ["dashboard", ".or-dashboard"], ["widgets", ".or-options-grid"], ["metric", ".or-metric"], ["model", ".mv"], ["editor", ".or-editor"]]) {
+  for (const [entry, selector] of [["styles", ".or-reader"], ["dashboard", ".or-dashboard"], ["widgets", ".or-options-grid"], ["metric", ".or-metric"], ["model", ".mv"], ["editor", ".or-editor"], ["alone", ".is-typed"]]) {
     const css = result.outputFiles.find((f) => basename(f.path) === entry + ".css");
     assert.ok(css?.text.includes(selector), `Missing ${selector} in ${entry}.css`);
   }
@@ -180,6 +185,7 @@ try {
   };
   assert.deepEqual(late("dist/editor/kinds.js"), [
     "whiteboard.js", "slides.js", "sheet.js", "doc/editor.js", "dashboard/editor.js", "canvas/editor.js", "page/editor.js",
+    "page/all.js",
   ]);
   assert.deepEqual(late("dist/editor/index.js"), ["calculator.js"]);
   for (const entry of ["metric", "widgets"]) {

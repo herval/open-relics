@@ -13,6 +13,11 @@ export function put(el: Element, name: string, value: string | null): void {
   if (value === null) el.removeAttribute(name);
   else el.setAttribute(name, value);
 }
+/** What the file has there, whatever's drawn. */
+export function inFile(el: Element, name: string): string | null {
+  const was = el.getAttribute(WAS + name);
+  return was === null ? el.getAttribute(name) : was ? was.slice(1) : null;
+}
 /** As it was before that. */
 export function putBack(el: Element, name: string): void {
   const was = el.getAttribute(WAS + name);
@@ -21,8 +26,11 @@ export function putBack(el: Element, name: string): void {
   if (was) el.setAttribute(name, was.slice(1));
   else el.removeAttribute(name);
 }
-/** What's only drawn: a picture that isn't there, what shows though its script never came, what's pointed at, and picked. */
-export const DRAWN = ["data-or-gone", "data-or-seen", "data-or-over", "data-or-on"];
+/**
+ * What's only drawn: a picture that isn't there, what shows though its script never came, what's pointed at, and picked, and
+ * a drawing whose rules are its own.
+ */
+export const DRAWN = ["data-or-gone", "data-or-seen", "data-or-over", "data-or-on", "data-or-apart"];
 export function unmark(el: Element): void {
   for (const e of [el, ...el.querySelectorAll("*")]) {
     for (const name of DRAWN) e.removeAttribute(name);

@@ -40,6 +40,7 @@ import {
   oneThing,
   part,
   plain,
+  readsBy,
   rewritten,
   sameWords,
   THING,
@@ -96,9 +97,19 @@ export const isPicture = (block: Block, names: Names): boolean => {
   const words = wordsIn(block, names);
   return words?.text === THING && words.things.get(0)!.kind === "image";
 };
+/** A line that's only a link, when that's more than one to the app: where it goes, and what it says. */
+export function cardOf(block: Block, names: Names): { href: string; says: string } | undefined {
+  if (!names.card || block.kind !== "text" || block.level || block.note !== undefined || block.item) return undefined;
+  const words = wordsIn(block, names);
+  const link = words?.marks[0]?.find(({ t }) => t === "link");
+  if (!words || !link?.href || link.auto || words.things.size || !words.marks.every((how) => how.includes(link))) return undefined;
+  return names.card(link.href, words.text) ? { href: link.href, says: words.text } : undefined;
+}
+/** Whether it's one thing, though it's written as words are. */
+export const isThing = (block: Block, names: Names): boolean => isPicture(block, names) || !!cardOf(block, names);
 /** Whether it has words that can be typed in. */
 export const isWords = (block: Block, names: Names): block is Text =>
-  block.kind === "text" && !!wordsIn(block, names) && !isPicture(block, names);
+  block.kind === "text" && !!wordsIn(block, names) && !isThing(block, names);
 /** Whether it has a line to type in, or cells that have one each. */
 export function typesIn(block: Block, names: Names = {}): boolean {
   if (block.kind === "code") return !/^(?:math|mermaid|toc)\b/.test(block.lang);
@@ -162,7 +173,7 @@ const oneLine = ({ level, under }: Text): boolean => level > 0 && !under;
 export function readsAs(block: Text, names: Names): Reads {
   const { level, item } = block;
   const sign = item && !level && !item.folds && item.done === undefined ? item.mark : "";
-  return (source) => {
+  return readsBy(names, (source) => {
     if (/^[ \t]*\{:/m.test(source)) return undefined;
     // With the sign of its item it may be a line across the page: "- --".
     if (sign && /^([-*])[ \t]*(?:\1[ \t]*){2,}$/.test(sign + source.split("\n", 1)[0])) return undefined;
@@ -177,7 +188,7 @@ export function readsAs(block: Text, names: Names): Reads {
       if (tokens.length !== 3 || tokens[0].type !== kind || tokens[1].content !== source) return undefined;
     }
     return inlineOf(source, names);
-  };
+  });
 }
 /** A block with other words. `was`: those that they were made of. */
 export function withWords(block: Text, now: Words, names: Names, was: Written | null = wordsIn(block, names) ?? null): Text {
@@ -396,6 +407,11 @@ export function settled(doc: Doc, now: readonly Block[], ids: Iterable<number> =
   const again = next(doc, clear);
   return others(clear, again).size < odd.size ? again : made;
 }
+/** One with nothing in it, for blocks that are in no other. */
+export const EMPTY: Doc = read("");
+/** Some blocks as they're written, by themselves. */
+export const markdownOf = (blocks: readonly Block[]): string =>
+  settled(EMPTY, blocks, blocks.filter(({ item }) => item).map(({ id }) => id)).text;
 const splice = (blocks: readonly Block[], i: number, n: number, ...put: readonly Block[]): Block[] => [
   ...blocks.slice(0, i),
   ...put,
@@ -517,7 +533,7 @@ export function instead(doc: Doc, ids: readonly number[], ...put: readonly Block
 /** What a block is once its Markdown is this: it may be read as another, or as several. */
 export function rewrite(doc: Doc, id: number, markdown: string): Edit {
   const { depth, quote } = doc.blocks[find(doc.blocks, id)];
-  return instead(doc, [id], ...rebased(copies(read(endedBy(markdown, doc.end)).blocks), 0, quote, depth));
+  return instead(doc, [id], ...rebased(copies(read(endedBy(markdown, doc.end), doc.names).blocks), 0, quote, depth));
 }
 /** A block that's drawn from its Markdown with that changed, or undefined where the change makes something else of it. */
 export function respelled(doc: Doc, id: number, markdown: string): Doc | undefined {
@@ -735,13 +751,13 @@ function join(doc: Doc, i: number, unseen: Unseen = NOTHING): Edit | undefined {
   const own = isWords(over, names) ? wordsIn(over, names)! : undefined;
   if (own && !own.text.trim() && !over.item && !(over as Text).level && (over as Text).note === undefined)
     return { doc: settled(doc, splice(blocks, p, 1)), from: { id: block.id, at: 0 } };
-  if (own && words && !isPicture(block, names)) {
+  if (own && words && !isThing(block, names)) {
     const now = splice(splice(blocks, i, 1), p, 1, withWords(over as Text, joined(own, words), names));
     return { doc: settled(doc, now), from: { id: over.id, at: own.text.length } };
   }
   const end = { id: over.id, at: lengthOf(over, names) };
   if (words && !words.text.trim()) return { doc: settled(doc, splice(blocks, i, 1)), from: end };
-  if (over.kind === "rule" || isPicture(over, names))
+  if (over.kind === "rule" || isThing(over, names))
     return { doc: settled(doc, splice(blocks, p, 1)), from: { id: block.id, at: 0 } };
   // What's drawn from its source is picked first.
   return typesIn(over, names) ? { doc, from: end } : { doc, from: { id: over.id, at: 0 }, to: end };
@@ -852,6 +868,8 @@ export function nudge(doc: Doc, ids: Iterable<number>, by: 1 | -1): Doc {
 }
 const EMOJI = /^\s*\p{Extended_Pictographic}(?:\ufe0f|\u200d\p{Extended_Pictographic})*\s*/u;
 const CALLS = "💡";
+/** How many letters a callout's sign is, with the space after it. */
+export const signOf = (text: string): number => EMOJI.exec(text)?.[0].length ?? 0;
 const ITEMS: Partial<Record<Shape, Partial<Item>>> = {
   bullet: { mark: "- " },
   number: { mark: "1. " },
@@ -895,7 +913,7 @@ export function turn(doc: Doc, ids: Iterable<number>, to: Shape): Doc {
     const now = ITEMS[to];
     // A callout that isn't one any more loses its sign too.
     const words = wordsIn(text, names);
-    const calls = to === "text" && text.quote && !item && words && EMOJI.exec(words.text)?.[0].length;
+    const calls = to === "text" && text.quote && !item && words && signOf(words.text);
     const made = now
       ? { level, item: { ...now, mark: item && /^\d/.test(item.mark) === /^\d/.test(now.mark!) ? item.mark : now.mark!, ...(item?.in && { in: item.in }), ...(item?.list && { list: item.list }) } }
       : { level, item: undefined };
@@ -932,7 +950,7 @@ function quoted(blocks: Block[], named: ReadonlySet<number>, calls: boolean, nam
   if (top.kind !== "text") return all;
   const words = wordsIn(top, names) ?? NONE;
   if (isCallout(words.text) === calls) return all;
-  const said = calls ? joined(plain(`${CALLS} `), words) : part(words, EMOJI.exec(words.text)?.[0].length ?? 0);
+  const said = calls ? joined(plain(`${CALLS} `), words) : part(words, signOf(words.text));
   const made = withWords(top, said, names);
   return all.map((block) => (block.id === made.id ? made : block));
 }
@@ -941,7 +959,7 @@ export function calledBy(doc: Doc, id: number, emoji: string): Doc {
   const block = doc.blocks[find(doc.blocks, id)];
   const words = block?.kind === "text" ? wordsIn(block, doc.names) : undefined;
   if (!words) return doc;
-  const rest = part(words, EMOJI.exec(words.text)?.[0].length ?? 0);
+  const rest = part(words, signOf(words.text));
   return say(doc, { id }, joined(plain(`${emoji} `), rest));
 }
 export function check(doc: Doc, id: number, done: boolean): Doc {
@@ -1043,7 +1061,7 @@ export function renamed(blocks: readonly Block[], was: Names, now: Names, notes:
  * from the middle of a line at its start, and at its end. What's there before and after it goes on in those lines then.
  */
 export function paste(doc: Doc, from: Place, to: Place, markdown: string, open?: readonly [boolean, boolean], unseen?: Unseen): Edit {
-  const said = read(endedBy(markdown, doc.end));
+  const said = read(endedBy(markdown, doc.end), doc.names);
   const isNote = (block: Block): block is Text => block.kind === "text" && block.note !== undefined;
   // Its footnotes are at the end of the doc, by a name that's free, unless the doc has the same one.
   const refs: Record<string, number> = { ...doc.names.footnotes?.refs };

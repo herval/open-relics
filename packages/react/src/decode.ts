@@ -10,12 +10,14 @@ const media = new Map(
     avif: "image/avif",
     svg: "image/svg+xml",
     mp4: "video/mp4",
+    m4v: "video/mp4",
     webm: "video/webm",
     mov: "video/quicktime",
     mp3: "audio/mpeg",
     wav: "audio/wav",
     ogg: "audio/ogg",
     m4a: "audio/mp4",
+    aac: "audio/aac",
     woff: "font/woff",
     woff2: "font/woff2",
     ttf: "font/ttf",
@@ -51,12 +53,29 @@ export function encodeFiles(files: Files, paths: readonly string[] = Object.keys
   return out;
 }
 
-type Decoded = { files: Files; assetUrl: (path: string) => string | undefined };
+interface Decoded {
+  files: Files;
+  assetUrl: (path: string) => string | undefined;
+  /** Every file there was, and so those that aren't in `files`, as they aren't text. */
+  paths: string[];
+}
+// Text by its name: one that isn't UTF-8 is that as well, with some of its letters gone.
+const TEXT = /\.(?:html?|css|m?js|json|map|md|txt|csv|xml)$/i;
+const strict = new TextDecoder("utf-8", { fatal: true });
+/** Undefined: it's something else. */
+function textOf(path: string, bytes: Uint8Array): string | undefined {
+  if (TEXT.test(path)) return new TextDecoder().decode(bytes);
+  try {
+    const text = strict.decode(bytes);
+    return text.includes("\0") ? undefined : text;
+  } catch {
+    return undefined;
+  }
+}
 /** Convert an already authorized and size-checked directory. Strings are always base64. */
-export function decodeFiles(input: Readonly<Record<string, string | Uint8Array>>): Decoded & { paths: string[] } {
+export function decodeFiles(input: Readonly<Record<string, string | Uint8Array>>): Decoded {
   const files: Record<string, string> = Object.create(null);
   const assets = new Map<string, string>();
-  const decoder = new TextDecoder();
   for (const [path, value] of Object.entries(input)) {
     if (
       !path ||
@@ -65,13 +84,14 @@ export function decodeFiles(input: Readonly<Record<string, string | Uint8Array>>
     )
       throw Error("Invalid package path.");
     const mime = mediaType(path);
-    if (!mime) {
-      files[path] = decoder.decode(typeof value === "string" ? toBytes(value) : value);
+    const text = mime ? undefined : textOf(path, typeof value === "string" ? toBytes(value) : value);
+    if (text !== undefined) {
+      files[path] = text;
       continue;
     }
     const base64 = typeof value === "string" ? value : toBase64(value);
     if (!/^[a-z0-9+/]*={0,2}$/i.test(base64)) throw Error("Invalid base64 asset.");
-    const url = "data:" + mime + ";base64," + base64;
+    const url = "data:" + (mime ?? "application/octet-stream") + ";base64," + base64;
     assets.set(path, url);
     if (path.startsWith("_blob/")) assets.set(path.slice(0, path.lastIndexOf(".")), url);
   }

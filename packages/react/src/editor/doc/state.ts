@@ -8,16 +8,20 @@ import { composes, keyOf } from "../keys.js";
 import type { Linked } from "../view/link.js";
 import { changed, read, sourceOf, type Block, type Doc } from "./blocks.js";
 import { blockEl, edgeOf, isAmong, isCaret, placeFrom, rectOf, samePlace, select, selectedIn, straightened, whoseWords, wordsEl, type Range } from "./caret.js";
-import { draw, saidIn, type Peopled } from "./draw.js";
+import { draw, NOTHING, saidIn, type Letters, type Peopled, type Shown } from "./draw.js";
 import * as edits from "./edits.js";
 import { find, inOrder, isHidden, isPicture, type Edit, type Place } from "./edits.js";
+import { partsOf } from "./lines.js";
 import { cellsOf, copied, filesIn, OWN, pasted } from "./paste.js";
 import { addRow, beside, cellIn, filled, readsCell, sizeOf } from "./table.js";
+import { SOUND, VIDEO } from "../../paths.js";
+import type { DocMark, DocName, DocSelection, DocWays } from "./ways.js";
 import {
   alike,
   between,
   CODE,
   EM,
+  has,
   joined,
   marked,
   NONE,
@@ -32,14 +36,14 @@ import {
   typed,
   type Mark,
   type Names,
-  type Thing,
   type Words,
 } from "./words.js";
 
 export const UNDERLINED = markOf({ t: "u" });
 /** What's over the page, and what it's about. */
 export type Open =
-  | { is: "add"; id: number; start: number; q: string; active: number }
+  // What there is to add, after a /, or the app's names, after an @.
+  | { is: "add" | "name"; id: number; cell?: Place["cell"]; start: number; q: string; active: number }
   | { is: "block"; id: number; by?: Element }
   | { is: "thing"; place: Place; by: HTMLElement }
   | { is: "link" }
@@ -48,6 +52,7 @@ export type Open =
   | { is: "tab"; path: string; by: Element };
 
 const mac = typeof navigator !== "undefined" && /Mac|iP(?:hone|ad|od)/.test(navigator.platform);
+const SIGN = { add: "/", name: "@" };
 const sameLine = (a: Pick<Place, "id" | "cell">, b: Pick<Place, "id" | "cell">): boolean =>
   a.id === b.id && a.cell?.[0] === b.cell?.[0] && a.cell?.[1] === b.cell?.[1];
 // Of a text, to know it by.
@@ -70,6 +75,8 @@ function letters(a: string, at: number, b: string, to: number): number {
 
 export class Editing {
   readonly link: Linked;
+  // How the app has the doc read.
+  readonly #by: Names;
   host?: Host;
   root: HTMLElement | null = null;
   path = "doc.md";
@@ -93,9 +100,17 @@ export class Editing {
   epoch = 0;
   composing = false;
   /** How a thing among the words is shown (view.tsx). */
-  dress: (el: HTMLElement, thing: Thing) => void = () => {};
+  dress: (el: HTMLElement, thing: Shown) => void = () => {};
+  /** What the app adds. */
+  ways?: DocWays;
+  /** Nobody can change it: it's only looked at, and what the app adds can be used. */
+  still = false;
+  /** Where the app's names are in some words, for one that has any. */
+  named?: (words: Words) => readonly Letters[];
   readonly #subs = new Set<() => void>();
   readonly #shown = new WeakMap<Element, Words>();
+  // What the app marks in a line.
+  readonly #marked = new WeakMap<Element, readonly DocMark[]>();
   readonly #dirty = new Set<HTMLElement>();
   readonly #carets = new Map<string, { before?: [Spot, Spot]; after?: [Spot, Spot] }>();
   #damaged = false;
@@ -109,10 +124,14 @@ export class Editing {
   // The one where a word is put together from several keys, and those that are still to show what somebody else made of them.
   #composed: { el: HTMLElement; in: Line } | null = null;
   readonly #late = new Set<HTMLElement>();
+  // A name that was typed letter by letter: it's shown as one once the caret has left it.
+  #loose: { el: HTMLElement; at: Letters } | null = null;
 
-  constructor(link: Linked) {
+  constructor(link: Linked, breaks?: boolean, ways?: DocWays) {
     this.link = link;
-    this.doc = edits.typable(read(this.#text()));
+    this.ways = ways;
+    this.#by = { breaks, card: (href, says) => !!this.ways?.card?.(href, says) };
+    this.doc = edits.typable(read(this.#text(), this.#by));
     this.names = this.doc.names;
     link.subscribe(this.#sync);
   }
@@ -141,9 +160,9 @@ export class Editing {
     if (open?.is === "thing") {
       const place = this.#carried(open.place, was);
       this.open = this.wordsAt(place)?.things.has(place.at) ? { ...open, place } : null;
-    } else if (open?.is === "add") {
-      const { id, at } = this.#carried({ id: open.id, at: open.start }, was);
-      this.open = this.wordsAt({ id })?.text[at] === "/" ? { ...open, id, start: at } : null;
+    } else if (open?.is === "add" || open?.is === "name") {
+      const { at, ...line } = this.#carried({ id: open.id, cell: open.cell, at: open.start }, was);
+      this.open = this.wordsAt(line)?.text[at] === SIGN[open.is] ? { ...open, ...line, start: at } : null;
     } else if (open && "id" in open && find(this.doc.blocks, open.id) < 0) this.open = null;
   };
   // Where a place is now that somebody else changed the doc: by the same letters, and in the same cell of a table.
@@ -207,7 +226,7 @@ export class Editing {
   }
   #show(path: string): void {
     this.path = path;
-    this.#set(read(this.#text()));
+    this.#set(read(this.#text(), this.#by));
     this.sel = this.want = this.open = this.pending = this.source = null;
     this.epoch++;
   }
@@ -276,6 +295,19 @@ export class Editing {
     const some = this.doc.blocks.slice(i, j + (j > i && !to.at && !to.cell ? 0 : 1));
     return some.filter((block) => !isHidden(block));
   }
+  /** What's selected, as the app is told of it. */
+  chosen(): DocSelection | undefined {
+    const range = this.range();
+    if (!range) return undefined;
+    const { doc } = this;
+    const unseen = this.unseen();
+    return {
+      parts: partsOf(doc, this.names, ...range, unseen),
+      get markdown() {
+        return copied(doc, ...range, unseen).markdown;
+      },
+    };
+  }
   /** One that isn't words, and is selected whole. */
   picked(sel = this.sel): Block | undefined {
     if (!sel || sel.anchor.id !== sel.focus.id || sel.anchor.at === sel.focus.at || sel.anchor.cell) return undefined;
@@ -285,6 +317,11 @@ export class Editing {
   /** Whether it has a line to type in. */
   typesIn(block: Block): boolean {
     return edits.typesIn(block, this.names);
+  }
+  /** What goes where an address leads, if it's one that leads anywhere. */
+  leads(href: string): (() => void) | undefined {
+    if (!/^(?:https?:|mailto:)/i.test(href)) return this.ways?.link?.(href);
+    return this.host?.openLink && (() => this.host?.openLink?.(href));
   }
   pick(id: number): void {
     this.sel = { anchor: { id, at: 0 }, focus: { id, at: 1 } };
@@ -328,7 +365,7 @@ export class Editing {
    * that, and where the caret is in it.
    */
   do(what: Edit | Doc | undefined, join = "", typed?: { words: Words; at: number }): void {
-    if (!what) return;
+    if (!what || this.still) return;
     const was = this.doc;
     const range = this.sel && this.exact(this.sel);
     this.#typed = typed && "doc" in what ? { in: what.from, ...typed } : null;
@@ -375,6 +412,7 @@ export class Editing {
     if (this.#carets.size > 600) this.#carets.delete(this.#carets.keys().next().value!);
   }
   undo(): void {
+    if (this.still) return;
     // An empty line that was just made isn't in the file yet: it's the last thing that was done.
     const at = this.#unsaid && this.sel && isCaret(this.sel) ? find(this.doc.blocks, this.sel.focus.id) : -1;
     const blocks = this.doc.blocks.filter((_, i) => i !== at);
@@ -389,6 +427,7 @@ export class Editing {
     this.#back(() => this.link.live.undo(), "before");
   }
   redo(): void {
+    if (this.still) return;
     this.#back(() => this.link.live.redo(), "after");
   }
   #back(step: () => string[], when: "before" | "after"): void {
@@ -500,6 +539,7 @@ export class Editing {
   }
   /** What a block is made of, to change it there. */
   show(id: number | null): void {
+    if (this.still) return;
     this.source = id;
     this.open = null;
     this.link.tell();
@@ -512,20 +552,63 @@ export class Editing {
 
   /* ---------- the page ---------- */
 
-  /** A line shows these words. */
-  draw(el: HTMLElement, words: Words): void {
-    if (this.composing && this.#dirty.has(el)) return void this.#late.add(el);
+  /** A line shows these words. `over`: what the app marks in it. `left`: the caret isn't in it any more, whatever `sel` says. */
+  draw(el: HTMLElement, words: Words & { readonly people?: readonly Letters[] }, over = this.#marked.get(el) ?? NOTHING, left = false): void {
+    this.#marked.set(el, over);
+    if (this.composing && (this.#dirty.has(el) || el === this.#composed?.el)) return void this.#late.add(el);
     const typed = this.#typed;
-    const line = typed && whoseWords(el);
-    const at = (this.want ?? this.sel)?.focus;
-    let shown = words;
-    if (line && at && sameLine(typed.in, line) && sameLine(at, line) && sameWords(typed.words, words)) {
+    const line = whoseWords(el);
+    const near = (this.want ?? this.sel)?.focus;
+    const at = near && line && sameLine(near, line) ? near.at : undefined;
+    const own = line && this.block(line.id)?.kind !== "code" ? this.named?.(words) : undefined;
+    let shown: Peopled = { ...words, over, ...(own && { people: undefined, names: own }) };
+    let caret = at;
+    if (typed && line && at !== undefined && sameLine(typed.in, line) && sameWords(typed.words, words)) {
       const { words: now } = typed;
-      const { people } = words as Peopled;
-      shown = { ...now, people: people?.map(([a, b]) => [placeIn(words, a, now), placeIn(words, b, now)]) } as Peopled;
+      const to = (at: number) => placeIn(words, at, now);
+      const all = (some?: readonly Letters[]) => some?.map(([a, b]): Letters => [to(a), to(b)]);
+      shown = {
+        ...now,
+        people: all(shown.people),
+        names: all(shown.names),
+        over: over.map((one) => ({ ...one, from: to(one.from), to: to(one.to) })),
+      };
+      if (this.want) caret = typed.at ?? to(at);
     }
-    draw(el, shown, this.dress);
+    shown = this.#tight(el, shown, left ? undefined : caret);
+    // What's selected stays so when the app marks other words of the line.
+    const { root } = this;
+    const now = !this.want && root && line && document.activeElement === root ? selectedIn(root) : undefined;
+    const held = now && (sameLine(now.anchor, line!) || sameLine(now.focus, line!)) ? this.exact(now) : null;
+    if (draw(el, shown, this.dress) && held) {
+      this.want = held;
+      this.#quiet = true;
+    }
     this.#shown.set(el, shown);
+  }
+  // Without the name that the caret is in, or at the end of, when that's just being typed: it could go on.
+  #tight(el: HTMLElement, shown: Peopled, caret: number | undefined): Peopled {
+    if (this.#loose?.el === el) this.#loose = null;
+    const { names = [], text } = shown;
+    const at = caret === undefined ? undefined : names.find(([a, b]) => caret > a && caret <= b);
+    if (!at) return shown;
+    const name = text.slice(...at);
+    const count = (all: readonly Letters[], text: string) => all.filter((one) => text.slice(...one) === name).length;
+    const now = saidIn(el);
+    if (count(now.names, now.text) >= count(names, text)) return shown;
+    this.#loose = { el, at };
+    return { ...shown, names: names.filter((one) => one !== at) };
+  }
+  #left(now: Range | undefined): void {
+    const loose = this.#loose;
+    if (!loose || this.composing) return;
+    const line = this.root?.contains(loose.el) ? whoseWords(loose.el) : undefined;
+    const [from, to] = loose.at;
+    if (now && line && sameLine(now.focus, line) && now.focus.at > from && now.focus.at <= to) return;
+    this.#loose = null;
+    const words = line && this.wordsAt(line);
+    if (words) this.draw(loose.el, words, undefined, true);
+    if (this.want) this.link.tell();
   }
   /** The page shows the doc as it is now. */
   drawn(): void {
@@ -622,12 +705,14 @@ export class Editing {
     const now = selectedIn(root);
     // Not from a field that's in it.
     if (now && !this.composing && document.activeElement === root) straightened(root, now);
-    if (!now || (this.sel && samePlace(now.anchor, this.sel.anchor) && samePlace(now.focus, this.sel.focus))) return;
+    if (!now) return this.#left(now);
+    if (this.sel && samePlace(now.anchor, this.sel.anchor) && samePlace(now.focus, this.sel.focus)) return;
     this.sel = now;
     if (!this.composing) this.pending = null;
     const { open } = this;
-    if (open?.is === "add" && (now.focus.id !== open.id || now.focus.at <= open.start)) this.over(null);
+    if ((open?.is === "add" || open?.is === "name") && (!sameLine(now.focus, open) || now.focus.at <= open.start)) this.over(null);
     if (open?.is === "link" || open?.is === "color") this.over(null);
+    this.#left(now);
     this.#selected();
   };
   // The browser changed these. What's in a part of its own, that nobody types in, isn't about the words.
@@ -668,7 +753,7 @@ export class Editing {
     const block = whose && this.block(whose.id);
     if (!root || !block) return;
     const shown = this.#shown.get(el) ?? NONE;
-    let now = saidIn(el);
+    let now: Words = saidIn(el);
     if (block.kind === "code") now = plain(now.text);
     const sel = selectedIn(root);
     let at = sel && isCaret(sel) && sameLine(sel.focus, whose) ? sel.focus.at : undefined;
@@ -712,7 +797,7 @@ export class Editing {
     this.pending = null;
     this.#typed = { in: whose, words: now, at };
     this.#make(doc, before, this.#joins(whose, was > from));
-    if (!data || at === undefined || other || block.kind === "code") return this.#slash(whose, at, now, data);
+    if (!data || at === undefined || other || block.kind === "code") return this.#offer(whose, at, now, data);
     // One step more, so that undoing it leaves what was typed.
     const short = whose.cell ? undefined : edits.shortcut(this.doc, { ...whose, at }, now);
     if (short) {
@@ -729,7 +814,7 @@ export class Editing {
       this.pending = pending ?? now.marks[at - 1] ?? [];
       return;
     }
-    this.#slash(whose, at, now, data);
+    this.#offer(whose, at, now, data);
   }
   // What's typed one after another in one line is one step to undo, up to a while that nothing is.
   #joins({ id, cell }: Line, out: boolean): string {
@@ -739,16 +824,35 @@ export class Editing {
     this.#burst = { n: this.#burst.n, at: time, of };
     return `${of} ${this.#burst.n}`;
   }
-  // After a / that starts a word, what's typed looks for something to put there.
-  #slash(whose: Line, at: number | undefined, now: Words, data: string): void {
-    const { open } = this;
-    if (open?.is === "add") {
+  // After a / that starts a word, what's typed looks for something to put there, and after an @ for one of the app's names.
+  #offer(whose: Line, at: number | undefined, now: Words, data: string): void {
+    const { open, ways } = this;
+    const find = ways?.names?.find;
+    if (open?.is === "add" || open?.is === "name") {
       const q = at === undefined ? " " : now.text.slice(open.start + 1, at);
-      const gone = open.id !== whose.id || now.text[open.start] !== "/" || /^\s|\s\s|\n/.test(q) || q.length > 24;
-      return this.over(gone ? null : { ...open, q, active: 0 });
+      const gone = !sameLine(open, whose) || now.text[open.start] !== SIGN[open.is] || /^\s|\s\s|\n/.test(q) || q.length > 24;
+      this.over(gone ? null : { ...open, q, active: 0 });
+      // All of a name and a space is one.
+      const all = !gone && open.is === "name" && data === " " ? q.trim().toLowerCase() : "";
+      const one = all && ways!.names!.find?.(q, whose).find(({ name, label }) => name.toLowerCase() === all || label.toLowerCase() === all);
+      return one ? this.name(one) : undefined;
     }
-    if (data !== "/" || at === undefined || whose.cell || this.block(whose.id)?.kind !== "text") return;
-    if (at === 1 || /\s/.test(now.text[at - 2])) this.over({ is: "add", id: whose.id, start: at - 1, q: "", active: 0 });
+    if (at === undefined || this.block(whose.id)?.kind === "code" || has(now.marks[at - 1] ?? [], CODE)) return;
+    const [before, start] = [now.text[at - 2] ?? " ", { ...whose, start: at - 1, q: "", active: 0 }];
+    if (data === "/" && !whose.cell && /\s/.test(before)) this.over({ is: "add", ...start });
+    if (data === "@" && find && /[\s(]/.test(before)) this.over({ is: "name", ...start });
+  }
+  /** One of the app's names goes in place of the @ and what was typed after it, with a space to go on after. */
+  name(one: DocName): void {
+    const { open, sel } = this;
+    this.over(null);
+    if (open?.is !== "name" || !sel || !sameLine(sel.focus, open)) return;
+    const line: Line = { id: open.id, ...(open.cell && { cell: open.cell }) };
+    const words = this.#shownAt(sel.focus) ?? NONE;
+    const end = sel.focus.at + (/[ \t]/.test(words.text[sel.focus.at] ?? "") ? 1 : 0);
+    this.sel = { anchor: { ...line, at: open.start }, focus: { ...line, at: end } };
+    this.type(plain(`@${one.name} `, words.marks[open.start] ?? []));
+    this.ways?.names?.picked?.(one, line);
   }
 
   readonly #before = (e: InputEvent): void => {
@@ -777,9 +881,10 @@ export class Editing {
       const el = sameLine(anchor, focus) && wordsEl(root, anchor);
       const now = target ?? document.getSelection()?.getRangeAt(0);
       if (!el || !isAmong(el, now?.startContainer) || !isAmong(el, now?.endContainer)) return false;
-      const words = saidIn(el);
-      for (const at of words.things.keys()) if (at >= Math.min(anchor.at, focus.at) && at < Math.max(anchor.at, focus.at)) return false;
-      return true;
+      const { things, names } = saidIn(el);
+      const [a, b] = [Math.min(anchor.at, focus.at), Math.max(anchor.at, focus.at)];
+      for (const at of things.keys()) if (at >= a && at < b) return false;
+      return !names.some(([from, to]) => from < b && a < to);
     };
     if (/^insert(?:Text|ReplacementText|Transpose|FromYank|DictationResult)$/.test(how)) {
       const its = within();
@@ -832,7 +937,10 @@ export class Editing {
     const does: Record<string, () => void> = {
       insertParagraph: () => {
         // Android's keyboards don't say which key it was.
-        if (this.open?.is !== "add" || !this.keys?.(new KeyboardEvent("keydown", { key: "Enter" }))) this.enter();
+        const key = new KeyboardEvent("keydown", { key: "Enter" });
+        const lists = this.open?.is === "add" || this.open?.is === "name";
+        if ((lists && this.keys?.(key)) || (!this.#told && this.#asks(key))) return;
+        this.enter();
       },
       insertLineBreak: () => (wordsEl(root, sel.focus) ? this.type(plain("\n")) : this.enter()),
       formatBold: () => this.toggle(STRONG),
@@ -906,22 +1014,31 @@ export class Editing {
 
   /** What the menu does with a key, while it's open: whether it took it. */
   keys: ((e: KeyboardEvent) => boolean) | null = null;
+  // Whether the app was asked about the last key: the browser has its own word for some of them right after.
+  #told = false;
+  #asks(e: KeyboardEvent): boolean {
+    const selected = this.ways?.onKey && this.chosen();
+    return !!selected && this.ways!.onKey!(e, selected);
+  }
   readonly #key = (e: KeyboardEvent): void => {
+    this.#told = false;
     if (e.target !== this.root || !this.root || composes(e)) return;
     this.#ended();
     // The key may be here before the browser says that the caret moved.
     this.#moved();
     this.sel = selectedIn(this.root) ?? this.sel;
-    if (this.keys?.(e) || this.#does(e)) {
+    if (this.keys?.(e) || this.#asks(e) || this.#does(e)) {
       e.preventDefault();
       e.stopPropagation();
     }
+    this.#told = true;
   };
   #does(e: KeyboardEvent): boolean {
     // Windows has the right Alt key, which writes other signs, as both.
     const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && !e.getModifierState("AltGraph");
     const key = keyOf(e);
     const { sel } = this;
+    if (this.still) return mod && !e.altKey && !e.shiftKey && key === "a" && this.#all();
     // What's selected goes, whatever the browser would make of it over more than a line.
     if (/^(?:backspace|delete)$/.test(key) && sel && !isCaret(sel) && !(key === "delete" && e.shiftKey)) {
       const picked = this.picked();
@@ -1075,6 +1192,7 @@ export class Editing {
 
   readonly #copy = (e: ClipboardEvent): void => {
     if (e.target instanceof Element && e.target.closest("input,textarea")) return;
+    if (this.root) this.sel = selectedIn(this.root) ?? this.sel;
     const range = this.range();
     if (!range || !e.clipboardData || (this.sel && isCaret(this.sel))) return;
     e.preventDefault();
@@ -1086,15 +1204,16 @@ export class Editing {
     if (e.type === "cut") this.#cut();
   };
   readonly #paste = (e: ClipboardEvent): void => {
-    if (e.target instanceof Element && e.target.closest("input,textarea")) return;
+    if (this.still || (e.target instanceof Element && e.target.closest("input,textarea"))) return;
     e.preventDefault();
     if (this.root) this.sel = selectedIn(this.root) ?? this.sel;
     if (e.clipboardData) this.take(e.clipboardData);
   };
   readonly #over = (e: DragEvent): void => {
-    if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    if (!this.still && e.dataTransfer?.types.includes("Files")) e.preventDefault();
   };
   readonly #drop = (e: DragEvent): void => {
+    if (this.still) return;
     e.preventDefault();
     const files = filesIn(e.dataTransfer);
     if (!files.length || !this.root) return;
@@ -1119,7 +1238,7 @@ export class Editing {
       if (sel && !isCaret(sel)) return this.do(edits.look(this.doc, from, to, markOf({ t: "link", href: url }), true));
       return this.type(plain(url, [...this.#lookAt(from), markOf({ t: "link", href: url, auto: true })]));
     }
-    const cells = from.cell && from.id === to.id ? cellsOf(data) : undefined;
+    const cells = from.cell && from.id === to.id ? cellsOf(data, this.#by) : undefined;
     if (cells && block?.kind === "table") {
       const [row, column] = [Math.min(from.cell![0], to.cell![0]), Math.min(from.cell![1], to.cell![1])];
       const doc = edits.withBlock(this.doc, filled(block, [row, column], cells, this.names));
@@ -1152,6 +1271,7 @@ export class Editing {
   }
   /** Files to put in the package, and to show here. */
   async attach(files: readonly File[]): Promise<void> {
+    if (!this.link.attaches) return this.link.say("No file can be put in here.");
     if (files.length > 20) return this.link.say("It takes 20 files at once.");
     const lines: string[] = [];
     for (const file of files) {
@@ -1159,7 +1279,8 @@ export class Editing {
         const path = await this.link.attach(file);
         const says = (file.name || "file").replace(/[\\[\]]/g, "\\$&");
         const shown = /\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(path);
-        lines.push(shown ? `![](${path})` : /\.(?:mp4|webm|mov|mp3|wav|ogg|m4a|html?)$/i.test(path) ? `![${says}](${path})` : `[${says}](${path})`);
+        const drawn = VIDEO.test(path) || SOUND.test(path) || /\.html?$/i.test(path);
+        lines.push(shown ? `![](${path})` : drawn ? `![${says}](${path})` : `[${says}](${path})`);
       } catch (e) {
         this.link.say(`${file.name || "A file"}: ${(e as Error).message}`);
       }
@@ -1167,7 +1288,18 @@ export class Editing {
     const [from] = this.range() ?? [];
     const last = this.doc.blocks.at(-1)!;
     const place = from ?? { id: last.id, at: edits.lengthOf(last, this.names) };
-    if (lines.length) this.do(edits.insert(this.doc, place, read(lines.join("\n\n")).blocks));
+    if (lines.length) this.do(edits.insert(this.doc, place, read(lines.join("\n\n"), this.#by).blocks));
+  }
+  /** What the app has to add, where the caret was when it was picked: it may take a while to be there. */
+  async put(at: Place, make: () => string | Promise<string>): Promise<void> {
+    try {
+      const made = make();
+      const said = typeof made === "string" ? made : await made;
+      const block = this.block(at.id) ?? this.doc.blocks.at(-1)!;
+      if (said.trim()) this.do(edits.insert(this.doc, { id: block.id, at: edits.lengthOf(block, this.names) }, read(said, this.#by).blocks));
+    } catch (e) {
+      this.link.say((e as Error).message);
+    }
   }
   isPicture(block: Block): boolean {
     return isPicture(block, this.names);

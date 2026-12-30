@@ -19,6 +19,7 @@ export interface Around {
   scene: () => Scene;
   page: () => string;
   goes: (page: string) => void;
+  look: () => { edit: boolean; bare: boolean };
 }
 const withAlt = (key: string): string => (MAC ? `⌥${key}` : `Alt+${key}`);
 
@@ -46,6 +47,9 @@ export class PageList {
   }
   draw(): void {
     const name = this.#name(this.#a.page());
+    const { edit, bare } = this.#a.look();
+    // One page is nothing to choose from, for somebody who can only look.
+    this.button.hidden = bare || (!edit && this.#all.length < 2);
     this.button.firstElementChild!.textContent = name;
     this.button.setAttribute("aria-label", `Page: ${name}`);
     // A name that's being typed stays where it is, and so does a page that's being dragged.
@@ -74,10 +78,11 @@ export class PageList {
     const box = this.#box!;
     const on = document.activeElement as HTMLElement | null;
     const to = at ?? (on && box.contains(on) ? on.dataset.at : undefined);
-    const one = this.#all.find((p) => p.id === this.#of);
+    const { edit } = this.#a.look();
+    const one = edit ? this.#all.find((p) => p.id === this.#of) : undefined;
     if (!one) this.#of = "";
     const add = () => this.#item("add", "Add page", () => this.#make(pageAdded(this.#a.store.now), true), "plus");
-    box.replaceChildren(...(one ? this.#about(one) : [this.#tree(""), el("hr"), add()]));
+    box.replaceChildren(...(one ? this.#about(one) : [this.#tree(""), ...(edit ? [el("hr"), add()] : [])]));
     const its = to ? box.querySelector<HTMLElement>(`[data-at="${to}"]`) : null;
     (its ?? box.querySelector<HTMLElement>(".mi:not(.is-up)"))?.focus({ preventScroll: !at });
   }
@@ -101,20 +106,22 @@ export class PageList {
       go.setAttribute("role", "menuitemradio");
       go.setAttribute("aria-checked", String(on));
       go.children[1].id = `page ${id}`;
+      const row = el("div", "pgs-r");
+      row.style.setProperty("--deep", `${18 * deep}px`);
+      row.append(go);
+      const one = el("div");
+      one.append(row);
+      if (all.some((p) => p.under === id)) one.append(this.#tree(id, deep + 1));
+      list.append(one);
+      if (!this.#a.look().edit) continue;
       const more = iconButton("more", "More", () => this.#more(id));
       more.setAttribute("role", "menuitem");
       more.setAttribute("aria-haspopup", "menu");
       more.setAttribute("aria-describedby", `page ${id}`);
       more.dataset.at = `more ${id}`;
-      const row = el("div", "pgs-r");
-      row.style.setProperty("--deep", `${18 * deep}px`);
-      row.append(go, more);
+      row.append(more);
       row.oncontextmenu = () => this.#more(id);
-      const one = el("div");
-      one.append(row);
-      if (all.some((p) => p.under === id)) one.append(this.#tree(id, deep + 1));
       this.#drag(one, go, id);
-      list.append(one);
     }
     return list;
   }
@@ -146,13 +153,15 @@ export class PageList {
     const all = [...this.#box!.querySelectorAll<HTMLElement>(".mi")];
     const i = all.indexOf(what === "more" ? (on.previousElementSibling as HTMLElement) : on);
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (by && e.altKey) id && this.#move(id, placeOf(this.#a.store.now, id).at + by, what);
+    const { edit } = this.#a.look();
+    if (by && e.altKey) edit && id && this.#move(id, placeOf(this.#a.store.now, id).at + by, what);
     else if (by) all[(i + by + all.length) % all.length]?.focus();
     else if (e.key === "Home") all[0]?.focus();
     else if (e.key === "End") all.at(-1)?.focus();
-    else if (e.key === "ArrowRight" && what === "go") (on.nextElementSibling as HTMLElement).focus();
+    else if (e.key === "ArrowRight" && what === "go") (on.nextElementSibling as HTMLElement | null)?.focus();
     else if (e.key === "ArrowLeft" && what === "more") (on.previousElementSibling as HTMLElement).focus();
     else if (e.key === "ArrowLeft" && this.#of) all[0].click();
+    else if (!edit) return;
     else if (e.key === "F2" && (id || this.#of)) this.#type(id || this.#of);
     else if (/^(Delete|Backspace)$/.test(e.key) && (id || this.#of)) this.#remove(id || this.#of);
     else return;

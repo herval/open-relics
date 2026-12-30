@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { record } from "./data.js";
+import { isHidden, readDeck, slideOrder, type Deck } from "./deck-model.js";
 import { designStyles } from "./design.js";
 import type { Face } from "./faces.js";
-import { jsonObject, natural, text } from "./files.js";
+import { text } from "./files.js";
 import { contents, embedded, inner, isTag, parseHtml, project, Shadow, tags, type Tag } from "./html.js";
 import { Live } from "./blocks.js";
 import { defineReader, type Files, type Host } from "./registry.js";
@@ -10,27 +11,7 @@ import { shapeCss, slideCss } from "./shadow-css.js";
 import { cssAsset } from "./style.js";
 import { Fit } from "./viewport.js";
 
-export function readDeck(source: string) {
-  const raw = jsonObject(source);
-  const order = raw.order ?? [];
-  if (
-    !Array.isArray(order) ||
-    !order.every((s): s is string => typeof s === "string" && /^[a-z0-9_-]{1,64}$/i.test(s)) ||
-    new Set(order).size !== order.length
-  )
-    throw Error("Invalid slide order.");
-  if (raw.size !== undefined && raw.size !== "4:3" && raw.size !== "16:9") throw Error("Invalid slide size.");
-  return { raw, order, width: raw.size === "4:3" ? 1440 : 1920, title: text(raw.title, "Slides") };
-}
-type Deck = ReturnType<typeof readDeck>;
-export function slideOrder(deck: Deck, files: Files) {
-  const known = new Set(deck.order);
-  const rest = Object.keys(files).flatMap((path) => {
-    const id = /^slides\/([a-zA-Z0-9_-]{1,64})\.html$/.exec(path)?.[1];
-    return id && !known.has(id) ? [id] : [];
-  });
-  return [...deck.order, ...rest.sort(natural)];
-}
+export { readDeck, slideOrder };
 
 type Event = { tag: Tag; out: boolean; order: number; group: boolean };
 function steps(section: Tag) {
@@ -107,7 +88,11 @@ const baseCss =
   shapeCss(".or-shape", "data-kind");
 
 export function Slides({ model, files, host }: { model: Deck; files: Files; host?: Host }) {
-  const ids = useMemo(() => slideOrder(model, files), [model, files]);
+  const ids = useMemo(() => {
+    const all = slideOrder(model, files);
+    const shown = all.filter((id) => !isHidden(files["slides/" + id + ".html"] ?? ""));
+    return shown.length ? shown : all;
+  }, [model, files]);
   const [at, select] = useState(0);
   const [step, setStep] = useState(0);
   const [notes, toggle] = useState(false);

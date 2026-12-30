@@ -1,14 +1,16 @@
 // A whiteboard's page, in its frame: all of one page of it as one drawing (draw.ts), moved over and brought closer (view.ts).
-// It has tools (bars.ts), and is changed by hand (edit.ts) and by typing (type.ts). What changes outside it shows as it does.
+// Whoever may change it has tools (bars.ts), and changes it by hand (edit.ts) and by typing (type.ts). What changes outside it
+// shows as it does.
 
 import { boardFrom, pageOf, pagesOf } from "../../../board.js";
 import type { Board, BoardPage } from "../../../board.js";
 import { settled } from "./rules.js";
-import { listen, openLink, send } from "../page.js";
+import { isAt, openLink, send } from "../page.js";
+import type { Hears } from "../page.js";
 import { View } from "../../plane.js";
 import { applied } from "../../rows.js";
 import type { RowChanges } from "../../rows.js";
-import { homeBy, isOpen, say } from "../ui.js";
+import { homeBy, isOpen, say, shut } from "../ui.js";
 import { Bars } from "./bars.js";
 import { LIGHT } from "./colors.js";
 import { Drawing } from "./draw.js";
@@ -30,7 +32,7 @@ const $ = <T extends Element = HTMLElement>(id: string) => document.getElementBy
 const [app, host, over] = [$("app"), $("board"), $<SVGSVGElement>("over")];
 const drawing = new Drawing($<SVGGElement>("stage"));
 
-let user = "";
+let look = { user: "", edit: false, bare: false };
 let here = ""; // the page you're on
 let trial: RowChanges = {}; // what a drag would make
 let scene: Scene = { page: "", items: [], by: new Map() };
@@ -54,7 +56,8 @@ const hands: Hands = new Hands({
   scene: () => scene,
   page: () => here,
   goes: open,
-  user: () => user,
+  user: () => look.user,
+  edits: () => look.edit,
   show(patch, now) {
     if (!some(patch) && !some(trial)) return drawOver();
     trial = patch;
@@ -76,7 +79,7 @@ const hands: Hands = new Hands({
     pick.click();
   },
 });
-const bars = new Bars(app, { hands, store, view, scene: () => scene, page: () => here, goes: open, fit });
+const bars = new Bars(app, { hands, store, view, scene: () => scene, page: () => here, goes: open, fit, look: () => look });
 homeBy(() => host.focus({ preventScroll: true }));
 
 const some = (patch: RowChanges): boolean => Object.keys(patch).length > 0;
@@ -101,6 +104,7 @@ function draw(): void {
   scene = sceneOf(shown(), here, scene.page === here ? scene : null);
   drawing.show(scene);
   for (const id of hands.picked) if (!scene.by.has(id)) hands.picked.delete(id);
+  app.classList.toggle("is-empty", !scene.items.length && !look.edit && !look.bare);
   // Taken out by somebody else while it was typed in.
   if (typing.on && !scene.by.has(typing.on.id)) typing.end();
   drawOver();
@@ -108,6 +112,7 @@ function draw(): void {
 }
 function drawOver(): void {
   hands.settle();
+  host.classList.toggle("can-edit", look.edit);
   host.classList.toggle("is-making", hands.tool !== "select");
   bars.quiet(!!typing.on);
   bars.draw();
@@ -135,19 +140,25 @@ function open(page: string): void {
   view.stop(); // a drag on the one before
   hands.picked = new Set();
   draw();
-  const was = places.get(page);
-  if (!was) return fit();
-  view.z = was.z;
-  view.x = view.y = 0;
-  view.pan(was.x, was.y);
+  const was = look.bare ? undefined : places.get(page);
+  if (was) {
+    view.z = was.z;
+    view.x = view.y = 0;
+    view.pan(was.x, was.y);
+  } else fit();
+  isAt(page);
 }
 // A link on the board: to one of its elements or pages, or away.
 function follow(link: string): void {
   if (!link.startsWith("#")) return openLink(link);
   if (!go(decodeURIComponent(link.slice(1)).replace(/^(page-|element=)/, ""))) say("That element isn't on the board.");
 }
+let aim = "";
 function go(name: string): boolean {
-  const page = pagesOf(store.now).some((p) => p.id === name)
+  aim = name;
+  const all = pagesOf(store.now);
+  if (!name) name = all[0].id;
+  const page = all.some((p) => p.id === name)
     ? name
     : store.now.elements.has(name)
       ? pageOf(store.now, name)
@@ -196,7 +207,7 @@ for (const t of ["copy", "cut", "paste"] as const)
     else hands.copy(e, t === "cut");
   });
 // Pictures dropped on it, where they're let go.
-const given = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+const given = (e: DragEvent) => look.edit && !!e.dataTransfer?.types.includes("Files");
 addEventListener("dragover", (e) => {
   if (!given(e)) return;
   e.preventDefault();
@@ -224,26 +235,27 @@ host.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   // A finger that's held on it asks for this, and lets go of nothing else afterwards.
   view.stop();
-  const i = hit(scene, view.at(e), 6 / view.z);
+  const i = look.edit && hit(scene, view.at(e), 6 / view.z);
   if (!i) return;
   if (!hands.picked.has(i.id)) hands.pick([i.id]);
   bars.more({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY });
 });
 // What's under the pointer, by its cursor.
 host.addEventListener("pointermove", (e) => {
-  if (e.buttons || hands.tool !== "select" || e.pointerType === "touch") return;
+  if (e.buttons || hands.tool !== "select" || !look.edit || e.pointerType === "touch") return;
   host.classList.toggle("is-over", !!hit(scene, view.at(e), 6 / view.z));
 });
-let size = 0;
+let size = host.clientWidth;
 new ResizeObserver(() => {
   const now = host.clientWidth;
-  // One opened out of sight, or turned round: shown whole.
-  if (!size || Math.abs(now - size) > size * 0.3) fit();
+  // One opened out of sight, or turned round: shown whole, or where it was meant to open.
+  if (!size && aim) go(aim);
+  else if (!size || Math.abs(now - size) > size * 0.3) fit();
   else placed();
   size = now;
 }).observe(host);
 
-listen({
+export const hears: Hears = {
   start(rows) {
     store.start(rows);
     fit();
@@ -258,5 +270,18 @@ listen({
     forgetPictures(refs);
     drawing.pictures();
   },
-  look: (look) => void (user = look.user),
-});
+  look({ user, edit, bare = false }) {
+    const [could, was] = [look.edit, look.bare];
+    look = { user, edit, bare };
+    if (could && !edit) {
+      typing.end();
+      shut();
+      host.classList.remove("is-over");
+      hands.use("select");
+      hands.pick([]);
+    }
+    if (could !== edit || was !== bare) draw();
+    if (was !== bare) fit();
+  },
+  go,
+};

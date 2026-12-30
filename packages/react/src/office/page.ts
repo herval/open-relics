@@ -93,7 +93,7 @@ export function createPage(
           createElement(
             "style",
             null,
-            `:host{display:block} .or-root,.or-body{display:contents} img{max-width:100%} *{box-sizing:border-box} ${baseCss} .or-line{flex:none;border:3px solid transparent} .or-over{position:absolute;inset:0} ${styles} *,*::before,*::after{animation:none!important;transition:none!important} [data-or-before]::before,[data-or-after]::after{content:none!important} [data-or-letter]::first-letter{all:unset!important}`,
+            `:host{display:block} :where(.or-root,.or-body){display:contents} img{max-width:100%} *{box-sizing:border-box} ${baseCss} .or-line{flex:none;border:3px solid transparent} .or-over{position:absolute;inset:0} ${styles} *,*::before,*::after{animation:none!important;transition:none!important} [data-or-before]::before,[data-or-after]::after{content:none!important} [data-or-letter]::first-letter{all:unset!important}`,
           ),
           createElement(
             "div",
