@@ -105,7 +105,7 @@ export function drawCell(box: HTMLElement, c: Cell | undefined, col: Column | un
   if (typeof v === "object" && "error" in v) box.classList.add("is-bad");
   if (col && cellNumber(v) !== null) box.classList.add("is-end");
   const people = [v].flat().filter(isPerson);
-  if (people.length) box.append(...people.map((p) => chip(p.name, "#e7eff1")));
+  if (people.length) box.append(...people.map((p) => chip(p.name)));
   else box.append(typeof v === "string" ? linked(label) : label);
   for (const link of box.querySelectorAll("a")) link.tabIndex = -1;
   if (label.length > 24) box.title = label;
