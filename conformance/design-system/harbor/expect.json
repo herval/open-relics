@@ -9,5 +9,6 @@
   ],
   "pictures": [{ "id": "Logo", "name": "Logo", "files": ["mark.svg", "wordmark.svg"] }],
   "problems": [],
-  "words": ["Say when and where first", "One title a screen", "Name what happens", "A late one keeps its first time"]
+  "words": ["Say when and where first", "One title a screen", "Name what happens", "A late one keeps its first time"],
+  "names": ["on-buoy", "ink-quiet", "heading", "afloat", "font.board", "Button", "Sailing", "wordmark"]
 }

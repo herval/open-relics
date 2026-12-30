@@ -44,6 +44,8 @@ const draws = (from, to) => ({
     return { html: html.replaceAll(from, () => to) };
   },
 });
+const adds = (more) => ({ ...react, open: (folder, theme) => ({ html: react.open(folder, theme).html + more(filesOf(folder)) }) });
+const readsOnly = (host) => ({ ...host, levels: { "design-system": ["Reader"] } });
 const writes = (wrong) => ({
   ...scripts,
   levels: { "design-system": ["Reader", "Editor", "Host"] },
@@ -72,10 +74,14 @@ const faults = [
   ["draws a deck in the system over the deck's own", given(edit("deck.css", "#ff7a45", "#1c2321")), { deck: ["looks in light"] }],
   ["takes a copy from outside ds/", given(edit("deck.css", "section {", ":root { --color-ink: #ff0000 } section {")), { "deck-with-no-copy": ["looks in light"] }],
   ["is always light", { ...react, open: (folder) => react.open(folder, "light") }, { previews: ["looks in dark"] }],
-  ["leaves out bundle.css", given((files) => delete files["components/bundle.css"]), { previews: inBoth("asked-styles", "given-styles") }],
+  ["leaves out bundle.css", given((files) => delete files["components/bundle.css"]), { previews: inBoth("asked-styles", "given-styles", "looks") }],
   ["runs the libraries in another order", given(edit("design-system.json", "lib/first.js", "lib/second.js")), { previews: inBoth("given-bundle", "given-libraries") }],
   ["lets a preview ask the web", draws('http-equiv="Content-Security-Policy" content="${', 'data-was="${'), { sealed: ["fetch", "font", "picture", "script", "socket", "style"].map((name) => `no-${name} in light`) }],
   ["gives a preview the app's own origin", draws('sandbox:"allow-scripts"', 'sandbox:"allow-scripts allow-same-origin"'), { sealed: ["cookies", "origin", "parent", "storage"].map((name) => `no-${name} in light`) }],
+  ["runs previews with no sandbox, as a Reader", readsOnly(draws('sandbox:"allow-scripts"', 'sandbox:"allow-scripts allow-same-origin"')), { sealed: ["sandbox"] }],
+  ["puts the README in as it is", adds((files) => files["README.md"]), { sealed: ["sandbox"] }],
+  ["shows no type styles", adds(() => "<style>.or-ds-type { display: none }</style>"), { harbor: ["names"] }],
+  ["keeps to itself what can't be used", adds(() => "<style>.or-ds-problems { display: none }</style>"), { unusable: ["names"] }],
   ["drops a file it doesn't know", writes((files) => delete files["notes.txt"]), { "taken-in": ["other files"] }],
   ["keeps somebody else's AGENTS.md", writes((files, was) => (files["AGENTS.md"] = was["AGENTS.md"])), { "taken-in": ["AGENTS.md"] }],
   ["leaves tokens.css as it was", writes((files, was) => (files["tokens.css"] = was["tokens.css"])), { "a-change": ["a valid package", "tokens.css in light"] }],

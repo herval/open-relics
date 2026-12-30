@@ -17,6 +17,20 @@
     "outside.tokens.json",
     "web.tokens.json"
   ],
+  "names": [
+    "color.gone",
+    "color.round",
+    "color.trip",
+    "color.short",
+    "color.hex",
+    "color.a-b",
+    "space.em",
+    "space.bare",
+    "size.hue",
+    "nameless.thing",
+    "weight.Bold",
+    "font.trick"
+  ],
   "looks": {
     "light": {
       "--color-ink": "background-color: #1c2321",

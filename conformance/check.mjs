@@ -93,7 +93,7 @@ async function read(host, { folder, expect }) {
 // Runs in each frame of a page. An element to look at has the class "check", and its name is the class after that, since a
 // class is what a host keeps when it draws with no frame. It's held against a twin beside it that says the same in plain
 // CSS, so a host may write a color or a length any way that comes to it. Answers what's wrong by name, "" for nothing.
-function inFrame({ looks, runs }) {
+function inFrame({ looks, scripts }) {
   const marked = [], roots = [document];
   for (const root of roots)
     for (const el of root.querySelectorAll("*")) {
@@ -134,12 +134,13 @@ function inFrame({ looks, runs }) {
     const all = [...el.classList], name = all[all.indexOf("check") + 1];
     if (Object.hasOwn(looks, name)) found[name] ||= wrong(el, looks[name]);
     // One that a script of the package has tried says how it went.
-    if (runs.includes(name) && /^(?:pass|fail)$/.test(all.at(-1)))
+    if (scripts.includes(name) && /^(?:pass|fail)$/.test(all.at(-1)))
       found[name] ||= all.at(-1) === "pass" ? "" : el.textContent.replace(/^.*?: /, "");
   }
   probe.remove();
-  const text = (root) => (root === document ? [document.body] : [...root.children]).map((el) => el?.innerText ?? "");
-  return { found, words: roots.flatMap(text).join("\n") };
+  // A stylesheet, and anything else that isn't shown, would give its words here as well.
+  const shown = roots.flatMap((root) => (root === document ? [document.body] : [...root.children])).filter((el) => el?.checkVisibility());
+  return { found, words: shown.map((el) => el.innerText).join("\n") };
 }
 
 // Unfolds what's folded, and goes one screen further in whatever scrolls: a host may draw a part only when somebody comes to
@@ -154,28 +155,37 @@ function onward() {
   }).length > 0;
 }
 
-/** What's wrong with a page, once it's all there and stays so, or once it has had its time: some seconds at its end. */
-async function seen(page, { looks = {}, runs = [], words = [] }) {
-  const flat = (text) => text.replace(/\s+/g, " ").toLowerCase();
+const flat = (text) => text.replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * What's wrong with a page, once it's all there and stays so, or once it has had its time: some seconds at its end.
+ * `stray`: scripts that needn't run. What one that does run finds has to be right.
+ */
+async function seen(page, { looks = {}, runs = [], stray = [], words = [], names = [] }) {
   const found = {};
-  let [missing, steady] = [words, 0];
+  let [unsaid, unnamed, steady] = [words, names, 0];
+  const least = Date.now() + (stray.length ? 2500 : 0);
   for (let turn = 1, until = Date.now() + 6000; ; turn++, await page.waitForTimeout(150)) {
     const now = {};
     for (const frame of page.frames()) {
-      const one = await frame.evaluate(inFrame, { looks, runs }).catch(() => undefined);
+      const one = await frame.evaluate(inFrame, { looks, scripts: [...runs, ...stray] }).catch(() => undefined);
       if (!one) continue;
       for (const [name, wrong] of Object.entries(one.found)) now[name] ||= wrong;
-      missing = missing.filter((word) => !flat(one.words).includes(flat(word)));
+      const [said, named] = [flat(one.words), bare(one.words)];
+      unsaid = unsaid.filter((word) => !said.includes(flat(word)));
+      unnamed = unnamed.filter((name) => !named.includes(bare(name)));
     }
     Object.assign(found, now);
     const off = [...Object.keys(looks), ...runs].filter((name) => found[name] !== "");
-    steady = off.length || missing.length ? 0 : steady + 1;
-    if (steady === 3 || Date.now() > until) {
-      const said = (name) => found[name] ?? "it isn't there";
+    steady = off.length + unsaid.length + unnamed.length ? 0 : steady + 1;
+    if ((steady >= 3 && Date.now() > least) || Date.now() > until) {
+      const said = (name) => `${name}: ${found[name] ?? "it isn't there"}`;
       return {
-        looks: line(off.filter((name) => name in looks).map((name) => `${name}: ${said(name)}`)),
-        runs: Object.fromEntries(off.filter((name) => runs.includes(name)).map((name) => [name, said(name)])),
-        words: line(missing.map((word) => `it doesn't say "${word}"`)),
+        looks: line(off.filter((name) => name in looks).map(said)),
+        runs: Object.fromEntries(off.filter((name) => runs.includes(name)).map((name) => [name, found[name] ?? "it isn't there"])),
+        sandbox: line(stray.filter((name) => found[name]).map(said)),
+        words: line(unsaid.map((word) => `it doesn't say "${word}"`)),
+        names: line(unnamed.map((name) => `it doesn't name ${name}`)),
       };
     }
     // A screen has the time of three looks, to draw what's on it.
@@ -211,18 +221,20 @@ async function visit(browser, { url, html }, theme, wanted) {
   }
 }
 
-/** The themes to open a case in, and what to look at in each. */
+/** The themes to open a case in, and what to look at in each. The words are the same in all of them. */
 function visits(expect) {
-  const all = themed(expect);
-  if (!all.length && (expect.words || expect.runs)) all.push([expect.themes?.[0] ?? "light", undefined]);
-  return all.map(([theme, looks], i) => ({ theme, looks, words: i ? undefined : expect.words, runs: expect.runs }));
+  const all = themed(expect), { words, names, runs, never } = expect;
+  if (!all.length && (words || names || runs)) all.push([expect.themes?.[0] ?? "light", undefined]);
+  return all.map(([theme, looks], i) => ({ theme, looks, runs, ...(!i && { words, names, never }) }));
 }
 async function open(host, { folder, expect, claims }, browser) {
-  const all = visits(expect).map(async ({ theme, looks, words, runs }) => {
-    const wanted = { looks, words, runs: claims.includes("Host") ? runs : [] };
-    const off = await visit(browser, await host.open(folder, theme), theme, wanted);
+  const all = visits(expect).map(async ({ theme, looks, words, names, never, runs = [] }) => {
+    // A Reader needn't run anything. One that does is held to the sandbox too.
+    const isHost = claims.includes("Host"), stray = never && [...never, ...(isHost ? [] : runs)];
+    const off = await visit(browser, await host.open(folder, theme), theme, { looks, words, names, stray, runs: isHost ? runs : [] });
     const ran = Object.entries(off.runs).map(([name, why]) => [`${name} in ${theme}`, why]);
-    return { [`looks in ${theme}`]: off.looks, ...(words && { words: off.words }), ...Object.fromEntries(ran) };
+    const { words: unsaid, names: unnamed, sandbox } = off;
+    return { [`looks in ${theme}`]: off.looks, ...Object.fromEntries(ran), ...(words && { words: unsaid }), ...(names && { names: unnamed }), ...(never && { sandbox }) };
   });
   return Object.assign({}, ...(await Promise.all(all)));
 }
@@ -290,9 +302,11 @@ function asked(expect) {
   const edits = change ? ["other values", "a valid package", ...Object.keys(change.looks).map((theme) => `tokens.css in ${theme}`)] : [];
   return {
     read: [...facts, "problems"].filter((key) => key in expect).map((key) => ["Reader", key]),
-    open: visits(expect).flatMap(({ theme, looks, words, runs = [] }) => [
+    open: visits(expect).flatMap(({ theme, looks, words, names, never, runs = [] }) => [
       ...(looks ? [["Reader", `looks in ${theme}`]] : []),
       ...(words ? [["Reader", "words"]] : []),
+      ...(names ? [["Reader", "names"]] : []),
+      ...(never ? [["Reader", "sandbox"]] : []),
       ...runs.map((name) => ["Host", `${name} in ${theme}`]),
     ]),
     write: [

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { cssSays } from "./tokens-css.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "open-relics-"));
@@ -119,4 +120,38 @@ test("the spec page makes tokens.css with the script's own code", () => {
   const page = readFileSync(join(root, "spec/index.html"), "utf8"), script = readFileSync(join(root, "scripts/tokens-css.mjs"), "utf8");
   const code = script.slice(script.indexOf("const isObj ="), script.indexOf("\nif (existsSync(process.argv[1]")).replace(/^export /gm, "").trim();
   assert.ok(code.length > 9000 && page.includes(code), "copy it to the page again, without the word export");
+});
+
+test("a hex that isn't what a color's components come to is told of, and the components are the color", () => {
+  const { valid, text } = said("design-system", "design.tokens.json", (tokens) => (tokens.color.ink.$value.hex = "#ff0000"));
+  assert.ok(!valid && text.includes("color.ink has the hex #ff0000, and components that come to #0f2a2e, which is what's drawn"), text);
+  assert.ok(!/tokens\.css .*says/.test(text), text);
+});
+
+test("a tokens.css by another hand is compared by what it says", () => {
+  const css = readFileSync(join(root, "examples/design-system/tokens.css"), "utf8") + '@font-face { font-family: "Deck"; src: url("fonts/deck.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }\n';
+  const due = cssSays(css), off = (text) => { const said = cssSays(text); return Object.keys(due).filter((k) => said[k] !== due[k]); };
+  assert.equal(due['[data-theme="dark"] --color-deck'], "#0c1a1c");
+  const dark = (as) => css.replaceAll('[data-theme="dark"]', as);
+  for (const [name, text] of Object.entries({
+    "with no spaces": css.replace(/\/\*[^]*?\*\//g, "").replace(/\s*([{};:,])\s*/g, "$1").replace(/;}/g, "}"),
+    "its hex in capitals": css.replace(/#[0-9a-f]{6}/g, (hex) => hex.toUpperCase()),
+    "a theme without quotes": dark("[data-theme=dark]"),
+    "a theme on the page alone": dark(":root[data-theme='dark']"),
+    "in a layer": `@layer tokens {\n${css}}`,
+    "a font said in another order": css.replace(/font-family: "Deck"; src: (.*?); font-weight: 700; .*? }/, "src: $1; font-weight: bold; font-family: Deck }"),
+    "dark where the window is, too": `${css}@media (prefers-color-scheme: dark) { :root { --color-deck: #000 } }`,
+  })) assert.deepEqual(off(text), [], name);
+  const same = (...ways) => assert.equal(new Set(ways.map((value) => cssSays(`a { b: ${value} }`)["a b"])).size, 1, ways.join(" and "));
+  same("#0f2a2e", "rgb(15, 42, 46)", "rgb(15 42 46 / 100%)", "color(srgb 0.05882 0.16471 0.18039)");
+  same("hsl(210 50% 40% / 0.5)", "hsla(210deg, 50%, 40%, 50%)");
+  same("oklch(0.62 0.1 250)", "oklch(62% .10 250deg)");
+  same("0 1px 2px #0003", "0px 1px 2.0px rgb(0 0 0 / 20%)");
+  // One that says another thing is told of.
+  assert.deepEqual(off(css.replace("--color-buoy: #ffb81c", "--color-buoy: #ffb81d")), [":root --color-buoy"]);
+  assert.deepEqual(off(css.replace("fonts/deck.woff2", "fonts/other.woff2")), ["@font-face Deck 700 normal"]);
+  // None of these takes longer the more there is to go back over.
+  const start = Date.now();
+  for (const text of [" ".repeat(1e6), '"\\"'.repeat(3e5) + "\\", "/*".repeat(5e5), "@layer a{".repeat(1e5), `a{b:${"1".repeat(1e6)}x}`, `a{b:c${" ".repeat(1e6)}d}`, "url(".repeat(2e5)]) cssSays(text);
+  assert.ok(Date.now() - start < 5000);
 });

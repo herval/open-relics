@@ -1,10 +1,12 @@
-<!-- @dsCard group="Checks" height=280 -->
+<!-- @dsCard group="Checks" height=330 -->
 <style>
   body { margin: 0; padding: 16px; background: #fff; color: #111; font: 14px/1.6 sans-serif }
   p { margin: 0 }
 </style>
 <p>This one asks for nothing. Every line begins with ✓.</p>
 <p><i class="check --color-accent" style="background-color: var(--color-accent)">The accent</i></p>
+<p><span class="check given-by-bundle badge">A badge</span></p>
+<p><span class="check given-by-fonts" style="display: inline-block; font: 10px var(--font-box)">iiii</span></p>
 <script>
   // Each line says for itself whether it holds.
   const say = (name, wrong) => {

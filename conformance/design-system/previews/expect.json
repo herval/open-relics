@@ -4,8 +4,18 @@
   "themes": ["light", "dark"],
   "problems": [],
   "looks": {
-    "light": { "--color-accent": "background-color: #0b6e75" },
-    "dark": { "--color-accent": "background-color: #ff7a45" }
+    "light": {
+      "--color-accent": "background-color: #0b6e75",
+      "given-by-bundle": "padding-left: 7px; background-color: #0b6e75",
+      "given-by-fonts": "width: 80px",
+      "asked-by-path": "padding-left: 7px; background-color: #0b6e75",
+      "asked-mark": "width: 40px"
+    },
+    "dark": {
+      "--color-accent": "background-color: #ff7a45",
+      "given-by-bundle": "padding-left: 7px; background-color: #ff7a45",
+      "asked-by-path": "padding-left: 7px; background-color: #ff7a45"
+    }
   },
   "runs": [
     "given-theme",

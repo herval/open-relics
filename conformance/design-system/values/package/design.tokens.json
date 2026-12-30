@@ -1,0 +1,57 @@
+{
+  "color": {
+    "$type": "color",
+    "two": {
+      "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#ff0000" },
+      "$description": "The components are the color. The hex is for whoever can't draw them."
+    },
+    "past": { "$value": { "colorSpace": "srgb", "components": [1.4, 0, 0] }, "$description": "Past what sRGB has." },
+    "turn": {
+      "$value": { "colorSpace": "hsl", "components": [360, 50, 40] },
+      "$description": "A hue stops short of 360."
+    }
+  },
+  "sky": {
+    "$type": "gradient",
+    "back": {
+      "$value": [
+        { "color": { "colorSpace": "srgb", "components": [1, 1, 1], "hex": "#ffffff" }, "position": 1 },
+        { "color": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" }, "position": 0 }
+      ],
+      "$description": "The stops are in no order."
+    },
+    "over": {
+      "$value": [
+        { "color": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" }, "position": 0 },
+        { "color": { "colorSpace": "srgb", "components": [1, 1, 1], "hex": "#ffffff" }, "position": 42 }
+      ],
+      "$description": "Past the end is the end."
+    },
+    "dawn": {
+      "$value": [{ "color": { "colorSpace": "srgb", "components": [1, 1, 1], "hex": "#ffffff" }, "position": 0 }]
+    },
+    "dusk": {
+      "$value": [{ "color": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" }, "position": "{end}" }]
+    },
+    "whole": {
+      "$value": [
+        "{sky.dusk}",
+        {
+          "color": { "colorSpace": "srgb", "components": [0.7882, 0.8275, 0.8118], "hex": "#c9d3cf" },
+          "position": 0.4
+        },
+        "{sky.dawn}"
+      ],
+      "$description": "Stops of other gradients, and one of its own."
+    }
+  },
+  "end": { "$value": 1, "$type": "number" },
+  "type": {
+    "$type": "typography",
+    "four": {
+      "$value": { "fontFamily": "serif", "fontSize": { "value": 11, "unit": "px" }, "fontWeight": 400, "lineHeight": 1 },
+      "$description": "A type style has five properties. This has four."
+    }
+  },
+  "both": { "$type": "number", "$value": 1, "in": { "$value": 2 } }
+}
