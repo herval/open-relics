@@ -15,18 +15,19 @@ People can edit sheets, whiteboards and slides, and save slides as PowerPoint fi
 These are drafts, so their fields can change in any release:
 
 - **Sheets** show charts, merged cells, colors and conditional formats.
-- **Design systems** (`design-system.json`) have a reader, `designSystem`, which an app registers as it does the quiz. `designData` gives the same as plain values. Once it's registered, `host.renderFrame` can be asked for a frame of the kind `component`.
+- **Design systems** (`design-system.json`) have a reader, `designSystem`, which an app registers as it does the quiz. `designData` gives the same as plain values. Once it's registered, `host.renderFrame` can be asked for a frame of the kind `component`. A component's scripts run there and can load nothing from the web. The README has [what they can still do, and what your own policy has to allow](README.md#opt-into-drafts).
 - **Slides that follow a design system** have its colors, type, themes and fonts.
 
 ### What looks different from 0.2.0
 
 Everything that 0.2.0 exports is still there and takes what it took. These look different:
 
+- **A file that breaks its reader** doesn't take the app down with it. "Cannot open sheet.json." shows in the reader's place, so an error boundary that your app has around it doesn't get that error any more. On a server, your app still does.
 - **Fonts that a deck brings** load in every browser, where only Safari had them. With a Content Security Policy, allow what `assetUrl` returns in `font-src`: `data:` with `decodeFiles`. Without that, text shows in the next font of its list, as before.
 - **A sheet's numbers** are written in the sheet's language, such as `1234,5` in Portuguese. An amount below zero is `-$310`, where it was `$-310`, and a number without a format has at most 10 decimals. Formats such as `0" kg"` and `#,##0;(#,##0)` are read, and a number in a date's format shows as a date.
 - **A whiteboard** opens on the first page of its list, where it always opened Page 1. Its words stay as they're written, so `$10k to $20k` isn't a formula any more. Arrows, pen lines, shapes and colors are drawn as the format says, and SVG pictures show.
 - **Slides** take the rules of `deck.css` that have a `>` in them or are for `:root`, and each connecting line is where it belongs.
-- **A page that's drawn without a frame** keeps what its `<html>` says, such as `dir` or `class="dark"`.
+- **A page that's drawn without a frame** keeps what its `<html>` says, such as `dir` or `class="dark"`, and leaves out styles that are only for print. Colors with `light-dark()` show, and a line in an SVG is as wide as it says, also with `0` or `2px`.
 - **A dropdown with broken options** doesn't keep its sheet from opening.
 
 ## 0.2.0
