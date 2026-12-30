@@ -52,12 +52,16 @@ The default registry follows the 1.0 marker order. Each named component is also 
 | Marker | Component | Reader behavior |
 | --- | --- | --- |
 | `canvas.json` | `Canvas` | Both board encodings, pages, notes, pan, zoom, focus and local screen links |
-| `deck.json` | `Slides` | Explicit and natural file order, 16:9 or 4:3, isolated slide CSS, grouped fragments, builds and speaker notes |
+| `deck.json` | `Slides` | Explicit and natural file order, 16:9 or 4:3, isolated slide CSS, grouped fragments, builds and speaker notes. Also the draft design system that a deck follows |
 | `sheet.json` | `Sheet` | Tabs, typed cells, frozen panes, paged rows and saved formula results. Also the draft colors, merged cells, conditional formats and charts. No formula execution |
 | `board.json` | `Whiteboard` | Pages, ordered shapes, sticky notes, text, sections, connectors, tables, images, strokes and labeled unknown elements |
 | `dashboard.json` | `Dashboard` | Grid widgets, filters, saved answers and the host's HTML dashboard frame |
 | `doc.md` | `Doc` | CommonMark, GFM tables, tabs, callouts, toggles, chips, attachments, tasks, footnotes and draft prompts |
 | `index.html` | `Page` | A host frame for interactive pages or a static preview |
+
+A deck that follows a design system, a draft, carries a copy of it in `ds/<name>/` and names that in `relic.json`. The reader puts the copy's `tokens.css` under `deck.css`, with its fonts, and `data-theme` on a slide or a part of one picks a theme. The PowerPoint file has the same colors and names the same fonts.
+
+Fonts that a package brings are loaded by your document, since most browsers read none in a shadow tree. They go in under names that nothing else has, so a package can't change your app's text, and go out with the view. `assetUrl` is asked for font files as for pictures, and a Content Security Policy needs `font-src` for what it returns: `data:` with `decodeFiles`.
 
 The app unpacks the archive, enforces file limits, validates the package and supplies a map of paths to UTF-8 text. For a byte map or an agentbook-style base64 upload, convert once when the artifact loads. `decodeFiles` treats every string as base64, decodes text as UTF-8 and provides a resolver for package images, fonts and media. Pass already decoded text directly as `files`.
 
