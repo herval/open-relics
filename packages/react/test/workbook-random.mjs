@@ -69,6 +69,13 @@ export function open(files, { app, saves, calculator, engine = async () => ENGIN
   const ready = () => new Promise(setImmediate);
   live.start(new Map(structuredClone(session.open(port, { theme: "light", user: "" }).rows)));
   const book = () => live.book;
+  const answer = () => {
+    const m = asked.shift();
+    if (!m) return false;
+    worker.onmessage({ data: structuredClone(calculator(structuredClone(m))) });
+    hear();
+    return true;
+  };
   return {
     live,
     sent,
@@ -82,12 +89,11 @@ export function open(files, { app, saves, calculator, engine = async () => ENGIN
       hear();
       return done;
     },
+    /** The calculator answers what it was asked first. -> whether it was asked anything. */
+    answer,
     /** What formulas come to, once everything is calculated. */
     calculate() {
-      for (let m = asked.shift(); m; m = asked.shift()) {
-        worker.onmessage({ data: structuredClone(calculator(structuredClone(m))) });
-        hear();
-      }
+      while (answer());
     },
     /** The app shows something else now: somebody else changed it. */
     given: (files, rows) => (session.given(files, rows), hear()),
@@ -252,8 +258,11 @@ function headed(book) {
   );
 }
 
-/** `steps` edits on `files`. -> each package on the way, what was wrong, and the sheet, still open. */
-export function hands(files, seed, steps, calculator) {
+/**
+ * `steps` edits on `files`. `sheet`: it's open already. `fills`: some formulas fill cells. `then`: what's done after each,
+ * with something that says chances. -> each package on the way, what was wrong, and the sheet, still open.
+ */
+export function hands(files, seed, steps, { sheet = open(files), fills = false, then = () => {} } = {}) {
   let n = seed * 7919 + 13;
   const chance = () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const upTo = (most) => Math.floor(chance() * most);
@@ -264,12 +273,13 @@ export function hands(files, seed, steps, calculator) {
   };
   const id = (x) => x?.id;
   const after = (list) => (chance() < 0.15 ? null : (id(chance() < 0.3 ? list.at(-1) : pick(list)) ?? null));
-  const sheet = open(files, { calculator });
   let next = 0;
   const fresh = (prefix) => `${prefix}n${++next}`;
   const cellName = (t, more = 3) =>
     `${chance() < 0.1 ? "$" : ""}${String.fromCharCode(65 + upTo(Math.min(26, t.columns.length + 1)))}${chance() < 0.1 ? "$" : ""}${1 + upTo(rowsIn(sheet.book(), t.id).length + more)}`;
   function formula(own) {
+    if (fills && chance() < 0.35)
+      return { formula: pick(["=SEQUENCE(3)", "=SEQUENCE(2,3)", "=SEQUENCE(4)"]), value: null };
     const { tabs } = sheet.book().shape;
     const on = chance() < 0.7 ? own : pick(tabs);
     const said = on === own ? "" : `'${on.name.replace(/'/g, "''")}'!`;
@@ -283,7 +293,7 @@ export function hands(files, seed, steps, calculator) {
       `=IF(${a}>0,"«${b}»",${said}${b})`,
       `=${a.toLowerCase()}`,
     ]);
-    return sheet.formula(text, own.id);
+    return { ...sheet.formula(text, own.id), ...(fills ? { value: null } : {}) };
   }
   const value = (t) => {
     const what = chance();
@@ -385,6 +395,7 @@ export function hands(files, seed, steps, calculator) {
     }
     const now = sheet.book();
     wrong.push(...[...strays(was, now, edit), ...headed(now)].map((what) => `${i} ${edit.kind}: ${what}`));
+    then(chance);
     states.push({ files: sheet.files(), did: edit });
   }
   return { sheet, states, wrong };

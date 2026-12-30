@@ -6,10 +6,10 @@ import type { Row, RowChanges, Rows } from "../rows.js";
 import { bookOf, rowsIn, tabIn } from "../workbook/book.js";
 import type { Book } from "../workbook/book.js";
 import { cellOf, isFormula, isSpill, valueOf } from "../workbook/cells.js";
-import type { Cell } from "../workbook/cells.js";
-import { indexOf } from "../workbook/refs.js";
-import { valued } from "../workbook/values.js";
-import { Calc, hasFormulas, heldStill, isAsItWas, TooSlow } from "./calc.js";
+import type { Cell, Formula } from "../workbook/cells.js";
+import { indexOf, withoutPlaces } from "../workbook/refs.js";
+import { covered, valued } from "../workbook/values.js";
+import { Calc, filledIn, hasFormulas, heldStill, isAsItWas, TooSlow } from "./calc.js";
 import type { Hold, News, Short } from "./calc.js";
 import type { Came } from "./came.js";
 import type { Engine } from "./engine.js";
@@ -48,6 +48,21 @@ function alike(was: Book, now: Book): boolean {
 const sameIds = (a: readonly { id: string }[], b: readonly { id: string }[]): boolean =>
   a === b || (a.length === b.length && a.every((one, i) => one === b[i] || one.id === b[i].id));
 
+// The cells of a tab that a merged one covers now and didn't, or the other way round: a formula may fill those, or not any
+// more.
+function coveredAnew(was: Book, now: Book, id: string): Place[] {
+  const [before, after] = [was, now].map((book) => {
+    const tab = tabIn(book, id);
+    return tab ? covered(book, tab) : new Map<string, readonly [string, string]>();
+  });
+  const others = [...before, ...after].filter(([path]) => !before.has(path) || !after.has(path));
+  if (!others.length) return [];
+  const [rows, columns] = [indexOf(rowsIn(now, id)), indexOf(tabIn(now, id)!.columns)];
+  return others.flatMap(([, [row, column]]) => {
+    const [y, x] = [rows.get(row), columns.get(column)];
+    return y === undefined || x === undefined ? [] : [{ tab: id, y, x }];
+  });
+}
 // To the engine, a cell that another's formula fills is an empty one.
 const typedIn = (c: Cell | undefined): Cell | undefined => (isSpill(c) ? undefined : c);
 // Rows with a patch in them. Whoever made it may not have heard yet that a formula fills a cell that they typed in: what
@@ -68,6 +83,41 @@ function heard(rows: Rows, patch: RowChanges): Rows {
     if (typed.length) out.set(path, { ...now, cells: { ...now.cells, ...merged({}, Object.fromEntries(typed)) } });
   }
   return out;
+}
+// The formulas that were somewhere else before, where they came to what they say: the engine worked that out itself. So what
+// it makes of them now is right, an error too.
+class Moved {
+  #was: Book;
+  #now: Book;
+  #held: Hold;
+  #left: Map<string, boolean> | undefined; // by what one says, wherever it is: whether it was worked out
+  constructor(was: Book, now: Book, held: Hold) {
+    [this.#was, this.#now, this.#held] = [was, now, held];
+  }
+  has(cell: Formula): boolean {
+    this.#left ??= this.#gone();
+    return this.#left.get(this.#key(cell)) ?? false;
+  }
+  #key = ({ formula, value }: Formula): string => JSON.stringify([withoutPlaces(formula), value]);
+  // Those that aren't where they were.
+  #gone(): Map<string, boolean> {
+    const [out, held] = [new Map<string, boolean>(), this.#held];
+    for (const { id: tab } of this.#was.shape.tabs) {
+      const [before, after] = [rowsIn(this.#was, tab), rowsIn(this.#now, tab)];
+      if (before === after) continue;
+      const at = indexOf(after);
+      for (const r of before) {
+        const is = after[at.get(r.id) ?? -1];
+        if (is === r) continue;
+        for (const [column, cell] of Object.entries(r.cells)) {
+          if (!isFormula(cell) || same(cell, is && cellOf(is, column))) continue;
+          const [key, isHeld] = [this.#key(cell), held === "all" || held.has(`${tab}/${r.id}/${column}`)];
+          out.set(key, !isHeld && (out.get(key) ?? true));
+        }
+      }
+    }
+    return out;
+  }
 }
 export class Keeper {
   #engine: Engine;
@@ -107,7 +157,7 @@ export class Keeper {
     const news = this.#news(was, now);
     if (this.#calc && alike(was, now)) return this.#calc.set(now, news);
     this.#drop();
-    if (!hasFormulas(now)) return { cells: [], needs: [] };
+    if (!hasFormulas(now)) return { cells: filledIn(now), needs: [] };
     const still = held === "all" ? held : heldStill(this.#engine, held, was, now);
     this.#calc = new Calc(this.#engine, now, short);
     return this.#calc.load(now, news, still);
@@ -120,13 +170,15 @@ export class Keeper {
   // out. And one that names other cells than it did, which say what those did, has its value still.
   #news(was: Book, now: Book): News {
     const [touched, other, sure]: Place[][] = [[], [], []];
-    const came = new Set<string>();
-    if (was === now) return { touched, other, sure, came };
+    const [came, worked] = [new Set<string>(), new Set<string>()];
+    if (was === now) return { touched, other, sure, came, worked };
     const { held } = this.#right;
+    const moved = new Moved(was, now, held);
     for (const { id: tab, columns } of now.shape.tabs) {
       const [before, after] = [rowsIn(was, tab), rowsIn(now, tab)];
       if (before === after) continue;
       const [down, across] = [indexOf(before), indexOf(tabIn(was, tab)?.columns ?? [])];
+      sure.push(...coveredAnew(was, now, tab));
       after.forEach((r, y) => {
         const old = before[down.get(r.id) ?? -1];
         if (old === r) return;
@@ -146,10 +198,12 @@ export class Keeper {
             if (!isWorded(value) && !(held !== "all" && held.has(`${tab}/${r.id}/${id}`))) return false;
             return isAsItWas(this.#engine, was, { tab, y: down.get(r.id)!, x: across.get(id)! }, now, at);
           };
-          if (!says || !isFormula(a) || isIts()) came.add(keyOf(tab, y, x));
+          if (says && isFormula(a) && !isIts()) return;
+          came.add(keyOf(tab, y, x));
+          if (moved.has(b)) worked.add(keyOf(tab, y, x));
         });
       });
     }
-    return { touched, other, sure, came };
+    return { touched, other, sure, came, worked };
   }
 }

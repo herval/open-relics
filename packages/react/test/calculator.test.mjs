@@ -194,8 +194,38 @@ test("a formula that fills cells fills them, and takes them back", () => {
   assert.deepEqual([s.is("B1"), s.is("B2"), s.is("B3")], [2, 3, 9]);
   s.type({ B1: 5 });
   assert.deepEqual([s.is("B1"), s.at("B2"), s.at("B3")], [5, undefined, undefined]);
+  // The only one there is, and it hears of another row together with what's typed over it.
+  const one = sheet({ Data: [["=SEQUENCE(3)"], [null], [null], ["Below"]] });
+  assert.deepEqual(one.area("A1", 4), [[1], [2], [3], ["Below"]]);
+  const { id: tab, columns: all } = one.book().shape.tabs[0];
+  one.edit(
+    { kind: "writeCells", tab, cells: [[rowsIn(one.book(), tab)[0].id, all[0].id, "Typed"]] },
+    { kind: "insertRows", tab, after: null, rows: [{ id: "x", cells: {} }] },
+  );
+  assert.deepEqual(one.area("A1", 5), [[null], ["Typed"], [null], [null], ["Below"]]);
 });
 
+test("a formula that's moved into what it names comes to an error at once", () => {
+  const s = sheet({ Data: [["=SUM(A2:A4)"], [1], [2], [3]] });
+  const { id: tab } = s.book().shape.tabs[0];
+  const ids = rowsIn(s.book(), tab).map(({ id }) => id);
+  s.edit({ kind: "moveRows", tab, rows: [ids[0]], after: ids[2] });
+  assert.deepEqual([s.is("A1"), s.is("A2"), Object.keys(Object(s.is("A3")))], [1, 2, ["error"]]);
+  s.edit({ kind: "moveRows", tab, rows: [ids[0]], after: null });
+  assert.deepEqual(s.area("A1", 4), [[6], [1], [2], [3]]);
+  // Its cell alone, which is another one then.
+  const cut = sheet({
+    Data: [
+      ["=SUM(B1:B3)", 1],
+      [null, 2],
+      [null, 3],
+    ],
+  });
+  cut.edit(...moving(cut.book(), "t0", "A1", "B2"));
+  assert.deepEqual([cut.at("A1"), cut.is("B1"), Object.keys(Object(cut.is("B2")))], [undefined, 1, ["error"]]);
+});
+
+const needs = (s) => s.said().needs.map(({ formula, rows, columns }) => [formula, { rows, columns }]);
 test("one that fills more than there is says how much it needs", () => {
   const s = sheet({
     Data: [
@@ -204,8 +234,18 @@ test("one that fills more than there is says how much it needs", () => {
     ],
   });
   s.type({ B2: "=SEQUENCE(3,2)" });
-  assert.deepEqual(s.said().needs, [{ tab: "t0", rows: 4, columns: 3 }]);
+  assert.deepEqual(needs(s), [["=SEQUENCE(3,2)", { rows: 4, columns: 3 }]]);
   assert.equal(s.is("B2"), 1);
+  // It says so until there's room, or until it's another one.
+  s.type({ A1: 5 });
+  assert.deepEqual(needs(s), [["=SEQUENCE(3,2)", { rows: 4, columns: 3 }]]);
+  s.type({ B1: "=SEQUENCE(1,2)", B2: "=SEQUENCE(2)" });
+  assert.deepEqual(needs(s), [
+    ["=SEQUENCE(1,2)", { rows: 1, columns: 3 }],
+    ["=SEQUENCE(2)", { rows: 3, columns: 2 }],
+  ]);
+  s.type({ B2: null, B1: "Words" });
+  assert.deepEqual(needs(s), []);
 });
 
 test("only what comes to something else is said", () => {
@@ -869,7 +909,10 @@ test("a range with no end ends with its tab", () => {
   // One that would be as long as it is, a row further down, however many there were.
   assert.deepEqual([s.is("D3"), s.is("D4")], [{ error: "#REF!" }, null]);
   // One that's only too long for now.
-  assert.deepEqual(s.said().needs, [{ tab: "t0", rows: 6, columns: 3 }]);
+  assert.deepEqual(
+    needs(s).map(([, size]) => size),
+    [{ rows: 6, columns: 3 }],
+  );
   const { id } = s.book().shape.tabs[0];
   s.edit({ kind: "insertRows", tab: id, after: rowsIn(s.book(), id).at(-1).id, rows: [{ id: "x" }, { id: "y" }] });
   assert.deepEqual(s.said().needs, []);

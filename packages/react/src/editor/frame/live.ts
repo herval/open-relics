@@ -2,10 +2,11 @@
 // once and is sent to the page around the frame as it's made, so there's nothing to save, and nothing to lose when the page
 // goes on without the editor.
 
-import { applied, changesIn, goingBy, undoing } from "../rows.js";
+import { applied, changesIn, goingBy, undoing, withMore } from "../rows.js";
 import type { RowChanges, Rows } from "../rows.js";
 
 const STEPS = 200;
+const HAD = 1_000_000; // rows that they keep as they were, all of them together
 // Why a change can't be made, in words for whoever makes it.
 export class Refused extends Error {}
 
@@ -27,6 +28,7 @@ export class Live<To extends Of = Of> {
   #undo: Step[] = [];
   #redo: Step[] = [];
   #joined = "";
+  #calm = 0; // how many there were to undo when all that comes of them was known
   constructor(of: To) {
     this.of = of;
   }
@@ -36,6 +38,7 @@ export class Live<To extends Of = Of> {
     this.#undo = [];
     this.#redo = [];
     this.#joined = "";
+    this.#calm = 0;
     this.of.changed();
   }
   // A patch as the format has it be: a board's order names what's new on it, say. Throws a Refused when it can't be. `back`:
@@ -77,7 +80,11 @@ export class Live<To extends Of = Of> {
     if (step) this.#undo.pop();
     const some = Object.keys(back.patch).length > 0;
     if (some) this.#undo.push(back);
-    if (this.#undo.length > STEPS) this.#undo.shift();
+    if (this.#undo.length > STEPS) {
+      this.#undo.shift();
+      this.#calm = Math.max(0, this.#calm - 1);
+    }
+    this.#lighten(this.#undo);
     if (some || step) this.#redo = [];
     this.#joined = some ? join : "";
     this.of.changed();
@@ -87,16 +94,42 @@ export class Live<To extends Of = Of> {
   fix(patch: RowChanges): void {
     this.#go(applied(this.rows, patch), patch);
   }
-  /** What comes of the last one that was made here, and goes when that's undone. */
-  protected along(patch: RowChanges): void {
-    const now = applied(this.rows, patch);
-    const step = this.#undo.pop();
-    if (step) {
-      const before = applied(this.rows, step.patch);
-      const back = undoing(before, changesIn(before, now));
-      this.#undo.push({ ...step, patch: goingBy(step.patch, now, goingBy(patch, now, back)) });
+  /**
+   * What comes of something that was made here goes when that's undone: with the step that brought what it's for (`isIn`:
+   * whether some rows have that), or else with the first since all was `calm`. This is before it's there (`fix`).
+   */
+  protected along(patch: RowChanges, isIn?: (rows: Rows) => boolean): void {
+    const some = this.#calm < this.#undo.length;
+    if (!some && !isIn) return;
+    let after = this.rows;
+    for (let i = this.#undo.length - 1; i >= (some ? this.#calm : 0); i--) {
+      const step = this.#undo[i].patch;
+      const before = applied(after, step);
+      if ((some && i === this.#calm) || (isIn && !isIn(before))) {
+        const now = applied(after, patch);
+        const back = undoing(before, changesIn(before, now));
+        // What it put back until now it does still, whatever those after it lead back to.
+        this.#undo[i] = this.#stepTo(before, withMore(step, goingBy(step, now, goingBy(patch, now, back, step))));
+        this.#lighten(this.#undo);
+        return;
+      }
+      after = before;
     }
-    this.#go(now, patch);
+  }
+  #stepTo(had: Rows, patch: RowChanges): Step {
+    return this.wants(patch) ? { patch, had } : { patch };
+  }
+  // In a long sheet the oldest steps go without the rows that there were. They bring back what they changed still.
+  #lighten(steps: Step[]): void {
+    let n = 0;
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const { patch, had } = steps[i];
+      if (had && (n += had.size) > HAD) steps[i] = { patch };
+    }
+  }
+  /** All that comes of what was made here until now is here, too. */
+  protected calm(): void {
+    this.#calm = this.#undo.length;
   }
   // -> the paths of the rows it changed.
   undo(): string[] {
@@ -109,6 +142,7 @@ export class Live<To extends Of = Of> {
     this.#joined = "";
     // One that changes nothing any more, as what it changed is gone, isn't a step.
     for (let step = from.pop(); step; step = from.pop()) {
+      this.#calm = Math.min(this.#calm, this.#undo.length);
       const back = this.#make(this.rows, step.patch, true, step.had);
       if (!back) {
         from.push(step);
@@ -117,6 +151,7 @@ export class Live<To extends Of = Of> {
       const paths = Object.keys(back.patch);
       if (!paths.length) continue;
       to.push(back);
+      this.#lighten(to);
       this.of.changed();
       return paths;
     }
@@ -134,8 +169,7 @@ export class Live<To extends Of = Of> {
       return null;
     }
     this.#go(applied(from, fit), fit);
-    const back = undoing(from, fit);
-    return this.wants(back) ? { patch: back, had: from } : { patch: back };
+    return this.#stepTo(from, undoing(from, fit));
   }
   // `by`: what that comes of.
   #go(now: Rows, by: RowChanges = {}): void {

@@ -58,33 +58,35 @@ const names = ({ cells, merged }: Row): boolean =>
 /* ---------- names ---------- */
 
 const keys = new WeakMap<object, string>();
+// A row's own cells. What a formula somewhere else fills goes with that one, and says nothing of the row.
+const ownIn = (cells: unknown): [id: string, cell: unknown][] =>
+  isObj(cells) ? Object.entries(cells).filter(([, cell]) => !isSpill(cell)) : [];
 // What a row holds, however it's laid out: "" for a blank one. Formulas are left out: their addresses change with every row
 // that's put in.
 function keyOf(cells: unknown): string {
-  if (!isObj(cells) || !Object.keys(cells).length) return "";
+  if (!isObj(cells)) return "";
   let key = keys.get(cells);
   if (key === undefined) {
-    const all = Object.entries(cells).map(([id, cell]) => [id, isFormula(cell) || isSpill(cell) ? 0 : cell]);
-    all.sort(([a], [b]) => ((a as string) < (b as string) ? -1 : 1));
-    keys.set(cells, (key = JSON.stringify(all)));
+    const all = ownIn(cells).map(([id, cell]) => [id, isFormula(cell) ? 0 : cell] as const);
+    all.sort(([a], [b]) => (a < b ? -1 : 1));
+    keys.set(cells, (key = all.length ? JSON.stringify(all) : ""));
   }
   return key;
 }
 // How much of two rows is the same, from 0 to 1.
 function likeness(a: unknown, b: unknown): number {
   if (!isObj(a) || !isObj(b)) return 0;
-  const ids = new Set([...Object.keys(a), ...Object.keys(b)]);
+  const [left, right] = [new Map(ownIn(a)), new Map(ownIn(b))];
+  const ids = new Set([...left.keys(), ...right.keys()]);
   let n = 0;
   for (const id of ids) {
-    const [x, y] = [field(a, id), field(b, id)];
+    const [x, y] = [left.get(id), right.get(id)];
     if (same(x, y) || (isFormula(x) && isFormula(y))) n++;
   }
   return ids.size ? n / ids.size : 1;
 }
 const partsOf = (cells: unknown): string[] =>
-  isObj(cells)
-    ? Object.entries(cells).flatMap(([id, cell]) => (isFormula(cell) ? [] : [JSON.stringify([id, cell])]))
-    : [];
+  ownIn(cells).flatMap(([id, cell]) => (isFormula(cell) ? [] : [JSON.stringify([id, cell])]));
 const ownIds = (list: readonly Row[], fits: (id: string) => boolean): (string | undefined)[] => {
   const seen = new Set<string>();
   return list.map(({ id }) => {

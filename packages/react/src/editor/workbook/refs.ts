@@ -338,15 +338,33 @@ export function placed(formula: string, own: string, now: Places, tab: string, r
     return keptSaid({ tab: k.tab, a: corner(k.a), b: k.b && corner(k.b) });
   });
 }
+/** Other names for some rows and columns of a tab. */
+export interface Names {
+  readonly rows: ReadonlyMap<string, string>;
+  readonly columns: ReadonlyMap<string, string>;
+}
+/** A formula that has other names for what it names: by tab. */
+export const called = (formula: string, own: string, names: ReadonlyMap<string, Names>): string =>
+  eachOf(formula, (k, as) => {
+    const now = names.get(k.tab ?? own);
+    if (!now) return as;
+    const corner = (x: Corner): Corner => ({
+      ...x,
+      col: now.columns.get(x.col) ?? x.col,
+      row: now.rows.get(x.row) ?? x.row,
+    });
+    return keptSaid({ tab: k.tab, a: corner(k.a), b: k.b && corner(k.b) });
+  });
 /** Whether two are one formula, but for the blank rows or columns past the last one that it names, which are only numbered. */
 export const alikeButBlank = (a: string, b: string): boolean => {
   const less = (formula: string) =>
     eachOf(formula, (k, as) => ([k.a, k.b].some((x) => x && (blankAt(x.col) || blankAt(x.row))) ? LOST : as));
   return a.includes("#") && less(a) !== a && eachOf(a, () => LOST) === eachOf(b, () => LOST);
 };
+/** A formula without the cells that it names. */
+export const withoutPlaces = (formula: string): string => eachOf(formula, () => "«»");
 /** Whether two formulas are the same but for which cells they name. */
-export const alikeButPlaces = (a: string, b: string): boolean =>
-  a === b || eachOf(a, () => "«»") === eachOf(b, () => "«»");
+export const alikeButPlaces = (a: string, b: string): boolean => a === b || withoutPlaces(a) === withoutPlaces(b);
 /** Some of a tab's cells on their way to another place: where each of their rows and columns goes, by their ids. */
 export interface Block {
   readonly from: string; // the tab they're on

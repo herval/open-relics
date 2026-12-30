@@ -21,15 +21,15 @@ const withTab = (book: Book, tab: Tab): Book => ({
   shape: { ...book.shape, tabs: book.shape.tabs.map((t) => (t.id === tab.id ? tab : t)) },
 });
 
-/** `now`, which `was` was changed to: by one, or by two at once, from what each of them had. */
-export function tidied(was: readonly Book[], now: Book): Book {
+/** `now`, which `was` was changed to: what isn't right in one of those stays. `had`: what a chart's headers were in. */
+export function tidied(was: readonly Book[], now: Book, had = was): Book {
   let out = now;
   const changed = now.shape.tabs.filter((t) =>
     was.every((book) => tabIn(book, t.id) !== t || rowsIn(book, t.id) !== rowsIn(now, t.id)),
   );
   for (const { id } of changed) out = unmerged(was, out, id);
   if (changed.length) {
-    out = named(was, out);
+    out = named(had, out);
     for (const { id, charts } of now.shape.tabs) if (isKeyed(charts)) out = fitting(was, out, id);
   }
   for (const { id, charts } of changed) if (isKeyed(charts)) out = apart(was, out, id);
@@ -206,8 +206,11 @@ export function named(was: readonly Book[], now: Book, put?: ReadonlySet<string>
           const at = indexOf(listOf(book, run)).get(one);
           return at !== undefined && at >= run.first && at <= run.last;
         });
-      const last = list[start.first - 1]?.id;
-      const crossed = was.length > 1 && had.every(({ book, run }) => listOf(book, run)[run.first - 1]?.id !== last);
+      const [last, first] = [list[start.first - 1]?.id, list[start.first]?.id];
+      const lasts = had.map(({ book, run }) => [listOf(book, run), run.first] as const);
+      // It starts where it did in one of those.
+      if (lasts.some(([all, at]) => all[at - 1]?.id === last && all[at]?.id === first)) continue;
+      const crossed = was.length > 1 && lasts.every(([all, at]) => all[at - 1]?.id !== last);
       for (const { book, before, run } of had) {
         const at = indexOf(list).get(listOf(book, run)[run.first - 1]?.id);
         const between = at === undefined ? [] : list.slice(at + 1, start.first);

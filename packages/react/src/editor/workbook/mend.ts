@@ -14,6 +14,7 @@ import {
   addressed,
   alikeButBlank,
   areBeside,
+  called,
   hasIds,
   indexOf,
   inPlace,
@@ -23,13 +24,13 @@ import {
   mended,
   shifted,
 } from "./refs.js";
-import type { Ends, Moved } from "./refs.js";
+import type { Ends, Moved, Names } from "./refs.js";
 import { tidied } from "./tidy.js";
 
 /**
  * `had`: what each had before: whoever's change is in these rows already first, then whoever's came on top, where that's a
  * whole sheet too. `before`: what isn't right in these stays. `back`: nobody's came on top: something is undone, or done
- * again, and these are as `had[1]` was but for what was changed since.
+ * again, and these are as `had[1]` was, where that's given, but for what was changed since.
  */
 export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Rows[], back = false): Rows {
   if (had.some((one) => one === rows)) return rows;
@@ -48,9 +49,11 @@ export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Ro
   let now = renamed(book, was);
   now = { ...now, rows: new Map([...now.rows].map(([tab, list]) => [tab, cellsMended(list, tab, was, now)])) };
   now = refsMended(now, was, back);
+  // Whoever changes something has their charts' headers right already.
   now = tidied(
     [...new Set(before)].map((one) => bookOf(one, had[0])),
     now,
+    had.length > 1 ? was : [],
   );
   const more = patchOf(book, now);
   return Object.keys(more).length ? applied(start, more) : start === rows ? rows : start;
@@ -312,7 +315,8 @@ function refsMended(book: Book, was: readonly Book[], back: boolean): Book {
   );
   // Each one's own don't know of what the other one moved. What both have goes by whoever's change is there already, and by
   // what it goes back to: with other rows between the same two, it names other cells. `mine`: that one has it like this.
-  const [first, other] = back ? [1, 0] : [0, was.length - 1];
+  const [first, other] = back && was.length > 1 ? [1, 0] : [0, was.length - 1];
+  const ends = was.map((one) => (back ? endsGone(one, book) : new Map<string, Names>()));
   const moves = was.map((one) => (was.length > 1 ? movesBetween(one, book) : []));
   // The same, had all of those been sorted: a range is where it was then, whichever of its rows is somewhere else.
   const sorts = moves.map((all, n) =>
@@ -327,18 +331,20 @@ function refsMended(book: Book, was: readonly Book[], back: boolean): Book {
   );
   // A merged cell goes with its rows, however those went.
   const together = moves.map((all) => all.map(({ ends: _, ...one }): Moved => one));
-  const say = (ref: string, own: string, mine: boolean, how = moves): string => {
+  // `past`: it may go on past the last row, and the last column.
+  const say = (ref: string, own: string, mine: boolean, how = moves, past = true): string => {
     if (!hasIds(ref)) return ref;
+    const from = (n: number) => (past && ends[n].size ? called(ref, own, ends[n]) : ref);
     const whose = mine ? first : other;
-    let best = mended(ref, own, was[whose], book, how[whose]);
+    let best = mended(from(whose), own, was[whose], book, how[whose]);
     for (const n of [first, other]) {
       if (!best.includes(LOST)) break;
-      best = mended(ref, own, was[n], book);
+      best = mended(from(n), own, was[n], book);
     }
     return best.includes("#") && !best.includes(LOST) ? inPlace(best, own, book, book) : best;
   };
-  const range = (kept: string, own: string, mine: boolean, how = moves): string | null => {
-    const said = say(`=${kept}`, own, mine, how);
+  const range = (kept: string, own: string, mine: boolean, how = moves, past = false): string | null => {
+    const said = say(`=${kept}`, own, mine, how, past);
     return said.includes(LOST) ? null : said.slice(1);
   };
   const rows = new Map<string, readonly SheetRow[]>();
@@ -367,7 +373,7 @@ function refsMended(book: Book, was: readonly Book[], back: boolean): Book {
     return tabWith(tab, (kept, what, of) => {
       if (!isKept(kept)) return kept;
       const mine = isMine(kept, what, of);
-      const now = range(kept, tab.id, mine);
+      const now = range(kept, tab.id, mine, moves, what === "place");
       const others = isLine(what) ? (lines.get(of) ?? []) : [];
       const beside = (one: string) => others.filter((other) => areBeside(one, other, tab.id)).length;
       if (now && beside(now) < others.length) {
@@ -379,6 +385,32 @@ function refsMended(book: Book, was: readonly Book[], back: boolean): Book {
   });
   const shape = tabs.some((tab, i) => tab !== book.shape.tabs[i]) ? { ...book.shape, tabs } : book.shape;
   return { ...book, shape, rows };
+}
+// Blank rows and columns that were a tab's last ones, and went: they were like those past its end, and that's what they are
+// again. So it is with those that were made for what a formula fills.
+function endsGone(was: Book, now: Book): Map<string, Names> {
+  const isBlank = (cell: Cell | undefined): boolean => cell == null || isSpill(cell);
+  const past = <T extends { readonly id: string }>(
+    list: readonly T[],
+    left: readonly T[],
+    isEmpty: (one: T) => boolean,
+  ): Map<string, string> => {
+    const there = indexOf(left);
+    let first = list.length;
+    while (first > 0 && !there.has(list[first - 1].id) && isEmpty(list[first - 1])) first--;
+    return new Map(list.slice(first).map(({ id }, i) => [id, `#${left.length + i + 1}`]));
+  };
+  const out = new Map<string, Names>();
+  for (const { id, columns } of now.shape.tabs) {
+    const [tab, rows] = [tabIn(was, id), rowsIn(was, id)];
+    if (!tab) continue;
+    const names: Names = {
+      rows: past(rows, rowsIn(now, id), (r) => Object.values(r.cells).every(isBlank)),
+      columns: past(tab.columns, columns, (c) => rows.every((r) => isBlank(cellOf(r, c.id)))),
+    };
+    if (names.rows.size || names.columns.size) out.set(id, names);
+  }
+  return out;
 }
 // Where a chart lay whose cells are all gone.
 function placeLeft(kept: string, own: string, was: readonly Book[], now: Book): string | null {

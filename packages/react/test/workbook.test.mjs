@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { applied } from "../dist/editor/rows.js";
 import { rowsIn } from "../dist/editor/workbook/book.js";
 import { cellOf, valueOf } from "../dist/editor/workbook/cells.js";
@@ -410,6 +411,29 @@ test("a sort leaves headers where they are, and what sums up the rest at the end
     assert.deepEqual(sorted([["Name"], ...each(formula)]), ["Ann", "Bob", "Cy"], formula(4));
 });
 
+test("rows that several people put in at one place at once are sorted like any others", () => {
+  const at = { head: "a0", b: "a1", c: "a1", d: "a1", total: "a1", under: "a2" };
+  const charts = [{ kind: "line", x: "A2:A4", series: [{ values: "B2:B4" }], at: "D2:H8" }];
+  const shape = { tabs: [{ id: "t", name: "T", columns: [{ id: "a" }, { id: "b" }], charts }] };
+  const rows = Object.entries(at).map(([id, at], i) => [`t/${id}`, { at, cells: { a: id, b: i } }]);
+  const sheet = open(
+    { "sheet.json": JSON.stringify(shape) },
+    { app: { "sheet/shape": shape, ...Object.fromEntries(rows) } },
+  );
+  const start = sheet.live.rows;
+  for (const order of ["bcd", "bdc", "cbd", "cdb", "dbc", "dcb"].map((ids) => [...ids])) {
+    sheet.edit({ kind: "orderRows", tab: "t", rows: order });
+    assert.deepEqual(
+      rowsIn(sheet.book(), "t").map(({ id }) => id),
+      ["head", ...order, "total", "under"],
+    );
+    const [{ x, series }] = Object.values(sheet.book().shape.tabs[0].charts);
+    assert.deepEqual([x, series[0].values], [`«a.${order[0]}:a.${order[2]}»`, `«b.${order[0]}:b.${order[2]}»`]);
+    if (sheet.live.undoes) sheet.undo();
+    assert.deepEqual(sheet.live.rows, start);
+  }
+});
+
 test("a chart goes with its cells, and out of the way of what's typed", () => {
   const sheet = open(charts);
   const place = () => said(sheet.files()).charts[0]?.at(-1);
@@ -572,6 +596,48 @@ test("what's undone covers the rows that it did, whatever somebody else has chan
     if (theirs) assert.equal(rowsOf(sheet.files()).budget[0].cells.month, "Theirs");
     else assert.deepEqual(sheet.files(), charts);
   }
+});
+
+test("a row that's back above a chart's numbers is one of them, as it was", () => {
+  // The second of its rows goes further down, or out. Then somebody else takes out the first.
+  for (const edit of [budget("moveRows", { rows: ["r4"], after: "r6" }), budget("deleteRows", { rows: ["r4"] })]) {
+    const sheet = open(charts);
+    sheet.edit(edit);
+    const other = open(sheet.files());
+    other.edit(budget("deleteRows", { rows: ["r3"] }));
+    sheet.given(other.files());
+    sheet.undo();
+    const now = sheet.files();
+    const months = rowsOf(now).budget.map(({ cells }) => cells.month);
+    assert.deepEqual(months.slice(1, 7), ["Month", "Feb", "Mar", "Apr", "May", "Jun"]);
+    assert.deepEqual(
+      [said(now).charts[0].slice(0, 3), namesIn(now)[0]],
+      [
+        ["A3:A7", "B3:B7", "C3:C7"],
+        ["Planned", "Actual"],
+      ],
+    );
+  }
+});
+
+test("a chart covers what it did once rows that were sorted and moved are back", () => {
+  const sheet = open(charts);
+  const past = [];
+  for (const edit of [
+    budget("orderRows", { rows: ["r8", "r9", "r3", "r5", "r7", "r4", "r6"] }),
+    budget("moveRows", { rows: ["r1"], after: "r9" }),
+    budget("deleteRows", { rows: ["r1"] }),
+    budget("orderRows", { rows: ["r6", "r4", "r7", "r5", "r3", "r8", "r9"] }),
+    budget("moveRows", { rows: ["r4"], after: "r5" }),
+  ]) {
+    past.push(sheet.files());
+    sheet.edit(edit);
+  }
+  for (const files of past.reverse()) {
+    sheet.undo();
+    assert.deepEqual(said(sheet.files()), said(files));
+  }
+  assert.deepEqual(sheet.files(), charts);
 });
 
 test("a merged cell is moved whole, and comes apart for what's put under it", () => {
@@ -877,6 +943,21 @@ test("a formula that fills more than there is gets its rows and columns, and tak
   assert.deepEqual([list().length, list()[4].cells], [5, { a: "Theirs" }]);
 });
 
+test("a formula goes on naming the blank cells below a sheet once the rows that were made there are gone", async () => {
+  const sheet = await calculated(held);
+  typeIn(sheet, "r2", "a", { formula: "=SEQUENCE(3)", value: null });
+  sheet.calculate();
+  // Somebody else's, of cells beside those that are filled.
+  const other = await calculated(sheet.files(), { calculator: calculator() });
+  typeIn(other, "r1", "c", { ...other.formula("=SUM(B3:B4)+C4", "t"), value: null });
+  other.calculate();
+  sheet.given(other.files());
+  sheet.undo();
+  sheet.calculate();
+  const [{ cells }, ...more] = rowsOf(sheet.files()).t;
+  assert.deepEqual([cells.c, more.length], [{ formula: "=SUM(B3:B4)+C4", value: 0 }, 1]);
+});
+
 test("what somebody types stays, whatever comes of a formula there meanwhile", async () => {
   // A list as long as B1 says, and a total of more rows than there are.
   const files = {
@@ -943,6 +1024,210 @@ const listed = {
   }),
 };
 const inT = (kind, more) => ({ kind, tab: "t", ...more });
+
+test("what comes of a formula goes with it when it's undone, whenever it's calculated", async () => {
+  const type = (row, column, cell) =>
+    inT("writeCells", { cells: [[row, column, String(cell).startsWith("=") ? { formula: cell, value: null } : cell]] });
+  const [list, blank] = ["=SEQUENCE(3)", { rows: [{ id: "x", cells: {} }] }];
+  // What calculates formulas starts with the first one.
+  const total = { a: "Later", b: { formula: "=SUM(B2:B9)", value: 39 } };
+  const files = {
+    ...listed,
+    "rows.json": JSON.stringify({ t: rowsOf(listed).t.map((r) => (r.cells.a === "Later" ? { cells: total } : r)) }),
+  };
+  for (const [what, ...edits] of [
+    ["Rows for it", type("r14", "a", list), type("r2", "b", 50)],
+    ["Rows for one that's somewhere else then", type("r14", "a", list), inT("insertRows", { after: "r3", ...blank })],
+    ["Rows for one that has none while it's typed over", type("r14", "a", list), type("r14", "a", "Words")],
+    ["Rows, and it's moved up", type("r14", "a", list), inT("moveRows", { rows: ["r14"], after: "r12" })],
+    ["A chart out of its way", type("r3", "c", "=SEQUENCE(2,3)"), inT("insertRows", { after: "r3", ...blank })],
+    ["A chart that's out of its way, and it goes", type("r3", "c", "=SEQUENCE(2,3)"), type("r3", "c", null)],
+    ["Cells that are typed over", type("r2", "c", list), type("r3", "c", "Words"), type("r4", "c", 5)],
+    ["Cells that another one fills", type("r2", "c", list), type("r3", "c", "=SEQUENCE(4)"), type("r3", "c", null)],
+    ["Cells that it's moved over", type("r2", "c", list), inT("moveRows", { rows: ["r2"], after: "r3" })],
+  ]) {
+    const [first, past] = [await calculated(files), [files]];
+    for (const edit of edits) {
+      first.edit(edit);
+      first.calculate();
+      past.push(first.files());
+    }
+    validateBut(/no numbers/, ...past);
+    for (const each of [true, false])
+      for (const back of [true, false]) {
+        const sheet = await calculated(files);
+        for (const edit of edits) {
+          sheet.edit(edit);
+          if (each) sheet.calculate();
+        }
+        if (back) sheet.calculate();
+        for (const how of ["undo", "redo", "undo"])
+          for (let i = 1; i <= edits.length; i++) {
+            sheet[how]();
+            if (!back && i < edits.length) continue;
+            sheet.calculate();
+            const [now, then] = [sheet.files(), past[how === "undo" ? edits.length - i : i]];
+            const about = `${what}: ${how} ${i}, ${each ? "calculated after each" : "calculated late"}, ${back}`;
+            // Where a chart makes room goes by what's there when it's calculated.
+            if (each || (how === "undo" && i === edits.length)) assert.deepEqual(shapeOf(now), shapeOf(then), about);
+            // One that was typed over before it was calculated has had no rows made for it.
+            const [is, was] = [now, then].map((files) => rowsOf(files).t);
+            const less = how === "redo" && !each ? was.slice(is.length) : [];
+            assert.deepEqual([...is, ...less.filter(({ cells }) => !Object.keys(cells).length)], was, about);
+          }
+      }
+  }
+});
+
+test("a chart that made room and a formula that named blank cells are as they were, however fast all is undone", async () => {
+  const at = (tab, kind, more) => ({ kind, tab, ...more });
+  const blank = (tab, after, ...ids) => at(tab, "insertRows", { after, rows: ids.map((id) => ({ id, cells: {} })) });
+  const type = (tab, row, column, formula) =>
+    at(tab, "writeCells", { cells: [[row, column, { formula, value: null }]] });
+  for (const edits of [
+    // It lies on rows that were made for a formula, once that needs less of them.
+    [
+      blank("hours", "r9", "x"),
+      at("hours", "moveRows", { rows: ["r4"], after: "r9" }),
+      type("hours", "r4", "h8", "=SEQUENCE(3)"),
+      blank("hours", "x", "y"),
+      at("hours", "moveRows", { rows: ["r4"], after: "y" }),
+    ],
+    // It goes on to rows that somebody put in, and that go before the formula does.
+    [
+      at("budget", "moveRows", { rows: ["r1"], after: "r7" }),
+      type("budget", "r2", "books", "=SEQUENCE(2,3)"),
+      at("hours", "deleteRows", { rows: ["r7"] }),
+      blank("budget", "r9", "x", "y"),
+      blank("budget", "r2", "z"),
+    ],
+    // It's beside columns that go, one that was put in and then one that was made for the formula.
+    [
+      blank("budget", "r9", "x"),
+      type("budget", "x", "books", "=SEQUENCE(2,3)"),
+      at("budget", "insertColumns", { after: "books", columns: [{ id: "y" }] }),
+    ],
+    // Sorted, the averages name what's below the last row. There are rows by the time that's undone.
+    [
+      type("hours", "r3", "h12", "=SEQUENCE(4)"),
+      {
+        kind: "moveCells",
+        from: { tab: "hours", rows: ["r3", "r7"], columns: ["h12", "h14"] },
+        to: { tab: "hours", rows: ["r8", "r9"], columns: ["h14", "h16"] },
+      },
+      at("hours", "moveRows", { rows: ["r9"], after: "r2" }),
+      at("hours", "orderRows", { rows: ["r8", "r3", "r7", "r9"] }),
+      at("hours", "orderRows", { rows: ["r9", "r3", "r8", "r7"] }),
+    ],
+  ])
+    for (const answers of [0, 1]) {
+      const sheet = await calculated(charts);
+      for (const edit of edits) sheet.edit(edit);
+      sheet.calculate();
+      sheet.undo();
+      for (let i = 0; i < answers; i++) sheet.answer();
+      // The page's own say comes after all of it.
+      while (sheet.live.undoes) sheet.live.undo();
+      sheet.calculate();
+      assert.deepEqual([shapeOf(sheet.files()), rowsOf(sheet.files())], [shapeOf(charts), rowsOf(charts)]);
+    }
+});
+
+test("a formula's value comes back with its row, and goes by what's there then", async () => {
+  const sheet = await calculated(held);
+  typeIn(sheet, "r1", "a", "Words");
+  sheet.edit({ kind: "deleteRows", tab: "t", rows: ["r1"] });
+  sheet.undo();
+  // What the words came to is said only now.
+  sheet.answer();
+  sheet.undo();
+  sheet.calculate();
+  assert.deepEqual([all(sheet)[0][0], all(sheet)[0][2]], [1, 2]);
+});
+
+test("a row that was made for a formula is like any other one once somebody types in it", async () => {
+  const sheet = await calculated(held);
+  typeIn(sheet, "r2", "a", { formula: "=SEQUENCE(3)", value: null });
+  sheet.calculate();
+  typeIn(sheet, "r2", "a", "Words");
+  sheet.calculate();
+  const { id } = rowsIn(sheet.book(), "t")[2];
+  typeIn(sheet, id, "b", "Mine");
+  sheet.edit({ kind: "deleteRows", tab: "t", rows: [id] });
+  const rows = () => {
+    sheet.calculate();
+    return rowsOf(sheet.files()).t.slice(2);
+  };
+  assert.deepEqual(rows(), [{ cells: {} }]);
+  sheet.undo();
+  assert.deepEqual(rows(), [{ cells: { b: "Mine" } }, { cells: {} }]);
+  sheet.redo();
+  assert.deepEqual(rows(), [{ cells: {} }]);
+});
+
+test("a formula fills no cell that's under a merged one, and does once that's taken apart", async () => {
+  const sheet = await calculated(listed);
+  typeIn(sheet, "r9", "d", { formula: "=SEQUENCE(3)", value: null });
+  await sheet.ready();
+  sheet.calculate();
+  const filled = () => [10, 11].map((n) => rowsOf(sheet.files()).t[n - 1].cells.d?.value);
+  assert.deepEqual(filled(), [undefined, undefined]);
+  validate(sheet.files());
+  typeIn(sheet, "r11", "c", "Typed");
+  sheet.calculate();
+  assert.deepEqual([filled(), said(sheet.files()).merged], [[2, 3], []]);
+  sheet.undo();
+  sheet.calculate();
+  assert.deepEqual([filled(), said(sheet.files()).merged.length], [[undefined, undefined], 1]);
+  validate(sheet.files());
+});
+
+test("whatever formulas fill, what's undone is as it was, and what's done again as it was then", async () => {
+  // In the order that a cell's fields are written in or another one, and with a tab that has no rows named or not.
+  const parsed = (files) => [
+    shapeOf(files),
+    Object.fromEntries(Object.entries(rowsOf(files)).filter(([, list]) => list.length)),
+  ];
+  const isSame = (a, b) => isDeepStrictEqual(parsed(a), parsed(b));
+  for (const files of [charts, example("sheet", "sheet.json", "rows.json")])
+    for (let seed = 1; seed <= 12; seed++) {
+      const sheet = await calculated(files);
+      const past = [{ files: sheet.files() }];
+      past.push(...hands(files, seed, 25, { sheet, fills: true, then: sheet.calculate }).states);
+      // One that changes nothing isn't a step.
+      let at = past.length - 1;
+      for (const [how, more, there] of [
+        ["undo", "undoes", (now) => past.slice(0, at).findLastIndex(({ files }) => isSame(files, now))],
+        ["redo", "redoes", (now) => past.findIndex(({ files }, i) => i > at && isSame(files, now))],
+      ])
+        while (sheet.live[more]) {
+          sheet[how]();
+          sheet.calculate();
+          const was = at;
+          at = there(sheet.files());
+          assert.ok(at >= 0, `Seed ${seed}, ${how} at ${was}: ${past[was].did?.kind}`);
+        }
+      assert.ok(isSame(sheet.files(), past.at(-1).files), `Seed ${seed}, done again`);
+    }
+});
+
+test("however late a formula is calculated, a sheet is as it was once all is undone", async () => {
+  for (const files of [charts, example("sheet", "sheet.json", "rows.json")])
+    for (let seed = 1; seed <= 40; seed++) {
+      const sheet = await calculated(files);
+      const often = [0.15, 0.5, 0.9][seed % 3];
+      let chance;
+      const then = (one) => void ((chance = one)() < often && sheet.answer());
+      hands(files, seed, 25, { sheet, fills: true, then });
+      while (sheet.live.undoes) {
+        sheet.undo();
+        then(chance);
+      }
+      sheet.calculate();
+      assert.deepEqual(shapeOf(sheet.files()), shapeOf(files), `Seed ${seed}`);
+      assert.deepEqual(rowsOf(sheet.files()), rowsOf(files), `Seed ${seed}`);
+    }
+});
 
 test("what a formula fills goes under no chart, whatever somebody else changes meanwhile", async () => {
   const [sheet, other] = [await calculated(listed), open(listed)];
@@ -1029,6 +1314,15 @@ test("a row is the same one still wherever somebody else put it, and whatever th
   mine.given(theirs.files());
   assert.deepEqual(wordsIn(mine), ["What", "Travel", "Rent", "Food", null, "Gifts"]);
   assert.equal(rowsOf(mine.files()).t[2].cells.c.formula, "=B2");
+  // One that has nothing but what a formula fills, which goes with that.
+  const { t: rows } = rowsOf(tabOf([...costs.slice(0, 3), ["Two", { formula: "=SEQUENCE(2)", value: 1 }]]));
+  rows.push({ cells: { b: { spill: "B4", value: 2 } } });
+  const full = { ...files, "rows.json": JSON.stringify({ t: rows }) };
+  const [fifth, less] = [open(full), open(full)];
+  typeIn(fifth, "r5", "a", "Typed");
+  less.edit(inT("deleteRows", { rows: ["r4"] }));
+  fifth.given(less.files());
+  assert.deepEqual(wordsIn(fifth), ["What", "Rent", "Food", "Typed"]);
   // That's another one where there are two with it.
   const [twice, again] = [
     tabOf([...costs, ["Travel", 2, "e"]]),

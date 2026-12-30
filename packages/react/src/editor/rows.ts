@@ -81,8 +81,18 @@ function going({ set, when }: { set: Row; when?: Readonly<Record<string, string>
   for (const [column] of off) delete cells[column];
   return { ...set, cells };
 }
-/** `patch`, which is made of `rows`, where its cells go by their formulas as in the one that it comes of. */
-export function goingBy(from: RowChanges, rows: Rows, patch: RowChanges): RowChanges {
+// Whether a change has a cell that goes there whatever's there, as somebody wrote it.
+const isWritten = (change: RowChange | undefined, column: string): boolean =>
+  !!change &&
+  "set" in change &&
+  isObj(change.set.cells) &&
+  Object.hasOwn(change.set.cells, column) &&
+  !Object.hasOwn(change.when ?? {}, column);
+/**
+ * `patch`, which is made of `rows`, where its cells go by their formulas as in the one that it comes of: but for those that
+ * are written in `but`.
+ */
+export function goingBy(from: RowChanges, rows: Rows, patch: RowChanges, but: RowChanges = {}): RowChanges {
   const out: Record<string, RowChange> = {};
   for (const [path, change] of Object.entries(from)) {
     const now = patch[path];
@@ -90,11 +100,38 @@ export function goingBy(from: RowChanges, rows: Rows, patch: RowChanges): RowCha
     const when: Record<string, string> = {};
     for (const column of Object.keys(change.when)) {
       const formula = formulaAt(rows.get(path), column);
-      if (typeof formula === "string" && Object.hasOwn(now.set.cells, column)) put(when, column, formula);
+      if (typeof formula !== "string" || !Object.hasOwn(now.set.cells, column)) continue;
+      if (!isWritten(but[path], column)) put(when, column, formula);
     }
     if (Object.keys(when).length) out[path] = { ...now, when: { ...now.when, ...when } };
   }
   return Object.keys(out).length ? { ...patch, ...out } : patch;
+}
+// One change's fields with another's over them: what's taken out goes on being taken out.
+function both(first: Row, then: Row): Row {
+  const out = { ...first };
+  for (const [key, value] of Object.entries(then)) {
+    const had = own(out, key);
+    put(out, key, isObj(had) && isObj(value) && !isGone(had) && !isGone(value) ? both(had, value) : value);
+  }
+  return out;
+}
+/** `patch`, with all that `more` changes over that. */
+export function withMore(patch: RowChanges, more: RowChanges): RowChanges {
+  const out: Record<string, RowChange> = { ...patch };
+  for (const [path, change] of Object.entries(more)) {
+    const had = out[path];
+    if (!had || !change || !("set" in had) || !("set" in change)) {
+      out[path] = change;
+      continue;
+    }
+    const cells = isObj(change.set.cells) ? change.set.cells : {};
+    const when = Object.entries(had.when ?? {}).filter(([column]) => !Object.hasOwn(cells, column));
+    const all = { ...Object.fromEntries(when), ...change.when };
+    const { when: _, ...rest } = change;
+    out[path] = { ...rest, set: both(had.set, change.set), ...(Object.keys(all).length ? { when: all } : {}) };
+  }
+  return out;
 }
 // Rows with a patch in them. Those that didn't change are the same objects still.
 export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {

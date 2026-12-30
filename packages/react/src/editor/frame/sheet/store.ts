@@ -10,15 +10,16 @@ import type { Of } from "../live.js";
 import type { Worked } from "../../calc/keeper.js";
 import { applied, changesIn, difference, GONE, isGone, isObj, merged, only, own, put } from "../../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../../rows.js";
-import { bookOf, pathOf, patchOf, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
+import { bookOf, cutPath, inTurn, pathOf, patchOf, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
 import type { Book } from "../../workbook/book.js";
-import { COLUMNS_MAX, isFormula, isSpill, newId, ROWS_MAX, valueOf } from "../../workbook/cells.js";
+import { COLUMNS_MAX, isFormula, isSpill, newId, PLACE, ROWS_MAX, valueOf } from "../../workbook/cells.js";
 import { applyEdits, EditError } from "../../workbook/edits.js";
 import type { Done, Edit } from "../../workbook/edits.js";
 import { mendedRows } from "../../workbook/mend.js";
-import { hasRange } from "../../workbook/refs.js";
-import { valued } from "../../workbook/values.js";
-import type { CellAt } from "../../workbook/values.js";
+import { alikeButBlank, hasRange } from "../../workbook/refs.js";
+import { tidied } from "../../workbook/tidy.js";
+import { fillerOf, valued } from "../../workbook/values.js";
+import type { CellAt, FormulaAt } from "../../workbook/values.js";
 import { Calculator } from "./calculator.js";
 import type { Port } from "./calculator.js";
 import type { Engine } from "../../messages.js";
@@ -43,6 +44,20 @@ const formulaIn = (patch: RowChanges): boolean =>
   });
 const cellsIn = (change: RowChange | undefined): Row | undefined =>
   change && "set" in change && isObj(change.set.cells) ? change.set.cells : undefined;
+// What becomes of the tabs, and of their columns.
+function tabsIn(patch: RowChanges): unknown[] {
+  const shape = patch[SHAPE];
+  return shape && "set" in shape && isObj(shape.set.tabs) ? Object.values(shape.set.tabs) : [];
+}
+const columnsIn = (patch: RowChanges): unknown[] =>
+  tabsIn(patch).flatMap((tab) => (isObj(tab) && isObj(tab.columns) ? Object.values(tab.columns) : []));
+// Whether it takes out a tab, rows or columns, which something else may name.
+const takesOut = (patch: RowChanges): boolean =>
+  Object.values(patch).includes(null) || [...tabsIn(patch), ...columnsIn(patch)].some(isGone);
+// Whether it puts rows or columns somewhere.
+const putsIn = (patch: RowChanges): boolean =>
+  Object.entries(patch).some(([path, to]) => to && path !== SHAPE && ("put" in to || "at" in to.set)) ||
+  columnsIn(patch).some((column) => isObj(column) && PLACE in column);
 // The page lets nothing fill a cell that somebody typed in. So where that's undone, the cell is emptied first.
 function emptied(patch: RowChanges, was: Rows): RowChanges | undefined {
   const out: Record<string, RowChange> = {};
@@ -94,6 +109,24 @@ function wholeCells(rows: Rows, patch: RowChanges): RowChanges {
   }
   return out;
 }
+// What goes where a formula is the one it was, and that names blank cells past the end: it's that one still when there are
+// rows or columns by now, or none any more.
+function stillThere(rows: Rows, patch: RowChanges): RowChanges {
+  const out: Record<string, RowChange> = { ...patch };
+  for (const [path, change] of Object.entries(patch)) {
+    const row = rows.get(path);
+    if (!change || !("set" in change) || !change.when || !isObj(row) || !isObj(row.cells)) continue;
+    const when: Record<string, string> = { ...change.when };
+    for (const [column, formula] of Object.entries(change.when)) {
+      const cell = own(row.cells, column);
+      if (!isFormula(cell) || cell.formula === formula) continue;
+      const [is, was] = [cell.formula, formula];
+      if (alikeButBlank(was, is) || alikeButBlank(is, was)) put(when, column, is);
+    }
+    out[path] = { ...change, when };
+  }
+  return out;
+}
 const at = (path: string, column: string): string => `${path}\n${column}`;
 // The cells that somebody writes with these edits, or with one that's undone.
 function writtenIn(edits: readonly Edit[]): Set<string> {
@@ -132,6 +165,31 @@ function followed(patch: RowChanges, rows: Rows, typed: ReadonlySet<string>): Ro
   }
   return out;
 }
+// Of what formulas come to, `now` that it's there: the cells that one fills, or doesn't any more. `by`: those that do.
+function fillsIn(values: RowChanges, now: Book): { fills: RowChanges; by: FormulaAt[] } {
+  const fills: Record<string, RowChange> = {};
+  const by = new Map<string, FormulaAt | undefined>();
+  for (const [path, change] of Object.entries(values)) {
+    const all = Object.entries(cellsIn(change) ?? {});
+    const some = all.filter(([, cell]) => isObj(cell) && (isGone(cell) || "spill" in cell));
+    if (!some.length) continue;
+    fills[path] = { set: { cells: Object.fromEntries(some) }, when: Object.fromEntries(some.map(([id]) => [id, ""])) };
+    const tab = tabIn(now, cutPath(path)[0]);
+    for (const [, cell] of some)
+      if (tab && isSpill(cell) && !by.has(`${tab.id} ${cell.spill}`))
+        by.set(`${tab.id} ${cell.spill}`, fillerOf(now, tab, cell.spill));
+  }
+  return { fills, by: [...by.values()].flatMap((one) => one ?? []) };
+}
+// Whether some rows have one of these formulas where it is.
+const hasOne =
+  (all: readonly FormulaAt[]) =>
+  (rows: Rows): boolean =>
+    all.some(({ tab, row, column, formula }) => {
+      const r = rows.get(pathOf(tab, row));
+      const cell = isObj(r) && isObj(r.cells) ? own(r.cells, column) : undefined;
+      return isFormula(cell) && cell.formula === formula;
+    });
 // Whether a change is more than what formulas came to.
 const isMore = (patch: RowChanges): boolean =>
   Object.values(patch).some((change) => {
@@ -158,10 +216,9 @@ export class Store extends Live<OfSheet> {
   // Something was changed here that isn't calculated yet.
   #owes = false;
   #late = false; // or that waits for a calculator that couldn't be loaded
-  #made = false; // and the last of it wasn't undone
   #turns = 0; // values that were saved as others' came
   #went = 0; // the last of ours that the app had then
-  // The rows that were made for what a formula fills.
+  // The rows that were made for what a formula fills, as long as nobody takes them out.
   #spare = new Set<string>();
   constructor(of: OfSheet) {
     super(of);
@@ -203,7 +260,7 @@ export class Store extends Live<OfSheet> {
   override start(rows: Rows): void {
     this.#worked.clear();
     this.#spare.clear();
-    this.#owes = this.#late = this.#waits = this.#made = false;
+    this.#owes = this.#late = this.#waits = false;
     this.#news = true;
     super.start(rows);
     const { rows: tabs } = this.book;
@@ -232,18 +289,16 @@ export class Store extends Live<OfSheet> {
     if (!Object.keys(patch).length) return done;
     this.#keep();
     if (!this.edit(patch)) return null;
-    this.#made = true;
+    for (const [path, change] of Object.entries(patch)) if (!change) this.#spare.delete(path);
     for (const said of done.said) this.of.say(said, true);
     return done;
   }
   override undo(): string[] {
     if (this.undoes) this.#keep();
-    this.#made = false;
     return super.undo();
   }
   override redo(): string[] {
     if (this.redoes) this.#keep();
-    this.#made = false;
     return super.redo();
   }
   override take(patch: RowChanges, n: number, both?: number): void {
@@ -260,16 +315,19 @@ export class Store extends Live<OfSheet> {
     this.#went = both ?? this.#went;
     if (this.#turns > TURNS) return;
     this.#owes = true;
-    this.#made = false;
+    this.calm();
   }
-  // A range that comes back is from one row to another as they were then: somebody else may have moved one since.
+  // A range that comes back is from one row to another as they were then: somebody else may have moved one since. And a row
+  // that's back where it was may have been a chart's then, which begins below it now.
   protected override wants(patch: RowChanges): boolean {
-    return hasRange(patch);
+    return hasRange(patch) || (putsIn(patch) && this.book.shape.tabs.some(({ charts }) => inTurn(charts).length));
   }
   protected override fit(rows: Rows, patch: RowChanges, back: boolean, had?: Rows): RowChanges {
-    let out = back ? this.#typedIn(rows, wholeCells(rows, patch)) : patch;
+    let out = back ? this.#typedIn(rows, stillThere(rows, wholeCells(rows, patch))) : patch;
     let now: Rows = applied(rows, out);
-    const right = had ? mendedRows(now, [rows, had], [rows, had], true) : now;
+    // What names a row that goes may have come after the step: a chart that made room, or something of somebody else's.
+    const before = had ? [rows, had] : back && takesOut(out) ? [applied(rows, emptied(out, rows) ?? {})] : [];
+    const right = before.length ? mendedRows(now, before, before, true) : now;
     if (right !== now) [out, now] = [followed(changesIn(rows, right), rows, backIn(out)), right];
     if (now.size > rows.size && now.size - 1 > ROWS_MAX)
       throw new Refused(`A sheet holds up to ${ROWS_MAX.toLocaleString("en")} rows.`);
@@ -317,24 +375,32 @@ export class Store extends Live<OfSheet> {
     this.#worked.clear();
     this.#news = true;
     this.#fixing = { more };
-    this.fix(values);
+    // What's filled goes when that's undone, and a chart that went out of its way comes back.
+    const [was, now] = [bookOf(this.rows), bookOf(applied(this.rows, values), this.rows)];
+    const moved = patchOf(now, tidied([was], now));
+    const { fills, by } = fillsIn(values, now);
+    const come = { ...fills, ...moved };
+    if (Object.keys(come).length) this.along(come, by.length ? hasOne(by) : undefined);
+    this.fix({ ...values, ...moved });
     this.#fixing = null;
   }
   #answer(w: Worked, last: boolean): void {
     for (const cell of w.cells) this.#worked.set(cell.slice(0, 3).join("/"), cell);
     this.#news ||= w.cells.length > 0;
+    // Where more was changed since, it says again what's needed then.
+    const room = this.#owes && last ? this.#room(w) : [];
     if (this.#owes) {
-      const room = this.#room(w);
       this.#keep(!last || room.length > 0);
       if (room.length) {
         // The calculator hasn't heard of these.
         const was = this.book;
         const patch = followed(patchOf(was, applyEdits(was, room).book), this.rows, new Set());
         for (const [path, change] of Object.entries(patch)) if (change && "put" in change) this.#spare.add(path);
-        if (this.#made) this.along(patch);
-        else this.fix(patch);
+        this.along(patch, hasOne(w.needs));
+        this.fix(patch);
       } else if (last) this.#settled();
     }
+    if (last && !room.length) this.calm();
     if (w.slow) this.of.say("That takes too long to calculate, so formulas have the values they had.", true);
     if (w.cells.length || w.needs.length) this.of.changed();
   }
@@ -349,7 +415,12 @@ export class Store extends Live<OfSheet> {
     let have = 0;
     for (const list of book.rows.values()) have += list.length;
     const edits: Edit[] = [];
+    const sizes = new Map<string, { rows: number; columns: number }>();
     for (const { tab, rows, columns } of needs) {
+      const size = sizes.get(tab) ?? { rows: 0, columns: 0 };
+      sizes.set(tab, { rows: Math.max(rows, size.rows), columns: Math.max(columns, size.columns) });
+    }
+    for (const [tab, { rows, columns }] of sizes) {
       const [on, list] = [tabIn(book, tab), rowsIn(book, tab)];
       if (!on) continue;
       const down = Math.min(rows - list.length, ROWS_MAX - have);

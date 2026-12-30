@@ -17,6 +17,7 @@ import {
   isFormula,
   isHead,
   isSpill,
+  inOrder,
   keysBetween,
   letters,
   nameProblem,
@@ -125,6 +126,12 @@ const rowsPlaced = (list: readonly SheetRow[]): SheetRow[] =>
     (r) => r.at,
     (r, at) => ({ ...r, at }),
   );
+// Rows in another order than they were. Two that somebody put in at one place at once go by their ids there: with others in
+// that place it's one for each.
+const rowsInTurn = (list: readonly SheetRow[]): readonly SheetRow[] =>
+  list.every((r, y) => !y || inOrder(list[y - 1], r) < 0)
+    ? list
+    : rowsPlaced(list.map((r, y) => (y && list[y - 1].at === r.at ? { ...r, at: "" } : r)));
 // Those at some places, together at another: before the one that's at `to` now.
 function moveTo<T>(list: readonly T[], moved: ReadonlySet<number>, to: number): T[] {
   const [before, after, some]: T[][] = [[], [], []];
@@ -507,7 +514,7 @@ class Work {
       down.set(r.id, y - order[n]);
     });
     if (!down.size) return;
-    this.#set(tab, next);
+    this.#set(tab, rowsInTurn(next));
     const now = this.now;
     this.#refs((ref, own, row, what) => {
       // What it fills, and its merged cells, are with the row.

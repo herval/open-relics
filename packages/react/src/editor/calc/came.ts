@@ -6,7 +6,7 @@ import type { Book } from "../workbook/book.js";
 import { isFormula, isSpill, valueOf } from "../workbook/cells.js";
 import type { Area, Cell, Formula, Value } from "../workbook/cells.js";
 import type { Ref } from "../workbook/refs.js";
-import type { CellAt } from "../workbook/values.js";
+import type { CellAt, FormulaAt } from "../workbook/values.js";
 import type { Cells } from "./dates.js";
 import type { One } from "./one.js";
 import { cellAt, from, keyOf, Spots, whereIs } from "./places.js";
@@ -17,8 +17,13 @@ import { alike, isError, isMoment, plain } from "./values.js";
 export interface Came {
   /** The cells that come to something else than they have. */
   cells: CellAt[];
-  /** A formula fills more cells than there are: how many rows and columns there would be. */
-  needs: { tab: string; rows: number; columns: number }[];
+  /** The formulas that fill more cells than there are, whenever that came of them. */
+  needs: Need[];
+}
+/** One of those, and how many rows and columns its tab would have. */
+export interface Need extends FormulaAt {
+  readonly rows: number;
+  readonly columns: number;
 }
 /** A number that a formula comes to. */
 export interface Numbered {
@@ -34,6 +39,8 @@ interface Said {
   cell: Cell | null;
   /** Its words are the engine's: those that it has are of what was there before. */
   exact: boolean;
+  /** What fills it. */
+  by?: One;
 }
 /** What's come of the cells that were looked at. */
 export class Out {
@@ -51,12 +58,14 @@ export class Out {
   has(key: string): boolean {
     return this.#cells.has(key);
   }
-  /** It's as it was. */
-  stay(key: string): void {
-    this.#cells.set(key, null);
+  /** It's as it was. That's said of one that was changed: where it's shown it may have a value that came after that. */
+  stay(at: Place): void {
+    const key = keyOf(at.tab, at.y, at.x);
+    const cell = this.#sure.has(key) ? cellAt(this.#book, at) : undefined;
+    this.#cells.set(key, cell === undefined ? null : { at, cell, exact: true });
   }
-  say(at: Place, cell: Cell | null, exact: boolean): void {
-    this.#cells.set(keyOf(at.tab, at.y, at.x), { at, cell, exact });
+  say(at: Place, cell: Cell | null, exact: boolean, by?: One): void {
+    this.#cells.set(keyOf(at.tab, at.y, at.x), { at, cell, exact, by });
   }
   count(at: Place, of: One, value: Value | null): void {
     const [tagged, n] = [isMoment(value), plain(value)];
@@ -106,18 +115,20 @@ export class Out {
     }
     return out;
   }
-  get came(): Came {
-    const cells: CellAt[] = [];
-    const needs = new Map<string, { rows: number; columns: number }>();
-    for (const { at, cell, there } of this.#others(false)) {
-      const { tab, y, x } = at;
-      if (there) cells.push([tab, rowsIn(this.#book, tab)[y].id, tabIn(this.#book, tab)!.columns[x].id, cell]);
-      else {
-        const { rows, columns } = needs.get(tab) ?? { rows: 0, columns: 0 };
-        needs.set(tab, { rows: Math.max(rows, y + 1), columns: Math.max(columns, x + 1) });
-      }
+  /** What came of it. `needs`: what each formula needs, by its place, which is put right for those that were looked at. */
+  came(needs: Map<string, Need>): Came {
+    const [book, cells]: [Book, CellAt[]] = [this.#book, []];
+    for (const key of this.#cells.keys()) needs.delete(key);
+    for (const { at, cell, by, there } of this.#others(false)) {
+      const idsOf = ({ tab, y, x }: Place) => [rowsIn(book, tab)[y].id, tabIn(book, tab)!.columns[x].id] as const;
+      if (there) cells.push([at.tab, ...idsOf(at), cell]);
+      if (there || !by) continue;
+      const [[row, column], { formula }] = [idsOf(by), cellAt(book, by) as Formula];
+      const { rows, columns } = needs.get(by.key) ?? { rows: 0, columns: 0 };
+      const size = { rows: Math.max(rows, at.y + 1), columns: Math.max(columns, at.x + 1) };
+      needs.set(by.key, { tab: at.tab, row, column, formula, ...size });
     }
-    return { cells, needs: [...needs].map(([tab, need]) => ({ tab, ...need })) };
+    return { cells, needs: [...needs.values()] };
   }
 }
 // What a number in a cell is.
