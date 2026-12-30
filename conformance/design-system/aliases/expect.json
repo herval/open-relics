@@ -1,0 +1,21 @@
+{
+  "rule": "A token that names another has that one's value and type, by either of the format's two ways to name one. A group that extends another has its tokens too.",
+  "title": "Aliases",
+  "problems": [],
+  "looks": {
+    "light": {
+      "--color-accent": "background-color: #0b6e75",
+      "--color-link": "background-color: #0b6e75",
+      "--color-pointed": "background-color: #ff7a45",
+      "--color-told": "background-color: #ff7a45",
+      "--color-mixed": "background-color: #ff007a",
+      "--untyped-gap": "width: 40px",
+      "--space-ground": "background-color: #ff7a45",
+      "--edge-focus": "border: 3px solid #0b6e75",
+      "--quiet-ground": "background-color: #ff7a45",
+      "--quiet-text": "background-color: #1c2321",
+      "--loud-ground": "background-color: #0b6e75",
+      "type-body": "font-family: Georgia, serif; font-size: 40px; font-weight: 400; letter-spacing: 0px; line-height: 1"
+    }
+  }
+}

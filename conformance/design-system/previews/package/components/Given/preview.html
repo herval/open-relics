@@ -1,0 +1,37 @@
+<!-- @dsCard group="Checks" height=330 -->
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111; font: 14px/1.6 sans-serif }
+  p { margin: 0 }
+</style>
+<p>This one asks for nothing. Every line begins with ✓.</p>
+<p><i class="check --color-accent" style="background-color: var(--color-accent)">The accent</i></p>
+<p><span class="check given-by-bundle badge">A badge</span></p>
+<p><span class="check given-by-fonts" style="display: inline-block; font: 10px var(--font-box)">iiii</span></p>
+<script>
+  // Each line says for itself whether it holds.
+  const say = (name, wrong) => {
+    const line = document.body.appendChild(document.createElement("p"));
+    line.className = `check ${name} ${wrong ? "fail" : "pass"}`;
+    line.textContent = `${wrong ? "✗" : "✓"} ${name}${wrong ? `: ${wrong}` : ""}`;
+  };
+  const look = (el) => getComputedStyle(el);
+  const root = document.documentElement;
+  const due = look(root).getPropertyValue("--ratio-theme").trim() === "2" ? "dark" : "light";
+  say("given-theme", root.dataset.theme !== due && `data-theme is ${root.dataset.theme}, and tokens.css is in ${due}`);
+  say("given-tokens", !look(root).getPropertyValue("--color-accent").trim() && "tokens.css isn't here");
+  const ran = (window.ran ?? []).join(", ");
+  say("given-libraries", !ran.startsWith("first, second") && `what ran is ${ran || "nothing"}`);
+  say("given-bundle", (ran !== "first, second, bundle" || !window.Harbor?.Badge) && `what ran is ${ran || "nothing"}`);
+  const badge = document.body.appendChild(window.Harbor?.Badge("A badge") ?? document.createElement("span"));
+  say("given-styles", look(badge).paddingLeft !== "7px" && "bundle.css isn't here");
+  const word = document.body.appendChild(document.createElement("span"));
+  word.style.cssText = "display: inline-block; font: 10px var(--font-box)";
+  word.textContent = "iiii";
+  // A font takes its time, and a new frame may have no width yet.
+  const until = Date.now() + 2000;
+  (function measure() {
+    const wide = word.getBoundingClientRect().width;
+    if (Math.abs(wide - 80) > 1 && Date.now() < until) return setTimeout(measure, 50);
+    say("given-font", Math.abs(wide - 80) > 1 && `four letters are ${wide} px wide, not 80`);
+  })();
+</script>

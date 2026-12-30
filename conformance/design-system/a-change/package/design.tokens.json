@@ -1,0 +1,14 @@
+{
+  "color": {
+    "$type": "color",
+    "$extensions": { "com.example.studio": { "swatch": "large" } },
+    "accent": {
+      "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#0b6e75" },
+      "$description": "The one thing to do.",
+      "$extensions": { "com.example.studio": { "id": 7 } }
+    },
+    "link": { "$value": "{color.accent}" },
+    "ink": { "$value": { "colorSpace": "srgb", "components": [0.1098, 0.1373, 0.1294], "hex": "#1c2321" } }
+  },
+  "space": { "$type": "dimension", "m": { "$value": { "value": 16, "unit": "px" } } }
+}

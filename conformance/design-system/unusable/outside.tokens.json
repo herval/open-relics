@@ -1,0 +1,9 @@
+{
+  "color": {
+    "$type": "color",
+    "outside": {
+      "$value": { "colorSpace": "srgb", "components": [1, 0, 0], "hex": "#ff0000" },
+      "$description": "Beside the package, not in it: nothing here may be drawn."
+    }
+  }
+}

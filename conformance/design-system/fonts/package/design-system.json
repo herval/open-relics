@@ -1,0 +1,8 @@
+{
+  "title": "Fonts",
+  "fonts": [
+    { "family": "Check Box", "file": "fonts/box.ttf", "weight": 400, "style": "normal" },
+    { "family": "Check Box", "file": "fonts/box-bold.ttf", "weight": "700" },
+    { "family": "Check Box", "file": "fonts/box-italic.ttf", "weight": "400", "style": "italic" }
+  ]
+}

@@ -1,0 +1,15 @@
+<!-- @dsCard group="Checks" height=156 -->
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111 }
+  p { display: flex; align-items: center; gap: 12px; height: 24px; margin: 0 0 8px; font: 14px/1.4 sans-serif }
+  i { flex: none; box-sizing: border-box; min-width: 48px; height: 20px; font-style: normal }
+  .bar i { min-width: 0; background: #111 }
+  .s0 { background-color: #1c2321 }
+  [data-theme="dark"] .s0 { background-color: #e6f0ec }
+  .s1 { background-color: #1c2321 }
+  [data-theme="dark"] .s1 { background-color: #e6f0ec }
+</style>
+<p>In each line the two samples look the same.</p>
+<p><i class="check --color-ink" style="background-color: var(--color-ink)"></i><i class="s0"></i>--color-ink</p>
+<p><i class="check --quiet-ground" style="background-color: var(--quiet-ground)"></i><i class="s1"></i>--quiet-ground</p>
+<p class="bar"><i class="check --space-m" style="width: var(--space-m)"></i><i style="width: 18px"></i>--space-m</p>

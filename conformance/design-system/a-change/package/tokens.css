@@ -1,0 +1,14 @@
+/* Changed — generated from design.tokens.json */
+:root {
+  --space-m: 16px;
+}
+:root, [data-theme="light"] {
+  --color-accent: #0b6e75;
+  --color-link: var(--color-accent);
+  --color-ink: #1c2321;
+}
+[data-theme="dark"] {
+  --color-accent: #ff7a45;
+  --color-link: var(--color-accent);
+  --color-ink: #e6f0ec;
+}

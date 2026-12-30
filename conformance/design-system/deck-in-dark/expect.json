@@ -1,0 +1,5 @@
+{
+  "type": "slides",
+  "rule": "data-theme on a slide's section picks the theme of that slide.",
+  "looks": { "light": { "ink": "color: #e6f0ec", "accent": "color: #ff7a45", "light-part": "color: #1c2321" } }
+}

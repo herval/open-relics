@@ -1,0 +1,16 @@
+{
+  "rule": "Components and pictures come in the order that design-system.json gives, then the others by name. The first line of a preview says its group and its size.",
+  "title": "Parts",
+  "components": [
+    { "name": "Zebra", "group": "Animals", "width": 1280, "height": 720, "subtitle": "" },
+    { "name": "Button", "group": "Actions", "width": null, "height": 76, "subtitle": "Starts something" },
+    { "name": "Alpha", "group": null },
+    { "name": "Mole", "group": null, "width": null, "height": null }
+  ],
+  "pictures": [
+    { "id": "Photos", "name": "Photos of the harbor", "files": ["quay.png", "boats/ferry.png"] },
+    { "id": "Logo", "name": "Logo", "files": ["b.svg", "a.svg", "c.svg"] },
+    { "id": "Icons", "name": "Icons", "files": ["boat.svg"] }
+  ],
+  "words": ["Starts something"]
+}

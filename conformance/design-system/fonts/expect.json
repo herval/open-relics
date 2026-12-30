@@ -1,0 +1,6 @@
+{
+  "rule": "The fonts that design-system.json names are there to draw with, each at its weight and in its style.",
+  "title": "Fonts",
+  "problems": [],
+  "looks": { "light": { "regular": "width: 80px", "bold": "width: 20px", "italic": "width: 120px" } }
+}

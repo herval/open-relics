@@ -1,0 +1,5 @@
+{
+  "spec": "1.0",
+  "title": "A deck that follows a system",
+  "design": { "files": "ds/harbor", "title": "Harbor", "url": "https://example.com/harbor", "version": "3" }
+}

@@ -1,0 +1,47 @@
+{
+  "color": {
+    "$type": "color",
+    "ink": {
+      "$root": { "$value": { "colorSpace": "srgb", "components": [0.1098, 0.1373, 0.1294], "hex": "#1c2321" } },
+      "soft": { "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#0b6e75" } }
+    },
+    "Brand Blue": { "$value": { "colorSpace": "srgb", "components": [0.1216, 0.3098, 0.8471], "hex": "#1f4fd8" } },
+    "brand-blue": {
+      "$value": { "colorSpace": "srgb", "components": [0.6157, 0.7059, 0.9608], "hex": "#9db4f5" },
+      "$description": "Names that differ in case are two names."
+    },
+    "on dark/text": { "$value": { "colorSpace": "srgb", "components": [0.902, 0.9412, 0.9255], "hex": "#e6f0ec" } },
+    "_own": { "$value": { "colorSpace": "srgb", "components": [1, 0.4784, 0.2706], "hex": "#ff7a45" } }
+  },
+  "space": {
+    "$type": "dimension",
+    "1_5": { "$value": { "value": 6, "unit": "px" }, "$extensions": { "open-relics": { "css": "space-1.5" } } }
+  },
+  "legacy": {
+    "$type": "color",
+    "$extensions": { "open-relics": { "css": "old" } },
+    "ground": { "$value": { "colorSpace": "srgb", "components": [0.7882, 0.8275, 0.8118], "hex": "#c9d3cf" } }
+  },
+  "type": {
+    "$type": "typography",
+    "2xl": {
+      "$value": {
+        "fontFamily": "serif",
+        "fontSize": { "value": 11, "unit": "px" },
+        "fontWeight": 400,
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1
+      }
+    },
+    "hero": {
+      "$value": {
+        "fontFamily": "serif",
+        "fontSize": { "value": 11, "unit": "px" },
+        "fontWeight": 400,
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1
+      },
+      "$extensions": { "open-relics": { "css": "3xl" } }
+    }
+  }
+}

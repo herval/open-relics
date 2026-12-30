@@ -1,0 +1,16 @@
+/* Harbor — generated from design.tokens.json */
+:root {
+  --font-box: "Harbor Box", monospace;
+}
+:root, [data-theme="light"] {
+  --color-ink: #1c2321;
+  --color-link: var(--color-ink);
+  --color-accent: #0b6e75;
+}
+[data-theme="dark"] {
+  --color-ink: #e6f0ec;
+  --color-link: var(--color-ink);
+  --color-accent: #ff7a45;
+}
+.type-title { font-family: "Georgia"; font-size: 40px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+@font-face { font-family: "Harbor Box"; src: url("fonts/box.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
