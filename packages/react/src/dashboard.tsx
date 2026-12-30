@@ -6,6 +6,7 @@ import { Page } from "./page.js";
 import { savedCall, Snapshot } from "./snapshot.js";
 
 import { DashboardGrid, Filter } from "./layout.js";
+import { DateRange } from "./range.js";
 
 const supported = (panel: Panel) =>
   ["chart", "table", "metric", "list", "tasks", "note", "doc", "link", "options", "diagram", "html"].includes(
@@ -65,10 +66,14 @@ function GridFilter({
   const allowed = values.filter((v) => rules.every((r) => !Array.isArray(r.enum) || r.enum.includes(v)));
   const all = data?.kind !== "time" && rules.every((r) => Array.isArray(r.enum) && r.enum.includes(null));
   const value = params[panel.id];
+  // A rule that lists its values allows no other period.
+  const custom = data?.kind === "time" && data.custom === true && rules.every((r) => !Array.isArray(r.enum));
   return (
     <Filter label={panel.title || panel.id} values={allowed}
       value={typeof value === "string" ? value : null}
-      all={all ? (typeof data?.all === "string" ? data.all : "All") : undefined} onChange={pick} />
+      all={all ? (typeof data?.all === "string" ? data.all : "All") : undefined} onChange={pick}>
+      {custom && <DateRange value={typeof value === "string" ? value : null} onChange={pick} />}
+    </Filter>
   );
 }
 

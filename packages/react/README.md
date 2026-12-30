@@ -187,7 +187,7 @@ Each widget below is a named export. Import `@open-relics/react/dashboard.css` o
 | --- | --- | --- |
 | Metric | `MetricPanel`, `Metric`, `Sparkline`, `StatusBadge` | Pass display data to `MetricPanel` or explicit props to `Metric`. A null sample leaves a gap. |
 | Chart | `Chart`, `BarChart` | Line, grouped bar, stacked bar and scatter. Give `Chart` increasing millisecond timestamps in `data.times` and an `onZoom(from, to)` callback for drag selection. |
-| Table | `Table` | Object or array rows, meters and statuses. For host sorting, pass already ordered rows and `manualSort={{ by, onSort }}`. Index `bars` by column and supply percentages in input row order. |
+| Table | `Table` | Object or array rows, meters and statuses. For host sorting, pass already ordered rows and `manualSort={{ by, onSort }}`. Index `bars` by column and supply percentages in input row order. Set `pageSize`, or `data.pageSize`, to show the rows in pages. |
 | List | `List` | Pass `onAction` to enable approvals. |
 | Options | `Options` | Pass `onAction` to enable picks and `imageUrl` to resolve approved images. |
 | Tasks | `Tasks`, `TaskList` | Render a read-only snapshot with `Tasks`. Pass `items` and `renderItem` to `TaskList` for native task rows. |
@@ -195,7 +195,7 @@ Each widget below is a named export. Import `@open-relics/react/dashboard.css` o
 | Link | `LinkCard` | External links are inert until the host supplies `openLink` or a trusted `linkHref` resolver. |
 | Diagram | `Diagram` | Pass nodes and edges, optional host geometry in `layout`, or a Mermaid source and `host.renderBlock`. |
 | HTML | `HtmlPanel` | Executable content requires a host-owned frame through `host.renderFrame`. |
-| Filter | `Filter` | Pass the active value, choices and `onChange`. Supplying `all` adds a button that selects null. |
+| Filter | `Filter` | Pass the active value, choices and `onChange`. adds a button that selects null. Add `DateRange` as a child for a custom period, which gives `2026-12-01/2026-12-15`. A grid shows it for a filter with `kind: "time"` and `custom: true`. |
 
 A host that owns the cards can compose the grid with `DashboardGrid`. The first panel in a stack determines placement and width. Use `className` and `stackClassName` to keep existing grid styles, or `groupPanels` for just the grouping logic. A `Chart` is as high as its width asks for, or takes `height`, the pixels for it and its legend, 120 or more. `formatNumber` says the numbers of the axis, and those of the series too unless `formatValue(value, series)` does. If it rounds, give the `decimals` it leaves, and the axis goes by steps it can say.
 
