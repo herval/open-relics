@@ -20,8 +20,8 @@ const WORDS = `${LINES},ul,ol,dl`;
 const WHOLE = "img,svg,x-shape,x-icon,x-embed,hr";
 const NOT = "aside,style,br,wbr,x-connector";
 /** What a layout puts round some of them (layouts.ts) is none, but for the place that it has for a picture. */
-export const PLACE = "[data-layout-box=picture]";
-const AROUND = `[data-layout-box]:not(${PLACE})`;
+export const PLACE = "[data-or-box=picture]";
+const AROUND = `[data-or-box]:not(${PLACE})`;
 
 const NAMES: Record<string, string> = {
   img: "Picture",

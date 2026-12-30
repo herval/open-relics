@@ -83,7 +83,7 @@ export const withStyle = (html: string, section: HTMLElement, el: Element, to: S
   withAttrs(html, section, el, { style: styleWith(el.getAttribute("style") ?? "", to) });
 
 /** Its style for as long as it's laid out another way. The one that it had goes by another name meanwhile, as it's written. */
-export const WAS = "data-layout-was";
+export const WAS = "data-or-was";
 const renamed = (tag: string, from: string, to: string): string => {
   SAYS.lastIndex = /^<[^\s/>]+/.exec(tag)![0].length;
   for (let said = SAYS.exec(tag); said; said = SAYS.exec(tag)) {

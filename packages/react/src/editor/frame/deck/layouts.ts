@@ -1,6 +1,7 @@
 // A slide laid out another way: its words in two columns, beside a picture, or under one that's as large as the slide. For
 // that nothing is moved in its file. There are boxes round some of it, and other styles in the place of its own, each marked
-// as a layout's, so that it comes off again and leaves the slide as it was written, but for what was changed since.
+// as a layout's (`data-or-…`, which no deck calls its own), so that it comes off again and leaves the slide as it was
+// written, but for what was changed since.
 
 import type { Rect } from "../../../board-route.js";
 import { arrived } from "../files.js";
@@ -33,10 +34,10 @@ export const LAYOUTS: Readonly<Record<Layout, string>> = {
   full: "Full picture",
 };
 /** Of what a new slide has for somebody to fill, or what a layout has (`HERS`). Until then only an editor shows it. */
-export const NEW = "data-layout-new";
+export const NEW = "data-or-new";
 const HERS = "layout";
 /** Which one a slide has. None: it's as it was written. */
-export const layoutOf = (section: Element): string => section.getAttribute("data-layout") ?? "";
+export const layoutOf = (section: Element): string => section.getAttribute("data-or-layout") ?? "";
 /** Whether there's nothing in it yet. */
 export const isEmpty = (el: Element): boolean =>
   !el.textContent!.trim() && !el.querySelector("img,svg,x-embed,x-icon,hr");
@@ -61,9 +62,9 @@ export function laidOff(html: string): string {
   let now = html;
   const all = (what: string) => [...section.querySelectorAll(what)];
   for (const el of all(`[${NEW}=${HERS}]`)) now = isEmpty(el) ? without(now, section, el) : filled(now, section, el);
-  for (const el of all("[data-layout-box]")) now = unboxed(now, section, el);
+  for (const el of all("[data-or-box]")) now = unboxed(now, section, el);
   for (const el of [section, ...all(`[${WAS}]`)]) if (el.hasAttribute(WAS)) now = takenBack(now, section, el);
-  return layoutOf(section) ? withAttrs(now, section, section, { "data-layout": null }) : now;
+  return layoutOf(section) ? withAttrs(now, section, section, { "data-or-layout": null }) : now;
 }
 /** With something in it, it's like any other. Without, it's as it was, with that `mark`. */
 export function filled(html: string, section: HTMLElement, el: Element, mark = ""): string {
@@ -389,7 +390,7 @@ function made(own: string, r: Read, layout: Layout, plan: Plan): Made {
   };
   const round = (first: Element, last: Element, name: string, style: Style): Element => {
     const says = styled(style);
-    html = boxed(html, section, first, last, `<div data-layout-box="${name}"${says && ` style="${says}"`}>`);
+    html = boxed(html, section, first, last, `<div data-or-box="${name}"${says && ` style="${says}"`}>`);
     return first.parentElement!;
   };
   const pictures = new Set<Element>(plan.rects.keys());
@@ -422,10 +423,10 @@ function made(own: string, r: Read, layout: Layout, plan: Plan): Made {
   }
   if (plan.place) {
     const [end] = [...section.children].filter((el) => !el.matches("aside,style")).slice(-1);
-    const place = `<div data-layout-box="picture" ${NEW}="${HERS}" style="${styled({ ...PLAIN, ...plan.place })}"></div>`;
+    const place = `<div data-or-box="picture" ${NEW}="${HERS}" style="${styled({ ...PLAIN, ...plan.place })}"></div>`;
     html = withMore(html, section, place, end ?? null);
   }
-  html = withAttrs(html, section, section, { "data-layout": layout });
+  html = withAttrs(html, section, section, { "data-or-layout": layout });
   return { html, section, of };
 }
 const SIDES = ["top", "right", "bottom", "left"];
@@ -449,7 +450,7 @@ function fitted(r: Read, plan: Plan, { of, section }: Made, laid: Drawn): boolea
     if (far(to, plane.box(on)) > 1) add(plan, el, putAt(plane, on, on.getAttribute("style") ?? "", to, "wh"));
   }
   // The first in each column is as high as the other.
-  plan.over = [...laid.section.querySelectorAll("[data-layout-box=column] > :first-child")].map((el) =>
+  plan.over = [...laid.section.querySelectorAll("[data-or-box=column] > :first-child")].map((el) =>
     number(getComputedStyle(el).marginTop),
   );
   for (const el of r.units) {

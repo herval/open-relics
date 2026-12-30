@@ -42,7 +42,7 @@ img { border-radius: 20px; max-width: 700px }
   <!-- kept --><aside>Say it &lt;slowly&gt;.</aside>
 </section>
 `,
-  "slides/cards.html": `<section id="cards">
+  "slides/cards.html": `<section id="cards" data-layout='mine'>
   <h2>What it costs</h2>
   <div class="cards">
     <div><h3>One boat</h3><p>120 a day</p></div>
@@ -624,7 +624,7 @@ export async function layoutTest(browser) {
     // Side by side. What's said, shown step by step and noted is the same, and so are the deck's own rules.
     await choose("Two columns");
     const two = await until((now) => {
-      assert.match(now[TEXT], /^<section id='text' DATA-later="1" data-layout="columns">/);
+      assert.match(now[TEXT], /^<section id='text' DATA-later="1" data-or-layout="columns">/);
       assert.deepEqual({ ...now, [TEXT]: 0 }, { ...was, [TEXT]: 0 });
       for (const line of was[TEXT].split("\n").slice(3, 6)) assert.ok(now[TEXT].includes(`\n${line}\n`), line);
       assert.match(now[TEXT], /<!-- kept --><aside>Say it &lt;slowly&gt;\.<\/aside>\n<\/section>\n$/);
@@ -641,7 +641,7 @@ export async function layoutTest(browser) {
     // What's moved in one stays in that one.
     await page.keyboard.press("Shift+ArrowDown");
     await choose("Text and picture");
-    const place = stage.locator("[data-layout-box=picture]");
+    const place = stage.locator("[data-or-box=picture]");
     near(await at(place), [1000, 100, 780, 880]);
     assert.ok((await at(stage.locator("p")))[2] <= 780);
     // A picture that's given to the slide goes in its place.
@@ -799,9 +799,9 @@ export async function layoutTest(browser) {
     const panel = frame.getByRole("group", { name: "Layout" });
     await large(panel.locator("button"));
     await panel.getByRole("button", { name: "Picture and text" }).tap();
-    await until((now) => assert.match(now[TEXT], /data-layout="picture-text"/), "Laid out");
+    await until((now) => assert.match(now[TEXT], /data-or-layout="picture-text"/), "Laid out");
     // A tap on the picture's place asks for one, and the picture goes with the finger.
-    await on.give(() => stage.locator("[data-layout-box=picture]").tap(), picture(390, 440));
+    await on.give(() => stage.locator("[data-or-box=picture]").tap(), picture(390, 440));
     await picked(/^Picture, /);
     const [x] = await on.at(stage.locator("img"));
     await pull(stage.locator("img"), [40, 0]);
@@ -873,7 +873,7 @@ export async function layoutTest(browser) {
     await words("Newer").waitFor();
     await panel.getByRole("button", { name: "Two columns" }).click();
     await frame.getByText("Somebody else changed this slide.").waitFor();
-    assert.doesNotMatch((await on.now())[TEXT], /data-layout/);
+    assert.doesNotMatch((await on.now())[TEXT], /data-or-layout/);
     await on.done();
   }
 

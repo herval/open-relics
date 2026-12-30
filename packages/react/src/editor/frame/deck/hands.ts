@@ -311,7 +311,7 @@ export class Hands {
   #beside(el: Part): Part[] {
     let up = el.parentElement!;
     while (up !== this.plane!.section && !partsIn(up).includes(el)) up = up.parentElement!;
-    while (up.matches("[data-layout-box]")) up = up.parentElement!;
+    while (up.matches("[data-or-box]")) up = up.parentElement!;
     return partsIn(up);
   }
   #called(el: Part): string {
