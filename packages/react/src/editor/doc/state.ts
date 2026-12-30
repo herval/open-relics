@@ -13,7 +13,7 @@ import * as edits from "./edits.js";
 import { find, inOrder, isHidden, isPicture, type Edit, type Place } from "./edits.js";
 import { partsOf } from "./lines.js";
 import { cellsOf, copied, filesIn, OWN, pasted } from "./paste.js";
-import { addRow, beside, cellIn, filled, readsCell, sizeOf } from "./table.js";
+import { addRow, beside, cellIn, filled, readsCell, signsIn, sizeOf, type Sign } from "./table.js";
 import { SOUND, VIDEO } from "../../paths.js";
 import type { DocMark, DocName, DocSelection, DocWays } from "./ways.js";
 import {
@@ -130,7 +130,7 @@ export class Editing {
   constructor(link: Linked, breaks?: boolean, ways?: DocWays) {
     this.link = link;
     this.ways = ways;
-    this.#by = { breaks, card: (href, says) => !!this.ways?.card?.(href, says) };
+    this.#by = { breaks, card: (href, says) => !!this.ways?.card?.(href, says), lists: ways?.lists };
     this.doc = edits.typable(read(this.#text(), this.#by));
     this.names = this.doc.names;
     link.subscribe(this.#sync);
@@ -576,6 +576,10 @@ export class Editing {
       if (this.want) caret = typed.at ?? to(at);
     }
     shown = this.#tight(el, shown, left ? undefined : caret);
+    const signs = line?.cell && this.names.lists ? signsIn(shown) : [];
+    if (signs.length) shown = { ...shown, signs };
+    // All of them hang beside their words, where there's nothing else.
+    el.toggleAttribute("data-list", signs.length > 0 && signs.length === shown.text.split("\n").length);
     // What's selected stays so when the app marks other words of the line.
     const { root } = this;
     const now = !this.want && root && line && document.activeElement === root ? selectedIn(root) : undefined;
@@ -699,12 +703,45 @@ export class Editing {
       if (this.root === root) this.root = null;
     };
   }
+  // The sign of a cell's list that a place is right before, or at the end of.
+  #signAt(place: Place, end: boolean): Sign | undefined {
+    const el = this.names.lists && place.cell && this.root && wordsEl(this.root, place);
+    return el ? signsIn(saidIn(el)).find(({ at }) => at[end ? 1 : 0] === place.at) : undefined;
+  }
+  /** The item of a cell's list whose words a place is in. */
+  #itemAt(place: Place): Sign | undefined {
+    const el = this.names.lists && place.cell && this.root && wordsEl(this.root, place);
+    const words = el ? saidIn(el) : NONE;
+    const sign = signsIn(words).filter(({ at }) => at[1] <= place.at).at(-1);
+    return sign && !words.text.slice(sign.at[1], place.at).includes("\n") ? sign : undefined;
+  }
+  // To where the words of an item start, from the row that they start in: Safari would go to the line over it.
+  #toStart(): boolean {
+    const { root, sel } = this;
+    const sign = sel && isCaret(sel) && this.#itemAt(sel.focus);
+    if (!root || !sign) return false;
+    const place = { ...sel.focus, at: sign.at[1] };
+    const start = { anchor: place, focus: place };
+    const [now, then] = [rectOf(root, sel), rectOf(root, start)];
+    if (!now || !then || Math.abs(now.top - then.top) > now.height / 2) return false;
+    select(root, start);
+    return true;
+  }
   readonly #moved = (): void => {
     const { root } = this;
     if (!root || this.want) return;
-    const now = selectedIn(root);
+    let now = selectedIn(root);
     // Not from a field that's in it.
-    if (now && !this.composing && document.activeElement === root) straightened(root, now);
+    if (now && !this.composing && document.activeElement === root) {
+      straightened(root, now);
+      // An item starts after its sign: what's typed before that would make it none.
+      const sign = isCaret(now) && this.#signAt(now.focus, false);
+      if (sign) {
+        const place = { ...now.focus, at: sign.at[1] };
+        now = { anchor: place, focus: place };
+        select(root, now);
+      }
+    }
     if (!now) return this.#left(now);
     if (this.sel && samePlace(now.anchor, this.sel.anchor) && samePlace(now.focus, this.sel.focus)) return;
     this.sel = now;
@@ -866,15 +903,15 @@ export class Editing {
     const { sel } = this;
     if (!sel) return e.preventDefault();
     const target = e.getTargetRanges?.()[0];
-    const within = (): Range => {
-      if (!target) return sel;
+    const within = (): { anchor: Place; focus: Place } => {
+      if (!target) return { ...sel };
       const some = !target.collapsed;
       const ranges = document.createRange();
       ranges.setStart(target.startContainer, target.startOffset);
       ranges.setEnd(target.endContainer, target.endOffset);
       const anchor = this.#place(ranges.startContainer, ranges.startOffset);
       const focus = this.#place(ranges.endContainer, ranges.endOffset, some);
-      return anchor && focus ? { anchor, focus } : sel;
+      return anchor && focus ? { anchor, focus } : { ...sel };
     };
     // What the browser does by itself: something in one line, with nothing in it that isn't letters.
     const native = ({ anchor, focus }: Range): boolean => {
@@ -925,6 +962,10 @@ export class Editing {
         return;
       }
       const over = within();
+      // Back from an item's words there's its sign, and it's no item then. Nor is it one after the words before it.
+      const [own, next] = [back && this.#signAt(focus, true), !back && this.#signAt(over.focus, false)];
+      if (own) Object.assign(over, { anchor: { ...focus, at: own.at[0] }, focus });
+      if (next) over.focus = { ...over.focus, at: next.at[1] };
       if (native(over)) return;
       e.preventDefault();
       if (sameLine(over.anchor, over.focus)) {
@@ -942,7 +983,7 @@ export class Editing {
         if ((lists && this.keys?.(key)) || (!this.#told && this.#asks(key))) return;
         this.enter();
       },
-      insertLineBreak: () => (wordsEl(root, sel.focus) ? this.type(plain("\n")) : this.enter()),
+      insertLineBreak: () => (wordsEl(root, sel.focus) ? this.#line() : this.enter()),
       formatBold: () => this.toggle(STRONG),
       formatItalic: () => this.toggle(EM),
       formatUnderline: () => this.toggle(UNDERLINED),
@@ -952,6 +993,21 @@ export class Editing {
     };
     does[how]?.();
   };
+  // Another line among the words. In a cell's list that's the next item, and one that says nothing is an item no more.
+  #line(): void {
+    const { sel } = this;
+    const sign = sel && isCaret(sel) && this.#itemAt(sel.focus);
+    if (!sign) return this.type(plain("\n"));
+    const { text } = this.#shownAt(sel.focus)!;
+    const [from, to] = sign.at;
+    const end = to + /^[^\n]*/.exec(text.slice(to))![0].length;
+    if (!text.slice(to, end).trim()) {
+      this.sel = { anchor: { ...sel.focus, at: from }, focus: { ...sel.focus, at: end } };
+      return this.type(NONE);
+    }
+    const next = text.slice(from, to).replace(/\[[xX]\]/, "[ ]").replace(/\d+/, String(Number.parseInt(sign.shows, 10) + 1));
+    this.type(plain(`\n${next}`));
+  }
   #place(node: Node, offset: number, end = false): Place | undefined {
     return this.root ? placeFrom(this.root, node, offset, end) : undefined;
   }
@@ -1052,6 +1108,7 @@ export class Editing {
       this.#join(sel.focus.id, true);
       return true;
     }
+    if ((mac ? mod && key === "arrowleft" : key === "home" && !e.ctrlKey) && !e.altKey && !e.shiftKey && this.#toStart()) return true;
     if (mod && !e.altKey) {
       const looks: Record<string, Mark> = { b: STRONG, i: EM, u: UNDERLINED, e: CODE };
       if (!e.shiftKey && Object.hasOwn(looks, key)) this.toggle(looks[key]);
@@ -1148,7 +1205,14 @@ export class Editing {
     if (!block) return false;
     if (!picked && el) {
       const length = saidIn(el).text.length;
-      if (to === "left" ? sel.focus.at : to === "right" ? sel.focus.at < length : !this.#atEdge(el, back)) return false;
+      // Before an item's words there's the line over it.
+      const start = to === "left" ? this.#signAt(sel.focus, true)?.at[0] : undefined;
+      if (start) {
+        const place = { ...sel.focus, at: start - 1 };
+        this.caret(this.exact({ anchor: place, focus: place }).anchor);
+        return true;
+      }
+      if (to === "left" ? (start ?? sel.focus.at) : to === "right" ? sel.focus.at < length : !this.#atEdge(el, back)) return false;
       const table = sel.focus.cell && this.block(sel.focus.id);
       if (table && table.kind === "table") {
         const next = beside(table, sel.focus.cell!, back ? -1 : 1, to === "up" || to === "down");

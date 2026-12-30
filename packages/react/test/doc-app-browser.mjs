@@ -359,6 +359,122 @@ export async function docAppTest(browser) {
     await says("described", md.replace("![](files/box.svg){width=90", "![Two \\[boxes\\]](files/box.svg){width=110"));
     await on.done();
   }
+  // A cell with a list in it, which Markdown has none for: each sign is one thing to whoever types, and letters to the doc.
+  async function lists() {
+    const table = (...cells) => `| Who | What |\n| --- | --- |\n${cells.map((cell) => `| Ana | ${cell} |\n`).join("")}`;
+    const md = table("Keep:<br>- [ ] one<br>- [x] **two**<br>1. a<br>1. b<br>  - c", "- so<br>- on", "- 5 or `- 6`", "\\- not one<br>-");
+    const on = await start(md, { ways: { lists: true, marks: [{ key: "m", says: "one" }] } });
+    const { page, k, says } = on;
+    // The WebKit that tests are run in says of no key that it's for a line in the line.
+    const br = () => (engine === "webkit" ? page.evaluate(() => document.execCommand("insertLineBreak")) : k.press("Shift+Enter"));
+    const cell = (row) => page.locator(`[data-w="${row},1"]`);
+    // What a cell shows: a sign between angle brackets, with how far in it is.
+    const shows = (what, row, all) =>
+      on.until(async () => {
+        const now = await cell(row).evaluate((el) =>
+          [...el.childNodes].map((node) => {
+            if (node.dataset?.n !== "sign") return node.textContent;
+            const box = node.querySelector("input");
+            return `<${box ? (box.checked ? "x" : "_") : node.textContent}${node.style.getPropertyValue("--depth") === "0" ? "" : ` ${node.style.getPropertyValue("--depth")}`}>`;
+          }).join(""),
+        );
+        assert.equal(now, all);
+      }, what);
+    await shows("each as what it is", 1, "Keep:\n<_>one\n<x>two\n<1.>a\n<2.>b\n<• 1>c");
+    await shows("all of it a list", 2, "<•>so\n<•>on");
+    await shows("one that starts with a price", 3, "<•>5 or - 6");
+    await shows("escaped, and a sign with nothing after it", 4, "- not one\n-");
+    assert.deepEqual(await page.evaluate(() => window.app.lines.filter(({ signs }) => signs).map(({ text, signs }) => signs.map(([a, b]) => text.slice(a, b)))), [
+      ["- [ ] ", "- [x] ", "1. ", "1. ", "  - "],
+      ["- ", "- "],
+      ["- "],
+    ]);
+    // Ticked at its box, which is one step to undo. The keyboard stays where it was.
+    const boxes = cell(1).getByRole("checkbox");
+    await cell(3).click();
+    await boxes.first().click();
+    await says("done", md.replace("[ ]", "[x]"));
+    await boxes.last().click();
+    await says("not done", md.replace("[ ]", "[x]").replace("[x] **", "[ ] **"));
+    await on.undo(2);
+    await says("as it was", md);
+    // The words of an item start after its sign, wherever the caret comes from.
+    await cell(2).click({ position: { x: 45, y: 20 } });
+    await k.press(LINE_START);
+    await k.type("And ");
+    await says("typed at its start", md.replace("- so", "- And so"));
+    await on.undo();
+    await cell(2).click({ position: { x: 8, y: 20 } });
+    await k.type("!");
+    await says("beside its sign", md.replace("- so", "- !so"));
+    await k.press("ArrowDown");
+    await k.press(LINE_START);
+    await k.press("ArrowLeft");
+    await k.type("?");
+    await says("on to the line over it", md.replace("- so", "- !so?"));
+    await k.press("ArrowRight");
+    await k.type("so ");
+    await says("and back", md.replace("- so<br>- on", "- !so?<br>- so on"));
+    // One line, with Delete at the end of the first.
+    await k.press("ArrowUp");
+    await k.press(LINE_END);
+    await k.press("Delete");
+    await says("one line", md.replace("- so<br>- on", "- !so?so on"));
+    await on.undo(20);
+    await says("as it was again", md);
+    // The next item, and out of the list from one that says nothing. Backspace takes a sign out whole.
+    await cell(1).getByText("two").click();
+    await k.press(LINE_END);
+    await br();
+    await shows("the next is to do", 1, "Keep:\n<_>one\n<x>two\n<_>\n<1.>a\n<2.>b\n<• 1>c");
+    await k.type("three");
+    await says("typed in it", md.replace("**two**<br>", "**two**<br>- [ ] three<br>"));
+    await k.press("ArrowDown");
+    await k.press(LINE_END);
+    await br();
+    await k.type("half");
+    await says("a number", md.replace("**two**<br>1. a<br>", "**two**<br>- [ ] three<br>1. a<br>2. half<br>"));
+    await shows("and those after it", 1, "Keep:\n<_>one\n<x>two\n<_>three\n<1.>a\n<2.>half\n<3.>b\n<• 1>c");
+    await br();
+    await br();
+    await k.type("Words");
+    await says("no item", md.replace("**two**<br>1. a<br>1. b", "**two**<br>- [ ] three<br>1. a<br>2. half<br>Words<br>1. b"));
+    await k.press(LINE_START);
+    for (let i = 0; i < 2; i++) await k.press("ArrowUp");
+    await k.press(LINE_START);
+    await k.press("Backspace");
+    await says("its number is gone", md.replace("**two**<br>1. a<br>1. b", "**two**<br>- [ ] three<br>a<br>2. half<br>Words<br>1. b"));
+    await on.undo(20);
+    await says("all undone", md);
+    // Typed by hand, and a look goes on the words alone.
+    await cell(4).click();
+    await k.press("Tab");
+    await k.press("Tab");
+    await k.type("- [ ] One");
+    await br();
+    await k.type("two");
+    await br();
+    await br();
+    await k.type("* three");
+    await shows("typed", 5, "<_>One\n<_>two\n<•>three");
+    await k.press(mac ? "Meta+a" : "Control+a");
+    await k.press(mac ? "Meta+b" : "Control+b");
+    const more = md + "|  | - [ ] **One**<br>- [ ] **two**<br>* **three** |\n";
+    await says("bold", more);
+    await k.press(mac ? "Meta+b" : "Control+b");
+    await says("not bold", more.replaceAll("**", "").replace("[x] two", "[x] **two**"));
+    // A list from elsewhere stays one. (Firefox hands a paste that a script makes over empty.)
+    await k.press("ArrowRight");
+    await br();
+    await k.press("Backspace");
+    if (engine !== "firefox") await on.paste({ "text/markdown": "1. so\n2. on\n   - [x] in\n" });
+    if (engine !== "firefox") await says("put in", more.replaceAll("**", "").replace("[x] two", "[x] **two**").replace("three |", "three<br>1. so<br>2. on<br>  - [x] in |"));
+    await on.done();
+    // Where nobody can change it a box is only looked at.
+    const looked = await start(md, { reads: true, ways: { lists: true } });
+    assert.deepEqual(await looked.page.getByRole("checkbox").evaluateAll((all) => all.map(({ disabled, checked }) => [disabled, checked])), [[true, false], [true, true]]);
+    await looked.done();
+  }
   // What the app has under a block, over what's selected, in the menus, and for a key.
   async function tools() {
     const md = "One line here\n\n```ask\nWhy so?\n```\n\n| Who | What |\n| --- | --- |\n| Ana | bar |\n\n> 💡 Mind it\n";
@@ -531,6 +647,7 @@ export async function docAppTest(browser) {
   await run(marks, suggested, whole);
   await run(names, named, others);
   await run(cards, captions, tools);
+  await run(lists);
   await run(bare, still, links);
   console.log("What an app adds to a doc run, passed");
 }

@@ -113,9 +113,10 @@ export async function editorApp(browser) {
         });
         const cardOf = (href, says) =>
           /^(?:files|#\\/notes)\\//.test(href) && <a className="app-card" href="#card" onClick={(e) => (e.preventDefault(), app.opened.push(href))}>{says}</a>;
-        const waysOf = ({ marks = [], names, shows, bare, cards, captions, under, tools, menu, adds, keys, links }) => ({
+        const waysOf = ({ marks = [], names, shows, bare, cards, captions, lists, under, tools, menu, adds, keys, links }) => ({
           bare,
           captions,
+          lists,
           open: ({ says }, on) => app.opened.push(says + " " + on.localName),
           ...(links && { link: (href) => (href.startsWith(links) ? () => app.opened.push("to " + href) : undefined) }),
           ...(cards && { card: cardOf }),

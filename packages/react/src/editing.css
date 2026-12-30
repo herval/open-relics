@@ -558,6 +558,27 @@
 .or-paper [data-t="check"] input {
   cursor: pointer;
 }
+/* The sign of an item in a cell. Where all of the cell is a list its words are beside it in each of their rows. */
+.or-cell-sign {
+  box-sizing: border-box;
+  display: inline-block;
+  min-width: 20px;
+  margin-inline-start: calc(var(--depth, 0) * 18px);
+  padding-inline-end: 6px;
+  color: var(--soft);
+  user-select: none;
+}
+.or-paper :is(td, th)[data-list] {
+  padding-inline-start: 32px;
+}
+[data-list] > .or-cell-sign {
+  margin-inline-start: calc(var(--depth, 0) * 18px - 20px);
+}
+.or-cell-sign > input {
+  margin: 0;
+  vertical-align: -0.1em;
+  cursor: pointer;
+}
 .or-paper a[data-h] {
   cursor: text;
 }

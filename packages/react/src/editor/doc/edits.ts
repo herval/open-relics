@@ -26,7 +26,7 @@ import {
   type Quote,
   type Text,
 } from "./blocks.js";
-import { cellAt, cellsWithin, sizeOf, withCell } from "./table.js";
+import { cellAt, cellsWithin, signsIn, sizeOf, withCell } from "./table.js";
 import {
   alike,
   CODE,
@@ -605,23 +605,32 @@ const eachPiece = (doc: Doc, all: readonly Piece[], change: (piece: Piece) => Wo
 // A color goes in another's place, and a letter isn't both above the line and below it.
 const rivals = (mark: Mark) => (m: Mark) =>
   m.t === mark.t || (mark.t === "sup" && m.t === "sub") || (mark.t === "sub" && m.t === "sup");
+// The letters of a piece that no look goes on: the signs of a cell's list, which it would be none without.
+function bare(doc: Doc, { place, words }: Piece): (i: number) => boolean {
+  const signs = doc.names.lists && place.cell ? signsIn(words) : [];
+  return (i) => signs.some(({ at: [from, to] }) => i >= from && i < to);
+}
 /** Whether all the words between two places look like this. */
 export function looksLike(doc: Doc, from: Place, to: Place, mark: Mark): boolean {
-  const all = pieces(doc, from, to).flatMap(({ words, from: a, to: b }) =>
-    words.marks.slice(a, b).filter((_, k) => /\S/.test(words.text[a + k])),
-  );
+  const all = pieces(doc, from, to).flatMap((piece) => {
+    const { words, from: a, to: b } = piece;
+    const isBare = bare(doc, piece);
+    return words.marks.slice(a, b).filter((_, k) => /\S/.test(words.text[a + k]) && !isBare(a + k));
+  });
   return all.length > 0 && all.every((how) => has(how, mark));
 }
 /** Words between two places look like this, or don't any more. */
 export function look(doc: Doc, from: Place, to: Place, mark: Mark, on = !looksLike(doc, from, to, mark)): Doc {
-  return eachPiece(doc, pieces(doc, from, to), ({ words, from: a, to: b }) =>
-    marked(words, a, b, (how, i) => {
+  return eachPiece(doc, pieces(doc, from, to), (piece) => {
+    const { words, from: a, to: b } = piece;
+    const isBare = bare(doc, piece);
+    return marked(words, a, b, (how, i) => {
       // Code has no pictures in it, and nothing else does either.
-      if (mark === CODE && on && (words.things.has(i) || words.text[i] === "\n")) return how;
+      if (isBare(i) || (mark === CODE && on && (words.things.has(i) || words.text[i] === "\n"))) return how;
       const rest = how.filter((m) => !alike(m, mark) && !(on && rivals(mark)(m)));
       return on ? [...rest, mark] : rest;
-    }),
-  );
+    });
+  });
 }
 /** Words between two places without any look, or any that `drop` says. */
 export const unlook = (doc: Doc, from: Place, to: Place, drop: (mark: Mark) => boolean = () => true): Doc =>
@@ -641,6 +650,15 @@ export function withThing(doc: Doc, place: Place, thing: Thing | undefined): Doc
   if (!words?.things.has(place.at)) return doc;
   const made = thing ? oneThing(thing, words.marks[place.at]) : NONE;
   return say(doc, place, joined(part(words, 0, place.at), made, part(words, place.at + 1)));
+}
+
+/** An item of a cell's list is done now, or not any more. `place`: where its sign starts. */
+export function ticked(doc: Doc, place: Place): Doc {
+  const words = wordsAt(doc, place);
+  const i = words ? words.text.indexOf("[", place.at) + 1 : 0;
+  if (!words || !i) return doc;
+  const { text } = words;
+  return say(doc, place, { ...words, text: text.slice(0, i) + (text[i] === " " ? "x" : " ") + text.slice(i + 1) });
 }
 
 /* ---------- Enter and Backspace ---------- */
@@ -1085,7 +1103,10 @@ export function paste(doc: Doc, from: Place, to: Place, markdown: string, open?:
   const plainLine = (block?: Block) => isLine(block) && !block.level && !block.item && !block.quote;
   const inCode = start?.kind === "code" && typesIn(start);
   if (from.cell || inCode || !some.length) {
-    const text = some.map((block) => (block.kind === "text" ? wordsIn(block, names)?.text.replaceAll(THING, "") : "") || sourceOf(block));
+    const lists = !!from.cell && !!names.lists;
+    const signOf = ({ item, depth }: Block) =>
+      item && lists ? `${"  ".repeat(depth)}${item.mark}${item.done === undefined ? "" : `[${item.done ? "x" : " "}] `}` : "";
+    const text = some.map((block) => signOf(block) + ((block.kind === "text" ? wordsIn(block, names)?.text.replaceAll(THING, "") : "") || sourceOf(block)));
     const one = some.length === 1 && plainLine(first) && from.cell ? wordsIn(first as Text, names) : undefined;
     return put(doc, from, to, one ?? plain(inCode ? endedBy(markdown) : text.join("\n")), unseen);
   }

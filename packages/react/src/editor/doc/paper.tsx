@@ -8,7 +8,7 @@ import { beside, Field, Menu, Popup } from "../view/ui.js";
 import { same, wordsIn } from "./blocks.js";
 import { edgeOf, isCaret, placeAt, placeFrom, whoseWords } from "./caret.js";
 import { choicesOf } from "./choices.js";
-import { nameIn, thingIn } from "./draw.js";
+import { ownIn, thingIn } from "./draw.js";
 import * as edits from "./edits.js";
 import { newText } from "./edits.js";
 import { linesOf, namesIn, sourceIn } from "./lines.js";
@@ -111,6 +111,10 @@ export function Paper({ ed, files, host, label, ways }: {
     finger.current = e.pointerType !== "mouse";
     if (!finger.current) pick(e);
   };
+  // Whoever ticks a box goes on where they were.
+  const down = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).matches('input[type="checkbox"]')) e.preventDefault();
+  };
   function click(e: React.MouseEvent) {
     const el = e.target as HTMLElement;
     const tapped = finger.current;
@@ -120,9 +124,14 @@ export function Paper({ ed, files, host, label, ways }: {
     const to = el.closest<HTMLElement>("a[data-h]")?.dataset.h;
     const goes = to && (still || e.metaKey || e.ctrlKey) ? ed.leads(to) : undefined;
     if (goes) return goes();
-    const name = el.closest<HTMLElement>("[data-n]");
-    const says = name && nameIn(name);
-    if (says) return ways?.open?.({ kind: "name", source: says, says: says.slice(1) }, name);
+    const one = el.closest<HTMLElement>("[data-n]");
+    const shown = one && ownIn(one);
+    if (shown?.kind === "sign") {
+      const at = !still && /^[ x]$/.test(shown.says) && placeOf(ed, one!);
+      if (at) e.preventDefault();
+      return at ? ed.do(edits.ticked(ed.doc, at)) : undefined;
+    }
+    if (shown) return ways?.open?.({ kind: "name", source: shown.source, says: shown.says }, one!);
     const own = el.closest<HTMLElement>("[data-t]");
     const alone = still && el.localName === "img" ? el.closest<HTMLElement>('[data-is="picture"]') : null;
     const thing = own ? thingIn(own) : alone ? ed.wordsAt({ id: Number(alone.dataset.b) })?.things.get(0) : undefined;
@@ -196,6 +205,7 @@ export function Paper({ ed, files, host, label, ways }: {
         aria-readonly={still || undefined}
         aria-label={label}
         onPointerDown={press}
+        onMouseDown={down}
         onClick={click}
       >
         <Blocks by={by} host={host} doc={doc} names={names} marks={marks} under={ways?.under} />

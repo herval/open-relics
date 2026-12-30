@@ -4,7 +4,7 @@
 import { isCallout, sourceOf, wordsIn, written, type Block, type Doc } from "./blocks.js";
 import type { Letters } from "./draw.js";
 import { cardOf, find, isHidden, markdownOf, signOf, type Place, type Unseen } from "./edits.js";
-import { cellAt, cellsWithin, covered, lettersOf, sizeOf, type Cell } from "./table.js";
+import { cellAt, cellsWithin, covered, lettersOf, signsIn, sizeOf, type Cell } from "./table.js";
 import { CODE, has, plain, type Names, type Words, type Written } from "./words.js";
 import type { DocBlock, DocLine, DocNames, DocPart, DocSource } from "./ways.js";
 
@@ -23,7 +23,11 @@ export function linesOf({ blocks }: Doc, names: Names, named?: (words: Words) =>
       const cells = Array.from({ length: rows * columns }, (_, i): Cell => [Math.floor(i / columns), i % columns]);
       return cells
         .filter((cell) => !hidden.has(cell.join(",")))
-        .map((cell) => ({ id, cell, kind: "text", ...says(cellAt(block, ...cell, names)!.words) }));
+        .map((cell) => {
+          const { words } = cellAt(block, ...cell, names)!;
+          const signs = names.lists ? signsIn(words) : [];
+          return { id, cell, kind: "text", ...says(words), ...(signs.length && { signs: signs.map(({ at }) => at) }) };
+        });
     }
     const words = block.kind === "text" ? wordsIn(block, names) : undefined;
     if (!words) return [];

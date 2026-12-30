@@ -30,7 +30,7 @@ import { cardOf, isHidden, isPicture, shapeOf } from "./edits.js";
 import { blockFor } from "./lines.js";
 import type { Editing } from "./state.js";
 import { alignsOf, cellAt, covered, looksOf, sizeOf, type Cell } from "./table.js";
-import type { DocMark, DocWays } from "./ways.js";
+import type { DocMark, DocThing, DocWays } from "./ways.js";
 import { pictureOf, plain, type Names, type Thing, type Words } from "./words.js";
 
 /** What the blocks are drawn with. It's another object when something in it is other than it was. */
@@ -66,7 +66,7 @@ export function dressing({ ed, files, hue, note, still, show }: With): (el: HTML
   const byApp = (el: HTMLElement, { kind, source, says }: Shown): boolean => {
     const had = asked.get(el);
     if (had?.show === show && had?.source === source) return had.did;
-    const own = show?.({ kind, source, says });
+    const own = show?.({ kind: kind as DocThing["kind"], source, says });
     asked.set(el, { show, source, did: !!own });
     if (!own) return false;
     el.className = "or-own";
@@ -75,12 +75,23 @@ export function dressing({ ed, files, hue, note, still, show }: With): (el: HTML
     el.replaceChildren(own);
     return true;
   };
+  const box = (el: HTMLElement, says: string) =>
+    set(el, says + still, () => {
+      const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: says !== " ", disabled: still });
+      box.setAttribute("aria-label", says !== " " ? "Done" : "To do");
+      return box;
+    });
   return (el, thing) => {
     const { kind, source, says, src = "", width, align, title } = thing;
     if ((kind === "chip" || kind === "name") && byApp(el, thing)) return;
     if (kind === "name") {
       el.className = "or-chip";
       set(el, source, () => source);
+    } else if (kind === "sign") {
+      el.className = "or-cell-sign";
+      el.style.setProperty("--depth", String(thing.depth));
+      if (/^[ x]$/.test(says)) box(el, says);
+      else set(el, says, () => says);
     } else if (kind === "chip") {
       el.className = "or-chip";
       Object.assign(el.style, { backgroundColor: "", color: "", ...filled(hue(says)) });
@@ -103,13 +114,8 @@ export function dressing({ ed, files, hue, note, still, show }: With): (el: HTML
         sup.append(a);
         return sup;
       });
-    } else if (kind === "check") {
-      set(el, says + still, () => {
-        const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: says !== " ", disabled: still });
-        box.setAttribute("aria-label", says !== " " ? "Done" : "To do");
-        return box;
-      });
-    } else {
+    } else if (kind === "check") box(el, says);
+    else {
       const from = asset(src, files, ed.host);
       set(el, `${from ? from.length : ""} ${src} ${says} ${width} ${align}`, () => {
         if (!from) return says || src;

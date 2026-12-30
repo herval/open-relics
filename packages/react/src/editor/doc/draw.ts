@@ -3,6 +3,7 @@
 // isn't how it would be drawn.
 
 import { highlit, inked } from "../../colors.js";
+import type { Sign } from "./table.js";
 import type { DocMark } from "./ways.js";
 import { alike, markOf, THING, type Mark, type Thing, type Words } from "./words.js";
 
@@ -12,8 +13,8 @@ interface Run {
   how: readonly Mark[];
   thing?: Thing;
   person?: boolean;
-  /** It's one of the app's names, and shown as the app has it. */
-  name?: boolean;
+  /** Letters that are shown as one thing: one of the app's names, or the sign of an item in a cell. */
+  own?: Shown;
   /** What the app marks here, the outermost first. */
   over: readonly DocMark[];
   /** None of the words: what the app has after these. */
@@ -42,13 +43,13 @@ export const thingIn = (el: Element): Thing | undefined => things.get(el);
 export const isThing = (node: Node): node is HTMLElement => node instanceof HTMLElement && things.has(node);
 /** What's in a line and says nothing of it: a break where there would be no line to type in, and what the app has after words. */
 export const isFiller = (node: Node): boolean => node instanceof HTMLElement && node.dataset.f !== undefined;
-// The app's names, by what's written for them.
-const names = new WeakMap<Element, string>();
+// The app's names, and the signs of a cell's list, by the letters that are written for them.
+const owns = new WeakMap<Element, Shown>();
 /** The letters that a part of a line is, when nobody types in it: undefined for any other. */
 export const lettersIn = (node: Node): string | undefined =>
-  isFiller(node) ? "" : isThing(node) ? THING : node instanceof HTMLElement ? names.get(node) : undefined;
-/** One of the app's names, in a line. */
-export const nameIn = (el: Element): string | undefined => names.get(el);
+  isFiller(node) ? "" : isThing(node) ? THING : node instanceof HTMLElement ? owns.get(node)?.source : undefined;
+/** One of the app's names in a line, or a sign of a cell's list. */
+export const ownIn = (el: Element): Shown | undefined => owns.get(el);
 // The marks of the app, and what it has after them.
 const overs = new WeakMap<Element, DocMark>();
 
@@ -79,7 +80,7 @@ function markIn(el: HTMLElement): Mark | undefined {
 const isPerson = (el: HTMLElement): boolean => el.dataset.p !== undefined;
 const sameOver = (a: Run, b: Run): boolean => a.over === b.over || (a.over.length === b.over.length && a.over.every(({ key }, i) => key === b.over[i].key));
 const sameRun = (a: Run, b: Run): boolean =>
-  !a.thing && !b.thing && !a.name && !b.name && !a.after && !b.after && !!a.person === !!b.person && sameHow(a, b) && sameOver(a, b);
+  !a.thing && !b.thing && !a.own && !b.own && !a.after && !b.after && !!a.person === !!b.person && sameHow(a, b) && sameOver(a, b);
 
 /** The attributes that an app's mark has, without those that are the editor's own. */
 export const attributesOf = ({ data = {} }: DocMark): [name: string, value: string][] =>
@@ -113,6 +114,8 @@ export interface Peopled extends Words {
   readonly people?: readonly Letters[];
   /** The app's names, first to last. */
   readonly names?: readonly Letters[];
+  /** Those of a cell's list, first to last. */
+  readonly signs?: readonly Sign[];
   readonly over?: readonly DocMark[];
 }
 function runsOf(words: Peopled): Run[] {
@@ -120,16 +123,19 @@ function runsOf(words: Peopled): Run[] {
   const people = words.people ?? [];
   // Of two that start together, the longer is around the other.
   const all = [...(words.over ?? [])].sort((a, b) => a.from - b.from || b.to - a.to);
-  const starts = new Map(words.names);
+  const starts = new Map([
+    ...(words.names ?? []).map(([a, b]) => [a, [b, shownAs(words.text.slice(a, b))]] as const),
+    ...(words.signs ?? []).map(({ at: [a, b], depth, shows }) => [a, [b, { kind: "sign", source: words.text.slice(a, b), says: shows, depth }]] as const),
+  ] as [number, [to: number, own: Shown]][]);
   let p = 0;
   for (let i = 0, to = 0; i < words.text.length; i = to) {
-    const name = starts.has(i);
-    to = starts.get(i) ?? i + 1;
+    const [end, own] = starts.get(i) ?? [i + 1];
+    to = end;
     while (people[p] && people[p][1] <= i) p++;
-    const person = !name && !!people[p] && people[p][0] <= i;
+    const person = !own && !!people[p] && people[p][0] <= i;
     // A name is marked whole.
     const over = all.length ? all.filter((mark) => mark.from < to && i < mark.to) : NOTHING;
-    const run: Run = { text: words.text.slice(i, to), how: words.marks[i], thing: words.things.get(i), person, name, over };
+    const run: Run = { text: words.text.slice(i, to), how: words.marks[i], thing: words.things.get(i), person, own, over };
     const last = out.at(-1);
     // Two people after one another are two.
     if (last && sameRun(last, run) && !(person && people[p][0] === i)) last.text += run.text;
@@ -156,8 +162,8 @@ function runsIn(el: HTMLElement): { runs: Run[]; odd: boolean } {
     if (!(node instanceof HTMLElement)) return;
     const thing = things.get(node);
     if (thing) return add({ text: THING, how, thing, over });
-    const name = names.get(node);
-    if (name) return add({ text: name, how, name: true, over });
+    const own = owns.get(node);
+    if (own) return add({ text: own.source, how, own, over });
     const app = overs.get(node);
     if (isFiller(node)) {
       if (app) add({ text: "", how: [], over: NOTHING, after: app });
@@ -176,8 +182,8 @@ function runsIn(el: HTMLElement): { runs: Run[]; odd: boolean } {
     // One that the browser made of a line, for what comes after it.
     if (/^(?:div|p|li|h\d|blockquote|pre)$/.test(node.localName) && runs.length && !runs.at(-1)!.text.endsWith("\n"))
       add({ text: "\n", how, person, over });
-    const own = mark && !how.some((m) => alike(m, mark)) ? [...how, mark] : how;
-    for (const child of node.childNodes) walk(child, own, person || is, app ? [...over, app] : over);
+    const now = mark && !how.some((m) => alike(m, mark)) ? [...how, mark] : how;
+    for (const child of node.childNodes) walk(child, now, person || is, app ? [...over, app] : over);
   };
   for (const child of el.childNodes) walk(child, [], false, NOTHING);
   // The last break is the browser's own way to have a line with nothing in it.
@@ -188,7 +194,7 @@ function runsIn(el: HTMLElement): { runs: Run[]; odd: boolean } {
   }
   return { runs, odd };
 }
-/** What a line says as it is now, and which of its letters are shown as one of the app's names. */
+/** What a line says as it is now, and which of its letters are shown as one: the app's names, and a list's signs. */
 export function saidIn(el: HTMLElement): Words & { readonly names: readonly Letters[] } {
   const marks: (readonly Mark[])[] = [];
   const all = new Map<number, Thing>();
@@ -196,24 +202,25 @@ export function saidIn(el: HTMLElement): Words & { readonly names: readonly Lett
   let text = "";
   for (const run of runsIn(el).runs) {
     if (run.thing) all.set(text.length, run.thing);
-    if (run.name) own.push([text.length, text.length + run.text.length]);
+    if (run.own) own.push([text.length, text.length + run.text.length]);
     for (let i = 0; i < run.text.length; i++) marks.push(run.how);
     text += run.text;
   }
   return { text, marks, things: all, names: own };
 }
-// The browser shows no line, and has no place to type, where there's nothing after a break, a thing, a name of the app's or
-// what the app has there.
-const filled = ({ text, names, over }: Peopled): boolean =>
+// The browser shows no line, and has no place to type, where there's nothing after a break, a thing, a name of the app's, a
+// sign or what the app has there.
+const filled = ({ text, names, signs, over }: Peopled): boolean =>
   !text ||
   text.endsWith("\n") ||
   text.endsWith(THING) ||
   names?.at(-1)?.[1] === text.length ||
+  signs?.at(-1)?.at[1] === text.length ||
   !!over?.some(({ after, to }) => after && to === text.length);
 const isBreak = (node: Node | null): boolean => node instanceof HTMLBRElement && isFiller(node);
 
-/** What's shown among a line's words in an element of its own: a thing, or a name of the app's. */
-export type Shown = Omit<Thing, "kind"> & { readonly kind: Thing["kind"] | "name" };
+/** What's shown among a line's words in an element of its own: a thing, a name of the app's, or a sign of a cell's list. */
+export type Shown = Omit<Thing, "kind"> & { readonly kind: Thing["kind"] | "name" | "sign"; readonly depth?: number };
 const shownAs = (name: string): Shown => ({ kind: "name", source: name, says: name.slice(1) });
 /** Draws words in a line, where it doesn't have them. `dress`: what makes an element show a thing. -> whether it did. */
 export function draw(el: HTMLElement, words: Peopled, dress: (el: HTMLElement, thing: Shown) => void): boolean {
@@ -227,16 +234,17 @@ export function draw(el: HTMLElement, words: Peopled, dress: (el: HTMLElement, t
       if (run.after || other.after) return run.after?.key === other.after?.key;
       if (run.thing || other.thing)
         return !!run.thing && !!other.thing && run.thing.source === other.thing.source && sameHow(run, other) && sameOver(run, other);
-      if (run.name && other.name) return run.text === other.text && sameHow(run, other) && sameOver(run, other);
+      if (run.own && other.own)
+        return run.text === other.text && run.own.says === other.own.says && sameHow(run, other) && sameOver(run, other);
       return run.text === other.text && sameRun(run, other);
     });
   // Not those in what the app has there.
   const old = [...el.querySelectorAll<HTMLElement>("[data-t]")].filter(isThing);
-  const called = [...el.querySelectorAll<HTMLElement>("[data-n]")].filter((one) => names.has(one));
+  const called = [...el.querySelectorAll<HTMLElement>("[data-n]")].filter((one) => owns.has(one));
   const marked = [...el.querySelectorAll<HTMLElement>("[data-o]")].filter((one) => overs.has(one));
   if (same && (!filled(words) || isBreak(el.lastChild))) {
     for (const one of old) dress(one, things.get(one)!);
-    for (const one of called) dress(one, shownAs(names.get(one)!));
+    for (const one of called) dress(one, owns.get(one)!);
     for (const one of marked) {
       const over = words.over?.find(({ key }) => key === overs.get(one)!.key);
       // One that has no letters any more.
@@ -277,13 +285,14 @@ export function draw(el: HTMLElement, words: Peopled, dress: (el: HTMLElement, t
       open.push({ mark, el: made });
     }
     const into = open.at(-1)?.el ?? top;
-    if (run.name) {
-      const k = called.findIndex((one) => names.get(one) === run.text);
+    if (run.own) {
+      const { own } = run;
+      const k = called.findIndex((one) => owns.get(one)!.kind === own.kind && owns.get(one)!.source === own.source);
       const [one = document.createElement("span")] = k < 0 ? [] : called.splice(k, 1);
       one.contentEditable = "false";
-      one.dataset.n = "";
-      names.set(one, run.text);
-      dress(one, shownAs(run.text));
+      one.dataset.n = own.kind === "sign" ? "sign" : "";
+      owns.set(one, own);
+      dress(one, own);
       into.appendChild(one);
       continue;
     }

@@ -35,6 +35,8 @@ export interface DocLine {
   readonly names: readonly (readonly [from: number, to: number])[];
   /** How many of its first letters are a callout's sign, with the space after it. */
   readonly sign?: number;
+  /** Where the signs of a cell's list are, for an app that has those (`lists`): each from its line's start to its words. */
+  readonly signs?: readonly (readonly [from: number, to: number])[];
   /** Where it leads, for one that's a link and that the app shows in a way of its own (`card`). */
   readonly card?: string;
 }
@@ -145,6 +147,11 @@ export interface DocWays {
   card?: (href: string, says: string) => ReactNode;
   /** A picture has its description under it, to type in. */
   captions?: boolean;
+  /**
+   * A line of a table's cell that starts as an item does, with "- ", "1. " or "- [ ] ", is shown as one. Markdown has no lists
+   * in a table: any other reader shows them as the letters that they're written with.
+   */
+  lists?: boolean;
   /** What's under a block that isn't of the doc. */
   under?: (block: DocBlock) => ReactNode;
   /** What can be done with what's selected. Also asked for where nobody can change the doc. */

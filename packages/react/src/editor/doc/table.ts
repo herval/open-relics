@@ -16,6 +16,41 @@ export interface Looks {
 const key = (row: number, column: number): string => `${row},${column}`;
 const cellOf = (at: string): [number, number] => at.split(",").map(Number) as [number, number];
 
+/* ---------- a list in a cell ---------- */
+
+/** How a line of a cell's list starts, and what that's shown as: a point, its number, or a box that's to do or done. */
+export interface Sign {
+  readonly at: readonly [from: number, to: number];
+  readonly depth: number;
+  readonly shows: string;
+}
+// How an item starts: how far in it is, its sign, and its box.
+const ITEM = /^([ \t]*)(?:[-*+]|(\d{1,9})[.)])(?:[ \t]+\[([ xX])\](?=[ \t]|$)[ \t]*|[ \t]+)/;
+/** The signs of a cell's list. Each is written as it's read, and looks as nothing but itself. */
+export function signsIn(words: Words | Written): Sign[] {
+  const { from, to } = words as Partial<Written>;
+  const out: Sign[] = [];
+  // The number of the next one, by how far in it is.
+  const next: (number | undefined)[] = [];
+  let start = 0;
+  for (const line of words.text.split("\n")) {
+    const [all = "", before = "", digits, box] = ITEM.exec(line) ?? [];
+    const at = [start, start + all.length] as const;
+    start += line.length + 1;
+    const own = !!all && words.marks.slice(...at).every((how, i) => !how.length && (!from || !to || to[at[0] + i] - from[at[0] + i] === 1));
+    if (!own) {
+      next.length = 0;
+      continue;
+    }
+    const depth = Math.min(3, Math.floor(before.length / 2));
+    const n = digits === undefined ? undefined : (next[depth] ?? Number(digits));
+    next.length = depth;
+    next[depth] = n === undefined ? n : n + 1;
+    out.push({ at, depth, shows: box ? (box === " " ? " " : "x") : n === undefined ? "•" : `${n}.` });
+  }
+  return out;
+}
+
 /* ---------- its lines ---------- */
 
 // Where each cell is in a row, with the spaces around its words.

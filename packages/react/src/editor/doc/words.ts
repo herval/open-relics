@@ -148,9 +148,11 @@ export interface Names {
   breaks?: boolean;
   /** Whether a line with nothing in it but this link is more than that, and has no words to type in (`DocWays.card`). */
   card?: (href: string, says: string) => boolean;
+  /** A line of a table's cell that starts as an item does is one (`DocWays.lists`). */
+  lists?: boolean;
 }
 /** What of it doesn't come from the doc, but from the app that shows it. */
-export const given = ({ breaks, card }: Names): Names => ({ ...(breaks && { breaks }), ...(card && { card }) });
+export const given = ({ breaks, card, lists }: Names): Names => ({ ...(breaks && { breaks }), ...(card && { card }), ...(lists && { lists }) });
 const env = ({ references, footnotes }: Names) => ({
   references,
   ...(footnotes?.refs && { footnotes: { refs: Object.fromEntries(Object.keys(footnotes.refs).map((k) => [k, -1])) } }),
@@ -494,7 +496,8 @@ function write(words: Words, start: readonly Open[], end: readonly Open[], how: 
     else if (inCode) out += said.replace(/\n/g, " ");
     else {
       const starts = out ? /\n[ \t]*$/.test(out) : first;
-      const lines = (how.safe ? escaped(said) : said).split(/[ \t]*\n[ \t]*/);
+      // An item in a cell may be further in than the one before it.
+      const lines = (how.safe ? escaped(said) : said).split(how.br === "<br>" ? /[ \t]*\n(?:[ \t]*(?![ \t]|(?:[-*+]|\d+[.)])[ \t]))?/ : /[ \t]*\n[ \t]*/);
       if (how.safe && /[^\\]\]$/.test(out) && lines[0][0] === "(") lines[0] = "\\" + lines[0];
       if (things.has(i - 1) && clash(out, lines[0])) out += APART;
       out += lines.map((line, k) => (how.guard && (k || starts) ? guarded(line) : line)).join(how.br);
