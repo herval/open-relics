@@ -195,6 +195,10 @@ a {
   color: var(--blue);
   font-weight: 650;
 }
+/* Words go from the side that they're written from. */
+:is(.c, .w, #edit, #type, #holds):not([dir]) {
+  unicode-bidi: plaintext;
+}
 .c {
   height: var(--row);
   padding: 0 10px;
@@ -221,7 +225,7 @@ a {
   color: var(--hard);
 }
 .is-end {
-  text-align: end;
+  text-align: right;
 }
 .is-bad {
   color: var(--red);

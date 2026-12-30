@@ -39,6 +39,9 @@ interface Does {
   // Its cell is gone, and these were typed for it.
   lost(text: string): void;
 }
+/** A formula goes from the left, whatever words are in it. Others go from the side that they're written from (sheet.css). */
+export const fromLeft = (box: HTMLElement, is: boolean): void =>
+  is ? void (box.dir = "ltr") : box.removeAttribute("dir");
 interface On {
   tab: string;
   // Where its cell is now, which others may move: found again by its row and its column.
@@ -203,6 +206,7 @@ export class Typing {
   #size(): void {
     const b = this.#box;
     if (b.hidden || !this.on) return;
+    for (const box of [b, this.#d.bar]) fromLeft(box, b.value.startsWith("="));
     const { host } = this.#d.grid;
     const [left, top] = [Number.parseFloat(b.style.left) || 0, Number.parseFloat(b.style.top) || 0];
     b.style.maxWidth = `${Math.max(120, host.clientWidth - left - 4)}px`;

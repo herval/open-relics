@@ -113,6 +113,18 @@ test("a JSON file keeps how it's written, whatever changes in it", () => {
   const none = new JsonFile("{}");
   none.set("elements/a", { x: 0 });
   assert.equal(String(none), '{\n  "elements/a": { "x": 0 }\n}\n');
+  // Its commas may stand anywhere.
+  const spaced = '{ "list" : [{"id":"a"} , {"id":"b"}\n  , {"id":"c"}] ,\n  "x": 1 , "y": 2 }';
+  const commas = new JsonFile(spaced);
+  commas.set("x", 3);
+  assert.equal(String(commas), spaced.replace('"x": 1 ,', '"x": 3 ,'));
+  commas.set("y", undefined);
+  commas.set("list", [{ id: "c" }, { id: "a" }]);
+  assert.equal(String(commas), '{ "list" : [{"id":"c"}, {"id":"a"}] ,\n  "x": 3 }');
+  commas.set("list", [{ id: "a" }, { id: "b" }, { id: "c" }]);
+  commas.set("x", 1);
+  commas.set("y", 2);
+  assert.equal(String(commas), spaced);
   // A field that has the name of something that every object has.
   const odd = new JsonFile('{"one":{"constructor":1,"x":1}}');
   odd.set("one", { x: 2 });

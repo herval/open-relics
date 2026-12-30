@@ -5,9 +5,11 @@
 import { isObj, own, same } from "./rows.js";
 
 // A value in the file: how it's written now and what that says. `written` and `was`: the same as the file had it, or "" for
-// one that wasn't in it. `before`: the space before it, which the first of its object or list hasn't got here.
+// one that wasn't in it. `before`: the space before it, which the first of its object or list hasn't got here. `after`: any
+// that's before the comma after it.
 interface Part {
   before?: string;
+  after?: string;
   text: string | Pieces | List;
   has: unknown;
   written: string;
@@ -98,8 +100,7 @@ function piecesOf(text: string, has: Record<string, unknown>, s: Style): Pieces 
       name: text.slice(name, colon),
       colon: text.slice(colon, at0),
     });
-    const comma = spaceEnd(text, end);
-    at = text[comma] === "," ? comma + 1 : end;
+    at = commaAfter(text, end, members.get(key)!);
   }
 }
 function listOf(text: string, has: readonly unknown[], s: Style): List {
@@ -111,22 +112,32 @@ function listOf(text: string, has: readonly unknown[], s: Style): List {
     if (text[start] === "]") return { open, ...spaces(items, "", s), items, lost: new Map(), close: text.slice(from) };
     const end = valueEnd(text, start);
     items.push(partOf(text.slice(from, start), text.slice(start, end), has[items.length]));
-    const comma = spaceEnd(text, end);
-    at = text[comma] === "," ? comma + 1 : end;
+    at = commaAfter(text, end, items.at(-1)!);
   }
 }
-const textOf = ({ text }: Part): string => (typeof text === "string" ? text : "items" in text ? listed(text) : joined(text));
-function around(p: Around, all: readonly string[]): string {
-  return all.length ? p.open + all.join(",") + p.close : p.open + p.close.trimStart();
+// -> where the next one starts, after the comma: where there's none, this is the last.
+function commaAfter(text: string, end: number, part: Part): number {
+  const comma = spaceEnd(text, end);
+  if (text[comma] !== ",") return end;
+  if (comma > end) part.after = text.slice(end, comma);
+  return comma + 1;
 }
-function joined(p: Pieces): string {
-  const all: string[] = [];
-  for (const m of p.members.values())
-    if (!m.gone) all.push((all.length ? (m.before ?? p.next) : p.first) + m.name + m.colon + textOf(m));
-  return around(p, all);
+const textOf = ({ text }: Part): string =>
+  typeof text === "string" ? text : "items" in text ? listed(text) : joined(text);
+function around<P extends Part>(p: Around, all: readonly P[], say: (one: P) => string): string {
+  if (!all.length) return p.open + p.close.trimStart();
+  const said = all.map(
+    (one, i) => (i ? (one.before ?? p.next) : p.first) + say(one) + (i < all.length - 1 ? (one.after ?? "") : ""),
+  );
+  return p.open + said.join(",") + p.close;
 }
-const listed = (l: List): string =>
-  around(l, l.items.map((item, i) => (i ? (item.before ?? l.next) : l.first) + textOf(item)));
+const joined = (p: Pieces): string =>
+  around(
+    p,
+    [...p.members.values()].filter((m) => !m.gone),
+    (m) => m.name + m.colon + textOf(m),
+  );
+const listed = (l: List): string => around(l, l.items, textOf);
 
 function styleOf(whole: string): Style {
   const text = whole.slice(0, 100_000);
@@ -157,7 +168,13 @@ function linesOf(value: unknown, indent: string, s: Style): string {
   const line = s.wide && !several ? lineOf(value, s) : "";
   if (line && indent.length + line.length <= LINE) return line;
   const inner = indent + s.step;
-  if (Array.isArray(value)) return onLines(value.map((v) => linesOf(v, inner, s)), "[]", indent, s);
+  if (Array.isArray(value))
+    return onLines(
+      value.map((v) => linesOf(v, inner, s)),
+      "[]",
+      indent,
+      s,
+    );
   const all = membersOf(value).map(([k, v]) => `${JSON.stringify(k)}: ${linesOf(v, inner, s)}`);
   return onLines(all, "{}", indent, s);
 }
@@ -167,7 +184,12 @@ function printed(value: unknown, like: string, before: string, s: Style): string
   if (like.includes("\n")) return linesOf(value, indent, s);
   // With nothing to go by, each row gets a line.
   if (!like && s.lines && Array.isArray(value) && value.length && value.every(isObj))
-    return onLines(value.map((v) => lineOf(v, s)), "[]", indent, s);
+    return onLines(
+      value.map((v) => lineOf(v, s)),
+      "[]",
+      indent,
+      s,
+    );
   return lineOf(value, s);
 }
 // One that wasn't there, beside another.

@@ -33,13 +33,14 @@ const budget = (kind, more) => ({ kind, tab: "budget", ...more });
 
 test("a sheet's files stay as they're written, but for what's changed", () => {
   const odd = {
-    "sheet.json": `{"tabs":[{"id":"t","name":"It's","later":[1,  2],
-  "columns":[{"id":"a"},{"id":"b","later":true}],"conditionalFormats":[{"range":"b2:B3","when":{">":1},"style":{"bold":true}}]}],
+    "sheet.json": `{"tabs":[{"id":"t","name":"It's","later":[1,  2], "none":{}, "view": {"a":{"#":"7", "##":1}}, "#": 1,
+  "columns":[{"id":"a","#":"b"} ,{"id":"b","later":true}],"conditionalFormats":[{"range":"b2:B3","when":{">":1},"style":{"bold":true}, "#":{}}]},
+  {"id":"no","name":"No rows","columns":[{"id":"a"}]}, {"id":"odd","name":"Odd rows","columns":[{"id":"a"}]}],
   "extra": 1.50}
 `,
     "rows.json": `{"t": [{"cells":{"a":"Words","b":{"formula":"=sum( b2:b3 )","value":3}},"later":{"kept":  1}},
     {"cells":{"b":1}}, {"cells":{"b":2.0,"gone":"kept"}} ],
-  "other": [{"cells":{}}], "else/r1": {"x":  1}}`,
+  "other": [{"cells":{}}], "else/r1": {"x":  1}, "odd": {"r1":  {"cells":{"a":1}}}}`,
   };
   for (const files of [charts, example("sheet", "sheet.json", "rows.json"), odd]) {
     const sheet = open(files);
@@ -49,6 +50,7 @@ test("a sheet's files stay as they're written, but for what's changed", () => {
     // What's put in and taken out again leaves nothing.
     sheet.edit({ kind: "insertRows", tab: id, after: row.id, rows: [{ id: "n1" }, { id: "n2" }] });
     sheet.edit({ kind: "insertColumns", tab: id, after: null, columns: [{ id: "n" }] });
+    assert.deepEqual(rowsOf(sheet.files()).odd, rowsOf(files).odd);
     assert.notDeepEqual(sheet.files(), files);
     sheet.edit({ kind: "deleteRows", tab: id, rows: ["n1", "n2"] });
     sheet.edit({ kind: "deleteColumns", tab: id, columns: ["n"] });
@@ -313,6 +315,48 @@ test("a range that goes on to the last row names the same cells still when they'
   assert.deepEqual(moved(["r4", "r5"], "r1"), ["=SUM(A2:A3)", "=SUM(A3:A3)", "=SUM(A:A4)", "=SUM(A5:A)", "=SUM(A:A)"]);
   assert.deepEqual(moved(["r1", "r2"], null), ["=SUM(A4:A)", "=SUM(A5:A20)", "=SUM(A:A2)", "=SUM(A3:A)", "=SUM(A:A)"]);
   assert.deepEqual(moved(["r1", "r2"], "r4"), ["=SUM(A2:A)", "=SUM(A5:A20)", "=SUM(A3:A4)", "=SUM(A1:A)", "=SUM(A:A)"]);
+});
+
+test("references that are written in some other way follow their cells too, and over several tabs they stay", () => {
+  const formulas = [
+    "=2024!A1:B2+'2024'!A1+2024",
+    "=SUM(B:B3)",
+    "=SUM(B3:B)",
+    "=SUM(One:2024!A1)",
+    "=SUM('One:2024'!A1)",
+  ];
+  const columns = [{ id: "a" }, { id: "b" }];
+  const files = {
+    "sheet.json": JSON.stringify({
+      tabs: [
+        { id: "t", name: "One", columns },
+        { id: "y", name: "2024", columns },
+      ],
+    }),
+    "rows.json": JSON.stringify({
+      t: formulas.map((formula) => ({ cells: { a: { formula, value: 1 }, b: 2 } })),
+      y: [{ cells: { a: 5, b: 6 } }, { cells: { a: 7, b: 8 } }],
+    }),
+  };
+  const sheet = open(files);
+  const after = (kind, more) => {
+    sheet.edit({ kind, ...more });
+    const now = rowsOf(sheet.files()).t.flatMap(({ cells }) => cells.a?.formula ?? []);
+    sheet.undo();
+    assert.deepEqual(sheet.files(), files, kind);
+    return now.map((formula, i) => (formula === formulas[i] ? "" : formula));
+  };
+  const [none, row, column] = [["", "", "", "", ""], [{ id: "n" }], [{ id: "n" }]];
+  assert.deepEqual(after("insertRows", { tab: "y", after: null, rows: row }), [
+    "='2024'!A2:B3+'2024'!A2+2024",
+    ...none.slice(1),
+  ]);
+  assert.deepEqual(after("renameTab", { tab: "y", name: "2025" }), ["='2025'!A1:B2+'2025'!A1+2024", ...none.slice(1)]);
+  assert.deepEqual(after("renameTab", { tab: "t", name: "Two" }), none);
+  assert.deepEqual(after("deleteTab", { tab: "y" }), ["=#REF!+#REF!+2024", ...none.slice(1)]);
+  assert.deepEqual(after("insertRows", { tab: "t", after: null, rows: row }), ["", "=SUM(B:B4)", "=SUM(B4:B)", "", ""]);
+  const moved = after("insertColumns", { tab: "t", after: null, columns: column });
+  assert.deepEqual(moved, ["", "=SUM(C:C3)", "=SUM(C3:C)", "", ""]);
 });
 
 test("a sort leaves headers where they are, and what sums up the rest at the end", () => {

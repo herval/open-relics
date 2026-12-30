@@ -140,8 +140,19 @@ export const chartsOf = (book: Book, tab: Tab): Placed[] =>
 
 /* ---------- as the reader has a tab ---------- */
 
-// Without the place it has here.
-export const bare = (one: Row): Row => withFields(one, { [PLACE]: undefined });
+// A field of a file's that has the name of a thing's place (or of a merged cell's cells) is called something else here.
+const HASHES = /^#+$/;
+const named = (one: Row, to: (key: string) => string): Row => {
+  if (!Object.keys(one).some((key) => HASHES.test(key))) return one;
+  const out: Row = {};
+  for (const [key, value] of Object.entries(one)) put(out, HASHES.test(key) ? to(key) : key, value);
+  return out;
+};
+/** Something that a file says, as it's kept here. */
+export const taken = (one: Row): Row => named(one, (key) => `${key}#`);
+/** And as the file has it: without the place it has here. */
+export const bare = (one: Row): Row => named(withFields(one, { [PLACE]: undefined }), (key) => key.slice(1));
+const LISTS: ReadonlySet<string> = new Set(["conditionalFormats", "charts"]);
 /** A tab as a file has it: lists, and addresses, as `say` has them. */
 export function tabSaid(tab: Tab, say: Says): Row {
   const out: Row = {};
@@ -152,7 +163,7 @@ export function tabSaid(tab: Tab, say: Says): Row {
         key,
         tab.columns.map((c) => bare(c as unknown as Row)),
       );
-    else if (!isKeyed(value)) put(out, key, value);
+    else if (!LISTS.has(key) || !isKeyed(value)) put(out, key, value);
     else if (Object.keys(value).length)
       put(
         out,

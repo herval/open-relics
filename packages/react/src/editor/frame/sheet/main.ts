@@ -40,7 +40,7 @@ import { Grid } from "./grid.js";
 import type { Block, Line } from "./grid.js";
 import { Menus } from "./menus.js";
 import { Store } from "./store.js";
-import { Typing } from "./type.js";
+import { fromLeft, Typing } from "./type.js";
 
 draws({
   find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
@@ -341,6 +341,7 @@ function moved(): void {
   if (!col) holds.replaceChildren();
   else if (isFormula(c)) holds.textContent = addressed(c.formula, here, store.book);
   else drawWhole(holds, c, column(isHead(l?.row), col), store.book.locale);
+  fromLeft(holds, isFormula(c));
   holds.scrollTop = 0;
   sum.textContent = grid.many ? summed() : "";
   corners();

@@ -18,7 +18,7 @@ import { bodyOf, bookOf, inTurn, keyed, pathOf, rowsIn, SHAPE } from "./book.js"
 import type { Book, Keyed } from "./book.js";
 import { inOrder, isFormula, isSpill, newId, PLACE } from "./cells.js";
 import type { SheetRow } from "./cells.js";
-import { bare, CELLS, chartWith, formatWith, tabSaid } from "./looks.js";
+import { bare, CELLS, chartWith, formatWith, tabSaid, taken } from "./looks.js";
 import { fitted, followsIn, mendedRows } from "./mend.js";
 import { addressed, areaIn, isKept, kept, rangeAt, rangeKept, rangeSaid } from "./refs.js";
 import type { Places } from "./refs.js";
@@ -195,7 +195,7 @@ function thingsOf(list: readonly Row[], prefix: string, bases: readonly unknown[
   }
   const { names, places } = best!;
   const ats = placesFor(places);
-  return keyed(list.map((one, i) => [names[i], { [PLACE]: ats[i], ...one }]));
+  return keyed(list.map((one, i) => [names[i], { [PLACE]: ats[i], ...taken(one) }]));
 }
 
 /* ---------- a sheet's files ---------- */
@@ -213,8 +213,8 @@ export class SheetForm implements Form {
   #odd = new Map<string, { kept: string; said: string; raw: unknown }>();
   // A list's rows may say an id and a place of their own.
   #aside = new Map<string, Row>();
-  // Tabs with no rows in the file, which doesn't say so.
-  #bare = new Set<string>();
+  // Tabs with no list of rows in the file, and what it has there, if anything.
+  #bare = new Map<string, unknown>();
   // The first rows there were, and the last that others left: what isn't right in those stays as it is.
   #came: Rows[] = [];
 
@@ -300,7 +300,12 @@ export class SheetForm implements Form {
           ),
         );
     }
-    this.#bare = new Set(tabs.flatMap(({ id }) => (Array.isArray(field(given, id)) || byPath.has(id) ? [] : [id])));
+    this.#bare = new Map(
+      tabs.flatMap(({ id }) => {
+        const has = field(given, id);
+        return Array.isArray(has) || byPath.has(id) ? [] : [[id, has] as const];
+      }),
+    );
     const places: Places = { shape: { tabs }, rows: lists };
     const had = bases.map((one) => ({ ...one, still: !!app && stays(one.book, places) }));
     const rows = new Map<string, unknown>();
@@ -389,7 +394,7 @@ export class SheetForm implements Form {
     const area = { top, left, bottom: top + rows - 1, right: left + columns - 1 };
     const ids = rangeAt(area, tab, places);
     this.#note(`${path}\nmerged\n${column}`, ids, JSON.stringify(sizeSaid(columns, rows, rest)), size);
-    return { ...rest, [CELLS]: ids };
+    return { ...taken(rest), [CELLS]: ids };
   }
   #shape(said: Row, places: Places, had: readonly Had[]): Row {
     if (!this.#shapeIn) {
@@ -548,12 +553,12 @@ export class SheetForm implements Form {
   }
   #sizeSaid(size: unknown, at: string, tab: string, book: Book): unknown {
     if (!isObj(size) || !isKept(size[CELLS])) return size;
-    const { [CELLS]: ids, ...rest } = size as Row & { [CELLS]: string };
+    const ids = size[CELLS];
     const area = areaIn(ids, tab, book)?.area;
     if (!area) return undefined;
     const [columns, rows] = [area.right - area.left + 1, area.bottom - area.top + 1];
     if (columns < 1 || rows < 1 || (columns === 1 && rows === 1)) return undefined;
-    const said = sizeSaid(columns, rows, rest);
+    const said = sizeSaid(columns, rows, bare(size));
     return this.#back(at, ids, JSON.stringify(said)) ?? said;
   }
   #shapeSaid(rows: Rows, book: Book, where: Book): Row {
@@ -613,7 +618,7 @@ export class SheetForm implements Form {
           const path = pathOf(tab, r.id);
           file.set(path, this.#listed(this.#rowSaid(r, tab, book, where), path, true));
         }
-      } else if (!list.length && this.#bare.has(tab)) file.set(tab, undefined);
+      } else if (!list.length && this.#bare.has(tab)) file.set(tab, this.#bare.get(tab));
       else if (list.length || lists.has(tab)) file.set(tab, this.#list(list, tab, book, where));
     }
     // A tab's rows go with it. Those of one that was never there stay.

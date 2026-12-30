@@ -18,8 +18,25 @@ function drawn(body, by) {
     // The reader has a sign before what a formula comes to, and the editor a box for a tick there isn't yet.
     const text = words.innerText.replace(/^ƒ\s*/, "").trim();
     if (!text && !ticks.includes(true) && /^rgb\(255, 255, 255\)$/.test(backgroundColor)) return;
+    // Where words that are written from the right begin, and where they are in their cell.
+    let from;
+    if (/[\u0590-\u08ff]/.test(text)) {
+      const all = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
+      const rects = [];
+      for (let node = all.nextNode(); node; node = all.nextNode())
+        for (let i = 0; i < node.data.length; i++) {
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          rects.push(range.getBoundingClientRect());
+        }
+      const [cell, lefts, rights] = [el.getBoundingClientRect(), rects.map((r) => r.left), rects.map((r) => r.right)];
+      const gaps = [Math.min(...lefts) - cell.left, cell.right - Math.max(...rights)];
+      from = [rects[0].left > rects.at(-1).left ? "right" : "left", gaps[0] > gaps[1] ? "right" : "left"];
+    }
     cells[`${row}:${column}`] = {
       text,
+      from,
       side: { start: "left", end: "right", "-webkit-auto": "left" }[textAlign] ?? textAlign,
       background: backgroundColor,
       color: el.querySelector(".or-error") || el.matches(".is-bad") ? "red" : color,
@@ -659,6 +676,12 @@ export async function sheetTest(browser) {
     }, "Renamed");
     await rename("Sheet3", "BUSY hours");
     await frame.getByText('There\'s a tab called "BUSY hours" already.').waitFor();
+    // Pressed twice, another one opens and can be given a name, with no menu open beside that.
+    await tab("Busy hours").dblclick();
+    assert.equal(await frame.getByLabel("Name").inputValue(), "Busy hours");
+    assert.equal(await frame.locator(".menu").count(), 0);
+    await keyboard.press("Escape");
+    await tab("Sheet3").click();
     await menu(tab("Ana's plan"), "Move right");
     await until((now) => assert.deepEqual(names(now), ["Busy hours", "Ana's plan", "Sheet3"]), "Moved");
     await menu(tab("Ana's plan"), "Delete");
@@ -932,6 +955,7 @@ export async function sheetTest(browser) {
         style: { fill: "gray" },
       },
       { cells: { a: 12, n: -3 }, styles: { n: { color: "green" } } },
+      { cells: { a: "שלום, עולם!", n: { number: 5, shown: "5 ر.س" }, x: "a של b" } },
     ];
     const tab = {
       ...{ id: "t", name: "One", frozen: { rows: 2, columns: 1 }, columns: all.map(([id, c]) => ({ id, ...c })) },
@@ -965,6 +989,15 @@ export async function sheetTest(browser) {
         await on.page.waitForTimeout(200);
         const read = await on.page.locator("body").evaluate(drawn, "reader");
         assert.deepEqual(seen[i], read, `${name} ${tab}`);
+        if (files === package_)
+          assert.deepEqual(
+            ["8:1", "8:2", "8:6"].map((at) => read.cells[at].from),
+            [
+              ["right", "right"],
+              ["right", "right"],
+              ["left", "left"],
+            ],
+          );
       }
       await on.done();
     }
