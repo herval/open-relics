@@ -1,14 +1,11 @@
 import { useMemo, type ReactNode } from "react";
 import { color } from "./colors.js";
-import { record } from "./data.js";
+import { number, record, text } from "./data.js";
 import { natural, resolvePath } from "./paths.js";
 import type { Files, Host, Rows } from "./registry.js";
 
-export { color, natural, resolvePath };
+export { color, natural, number, resolvePath, text };
 
-export const text = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
-export const number = (value: unknown, fallback = 0) =>
-  typeof value === "number" && Number.isFinite(value) ? value : fallback;
 export function jsonObject(source: string) {
   const data: unknown = JSON.parse(source);
   if (!record(data)) throw new Error("Expected a JSON object.");

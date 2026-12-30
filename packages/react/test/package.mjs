@@ -1,7 +1,7 @@
 // Pack once, then compile, render and bundle from a clean app outside this workspace.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -11,9 +11,10 @@ import { openOffice } from "./office-file.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const app = mkdtempSync(join(tmpdir(), "open-relics-consumer-"));
-const name = "@open-relics/react";
+const [name, formulas] = ["@open-relics/react", "@open-relics/formulas"];
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const manifest = read(join(root, "packages/react/package.json"));
+const apart = read(join(root, "packages/formulas/package.json"));
 const lock = read(join(root, "package-lock.json")).packages;
 const run = (cwd, ...args) =>
   execFileSync(process.execPath, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -21,15 +22,28 @@ const run = (cwd, ...args) =>
 try {
   const npm = process.env.npm_execpath;
   assert.ok(npm, "Run npm run test:package from the repository root");
-  const [pack] = JSON.parse(run(root, npm, "pack", "--workspace", name, "--json", "--pack-destination", app));
-  assert.equal(pack.name, name);
-  assert.equal(pack.version, lock["packages/react"].version);
-  assert.equal(manifest.publishConfig.access, "public");
-  assert.equal(manifest.publishConfig.registry, "https://registry.npmjs.org/");
-  assert.deepEqual(pack.bundled, []);
+  const packed = (which, { publishConfig }, folder) => {
+    const [pack] = JSON.parse(run(root, npm, "pack", "--workspace", which, "--json", "--pack-destination", app));
+    assert.equal(pack.name, which);
+    assert.equal(pack.version, lock[folder].version);
+    assert.equal(publishConfig.access, "public");
+    assert.equal(publishConfig.registry, "https://registry.npmjs.org/");
+    assert.deepEqual(pack.bundled, []);
+    return pack;
+  };
+  const pack = packed(name, manifest, "packages/react");
   for (const { path } of pack.files) {
-    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/office\/command-page\.LICENSE|src\/([\w-]+\.css|styles\.d\.ts))$/);
+    assert.match(path, /^(README\.md|package\.json|dist\/LICENSE|dist\/[\w./-]+\.(js|d\.ts)|dist\/model\/(viewer\.css|manifold\.(wasm|LICENSE))|dist\/(editor\/calculator|office\/command-page)\.LICENSE|src\/([\w-]+\.css|styles\.d\.ts))$/);
   }
+  // The engine of a sheet's formulas is a package of its own, which only an app that wants it gets. The calculator is made
+  // for the version that's in there.
+  const extra = packed(formulas, apart, "packages/formulas");
+  assert.deepEqual(extra.files.map(({ path }) => path).sort(), [
+    ...["README.md", "dist/LICENSE", "dist/engine.LICENSE", "dist/engine.wasm", "index.d.ts", "index.js", "package.json"],
+  ]);
+  assert.equal(apart.devDependencies.formualizer, manifest.devDependencies.formualizer);
+  assert.equal(manifest.peerDependencies[formulas], `^${apart.version}`);
+  assert.equal(manifest.peerDependenciesMeta[formulas].optional, true);
 
   const deps = manifest.devDependencies;
   const consumer = {
@@ -48,6 +62,7 @@ try {
   const installed = join(app, "node_modules", name);
   assert.equal(read(join(installed, "package.json")).version, pack.version);
   assert.deepEqual(readFileSync(join(installed, "dist/LICENSE")), readFileSync(join(root, "LICENSE")));
+  assert.equal(existsSync(join(app, "node_modules", formulas)), false);
 
   const entries = {
     styles: `import { RelicView, type Files, type Host } from "@open-relics/react"
@@ -85,9 +100,10 @@ try {
       })`,
     editor: `import type { Files } from "@open-relics/react"
       import { RelicEditor, editorOf, type EditorName, type RelicChange } from "@open-relics/react/editor"
+      import sheet from "@open-relics/react/editor/sheet"
       import slides from "@open-relics/react/editor/slides"
       import whiteboard from "@open-relics/react/editor/whiteboard"
-      export const pages: Record<EditorName, string> = { slides, whiteboard }
+      export const pages: Record<EditorName, string> = { sheet, slides, whiteboard }
       type Save = (files: Files, change: RelicChange) => Promise<void>
       export const Edit = ({ files, save }: { files: Files, save: Save }) =>
         <>{editorOf(files)} <RelicEditor files={files} onChange={save} /></>`,
@@ -122,13 +138,17 @@ try {
   `);
   const entryPoints = Object.keys(entries).map((s) => s + ".tsx");
   const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
-  const compile = [tsc, "--module", "nodenext", "--target", "es2022", "--jsx", "react-jsx", "--strict",
-    "--noUncheckedSideEffectImports", "--outDir", "out", ...entryPoints, "server.tsx"];
-  execFileSync(process.execPath, compile, { cwd: app, stdio: "inherit" });
+  const compile = (...files) => {
+    const how = ["--module", "nodenext", "--target", "es2022", "--jsx", "react-jsx", "--strict", "--noUncheckedSideEffectImports"];
+    execFileSync(process.execPath, [tsc, ...how, "--outDir", "out", ...files], { cwd: app, stdio: "inherit" });
+  };
+  compile(...entryPoints, "server.tsx");
   run(app, "out/server.js");
   run(app, "model-check.mjs");
   assert.match(readFileSync(join(installed, "dist/model/manifold.LICENSE"), "utf8"), /Apache License/);
   assert.match(readFileSync(join(installed, "dist/model/three.js"), "utf8").slice(0, 2000), /The MIT License/);
+  const calculator = readFileSync(join(installed, "dist/editor/calculator.LICENSE"), "utf8");
+  for (const each of ["formualizer", "re2js"]) assert.match(calculator, new RegExp(`^${each} `, "m"));
 
   // The command that a package brings along. What its page is bundled from comes with its licenses.
   const command = join(app, "node_modules/.bin/open-relics-export");
@@ -153,19 +173,47 @@ try {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
     for (const file of Object.keys(inputs)) assert.doesNotMatch(file, /dist\/(model|office|editor)\//);
   }
-  // An editor's page comes in when one opens.
-  const kinds = Object.keys(result.metafile.inputs).find((file) => file.endsWith("dist/editor/kinds.js"));
-  const late = result.metafile.inputs[kinds].imports.filter(({ kind }) => kind === "dynamic-import");
-  assert.deepEqual(late.map(({ path }) => basename(path)), ["whiteboard.js", "slides.js"]);
+  // An editor's page comes in when one opens, and what calculates formulas for a sheet that has some.
+  const late = (end) => {
+    const [, { imports }] = Object.entries(result.metafile.inputs).find(([file]) => file.endsWith(end));
+    return imports.filter(({ kind }) => kind === "dynamic-import").map(({ path }) => basename(path));
+  };
+  assert.deepEqual(late("dist/editor/kinds.js"), ["whiteboard.js", "slides.js", "sheet.js"]);
+  assert.deepEqual(late("dist/editor/index.js"), ["calculator.js"]);
   for (const entry of ["metric", "widgets"]) {
     const inputs = result.metafile.outputs["build/" + entry + ".js"].inputs;
     for (const [file, input] of Object.entries(inputs)) {
       if (input.bytesInOutput) assert.doesNotMatch(file, /node_modules\/(css-tree|htmlparser2|markdown-it|mdn-data)\//);
     }
   }
-  copyFileSync(join(app, pack.filename), join(root, pack.filename));
-  console.log(`Verified ${pack.id} in a clean React ${deps.react} app (TypeScript, server rendering, JS and CSS bundles).`);
-  console.log(`${pack.filename}  ${pack.size} bytes  ${pack.integrity}`);
+
+  // And one that wants its sheets' formulas calculated.
+  run(app, npm, "install", "--ignore-scripts", "--no-fund", "--no-audit", "--prefer-offline", "./" + extra.filename);
+  writeFileSync(join(app, "formulas.tsx"), `import { engineUrl } from "@open-relics/formulas"
+    import { RelicEditor, type RelicEditorProps } from "@open-relics/react/editor"
+    export const Edit = (props: RelicEditorProps) => <RelicEditor {...props} engineUrl={engineUrl} />`);
+  writeFileSync(join(app, "engine-check.mjs"), `
+    import { readFileSync } from "node:fs"
+    import { fileURLToPath } from "node:url"
+    import { engineUrl } from "@open-relics/formulas"
+    import { engineSize } from "./node_modules/@open-relics/react/dist/editor/calculator.js"
+    if (engineUrl !== import.meta.resolve("@open-relics/formulas/engine.wasm")) throw Error(engineUrl)
+    const engine = readFileSync(fileURLToPath(engineUrl))
+    if (!WebAssembly.validate(engine) || engine.length !== engineSize) throw Error("The engine: " + engine.length)
+  `);
+  compile("formulas.tsx");
+  run(app, "engine-check.mjs");
+  const beside = join(app, "node_modules", formulas);
+  assert.deepEqual(readFileSync(join(beside, "dist/LICENSE")), readFileSync(join(root, "LICENSE")));
+  assert.match(readFileSync(join(beside, "dist/engine.LICENSE"), "utf8"), /^MIT License[^]*Formualizer contributors/);
+  // Bundlers put it beside an app's scripts when it's asked for in these words.
+  assert.match(readFileSync(join(beside, "index.js"), "utf8"), /new URL\("\.\/dist\/engine\.wasm", import\.meta\.url\)/);
+
+  console.log(`Verified ${pack.id} and ${extra.id} in a clean React ${deps.react} app (TypeScript, server rendering, JS and CSS bundles).`);
+  for (const { filename, size, integrity } of [extra, pack]) {
+    copyFileSync(join(app, filename), join(root, filename));
+    console.log(`${filename}  ${size} bytes  ${integrity}`);
+  }
 } finally {
   rmSync(app, { recursive: true, force: true });
 }

@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { decodeFiles, encodeFiles } from "@open-relics/react";
-import { mergeRow, RelicEditor } from "@open-relics/react/editor";
+import { mergeRow, mergeRows, RelicEditor } from "@open-relics/react/editor";
 import { Store as Board } from "../dist/editor/frame/board/store.js";
 import { restacked } from "../dist/editor/frame/board/rules.js";
 import { added, moved, removed, Store as Deck } from "../dist/editor/frame/deck/store.js";
@@ -58,13 +58,27 @@ test("a patch changes only the fields it says, and what undoes it only those", (
 });
 
 test("an app that keeps rows merges a change in one of them", () => {
+  const gone = { __delete__: true };
   const row = { x: 1, later: { a: 1, b: { c: 2 } }, list: [1, 2] };
-  const set = { x: 2, later: { b: { c: { __delete__: true }, d: 3 } }, list: [3] };
+  const set = { x: 2, later: { b: { c: gone, d: 3 } }, list: [3] };
   assert.deepEqual(mergeRow(row, { set }), { x: 2, later: { a: 1, b: { d: 3 } }, list: [3] });
-  assert.deepEqual(mergeRow(row, { put: { x: 9 } }), { x: 9 });
   assert.deepEqual(mergeRow(undefined, { put: { x: 9 } }), { x: 9 });
+  // A new row may come twice, and somebody else have changed it by then.
+  assert.deepEqual(mergeRow({ x: 9, theirs: 1 }, { put: { x: 9, y: 2 } }), { x: 9, theirs: 1, y: 2 });
+  assert.equal(mergeRow("<p>One</p>", { put: "<p>Two</p>" }), "<p>Two</p>");
   assert.equal(mergeRow(row, null), undefined);
   assert.equal(mergeRow(undefined, { set }), undefined);
+  // What only follows from something else goes where it's what it was made of still, and where nobody has typed.
+  const cells = { a: { formula: "=B1", value: 1 }, b: { spill: "A1", value: 2 }, c: 3 };
+  const follows = { set: { cells: { a: { formula: "=B2" }, b: gone, c: gone } }, when: { a: "=B1", b: "" } };
+  assert.deepEqual(mergeRow({ cells }, follows), { cells: { a: { formula: "=B2", value: 1 } } });
+  const typed = { ...cells, a: { formula: "=C1", value: 1 }, b: "Typed" };
+  assert.deepEqual(mergeRow({ cells: typed }, follows), { cells: { a: typed.a, b: "Typed" } });
+  // All of a change's.
+  const rows = { "e/a": row, "e/b": { x: 1 }, "e/c": { x: 3 } };
+  const changes = { "e/a": { set: { x: 5 } }, "e/b": null, "e/d": { put: { x: 4 } }, "e/gone": { set: { x: 6 } } };
+  assert.deepEqual(mergeRows(rows, changes), { "e/a": { ...row, x: 5 }, "e/c": { x: 3 }, "e/d": { x: 4 } });
+  assert.deepEqual(rows["e/a"], row);
 });
 
 test("a JSON file keeps how it's written, whatever changes in it", () => {
@@ -99,6 +113,18 @@ test("a JSON file keeps how it's written, whatever changes in it", () => {
   const none = new JsonFile("{}");
   none.set("elements/a", { x: 0 });
   assert.equal(String(none), '{\n  "elements/a": { "x": 0 }\n}\n');
+  // Its commas may stand anywhere.
+  const spaced = '{ "list" : [{"id":"a"} , {"id":"b"}\n  , {"id":"c"}] ,\n  "x": 1 , "y": 2 }';
+  const commas = new JsonFile(spaced);
+  commas.set("x", 3);
+  assert.equal(String(commas), spaced.replace('"x": 1 ,', '"x": 3 ,'));
+  commas.set("y", undefined);
+  commas.set("list", [{ id: "c" }, { id: "a" }]);
+  assert.equal(String(commas), '{ "list" : [{"id":"c"}, {"id":"a"}] ,\n  "x": 3 }');
+  commas.set("list", [{ id: "a" }, { id: "b" }, { id: "c" }]);
+  commas.set("x", 1);
+  commas.set("y", 2);
+  assert.equal(String(commas), spaced);
   // A field that has the name of something that every object has.
   const odd = new JsonFile('{"one":{"constructor":1,"x":1}}');
   odd.set("one", { x: 2 });
@@ -213,7 +239,15 @@ test("a deck's slides are added, moved and taken out by name", () => {
 test("the editor and the app come to the same with all that both people did, whoever does what when", () => {
   for (const app of ["state", "late", "async", "slow", "server"])
     for (const hosted of [false, true])
-      for (const more of [{}, { alone: true }, { rewrites: true }, ...(app === "server" ? [{ closes: true }] : [])])
+      for (const more of [
+        ...[{}, { alone: true }, { rewrites: true }],
+        ...(app === "server"
+          ? [
+              ...[{ closes: true }, { whole: true }, { whole: true, closes: true }],
+              ...(hosted ? [{ says: true }, { says: true, closes: true }] : []),
+            ]
+          : []),
+      ])
         for (let seed = 1; seed <= 100; seed++) {
           const of = { hosted, ...more };
           const said = `simulate(${seed}, "${app}", ${JSON.stringify(of)})`;
@@ -224,19 +258,19 @@ test("the editor and the app come to the same with all that both people did, who
         }
 });
 
-// A session whose app answers when it's told to. `of`: more that the app does.
-function saved(files, of = {}) {
+// A session whose app answers when it's told to. `of`: more that the app does. `rows`: those that it keeps itself.
+function saved(files, of = {}, rows) {
   const [calls, said] = [[], []];
   const kind = {
     marker: "m.json",
     read: JSON.parse,
     file: (path) => (path === "m.json" ? "json" : path.startsWith("t/") ? "text" : undefined),
-    row: () => false,
+    row: (path) => path.startsWith("e/"),
   };
-  const session = new Session(kind, files, undefined, {
-    change: (files, { paths }) =>
+  const session = new Session(kind, files, rows, {
+    change: (files, { paths, rows }) =>
       new Promise((resolve, reject) => {
-        calls.push({ files, paths, resolve, reject });
+        calls.push({ files, paths, rows, resolve, reject });
       }),
     open() {},
     full() {},
@@ -326,6 +360,40 @@ test("a save gives the newest files when somebody else was first, and the editor
   await settled(calls[3], "resolve", calls[3].files);
   t.mock.timers.tick(60_000);
   assert.equal(calls.length, 4);
+});
+
+test("an app that keeps rows says what's saved too, and gets what isn't in that at once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const files = { "m.json": "{}" };
+  const start = { "e/a": { x: 1 }, "e/b": { x: 1 } };
+  let there = true;
+  const { session, calls, said, type } = saved(files, { there: () => there }, start);
+  type("e/a", { x: 2 });
+  assert.deepEqual([calls[0].paths, calls[0].rows], [[], { "e/a": { set: { x: 2 } } }]);
+  // Somebody else was first, and it took nothing of this one.
+  const theirs = { "e/a": { x: 1, y: 5 }, "e/b": { x: 5 } };
+  await settled(calls[0], "resolve", { files, rows: theirs, version: 2 });
+  assert.deepEqual(said.at(-1).patch, { "e/a": { set: { y: 5 } }, "e/b": { set: { x: 5 } } });
+  assert.deepEqual([calls.length, calls[1].rows], [2, { "e/a": { set: { x: 2 } } }], "At once");
+  // It may show what it had before that again, until it has caught up.
+  const heard = said.length;
+  session.given(files, structuredClone(start));
+  assert.equal(said.length, heard);
+  type("e/b", { x: 6 });
+  const both = { ...theirs, "e/a": { x: 2, y: 5 } };
+  await settled(calls[1], "resolve", { rows: both });
+  assert.deepEqual([calls.length, calls[2].rows], [3, { "e/b": { set: { x: 6 } } }], "What came since");
+  session.given(files, both);
+
+  // The same when it's off the page.
+  session.close();
+  there = false;
+  const last = { ...both, "e/c": { x: 7 } };
+  await settled(calls[2], "resolve", { rows: last });
+  assert.deepEqual([calls.length, calls[3].rows], [4, { "e/b": { set: { x: 6 } } }]);
+  await settled(calls[3], "resolve", { rows: { ...last, "e/b": { x: 6 } } });
+  t.mock.timers.tick(60_000);
+  assert.equal(calls.length, 4, "Nothing's left");
 });
 
 test("one that's off the page doesn't hand over again what couldn't be saved", async (t) => {

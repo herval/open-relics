@@ -22,16 +22,35 @@ function* fieldsOf(value: unknown, at: string): Generator<[at: string, value: un
   else for (const [key, inner] of Object.entries(value)) yield* fieldsOf(inner, at + INTO + key);
 }
 
+/** A field that every editor works out by itself (form.ts). */
+export type Follows = (path: string, keys: readonly string[]) => boolean;
+/** Whether a change says more than what's worked out. */
+export const isMore = (patch: RowChanges, follows: Follows): boolean =>
+  Object.entries(patch).some(([path, change]) => {
+    if (!change || "put" in change) return true;
+    for (const [at] of fieldsOf(change.set, path)) if (!follows(path, at.split(INTO).slice(1))) return true;
+    return false;
+  });
+
 export class Waiting {
   /** The latest change of ours that something was seen to come from. */
   came = 0;
   #rows = new Map<string, Map<string, readonly Value[]>>();
   #free: (path: string) => boolean;
-  /** `free`: a row that the app has itself, where somebody else's value may come while ours are on their way. */
-  constructor(free: (path: string) => boolean) {
+  #follows: Follows;
+  /**
+   * `free`: a row that the app has itself, where somebody else's value may come while ours are on their way. `follows`:
+   * where ours is there, that doesn't say that a change of ours has come.
+   */
+  constructor(free: (path: string) => boolean, follows: Follows) {
     this.#free = free;
+    this.#follows = follows;
   }
 
+  /** Whether something is on its way. */
+  get some(): boolean {
+    return this.#rows.size > 0;
+  }
   of(at: string): readonly Value[] {
     return this.#rows.get(pathOf(at))?.get(at) ?? [];
   }
@@ -87,7 +106,8 @@ export class Waiting {
     // The first with that value: it may have been the same again since.
     const i = all.findIndex((one) => same(one.value, value));
     const n = i < 0 ? Infinity : all[i].n;
-    if (i >= 0 && !free) this.came = Math.max(this.came, n);
+    const [path, ...keys] = at.split(INTO);
+    if (i >= 0 && !free && !this.#follows(path, keys)) this.came = Math.max(this.came, n);
     this.put(at, i < 0 ? [] : all.slice(i + 1));
     let later = this.of(at).length > 0;
     if (isGone(value))
@@ -99,9 +119,12 @@ export class Waiting {
       }
     if (later) return false;
     if (free && i < 0) return true;
-    // In what ours takes out, or puts another one in the place of.
-    for (let to = at.lastIndexOf(INTO); to > 0; to = at.lastIndexOf(INTO, to - 1))
-      if (this.of(at.slice(0, to)).length) return false;
+    // In what ours takes out, or puts another one in the place of. In a row or an object that ours only puts there, what
+    // never was one of ours is somebody else's.
+    for (let to = at.lastIndexOf(INTO); to > 0; to = at.lastIndexOf(INTO, to - 1)) {
+      const last = this.of(at.slice(0, to)).at(-1)?.value;
+      if (last !== undefined && !(i < 0 && (last === HERE || (isObj(last) && !isGone(last))))) return false;
+    }
     return true;
   }
   #within(set: Row, at: string): Row {
@@ -133,8 +156,9 @@ export class Waiting {
       } else {
         const heard = this.heard(path, HERE);
         const set = this.#within(change.put, path);
-        // One of ours that comes back, or one of theirs.
-        if (heard) out[path] = isObj(rows.get(path)) ? { set } : { put: merged({}, change.put) };
+        // One of ours that comes back, with what others put in it since, or one of theirs.
+        if (isObj(rows.get(path))) out[path] = { set };
+        else if (heard) out[path] = { put: merged({}, change.put) };
       }
     }
     return out;

@@ -40,8 +40,17 @@ export const keyOf = (e: KeyboardEvent): string =>
     (/^\p{L}$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key) && (/^Key(.)$/.exec(e.code)?.[1] ?? THERE[e.code])) ||
     e.key
   ).toLowerCase();
+export const MAC = /mac|iphone|ipad/i.test(navigator.platform);
+/** A shortcut, as a menu says it. */
+export const shortcut = (k: string, shift = false): string =>
+  MAC ? `${shift ? "⇧" : ""}⌘${k}` : `Ctrl+${shift ? "Shift+" : ""}${k}`;
 // One that's for what a keyboard is putting together (Japanese, Chinese), Safari's last one too, which says it's over.
 export const composes = (e: KeyboardEvent): boolean => e.isComposing || e.keyCode === 229;
+
+// Whether a finger pressed last. A click doesn't say so itself in Safari.
+let finger = false;
+addEventListener("pointerdown", (e) => (finger = e.pointerType === "touch"), true);
+export const byFinger = (): boolean => finger;
 
 /* ---------- a panel ---------- */
 
@@ -57,14 +66,11 @@ let home: () => void = () => {};
 export const homeBy = (f: () => void): void => void (home = f);
 export const shut = (): void => open?.close();
 export const isOpen = (): boolean => !!open;
-// `box` beside a place on the screen: under it, or over it where there's more room. `keep`: the keyboard stays where it is.
-export function panel(
-  at: At,
-  box: HTMLElement,
-  { keep = false, closed }: { keep?: boolean; closed?: () => void } = {},
-): () => void {
+// `box` beside a place on the screen: under it, or over it where there's more room. It has the keyboard while it's open.
+export function panel(at: At, box: HTMLElement): void {
   shut();
   box.classList.add("pop");
+  box.tabIndex = -1;
   document.body.append(box);
   const place = () => {
     const { width, height } = box.getBoundingClientRect();
@@ -74,22 +80,29 @@ export function panel(
     box.style.top = `${under ? Math.min(at.bottom, Math.max(8, h - height)) : Math.max(8, at.top - height)}px`;
   };
   const outside = (e: Event) => !box.contains(e.target as Node) && close(false);
+  // Escape closes it wherever the keyboard is by then: what had it may be gone. Tab goes round in it.
   const key = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
+    if (composes(e)) return;
+    if (e.key === "Tab") {
+      const all = [...box.querySelectorAll<HTMLElement>("button,input")].filter((x) => x.offsetParent);
+      const [first, last] = [all[0], all.at(-1)];
+      const at = document.activeElement;
+      if (at !== (e.shiftKey ? first : last) && at !== box && box.contains(at)) return;
+      (e.shiftKey ? last : first)?.focus();
+    } else if (e.key === "Escape") close();
+    else return;
     e.preventDefault();
     e.stopPropagation();
-    close();
   };
   const away = () => close(false);
   const me = { box, close: (): void => close() };
-  function close(back = !keep): void {
+  function close(back = true): void {
     if (open !== me) return;
     open = null;
     box.remove();
     document.removeEventListener("pointerdown", outside, true);
     removeEventListener("blur", away);
-    box.removeEventListener("keydown", key);
-    closed?.();
+    removeEventListener("keydown", key, true);
     if (back) home();
   }
   open = me;
@@ -98,8 +111,8 @@ export function panel(
   new ResizeObserver(() => open === me && place()).observe(box);
   document.addEventListener("pointerdown", outside, true);
   addEventListener("blur", away);
-  box.addEventListener("keydown", key);
-  return me.close;
+  addEventListener("keydown", key, true);
+  box.focus({ preventScroll: true });
 }
 
 /* ---------- a menu ---------- */
@@ -116,7 +129,10 @@ export interface Item {
 export function menu(at: At, items: (Item | null)[]): void {
   const box = el("div", "menu");
   box.setAttribute("role", "menu");
-  const fill = (list: (Item | null)[], title?: string, up?: () => void) => {
+  // The key that opened it may ask for the browser's own as it's let go of.
+  box.oncontextmenu = (e) => e.preventDefault();
+  // `at`: the one that the keyboard goes to, by its label.
+  const fill = (list: (Item | null)[], title?: string, up?: () => void, at?: string) => {
     const out: HTMLElement[] = [];
     if (title && up) {
       const b = el("button", "mi is-up");
@@ -142,22 +158,24 @@ export function menu(at: At, items: (Item | null)[]): void {
       if (i.says) b.append(el("small", "", i.says));
       if (i.more) b.insertAdjacentHTML("beforeend", icon("next", 16));
       b.onclick = () => {
-        if (i.more) return fill(i.more(), i.label, () => fill(list, title, up));
+        if (i.more) return fill(i.more(), i.label, () => fill(list, title, up, i.label));
         shut();
         i.run?.();
       };
       out.push(b);
     });
     box.replaceChildren(...out);
-    (box.querySelector<HTMLElement>(".mi:not(.is-up)") || box.querySelector<HTMLElement>(".mi"))?.focus({
-      preventScroll: true,
-    });
+    const all = [...box.querySelectorAll<HTMLElement>(".mi")];
+    const to = all.find((b) => at && b.querySelector("span")?.textContent === at);
+    (to ?? all.find((b) => !b.classList.contains("is-up")) ?? all[0])?.focus({ preventScroll: true });
   };
   box.addEventListener("keydown", (e) => {
     const all = [...box.querySelectorAll<HTMLElement>(".mi")];
     const i = all.indexOf(document.activeElement as HTMLElement);
     if (e.key === "ArrowDown") all[(i + 1) % all.length]?.focus();
     else if (e.key === "ArrowUp") all[(i - 1 + all.length) % all.length]?.focus();
+    else if (e.key === "Home") all[0]?.focus();
+    else if (e.key === "End") all.at(-1)?.focus();
     else if (e.key === "ArrowLeft") box.querySelector<HTMLElement>(".is-up")?.click();
     else if (
       e.key === "ArrowRight" &&

@@ -1,16 +1,8 @@
 // The editors, used by hand in Chrome: a change is in the files as it's made, and what wasn't changed is as it was written.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { APP, drag, editorApp, LINE_END, lines, mac, rowsOf } from "./editor-app.mjs";
+import { validate } from "./packages.mjs";
 
-const APP = "http://relic.test/";
-const mac = process.platform === "darwin";
-const LINE_END = mac ? "Meta+ArrowRight" : "End";
-const styles = readFileSync(new URL("../src/readers.css", import.meta.url), "utf8");
 const dot = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -76,215 +68,12 @@ const hostile = {
     <map name="m"><area href="${gone}" coords="0,0,999,999"></map></section>`,
 };
 
-const coded = (files) =>
-  Object.fromEntries(Object.entries(files).map(([path, value]) => [path, Buffer.from(value).toString("base64")]));
-const rowsOf = (files) => JSON.parse(files["rows.json"]);
-/** The lines of `now` that `was` doesn't have, and the other way. */
-function lines(was = "", now = "") {
-  const [a, b] = [was.split("\n"), now.split("\n")];
-  return { out: a.filter((line) => !b.includes(line)), in: b.filter((line) => !a.includes(line)) };
-}
-function validate(files) {
-  const dir = mkdtempSync(join(tmpdir(), "open-relics-edited-"));
-  try {
-    for (const [path, value] of Object.entries(files)) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      const data = /^data:[^,]*;base64,(.*)$/s.exec(value);
-      writeFileSync(join(dir, path), data ? Buffer.from(data[1], "base64") : value);
-    }
-    const script = fileURLToPath(new URL("../../../scripts/validate.mjs", import.meta.url));
-    execFileSync(process.execPath, [script, dir], { stdio: "pipe" });
-  } catch (e) {
-    assert.fail(`The files it made aren't valid: ${e.stdout}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
 export async function editorTest(browser) {
-  const { outputFiles } = await build({
-    stdin: {
-      resolveDir: fileURLToPath(new URL("./", import.meta.url)),
-      loader: "jsx",
-      contents: `
-        import { Activity, StrictMode, useRef, useState } from "react";
-        import { createRoot } from "react-dom/client";
-        import { decodeFiles, encodeFiles, RelicView } from "@open-relics/react";
-        import { RelicEditor } from "@open-relics/react/editor";
-        // One that keeps rows in a database merges changes in, as the spec has it.
-        function merged(row, set) {
-          const out = { ...row };
-          for (const [key, value] of Object.entries(set)) {
-            if (value?.__delete__) delete out[key];
-            else out[key] = value && typeof value === "object" && !Array.isArray(value) ? merged(out[key], value) : value;
-          }
-          return out;
-        }
-        const kept = (rows, changes) => {
-          const out = { ...rows };
-          for (const [path, change] of Object.entries(changes)) {
-            if (!change) delete out[path];
-            else out[path] = "put" in change ? change.put : merged(out[path], change.set);
-          }
-          return out;
-        };
-        function App({ given, assetUrl, props }) {
-          const [files, set] = useState(given);
-          const [rows, setRows] = useState(props.rows);
-          const [reading, read] = useState(false);
-          const [hidden, setHidden] = useState(false);
-          Object.assign(app, { files, set, rows, setRows, read, setHidden, encodeFiles });
-          const host = { assetUrl, rows, openLink: (url) => app.opened.push(url) };
-          if (reading) return <RelicView files={files} host={host} />;
-          return <Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
-            frameUrl={props.framed ? (name) => "/" + name : undefined}
-            onChange={(files, change) => {
-              app.changes.push(change);
-              if (rows) setRows((rows) => kept(rows, change.rows));
-              if (props.late) setTimeout(set, props.late, files);
-              else set(files);
-            }} /></Activity>;
-        }
-        // One that saves to a server, as the README has it: what it shows is what's saved.
-        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-        const server = {
-          version: 1,
-          bytes: {},
-          async save(id, version, paths, written) {
-            await wait(100);
-            if (version !== server.version) return { saved: false };
-            app.saves++;
-            const bytes = { ...server.bytes, ...written };
-            for (const path of paths) if (!(path in written)) delete bytes[path];
-            server.now(bytes);
-            return { saved: true, version: server.version };
-          },
-          async load() {
-            await wait(30);
-            return { files: app.files, version: server.version };
-          },
-          now(bytes) {
-            server.bytes = bytes;
-            app.files = decodeFiles(bytes).files;
-            server.version++;
-          },
-        };
-        function Saved({ id, loaded }) {
-          const [relic, setRelic] = useState(loaded);
-          const version = useRef(loaded.version);
-          return <RelicEditor key={id} files={relic.files} host={{ scope: relic.version }} onChange={async (files, change) => {
-            const written = encodeFiles(files, change.paths);
-            const answer = await server.save(id, version.current, change.paths, written);
-            const newest = answer.saved ? { files, version: answer.version } : await server.load(id);
-            version.current = newest.version;
-            setRelic(newest);
-            return newest.files;
-          }} />;
-        }
-        let root;
-        window.app = { changes: [], opened: [], saves: 0 };
-        window.show = (all, props = {}) => {
-          const { files, assetUrl } = decodeFiles(all);
-          root = createRoot(document.getElementById("app"));
-          if (props.server) {
-            server.bytes = encodeFiles(files);
-            Object.assign(app, { files, set: (files) => server.now(encodeFiles(files)) });
-          }
-          root.render(<StrictMode>{props.server
-            ? <Saved id="plan" loaded={{ files, version: 1 }} />
-            : <App given={files} assetUrl={assetUrl} props={props} />}</StrictMode>);
-        };
-        window.hide = () => root.unmount();`,
-    },
-    outdir: "out",
-    bundle: true,
-    write: false,
-    jsx: "automatic",
-    format: "esm",
-    define: { "process.env.NODE_ENV": '"development"' },
-  });
-  const script = outputFiles[0].text;
-  const editors = Object.fromEntries(
-    await Promise.all(
-      ["whiteboard", "slides"].map(async (name) => [
-        `/${name}`,
-        (await import(`@open-relics/react/editor/${name}`)).default,
-      ]),
-    ),
-  );
-
-  // `allowed`: errors that it's right for the console to have.
-  async function open(name, files, props = {}, { width = 1200, height = 800, csp, allowed = /^$/, ...context } = {}) {
-    const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
-    page.setDefaultTimeout(8000);
-    const wrong = [];
-    page.on("pageerror", (e) => wrong.push(e.stack));
-    page.on("console", (m) => m.type() === "error" && !allowed.test(m.text()) && wrong.push(m.text()));
-    page.on("request", (r) => /^(data|blob):|^http:\/\/relic\.test\//.test(r.url()) || wrong.push(r.url()));
-    page.on("dialog", (d) => wrong.push(`A dialog: ${d.message()}`) && void d.dismiss());
-    page.on("popup", (p) => wrong.push(`A window: ${p.url()}`));
-    // A page of its own address, as an app has: at about:blank, Chrome 159 quits on a frame that has no origin. And it gives
-    // one no pointer in the last 90 pixels of a window that Playwright sized, so the editor ends above those.
-    await page.route(`${APP}**`, (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
-      if (editors[pathname]) return route.fulfill({ contentType: "text/html", body: editors[pathname] });
-      if (pathname !== "/") return route.fulfill({ status: 404, body: "" });
-      return route.fulfill({
-        contentType: "text/html",
-        headers: csp ? { "content-security-policy": csp } : {},
-        body: `<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="data:,">
-          <meta name="viewport" content="width=device-width"><style>body { margin: 0; --rule: #ccc; font: 16px/1.4 system-ui }
-          .or-editor { height: calc(100vh - 100px) }
-          ${styles}</style><div id="app"></div><script type="module" src="/app.js"></script>`,
-      });
-    });
-    await page.goto(APP);
-    await page.waitForFunction(() => window.show);
-    await page.evaluate(([files, props]) => window.show(files, props), [coded(files), props]);
-    const me = {
-      page,
-      frame: page.frameLocator(".or-editor iframe"),
-      now: () => page.evaluate(() => ({ ...window.app.files })),
-      // What it changes is right, once it's had a moment for that.
-      async until(check, what) {
-        const by = Date.now() + 5000;
-        for (;;) {
-          try {
-            return await check(await me.now());
-          } catch (e) {
-            if (Date.now() > by) {
-              e.message = `${name}: ${what}. ${e.message}`;
-              throw e;
-            }
-            await page.waitForTimeout(30);
-          }
-        }
-      },
-      undo: async (times = 1) => {
-        for (let i = 0; i < times; i++) await page.keyboard.press("ControlOrMeta+z");
-      },
-      async done() {
-        if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `editor-${name}.png`) });
-        assert.deepEqual(wrong, [], name);
-        await page.close();
-      },
-    };
-    return me;
-  }
+  const open = await editorApp(browser);
   const first = async (on) => {
     await on.frame.locator('[data-id="cart"], #strip .th').first().waitFor();
     return on.now();
   };
-  async function drag(page, what, [dx, dy]) {
-    const box = await what.boundingBox();
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    await what.hover();
-    await page.mouse.down();
-    await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
-    await page.mouse.move(x + dx, y + dy, { steps: 4 });
-    await page.mouse.up();
-  }
 
   async function boards() {
     const on = await open("board", board);
@@ -369,10 +158,10 @@ export async function editorTest(browser) {
     assert.deepEqual(await frame.locator('[data-id="a"]').boundingBox(), a, "Where it was");
     // Dragged out and back to where it began, no arrow is made.
     await page.keyboard.press("a");
-    await page.mouse.move(x, y + 200);
+    await page.mouse.move(x, y + 120);
     await page.mouse.down();
-    await page.mouse.move(x + 60, y + 260, { steps: 4 });
-    await page.mouse.move(x, y + 200, { steps: 4 });
+    await page.mouse.move(x + 60, y + 180, { steps: 4 });
+    await page.mouse.move(x, y + 120, { steps: 4 });
     await page.mouse.up();
     await page.keyboard.press("Escape");
     assert.deepEqual(await on.now(), was);
@@ -497,19 +286,22 @@ export async function editorTest(browser) {
     await on.done();
   }
 
-  async function pictures() {
-    const on = await open("picture", board);
-    const { page, frame, until, undo } = on;
-    const was = await first(on);
+  async function pictured({ page, frame, until }) {
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       frame.getByRole("button", { name: "Picture" }).click(),
     ]);
     await chooser.setFiles({ name: "dot.png", mimeType: "image/png", buffer: dot });
-    const now = await until((now) => {
+    return until((now) => {
       assert.ok(Object.values(rowsOf(now)).some((row) => row.type === "image"));
       return now;
     }, "A picture");
+  }
+  async function pictures() {
+    const on = await open("picture", board);
+    const { page, frame, until, undo } = on;
+    const was = await first(on);
+    const now = await pictured(on);
     const path = Object.keys(now).find((path) => /^_blob\/[0-9a-f]{32}\.png$/.test(path));
     validate(now);
     // As an app writes it to a disk.
@@ -526,6 +318,39 @@ export async function editorTest(browser) {
       .locator('image[href^="data:image/png"], img[src^="data:image/png"]')
       .first()
       .waitFor({ state: "attached" });
+    await on.done();
+  }
+
+  // Where somebody else was first, the picture is saved with theirs. What isn't text comes back by its address, and isn't
+  // written again.
+  async function kept() {
+    const on = await open("kept", board, { server: true });
+    const { page, frame, until } = on;
+    await first(on);
+    await page.evaluate(() => {
+      const { files } = window.app;
+      window.app.set({ ...files, "rows.json": files["rows.json"].replace('"continue"', '"go on"') });
+    });
+    const now = await pictured(on);
+    assert.match(now["rows.json"], /"go on"/);
+    const { path, bytes } = await page.evaluate(() => {
+      const [path] = Object.keys(window.app.kept).filter((path) => path.startsWith("_blob/"));
+      return { path, bytes: [...window.app.kept[path]] };
+    });
+    assert.ok(Buffer.from(bytes).equals(dot));
+    await page.evaluate(() => {
+      const { files, kept } = window.app;
+      const text = files["rows.json"].replace('"go on"', '"carry on"');
+      window.app.set({ ...files, "rows.json": text }, undefined, kept);
+      window.app.see();
+    });
+    await frame.getByText("carry on").first().waitFor();
+    await page.keyboard.press("ArrowDown");
+    const picture = (now) => Object.values(rowsOf(now)).find((row) => row.type === "image");
+    await until((then) => assert.ok(picture(then).y > picture(now).y), "Moved");
+    const { changes, there } = await page.evaluate(() => ({ ...window.app, there: Object.keys(window.app.kept) }));
+    assert.deepEqual([changes.at(-1).paths, there.includes(path)], [["rows.json"], true]);
+    await frame.locator('image[href^="data:image/png"]').first().waitFor({ state: "attached" });
     await on.done();
   }
 
@@ -839,7 +664,7 @@ one
     };
     await type("x", /planx<\/H1>/);
     await page.evaluate(() => window.app.setHidden(true));
-    await frame.locator("#stage").waitFor({ state: "hidden" });
+    await page.locator(".or-editor").waitFor({ state: "hidden" });
     await page.waitForTimeout(1300);
     await page.evaluate(() => window.app.setHidden(false));
     await frame.locator("#stage").waitFor();
@@ -848,8 +673,8 @@ one
   }
 
   async function untrusted() {
-    // Chrome says so where it stops something.
-    const on = await open("untrusted", hostile, {}, { allowed: /violates the following Content Security Policy/ });
+    // A browser says so where it stops something.
+    const on = await open("untrusted", hostile, {}, { allowed: /Content Security Policy/ });
     const { page, frame, until } = on;
     await first(on);
     const slide = frame.locator("#stage .sl");
@@ -871,7 +696,7 @@ one
     const row = frame.locator('#strip .th[data-id="b"] button');
     await row.click();
     await frame.locator("#at").getByText("2 / 2").waitFor();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 2; i++) {
       await page.keyboard.press("Tab");
       await page.keyboard.press("Enter");
     }
@@ -921,6 +746,12 @@ one
       return last && window.app.changes.length === 3;
     });
     await strict.done();
+    // Where it isn't told of a page that may have a script, it says so, and doesn't stay blank.
+    const allowed = /Content.Security.Policy|doesn't answer/;
+    const none = await open("strict-none", deck, {}, { csp, allowed, soon: true });
+    await none.page.getByRole("alert").getByText("Cannot load the editor.").waitFor();
+    assert.match(none.said.at(-1), /frameUrl/);
+    await none.done();
   }
 
   async function phone() {
@@ -976,7 +807,7 @@ one
     await other.done();
   }
 
-  await Promise.all([boards(), hands(), alike(), pictures(), hosted()]);
+  await Promise.all([boards(), hands(), alike(), pictures(), kept(), hosted()]);
   await Promise.all([slides(), bytes(), stepped(), presented(), hidden()]);
   await Promise.all([
     together("together", { late: 250 }),

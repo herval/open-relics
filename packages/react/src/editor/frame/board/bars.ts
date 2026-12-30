@@ -7,7 +7,7 @@ import type { Head } from "../../../board-route.js";
 import { KINDS, outline } from "../../../board-shape.js";
 import type { Kind } from "../../../board-shape.js";
 import { GONE } from "../../rows.js";
-import { draws, el, icon, iconButton, menu, panel, shut } from "../ui.js";
+import { draws, el, icon, iconButton, MAC, menu, panel, shortcut, shut } from "../ui.js";
 import type { At, Item as Row } from "../ui.js";
 import { colored, colorsFor, columnAdded, columnRemoved, headed, rowAdded, rowRemoved, withField } from "./change.js";
 import { edge, fill, ink } from "./colors.js";
@@ -76,9 +76,6 @@ const COLOR: Record<string, string> = {
   ink: "Black",
   terracotta: "Orange",
 };
-const MAC = /mac|iphone|ipad/i.test(navigator.platform);
-const key = (k: string, shift = false): string =>
-  MAC ? `${shift ? "⇧" : ""}⌘${k}` : `Ctrl+${shift ? "Shift+" : ""}${k}`;
 const place = (e: HTMLElement): At => {
   const r = e.getBoundingClientRect();
   return { left: r.left, right: r.right, top: r.top - 6, bottom: r.bottom + 6 };
@@ -409,10 +406,10 @@ export class Bars {
     const locked = items.every((i) => i.el.locked);
     menu(at, [
       ...table,
-      { label: "Duplicate", says: key("D"), run: () => h.duplicate() },
-      ...(group ? [{ label: "Group", says: key("G"), run: () => h.group() }] : []),
+      { label: "Duplicate", says: shortcut("D"), run: () => h.duplicate() },
+      ...(group ? [{ label: "Group", says: shortcut("G"), run: () => h.group() }] : []),
       ...(items.some((i) => i.el.groups.length)
-        ? [{ label: "Ungroup", says: key("G", true), run: () => h.ungroup() }]
+        ? [{ label: "Ungroup", says: shortcut("G", true), run: () => h.ungroup() }]
         : []),
       { label: "Bring to front", says: "]", run: () => h.stack("front") },
       { label: "Send to back", says: "[", run: () => h.stack("back") },

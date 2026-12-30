@@ -89,6 +89,7 @@ textarea {
   position: fixed;
   z-index: 20;
   overflow-y: auto;
+  outline: 0;
   border-radius: 12px;
   background: var(--pop);
   box-shadow: var(--shade);
