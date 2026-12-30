@@ -958,6 +958,68 @@ test("a formula goes on naming the blank cells below a sheet once the rows that 
   assert.deepEqual([cells.c, more.length], [{ formula: "=SUM(B3:B4)+C4", value: 0 }, 1]);
 });
 
+test("a formula goes on naming the same blank cells below a sheet, whoever puts rows in or takes some out", () => {
+  const files = tabOf([["One"], ["Two"], ["Three"], ["Four"]]);
+  const into = (after, n, name = "New") => {
+    const rows = Array.from({ length: n }, (_, i) => ({ id: `${name}${i}`, cells: { a: `${name} ${i}` } }));
+    return inT("insertRows", { after, rows });
+  };
+  // One that names a blank cell, and one that names several with the last row: each is typed by itself.
+  const type = (sheet, texts) => texts.forEach((text, x) => typeIn(sheet, "r1", "bc"[x], sheet.formula(text, "t")));
+  const says = (sheet) => [..."bc"].map((id) => rowsOf(sheet.files()).t[0].cells[id].formula);
+  const changed = (files, ...edits) => {
+    const sheet = open(files);
+    sheet.edit(...edits);
+    return sheet;
+  };
+  // What somebody else did is there, and the next change is made before that's heard of.
+  const crossed = (sheet, other) => {
+    sheet.crosses(other.files());
+    typeIn(sheet, "r1", "a", "Else");
+    return says(sheet);
+  };
+  const texts = ["=A9+G1", "=SUM(A4:A8)"];
+  const [two, last] = [into("r2", 2), inT("deleteRows", { rows: ["r4"] })];
+  for (const [changes, then, back = texts] of [
+    [[two], ["=A11+G1", "=SUM(A6:A10)"]],
+    [[inT("deleteRows", { rows: ["r2", "r3"] })], ["=A7+G1", "=SUM(A2:A6)"]],
+    [[inT("insertColumns", { after: "a", columns: [{ id: "new" }] })], ["=A9+H1", "=SUM(A4:A8)"]],
+    // A row that's put in after the last, or is back there, was a blank one.
+    [[into("r4", 2)], texts],
+    [[last], ["=A8+G1", "=SUM(A4:A7)"], ["=A8+G1", "=SUM(A4:A7)"]],
+    [
+      [two, last],
+      ["=A10+G1", "=SUM(A6:A9)"],
+      ["=A8+G1", "=SUM(A4:A7)"],
+    ],
+  ]) {
+    const [sheet, typed, other] = [open(files), open(files), changed(files, ...changes)];
+    for (const one of [sheet, typed]) type(one, texts);
+    assert.deepEqual(says(changed(sheet.files(), ...changes)), then);
+    assert.deepEqual([crossed(typed, other), crossed(changed(files, ...changes), sheet)], [then, then]);
+    for (const _ of texts) sheet.undo();
+    sheet.given(other.files());
+    for (const _ of texts) sheet.redo();
+    assert.deepEqual(says(sheet), then, "Done again");
+    // They're somebody else's, and those rows go and come back.
+    const mine = changed(files, ...changes);
+    const theirs = open(mine.files());
+    type(theirs, then);
+    mine.given(theirs.files());
+    mine.undo();
+    assert.deepEqual(says(mine), back, "Undone");
+    mine.redo();
+    assert.deepEqual(says(mine), then);
+  }
+  // Two people put one in each.
+  const start = open(files);
+  type(start, texts);
+  const [one, other] = [into("r2", 1, "One"), into("r3", 1, "Two")].map((change) => changed(start.files(), change));
+  const were = [one, other].map((sheet) => open(sheet.files()));
+  const both = ["=A11+G1", "=SUM(A6:A10)"];
+  assert.deepEqual([crossed(one, were[1]), crossed(other, were[0])], [both, both]);
+});
+
 test("what somebody types stays, whatever comes of a formula there meanwhile", async () => {
   // A list as long as B1 says, and a total of more rows than there are.
   const files = {

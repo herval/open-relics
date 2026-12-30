@@ -16,7 +16,7 @@ import { COLUMNS_MAX, isFormula, isSpill, newId, PLACE, ROWS_MAX, valueOf } from
 import { applyEdits, EditError } from "../../workbook/edits.js";
 import type { Done, Edit } from "../../workbook/edits.js";
 import { mendedRows } from "../../workbook/mend.js";
-import { alikeButBlank, hasRange } from "../../workbook/refs.js";
+import { alikeButBlank, goesByPlace } from "../../workbook/refs.js";
 import { tidied } from "../../workbook/tidy.js";
 import { fillerOf, valued } from "../../workbook/values.js";
 import type { CellAt, FormulaAt } from "../../workbook/values.js";
@@ -317,16 +317,18 @@ export class Store extends Live<OfSheet> {
     this.#owes = true;
     this.calm();
   }
-  // A range that comes back is from one row to another as they were then: somebody else may have moved one since. And a row
-  // that's back where it was may have been a chart's then, which begins below it now.
+  // A range that comes back is from one row to another as they were then: somebody else may have moved one since, or put one
+  // in before the blank ones past the end. And a row that's back where it was may have been a chart's then, which begins below
+  // it now.
   protected override wants(patch: RowChanges): boolean {
-    return hasRange(patch) || (putsIn(patch) && this.book.shape.tabs.some(({ charts }) => inTurn(charts).length));
+    return goesByPlace(patch) || (putsIn(patch) && this.book.shape.tabs.some(({ charts }) => inTurn(charts).length));
   }
   protected override fit(rows: Rows, patch: RowChanges, back: boolean, had?: Rows): RowChanges {
     let out = back ? this.#typedIn(rows, stillThere(rows, wholeCells(rows, patch))) : patch;
     let now: Rows = applied(rows, out);
     // What names a row that goes may have come after the step: a chart that made room, or something of somebody else's.
-    const before = had ? [rows, had] : back && takesOut(out) ? [applied(rows, emptied(out, rows) ?? {})] : [];
+    const isAlone = back && (takesOut(out) || putsIn(out));
+    const before = had ? [rows, had] : isAlone ? [applied(rows, emptied(out, rows) ?? {})] : [];
     const right = before.length ? mendedRows(now, before, before, true) : now;
     if (right !== now) [out, now] = [followed(changesIn(rows, right), rows, backIn(out)), right];
     if (now.size > rows.size && now.size - 1 > ROWS_MAX)

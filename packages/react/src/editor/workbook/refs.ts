@@ -214,12 +214,12 @@ const keptSaid = (k: Kept): string => {
   return `«${k.tab == null ? "" : `${said(k.tab)}!`}${corner(k.a)}${k.b ? `:${corner(k.b)}` : ""}»`;
 };
 export const hasIds = (formula: string): boolean => formula.startsWith("=") && formula.includes("«");
-const RANGE = new RegExp("«[^«»]*:[^«»]*»");
-/** Whether something in it names more than one cell. */
-export const hasRange = (value: unknown): boolean =>
+const BY_PLACE = new RegExp("«[^«»]*(?::|#\\d)[^«»]*»");
+/** Whether something in it names cells by where others are: those between two, or a blank one past the last. */
+export const goesByPlace = (value: unknown): boolean =>
   typeof value === "string"
-    ? RANGE.test(value)
-    : !!value && typeof value === "object" && Object.values(value).some(hasRange);
+    ? BY_PLACE.test(value)
+    : !!value && typeof value === "object" && Object.values(value).some(goesByPlace);
 // Each thing that a formula names, as `say` has it now.
 const eachOf = (formula: string, say: (k: Kept, as: string) => string): string =>
   formula.replace(IDS, (...m) => (m[0] === "««" ? "««" : say(keptIn(m as string[]), m[0] as string)));
@@ -271,9 +271,17 @@ export interface Moved {
 }
 /**
  * A formula whose rows, columns or tabs aren't all where they were: a range whose end was deleted, or was moved away, ends
- * at what's left of it, and one with nothing left is #REF!. Blank ones are still numbered as they were (`placed`).
+ * at what's left of it, and one with nothing left is #REF!. Blank ones past the last keep the numbers that they have here:
+ * those that they had (`placed` comes next), or by `counts` those with that many rows and columns of a tab before them.
  */
-export function mended(formula: string, own: string, was: Places, now: Places, moves: readonly Moved[] = []): string {
+export function mended(
+  formula: string,
+  own: string,
+  was: Places,
+  now: Places,
+  moves: readonly Moved[] = [],
+  counts?: ReadonlyMap<string, Count>,
+): string {
   if (!hasIds(formula)) return formula;
   return eachOf(formula, (k, as) => {
     const id = k.tab ?? own;
@@ -302,7 +310,8 @@ export function mended(formula: string, own: string, was: Places, now: Places, m
       if (has(first) && has(last))
         return [first && !blankAt(first) ? first : list[a].id, last && !blankAt(last) ? last : list[b].id];
       // Only blank ones past the last are left, or those to come.
-      return a >= 0 && (!last || blankAt(last) > list.length) ? [`#${list.length + 1}`, last] : null;
+      const end = counts?.get(id)?.[what] ?? list.length;
+      return a >= 0 && (!last || blankAt(last) > end) ? [`#${end + 1}`, last] : null;
     };
     if (!k.b) return along("rows", k.a.row, k.a.row) && along("columns", k.a.col, k.a.col) ? as : LOST;
     const rows = along("rows", k.a.row, k.b.row);
@@ -343,15 +352,27 @@ export interface Names {
   readonly rows: ReadonlyMap<string, string>;
   readonly columns: ReadonlyMap<string, string>;
 }
-/** A formula that has other names for what it names: by tab. */
-export const called = (formula: string, own: string, names: ReadonlyMap<string, Names>): string =>
+/** So many rows and columns of a tab. */
+export interface Count {
+  readonly rows: number;
+  readonly columns: number;
+}
+/** A formula that has other names for what it names, and blank ones past the last with so many `more` before them: by tab. */
+export const called = (
+  formula: string,
+  own: string,
+  names: ReadonlyMap<string, Names>,
+  more?: ReadonlyMap<string, Count>,
+): string =>
   eachOf(formula, (k, as) => {
-    const now = names.get(k.tab ?? own);
-    if (!now) return as;
+    const [now, by] = [names.get(k.tab ?? own), more?.get(k.tab ?? own)];
+    if (!now && !by) return as;
+    const name = (id: string, others?: ReadonlyMap<string, string>, n = 0): string =>
+      blankAt(id) ? `#${Math.max(1, blankAt(id) + n)}` : (others?.get(id) ?? id);
     const corner = (x: Corner): Corner => ({
       ...x,
-      col: now.columns.get(x.col) ?? x.col,
-      row: now.rows.get(x.row) ?? x.row,
+      col: name(x.col, now?.columns, by?.columns),
+      row: name(x.row, now?.rows, by?.rows),
     });
     return keptSaid({ tab: k.tab, a: corner(k.a), b: k.b && corner(k.b) });
   });
