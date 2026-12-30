@@ -1,0 +1,39 @@
+# What's new in @open-relics/react
+
+## 0.3.0
+
+People can edit sheets, whiteboards and slides, and save slides as PowerPoint files and docs as Word files.
+
+### New
+
+- **Editors.** `RelicEditor` from `@open-relics/react/editor` edits the package of a sheet, a whiteboard or slides, also while somebody else does. `editorOf(files)` says which editor a package has. The README has [what people can do in each](README.md#let-people-edit-it) and [how an app saves](README.md#save-it).
+- **Formulas.** The sheet editor calculates them with `@open-relics/formulas`, a package of its own, since it's 4.5 MB. Without it, people can still edit a sheet, and its formulas keep the values they have.
+- **Word and PowerPoint files.** `docToDocx` from `@open-relics/react/docx` and `deckToPptx` from `@open-relics/react/pptx` write files to be edited there. The command `open-relics-export` does the same without an app. The README has [what goes over and what doesn't](README.md#save-as-word-or-powerpoint).
+- **Dashboards.** `pageSize` shows a table's rows in pages. With `custom: true`, a time filter takes any two dates. `DateRange` and `readRange` do that in an app's own filters, and `Chart` takes `height`, `formatValue` and `decimals`.
+- **Files.** `encodeFiles` gives the bytes of a package's files, to upload or to zip. `decodeFiles` also returns `paths`, the name of every file.
+
+These are drafts, so their fields can change in any release:
+
+- **Sheets** show charts, merged cells, colors and conditional formats.
+- **Design systems** (`design-system.json`) have a reader, `designSystem`, which an app registers as it does the quiz. `designData` gives the same as plain values. Once it's registered, `host.renderFrame` can be asked for a frame of the kind `component`. A component's scripts run there and can load nothing from the web. The README has [what they can still do, and what your own policy has to allow](README.md#opt-into-drafts).
+- **Slides that follow a design system** have its colors, type, themes and fonts.
+
+### What looks different from 0.2.0
+
+Everything that 0.2.0 exports is still there and takes what it took. These look different:
+
+- **A file that breaks its reader** doesn't take the app down with it. "Cannot open sheet.json." shows in the reader's place, so an error boundary that your app has around it doesn't get that error any more. On a server, your app still does.
+- **Fonts that a deck brings** load in every browser, where only Safari had them. With a Content Security Policy, allow what `assetUrl` returns in `font-src`: `data:` with `decodeFiles`. Without that, text shows in the next font of its list, as before.
+- **A sheet's numbers** are written in the sheet's language, such as `1234,5` in Portuguese. An amount below zero is `-$310`, where it was `$-310`, and a number without a format has at most 10 decimals. Formats such as `0" kg"` and `#,##0;(#,##0)` are read, and a number in a date's format shows as a date.
+- **A whiteboard** opens on the first page of its list, where it always opened Page 1. Its words stay as they're written, so `$10k to $20k` isn't a formula any more. Arrows, pen lines, shapes and colors are drawn as the format says, and SVG pictures show.
+- **Slides** take the rules of `deck.css` that have a `>` in them or are for `:root`, and each connecting line is where it belongs.
+- **A page that's drawn without a frame** keeps what its `<html>` says, such as `dir` or `class="dark"`, and leaves out styles that are only for print. Colors with `light-dark()` show, and a line in an SVG is as wide as it says, also with `0` or `2px`.
+- **A dropdown with broken options** doesn't keep its sheet from opening.
+
+## 0.2.0
+
+- The viewer of 3D models, a draft type: `mountModel` from `@open-relics/react/model`, with `mountScene`, Manifold and a stylesheet beside it.
+
+## 0.1.0
+
+- The first version: readers of all seven Open Relics 1.0 types, a dashboard's widgets for an app's own pages, and a reader of quizzes, a draft type.

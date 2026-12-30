@@ -1,7 +1,7 @@
 {
   "name": "@open-relics/react",
-  "version": "0.2.0",
-  "description": "React readers for all seven Open Relics 1.0 types, editors for sheets, whiteboards and slides, opt-in draft quizzes and a viewer for draft 3D models.",
+  "version": "0.3.0",
+  "description": "React readers for all seven Open Relics 1.0 types, editors for sheets, whiteboards and slides, Word and PowerPoint export, and drafts: quizzes, design systems and 3D models.",
   "author": "Herval Freire",
   "keywords": ["open-relics", "react", "artifacts", "dashboard"],
   "license": "MIT",
@@ -21,7 +21,8 @@
     "!dist/editor/calc",
     "!dist/editor/frame",
     "src/*.css",
-    "src/styles.d.ts"
+    "src/styles.d.ts",
+    "CHANGELOG.md"
   ],
   "exports": {
     ".": {
