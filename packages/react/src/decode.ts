@@ -32,7 +32,7 @@ function toBase64(bytes: Uint8Array) {
 
 type Decoded = { files: Files; assetUrl: (path: string) => string | undefined };
 /** Convert an already authorized and size-checked directory. Strings are always base64. */
-export function decodeFiles(input: Readonly<Record<string, string | Uint8Array>>): Decoded {
+export function decodeFiles(input: Readonly<Record<string, string | Uint8Array>>): Decoded & { paths: string[] } {
   const files: Record<string, string> = Object.create(null);
   const assets = new Map<string, string>();
   const decoder = new TextDecoder();
@@ -55,5 +55,5 @@ export function decodeFiles(input: Readonly<Record<string, string | Uint8Array>>
     assets.set(path, url);
     if (path.startsWith("_blob/")) assets.set(path.slice(0, path.lastIndexOf(".")), url);
   }
-  return { files, assetUrl: (path) => assets.get(path) };
+  return { files, assetUrl: (path) => assets.get(path), paths: Object.keys(input) };
 }
