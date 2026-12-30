@@ -891,6 +891,7 @@ export async function layoutTest(browser) {
     await page.addScriptTag({ content: outputFiles[0].text });
     const dot = `data:image/png;base64,${png(9, 9).toString("base64")}`;
     const alone = { "deck.json": '{ "v": 1, "order": ["s"] }\n', "media/a.png": dot };
+    await page.evaluate(() => window.slides.written());
     const made = await page.evaluate(() => window.slides.random(100));
     validate(...made.map((html) => ({ ...alone, "slides/s.html": html })));
     // Each layout of each slide, there and back.

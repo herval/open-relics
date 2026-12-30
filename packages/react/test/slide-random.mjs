@@ -14,6 +14,8 @@ const {
   instead,
   markupOf,
   setAside,
+  styleWith,
+  tagWith,
   takenBack,
   traded,
   twice,
@@ -29,6 +31,29 @@ const check = (is, what) => {
 };
 const look = (files) =>
   lookOf(deckFrom(new Map(Object.entries(files).map(([path, x]) => [path, path === "deck.json" ? JSON.parse(x) : x]))));
+
+/** How a tag and a style are written, with what was in them as it was. */
+export function written() {
+  const all = [
+    [tagWith("<IMG SRC=a ALT=b>", "alt", "c"), '<IMG SRC=a ALT="c">'],
+    [tagWith("<img src='a' />", "alt", 'An "a"'), `<img src='a' alt="An &quot;a&quot;" />`],
+    [tagWith("<img alt=>", "style", "a: b"), '<img alt="" style="a: b">'],
+    [tagWith("<img alt>", "alt", "c"), '<img alt="c">'],
+    [tagWith("<br/>", "class", "a"), '<br class="a"/>'],
+    [tagWith("<p class='a' id=b>", "class", "c"), "<p class='c' id=b>"],
+    [tagWith("<p class='a'>", "class", "it's"), `<p class="it's">`],
+    [tagWith("<p title='style=\"x\"'>", "style", "a: b"), `<p title='style="x"' style="a: b">`],
+    // Only the first of two counts.
+    [tagWith("<p id=a b id=c>", "id", null), "<p b>"],
+    [styleWith("", { left: "3px", top: "0" }), "left: 3px; top: 0"],
+    [styleWith("color:red;", { left: "3px" }), "color:red;left:3px;"],
+    [styleWith("LEFT: 2px; color: red", { left: null }), "color: red"],
+    [styleWith("left: 2px", { left: null }), null],
+    [styleWith("background: url('a;left:b.png')", { left: "2px" }), "background: url('a;left:b.png'); left: 2px"],
+    [styleWith("content: 'it\\'s; '; left: 1px", { left: "2px" }), "content: 'it\\'s; '; left: 2px"],
+  ];
+  for (const [is, to] of all) check(is === to, `${is} instead of ${to}`);
+}
 
 // Each part has its number in single quotes, which the browser wouldn't write.
 const ODD = [
