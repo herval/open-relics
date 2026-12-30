@@ -4,7 +4,7 @@
 // written, but for what was changed since.
 
 import type { Rect } from "../../../board-route.js";
-import { arrived } from "../files.js";
+import { arrived, refOf } from "../files.js";
 import {
   boxed,
   setAside,
@@ -89,9 +89,19 @@ const off = document.createElement("div");
 off.className = "off";
 off.ariaHidden = "true";
 document.body.append(off);
+/** What there is to see of a slide that's drawn out of sight, at once: maybe without its pictures. */
+export function glimpsed<T>(look: Look, html: string, sees: (drawn: Drawn) => T): T {
+  const drawn = drawSlide(look, sectionOf(html), 1);
+  off.append(drawn.host);
+  try {
+    return sees(drawn);
+  } finally {
+    drawn.host.remove();
+  }
+}
 const LONG = 2000; // ms
 let most = LONG;
-/** What `look` sees of a slide that's drawn out of sight, once its pictures are there. */
+/** The same once they're there. */
 export async function seen<T>(look: Look, html: string, n: number, sees: (drawn: Drawn) => T | Promise<T>): Promise<T> {
   const drawn = drawSlide(look, sectionOf(html), n);
   off.append(drawn.host);
@@ -232,12 +242,12 @@ function columns(r: Read, plan: Plan, gap: number): boolean {
   const [first] = body;
   if (body.length === 1) {
     if (isRow(first)) {
-      plan.styles.set(first, { display: "grid", "grid-template-columns": `${EACH} ${EACH}` });
+      add(plan, first, { display: "grid", "grid-template-columns": `${EACH} ${EACH}` });
       return true;
     }
     // A long list runs on in the other one.
     if (first.matches("ul,ol") && first.children.length > 5) {
-      plan.styles.set(first, { columns: "2", "column-gap": px(gap), orphans: "9", widows: "9" });
+      add(plan, first, { columns: "2", "column-gap": px(gap), orphans: "9", widows: "9" });
       return true;
     }
   }
@@ -432,10 +442,24 @@ function made(own: string, r: Read, layout: Layout, plan: Plan): Made {
 const SIDES = ["top", "right", "bottom", "left"];
 const LOOKS = [
   ...["font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-transform"],
-  ...["color", "text-align", "list-style-type", "background-color", "background-image", "border-radius", "box-shadow"],
+  ...["color", "text-align", "list-style-type", "border-radius", "box-shadow"],
+  ...["color", "image", "position", "size", "repeat"].map((what) => `background-${what}`),
   ...["opacity", "margin-top", "margin-bottom", ...SIDES.map((side) => `padding-${side}`)],
   ...SIDES.flatMap((side) => ["width", "style", "color"].map((what) => `border-${side}-${what}`)),
 ];
+const LARGE = 4000; // letters of a style
+// A picture is drawn from an address that this page alone knows: in the file it has the package's own name. Null: none, or
+// all of it is written in the deck's rules, and is too much to have in each slide as well.
+function byPaths(css: string): string | null {
+  let isKnown = true;
+  const says = css.replace(/url\((?:"([^"]*)"|([^)]*))\)/g, (all, a?: string, b?: string) => {
+    const url = a ?? b ?? "";
+    const ref = refOf(url);
+    isKnown &&= ref !== undefined || /^(#|data:)/.test(url);
+    return ref === undefined ? all : `url("${ref}")`;
+  });
+  return isKnown && says.length < LARGE ? says : null;
+}
 const boxesOf = (r: Read): [Part, Rect][] => everyIn(r.section).map((el) => [el, r.plane.box(el)]);
 // What the deck's own rules make of it, and what it takes besides for each to be where it's meant to. -> whether it looks as
 // it did in the first place.
@@ -466,7 +490,10 @@ function fitted(r: Read, plan: Plan, { of, section }: Made, laid: Drawn): boolea
       if (!isShown(el) || el.closest("svg,x-embed,x-icon")) continue;
       const lost = LOOKS.filter((name) => was.getPropertyValue(name) !== now.getPropertyValue(name));
       const own = plan.styles.get(el) ?? {};
-      for (const name of lost) if (!Object.hasOwn(own, name)) add(plan, el, { [name]: was.getPropertyValue(name) });
+      for (const name of lost) {
+        const says = byPaths(was.getPropertyValue(name));
+        if (says !== null && !Object.hasOwn(own, name)) add(plan, el, { [name]: says });
+      }
     }
   return false;
 }

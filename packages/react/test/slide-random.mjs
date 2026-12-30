@@ -3,6 +3,7 @@
 import * as change from "../dist/editor/frame/deck/change.js";
 import { laidOff, laidOut, LAYOUTS, layoutOf } from "../dist/editor/frame/deck/layouts.js";
 import { deckFrom } from "../dist/editor/frame/deck/rules.js";
+import { pulled } from "../dist/editor/frame/deck/parts.js";
 import { lookOf } from "../dist/editor/frame/deck/slide.js";
 import { sectionOf, withInner } from "../dist/editor/frame/deck/source.js";
 import { rewritten, Store } from "../dist/editor/frame/deck/store.js";
@@ -10,6 +11,7 @@ import { editors } from "../dist/editor/kinds.js";
 import { numbers, together } from "./two.mjs";
 
 const {
+  anew,
   boxed,
   instead,
   markupOf,
@@ -53,6 +55,99 @@ export function written() {
     [styleWith("content: 'it\\'s; '; left: 1px", { left: "2px" }), "content: 'it\\'s; '; left: 2px"],
   ];
   for (const [is, to] of all) check(is === to, `${is} instead of ${to}`);
+}
+
+/** A copy has ids of its own, and what it names by them is in it. */
+export function copied() {
+  const chart = `<svg id="chart" viewBox="0 0 90 90" role="img" aria-labelledby="name more"><title id=name>Sales</title><desc id='more'>By month</desc>
+    <defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient><linearGradient id="g2" xlink:href="#g"/>
+      <clipPath id="c-1"><rect id="r" width="9" height="9"/></clipPath><marker id="m"><path d="M0 0L9 9"/></marker></defs>
+    <style>#r { fill: url(#g) } .a { stroke: url("#g2") }</style>
+    <use href="#r" fill="url(#g)" style="stroke: url('#g2'); marker-end: url(&quot;#m&quot;)"/>
+    <path class="a" d="M0 0L9 9" clip-path="url( #c-1 )" marker-end='url("#m")' stroke="#g"/><a href="#s2">#g</a></svg>`;
+  const slide = `<section id="s">\n  ${chart}\n  <p id="g-2">After it</p>\n</section>`;
+  const names = (el) => [el, ...el.querySelectorAll("*")].flatMap((x) => x.id || []);
+  // What each names, by where that is in the drawing.
+  const named = (el) =>
+    [el, ...el.querySelectorAll("*")].flatMap((x) =>
+      [...x.attributes, ...(x.localName === "style" ? [{ name: "", value: x.textContent }] : [])].flatMap(
+        ({ name, value }) => {
+          const all = name.startsWith("aria-")
+            ? value.split(" ")
+            : [...value.matchAll(/#([\w-]+)/g)].map(([, id]) => id);
+          if (name === "id" || name === "stroke") return [];
+          return all.map((id) => [...el.querySelectorAll("*")].findIndex((x) => x.id === id));
+        },
+      ),
+    );
+  let html = slide;
+  const section = sectionOf(html);
+  const svg = section.querySelector("svg");
+  const was = named(svg);
+  check(was.length === 13 && was.filter((at) => at < 0).length === 1, `It names ${was}`);
+  for (let i = 0; i < 3; i++) html = twice(html, section, svg);
+  const now = sectionOf(html);
+  check(now.isEqualNode(section), `The file isn't what's seen\n${html}`);
+  const all = [...now.querySelectorAll("svg")];
+  const ids = names(now);
+  check(all.length === 4 && new Set(ids).size === ids.length, `An id twice: ${ids}`);
+  for (const one of all) check(String(named(one)) === String(was), `It names ${named(one)}, not ${was}\n${html}`);
+  check(html.startsWith(slide.slice(0, slide.indexOf("</svg>"))), `The first one is another one\n${html}`);
+  check(
+    all.every((one) => one.querySelector("path.a").getAttribute("stroke") === "#g"),
+    "What only looks like one",
+  );
+  // Taken out and put in again, it's the same.
+  const back = sectionOf(slide);
+  const own = markupOf(slide, back, back.querySelector("svg"));
+  const less = without(slide, back, back.querySelector("svg"));
+  check(own === chart, `Written anew: ${own}`);
+  check(withMore(less, back, anew(own, back), null) === slide, "Cut and pasted, it isn't the same");
+}
+
+/** What somebody has dragged goes back to its place in each layout, and to where it was dragged without. */
+export async function dragged() {
+  const items = Array.from({ length: 8 }, (_, i) => `<li>Item ${i + 1}</li>`).join("");
+  const cards = Array.from({ length: 4 }, (_, i) => `<div>Card ${i + 1}</div>`).join("");
+  for (const body of [
+    `<ul style="position: relative; left: 300px; top: 200px">${items}</ul>`,
+    `<div style="display: flex; position: relative; left: 300px; top: 200px">${cards}</div>`,
+  ]) {
+    const files = {
+      "deck.json": '{ "v": 1, "order": ["s"] }\n',
+      "slides/s.html": `<section id="s">\n  <h2>Heading</h2>\n  ${body}\n</section>\n`,
+    };
+    const all = look(files);
+    let n = 0;
+    for (const layout of Object.keys(LAYOUTS)) {
+      const now = await laidOut(all, files["slides/s.html"], 1, layout);
+      if (!now) continue;
+      n++;
+      const { style } = sectionOf(now).querySelector("ul,h2 ~ div,[data-or-box] > div:not([data-or-box])");
+      check(!style.left && !style.top, `Out of its place in ${layout}: ${style.cssText}`);
+      check(laidOff(now) === files["slides/s.html"], `Not as it was after ${layout}`);
+    }
+    check(n >= 3, `Only ${n} layouts`);
+  }
+}
+
+/** A side that's pulled goes with the pointer, and all the others stay. */
+export function pulls() {
+  const thin = { x: 100, y: 500, w: 600, h: 4, turn: 0 };
+  const same = (is, to, what) =>
+    check(
+      Object.entries(to).every(([k, n]) => Math.abs(is[k] - n) < 1e-6),
+      `${what}: ${JSON.stringify(is)}`,
+    );
+  same(pulled(thin, "e", [50, 9], false), { ...thin, w: 650 }, "A line, by its right side");
+  same(pulled(thin, "w", [50, 9], false), { ...thin, x: 150, w: 550 }, "By its left one");
+  same(pulled(thin, "e", [-900, 0], false), { ...thin, w: 40 }, "As short as it gets");
+  same(pulled({ ...thin, w: 30, h: 90 }, "s", [0, 20], false), { ...thin, w: 30, h: 110 }, "A narrow one, by its foot");
+  same(pulled({ ...thin, w: 30 }, "e", [0, 0], false), { ...thin, w: 30 }, "One that's small, and not pulled yet");
+  // One that keeps its shape gets no smaller than that on its longer side.
+  const sign = { x: 0, y: 0, w: 60, h: 20, turn: 0 };
+  same(pulled(sign, "se", [30, 0], true), { ...sign, w: 90, h: 30 }, "A picture");
+  same(pulled(sign, "se", [-50, -50], true), { ...sign, w: 40, h: 40 / 3 }, "A small one");
 }
 
 // Each part has its number in single quotes, which the browser wouldn't write.
@@ -214,7 +309,8 @@ export async function two(seed) {
   for (const part of [1, 2, 3, 4, 5, 6]) {
     const els = section.querySelectorAll(`[data-n='${part}']`);
     check(els.length === 1, say(`${els.length} of part ${part}`));
-    // A layout changes every tag: what's typed at the very same moment may not be in it.
+    // The session may weave what others did into the wrong one of its own versions (session.ts, `#text`): mostly with a change
+    // as large as a layout is.
     if (layouts) continue;
     const words = last.get(`${part} true`);
     check(!words || els[0].textContent === words, say(`Part ${part} doesn't say “${words}”`));

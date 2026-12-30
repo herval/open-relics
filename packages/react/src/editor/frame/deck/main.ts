@@ -88,7 +88,8 @@ const hands = new Hands({
 const pictures = new Pictures({
   hands,
   here: () => (shown?.slide ? shown.of.id : ""),
-  size: () => deck.size,
+  isBusy: () => !!words || hands.holds || isOpen() || document.activeElement === notes,
+  look: () => look,
   html: (id) => htmlOf(id),
   write,
 });

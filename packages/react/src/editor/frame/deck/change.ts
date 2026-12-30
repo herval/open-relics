@@ -9,6 +9,8 @@ import type { Place, Range } from "./source.js";
 
 // Something that it says, with the space before it. What it says may be in quotes, or not, or there's only the name.
 const SAYS = /[\t\n\f\r /]+([^\s"'<>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>]*))?/y;
+// Each of them, by its name, where it says something.
+const SAID = /(?<=[\t\n\f\r /])([^\s"'<>/=]+)(\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))/g;
 const SIGNS: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const quoted = (value: string, by = '"'): string =>
   `${by}${value.replace(by === '"' ? /[&<>"]/g : /[&<>']/g, (sign) => SIGNS[sign])}${by}`;
@@ -182,25 +184,60 @@ export function without(html: string, section: HTMLElement, el: Element): string
     el.remove();
   });
 }
-/** Some of a slide's file, as something new: an id is one element's. */
-export function anew(html: string): string {
+// What names others by their ids: by one, by some of them, or within what it says.
+const NAMES = /^(id|for|headers|aria-(labelledby|describedby|details|controls|owns|flowto|activedescendant))$/;
+const IN_URL = /(url\(\s*(?:["']|&(?:quot|apos|#0*3[49]);)?#)([^\s"'()&]+)/gi;
+/**
+ * Some of a slide's file as something new in that slide. An id is one element's: where that's taken it has another one, and
+ * so does all that names it, as a drawing names its colors.
+ */
+export function anew(html: string, section: Element): string {
+  const idsIn = (box: ParentNode) => [...box.querySelectorAll("[id]")].map(({ id }) => id);
+  const taken = new Set([section.id, ...idsIn(section)]);
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  const all = idsIn(t.content);
+  const others = new Map<string, string>();
+  for (const id of all) {
+    if (!id || !taken.has(id) || others.has(id)) continue;
+    let n = 2;
+    const other = () => `${id.replace(/-\d+$/, "")}-${n}`;
+    while (taken.has(other()) || all.includes(other())) n++;
+    others.set(id, other());
+    taken.add(other());
+  }
+  if (!others.size) return html;
+  const now = (id: string) => others.get(id) ?? id;
+  const inUrls = (says: string) => says.replace(IN_URL, (_, start: string, id: string) => start + now(id));
   let out = html;
-  for (const { from, to, ends } of [...tagsIn(html)].reverse())
-    if (!ends) out = out.slice(0, from) + tagWith(html.slice(from, to), "id", null) + out.slice(to);
+  for (const { name, from, to, ends } of [...tagsIn(html)].reverse()) {
+    if (ends) continue;
+    // Its rules, up to where it ends.
+    if (name === "style") {
+      const end = out.toLowerCase().indexOf("</style", to);
+      const rules = out.slice(to, end < 0 ? undefined : end);
+      const named = rules.replace(/[^{}]+(?=\{)/g, (what) => what.replace(/#([\w-]+)/g, (_, id) => `#${now(id)}`));
+      out = out.slice(0, to) + inUrls(named) + (end < 0 ? "" : out.slice(end));
+    }
+    const tag = html.slice(from, to).replace(SAID, (all, says: string, value: string) => {
+      const what = says.toLowerCase();
+      if (NAMES.test(what)) return says + value.replace(/[^\s"'=]+/g, now);
+      if (/^(xlink:)?href$/.test(what)) return says + value.replace(/(?<=^[\s="']*#)[^\s"']+/, now);
+      return inUrls(all);
+    });
+    out = out.slice(0, from) + tag + out.slice(to);
+  }
   return out;
 }
 /** With one more like it after it. */
 export function twice(html: string, section: HTMLElement, el: Element): string {
   const line = isAlone(el) ? lineOf(el) : "";
+  const made = anew(markupOf(html, section, el), section);
   const at = each(placeOf(html, section, el), (from, to) => [
     [to, to],
-    (line && html.slice(lineIn(html, from), from)) + anew(html.slice(from, to)),
+    (line && html.slice(lineIn(html, from), from)) + made,
   ]);
-  return written(html, section, at, () => {
-    const copy = el.cloneNode(true) as Element;
-    for (const x of [copy, ...copy.querySelectorAll("*")]) x.removeAttribute("id");
-    el.after(line, copy);
-  });
+  return written(html, section, at, () => el.after(line, ...nodesIn(made)));
 }
 /** Each in the other's place: `a` comes first, and they're in the same box. */
 export function traded(html: string, section: HTMLElement, a: Element, b: Element): string {

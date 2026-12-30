@@ -284,6 +284,18 @@ export async function layoutTest(browser) {
     // Another one of theirs is in it as it comes.
     await theirs("p2", { gone: false, name: "Two again" });
     await list.getByRole("menuitemradio", { name: "Two again" }).waitFor();
+    await page.keyboard.press("Escape");
+
+    // And the page that something is about to go to.
+    await frame.locator('[data-id="a"]').click();
+    await frame.getByRole("toolbar", { name: "Selected" }).getByRole("button", { name: "More" }).click();
+    await frame.getByRole("menuitem", { name: "Move to page" }).click();
+    await theirs("p2", { gone: true });
+    await until((now) => assert.deepEqual(namesIn(now), ["Page 1"]), "Gone");
+    await frame.getByRole("menuitem", { name: "Two again" }).click();
+    await frame.getByText("Somebody else deleted “Two again”.").waitFor();
+    assert.equal(await frame.locator('[data-id="a"]').count(), 1);
+    assert.equal(rowsOf(await on.now())["elements/a"].page, undefined);
     await on.done();
   }
 
@@ -326,14 +338,14 @@ export async function layoutTest(browser) {
     await on.done();
   }
 
-  // One with that deck in it.
-  async function slides(name, props, context) {
-    const on = await open(name, deck, props, context);
+  // One with that deck in it, or another one.
+  async function slides(name, props, context, files = deck) {
+    const on = await open(name, files, props, context);
     const { page, frame } = on;
     const stage = frame.locator("#stage");
     const choosers = [];
     page.on("filechooser", (chooser) => choosers.push(chooser));
-    await stage.getByText("Four things").waitFor();
+    await stage.locator("h2").waitFor();
     const was = await on.now();
     const button = (name) => frame.getByRole("button", { name, exact: true });
     return {
@@ -359,6 +371,34 @@ export async function layoutTest(browser) {
       },
       /** Of a file, the lines that are other ones, without those that are only somewhere else in it. */
       changed: async (path) => lines(was[path], (await on.now())[path]),
+      /** Somebody else has `to` there instead of `from`. */
+      theirs: (path, from, to) =>
+        page.evaluate(
+          ([path, from, to]) => {
+            const { files } = window.app;
+            if (!files[path].includes(from)) throw new Error(`There's no ${from}`);
+            window.app.set({ ...files, [path]: files[path].replace(from, () => to) });
+          },
+          [path, from, to],
+        ),
+      layout: async (name) => {
+        const panel = frame.getByRole("group", { name: "Layout" });
+        await button("Layout").click();
+        await panel.getByRole("button", { name, exact: true }).click();
+        await panel.waitFor({ state: "detached" });
+      },
+      /** Whatever is given to it isn't taken until `go`. */
+      hold: () =>
+        page.evaluate(() => {
+          const read = Blob.prototype.arrayBuffer;
+          const wait = new Promise((resolve) => (window.go = resolve));
+          Blob.prototype.arrayBuffer = async function () {
+            await wait;
+            Blob.prototype.arrayBuffer = read;
+            return read.call(this);
+          };
+        }),
+      letGo: () => page.evaluate(() => window.go()),
       async give(act, ...files) {
         const n = choosers.length;
         await act();
@@ -881,6 +921,245 @@ export async function layoutTest(browser) {
     await on.done();
   }
 
+  // What's picked is that one and no other, whichever slide comes next, and whoever changes this one meanwhile.
+  async function between() {
+    const on = await slides("between");
+    const { page, frame, until, undo, was, stage, button, words, picked, theirs } = on;
+    // Keys that would take out what's picked, or move it.
+    const nothing = async (path, now) => {
+      await on.free();
+      for (const key of ["Alt+ArrowDown", "Delete"]) await page.keyboard.press(key);
+      await page.waitForTimeout(60);
+      assert.equal((await on.now())[path], now);
+    };
+    const pickHeading = async () => {
+      await stage.locator("h2").click();
+      await page.keyboard.press("Escape");
+      await picked(/^Heading/);
+    };
+
+    // The slide that it's on is deleted, or the one that was added goes again, or somebody else takes it out.
+    await pickHeading();
+    await button("Slide").click();
+    await frame.getByRole("menuitem", { name: "Delete" }).click();
+    await words("What it costs").waitFor();
+    await nothing(CARDS, was[CARDS]);
+    await undo();
+    await words("Four things").waitFor();
+    await until((now) => assert.deepEqual(now, was), "It's back");
+    await button("Add slide").click();
+    await pickHeading();
+    await undo();
+    await words("What it costs").waitFor();
+    await nothing(CARDS, was[CARDS]);
+    await pickHeading();
+    await page.evaluate((path) => {
+      const { [path]: _, ...files } = window.app.files;
+      window.app.set({ ...files, "deck.json": files["deck.json"].replace(', "cards"', "") });
+    }, CARDS);
+    await words("Four things").waitFor();
+    await nothing(TEXT, was[TEXT]);
+    await page.evaluate((files) => window.app.set(files), was);
+
+    // Somebody else takes out what's picked: the next one is there then, and isn't.
+    await on.go(/What it costs/);
+    const card = stage.locator(".cards > div").first();
+    const { x, y, width, height } = await card.boundingBox();
+    await page.mouse.click(x + width / 2, y + height - 6);
+    await picked("Box: One boat 120 a day, 1 of 3");
+    await theirs(CARDS, "    <div><h3>One boat</h3><p>120 a day</p></div>\n", "");
+    await words("One boat").waitFor({ state: "detached" });
+    await nothing(CARDS, (await on.now())[CARDS]);
+    // One that they only changed is still that one.
+    await page.mouse.click(x + width / 2, y + height - 6);
+    await picked("Box: Two boats 210 a day, 1 of 2");
+    await theirs(CARDS, "<div><h3>Two boats</h3>", '<div class="two"><h3>Two of them</h3>');
+    await picked("Box: Two of them 210 a day, 1 of 2");
+
+    // A drag that comes to nothing: what they changed meanwhile is there as it's over.
+    await on.go(/Four things/);
+    const text = stage.locator("p");
+    const press = async () => {
+      const { x, y } = await text.boundingBox();
+      await page.mouse.move(x + 20, y + 10);
+      await page.mouse.down();
+      await page.mouse.move(x + 60, y + 60, { steps: 4 });
+      await page.waitForTimeout(40);
+    };
+    await press();
+    await theirs(TEXT, "People arrive", "People come");
+    await page.waitForTimeout(60);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await words("People come").waitFor();
+    await picked(/^Text: Counted/);
+    await press();
+    await theirs(TEXT, "  <p>Counted in March.<br/>By hand.</p>\n", "");
+    await page.waitForTimeout(60);
+    await page.mouse.up();
+    await text.waitFor({ state: "detached" });
+    await nothing(TEXT, (await on.now())[TEXT]);
+    await on.done();
+  }
+
+  // A picture that takes a while to come, and what's done until then.
+  async function late() {
+    const on = await slides("late");
+    const { page, frame, until, stage, button, words, picked, at, give, theirs, hold, letGo } = on;
+    const img = stage.locator("img");
+    const styles = (now) => [...now[TEXT].matchAll(/<img [^>]* style="([^"]*)"/g)].map(([, style]) => style);
+    const sources = (now) => [...now[TEXT].matchAll(/<img src="([^"]*)"/g)].map(([, src]) => src);
+
+    // Words that are typed go on, and all of the pictures are there as large as they should be.
+    await hold();
+    await give(() => button("Picture").click(), picture(900, 300), picture(900, 300, "b.png"));
+    await words("Four things").click();
+    await page.keyboard.press(LINE_END);
+    await page.keyboard.type(" a");
+    await letGo();
+    await until((now) => assert.equal(sources(now).length, 2), "Two pictures");
+    await page.keyboard.type("nd one");
+    await page.keyboard.press("Backspace");
+    await until((now) => {
+      assert.match(now[TEXT], /<h2>Four things and on<\/h2>/);
+      assert.equal(sources(now).length, 2);
+    }, "What's typed goes on");
+    await page.keyboard.press("Escape");
+    await img.nth(1).waitFor();
+    near(await at(img.nth(0)), [100, 400, 840, 280]);
+    near(await at(img.nth(1)), [980, 400, 840, 280]);
+
+    // Another one for it, though the slide has been drawn anew since, and is another one by then.
+    await img.nth(1).click();
+    await picked("Picture, 5 of 5");
+    const [one, two] = sources(await on.now());
+    await hold();
+    await give(() => button("Another picture").click(), picture(400, 400));
+    await theirs(TEXT, "People arrive", "People come");
+    await words("People come").waitFor();
+    await letGo();
+    await until((now) => {
+      const [first, second] = sources(now);
+      assert.ok(first === one && second && second !== two, `${second} in the place of ${two}`);
+      assert.match(styles(now)[1], /object-fit: cover/);
+    }, "Another one");
+    near(await at(img.nth(1)), [980, 400, 840, 280]);
+    const three = sources(await on.now())[1];
+    await img.nth(1).click();
+    await hold();
+    await give(() => button("Another picture").click(), picture(500, 400));
+    await on.go(/What it costs/);
+    await letGo();
+    await until((now) => assert.notEqual(sources(now)[1], three), "From another slide");
+    await on.go(/Four things/);
+    // One that somebody has taken out can't have another one, and says so.
+    await img.nth(1).click();
+    await picked("Picture, 5 of 5");
+    await hold();
+    await give(() => button("Another picture").click(), picture(400, 400));
+    const [tag] = /\n *<img [^>]*>(?=\n *<!-- kept)/.exec((await on.now())[TEXT]);
+    await theirs(TEXT, tag, "");
+    await until(async () => assert.equal(await img.count(), 1), "Taken out");
+    await letGo();
+    await frame.getByText("That picture isn't there any more.").waitFor();
+    assert.deepEqual(sources(await on.now()), [one]);
+
+    // In a layout too, it's no other shape once that's off again.
+    await img.click();
+    await picked("Picture, 4 of 4");
+    await drag(page, img, [-60, 60]);
+    const own = await until((now) => {
+      assert.match(styles(now)[0], /left: (?!100px)/);
+      return now;
+    }, "Moved");
+    const box = await at(img);
+    await on.layout("Text and picture");
+    await img.click();
+    await picked(/^Picture, /);
+    await give(() => button("Another picture").click(), picture(300, 300));
+    await until((now) => assert.notEqual(sources(now)[0], sources(own)[0]), "Another one in a layout");
+    await on.layout("Original");
+    await until(async (now) => {
+      assert.doesNotMatch(now[TEXT], /data-or-/);
+      assert.match(styles(now)[0], /object-fit: cover/);
+      near(await at(img), box);
+    }, "Out of the layout");
+    // One that's given to a layout keeps its shape too, whatever the deck says of its pictures.
+    await page.keyboard.press("Escape");
+    await stage.locator("img").click();
+    await page.keyboard.press("Delete");
+    await on.layout("Full picture");
+    await give(() => stage.locator("[data-or-box=picture]").click({ position: { x: 20, y: 20 } }), picture(1600, 800));
+    await img.waitFor();
+    near(await at(img), [0, 0, 1920, 1080]);
+    await on.layout("Original");
+    await until(async () => near(await at(img), [480, 300, 960, 480]), "As large as it was given");
+    validate(await on.now());
+    await on.done();
+  }
+
+  // What a deck has behind a box is the package's file in every layout, and what's in a line of words has its own style back.
+  async function kept() {
+    const files = {
+      "deck.json": '{ "v": 1, "order": ["words"] }\n',
+      "deck.css": `section { box-sizing: border-box; width: 1920px; height: 1080px; padding: 100px 140px; font: 36px/1.4 sans-serif }
+section > .card { padding: 40px; background: #eef url("media/dot.png") 20px 30px / 90px 60px no-repeat }
+`,
+      "slides/words.html": `<section id="words">
+  <h2>In a line</h2>
+  <p>Before <img src="media/dot.png" alt="A dot" style="width: 90px"> after</p>
+  <div class="card"><p>On a card</p></div>
+</section>
+`,
+      "media/dot.png": png(90, 60),
+    };
+    const on = await slides("kept", {}, {}, files);
+    const { page, until, stage, words, picked } = on;
+    const path = "slides/words.html";
+    const looks = (what) =>
+      what.evaluate((el) => {
+        const { backgroundImage, backgroundSize, backgroundPosition, backgroundRepeat } = getComputedStyle(el);
+        return [/^url\("(blob|data):/.test(backgroundImage), backgroundSize, backgroundPosition, backgroundRepeat];
+      });
+    const card = stage.locator(".card");
+    await until(
+      async () => assert.deepEqual(await looks(card), [true, "90px 60px", "20px 30px", "no-repeat"]),
+      "Its own",
+    );
+    await on.layout("Two columns");
+    const two = await until((now) => {
+      assert.match(now[path], /data-or-layout="columns"/);
+      return now;
+    }, "Two columns");
+    assert.doesNotMatch(two[path], /blob:|data:/);
+    validate(two);
+    await until(
+      async () => assert.deepEqual(await looks(card), [true, "90px 60px", "20px 30px", "no-repeat"]),
+      "In a layout",
+    );
+    await page.evaluate(() => window.app.read(true));
+    const read = page.locator(".or-slide .card");
+    await until(async () => assert.deepEqual(await looks(read), [true, "90px 60px", "20px 30px", "no-repeat"]), "Read");
+    await page.evaluate(() => window.app.read(false));
+
+    // Moved in the layout, and then somebody types in the words round it.
+    await stage.locator("p img").click();
+    await picked("Picture: A dot, 1 of 1");
+    await page.keyboard.press("Shift+ArrowDown");
+    await until((now) => assert.match(now[path], /<img [^>]*data-or-was="width: 90px"[^>]*top: 10px/), "Moved");
+    await words("after").click({ position: { x: 20, y: 10 } });
+    await page.keyboard.press(LINE_END);
+    await page.keyboard.type(" that");
+    await until((now) => assert.match(now[path], /after that<\/p>/), "Typed");
+    await page.keyboard.press("Escape");
+    await on.layout("Original");
+    await until(
+      (now) => assert.equal(now[path], files[path].replace("after", "after that")),
+      "Its own again, with what was typed",
+    );
+    await on.done();
+  }
+
   // Slides changed at random (slide-random.mjs), each of which has to be right.
   async function random() {
     const { outputFiles } = await build({
@@ -896,6 +1175,9 @@ export async function layoutTest(browser) {
     const dot = `data:image/png;base64,${png(9, 9).toString("base64")}`;
     const alone = { "deck.json": '{ "v": 1, "order": ["s"] }\n', "media/a.png": dot };
     await page.evaluate(() => window.slides.written());
+    await page.evaluate(() => window.slides.copied());
+    await page.evaluate(() => window.slides.dragged());
+    await page.evaluate(() => window.slides.pulls());
     const made = await page.evaluate(() => window.slides.random(100));
     validate(...made.map((html) => ({ ...alone, "slides/s.html": html })));
     // Each layout of each slide, there and back.
@@ -909,5 +1191,6 @@ export async function layoutTest(browser) {
   await Promise.all([pages(), gone(), phone(), random()]);
   await Promise.all([parts(), given(), laid(), anew()]);
   await Promise.all([finger(), during("during"), during("during-saved", { server: true })]);
+  await Promise.all([between(), late(), kept()]);
   console.log("A whiteboard's pages, and what's on a slide, passed");
 }

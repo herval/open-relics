@@ -1,7 +1,7 @@
 // A whiteboard's pages in a list, under the button that says which one you're on. A press goes to one, and beside each is what
 // else there is to do with it: name it, copy it, move it among the others, delete it. What that changes is pages.ts's.
 
-import { FIRST, NAME_MAX, pagesOf } from "../../../board.js";
+import { FIRST, NAME_MAX, PAGES, pagesOf } from "../../../board.js";
 import type { BoardPage } from "../../../board.js";
 import { undoing } from "../../rows.js";
 import type { RowChanges } from "../../rows.js";
@@ -276,6 +276,8 @@ export class PageList {
   }
   #put(page: string, name: string, patch: RowChanges): void {
     const { store, scene, hands, goes } = this.#a;
+    // While its menu was open.
+    if (!patch[PAGES] && !this.#name(page)) return say(`Somebody else deleted “${name}”.`);
     const ids = [...hands.picked];
     const put = pagePut(scene(), ids, page);
     if (!Object.keys(put).length) return say("What a locked arrow joins stays where it is.");

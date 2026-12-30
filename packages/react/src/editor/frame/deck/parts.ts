@@ -230,10 +230,13 @@ export function pulled(box: Box, by: Handle, way: Point, keeps: boolean): Box {
   const [dx, dy] = turned(way, -box.turn);
   const across = by.includes("e") ? 1 : by.includes("w") ? -1 : 0;
   const down = by.includes("s") ? 1 : by.includes("n") ? -1 : 0;
-  let [w, h] = [Math.max(LEAST, box.w + across * dx), Math.max(LEAST, box.h + down * dy)];
+  // One that's smaller than that is only made larger, and a side that isn't pulled stays as it is.
+  const side = (was: number, by: number) => (by ? Math.max(Math.min(LEAST, was), was + by) : was);
+  let [w, h] = [side(box.w, across * dx), side(box.h, down * dy)];
   if (keeps && box.w && box.h) {
     const [x, y] = [w / box.w, h / box.h];
-    const k = Math.max(LEAST / Math.max(box.w, box.h), Math.abs(x - 1) * box.w > Math.abs(y - 1) * box.h ? x : y);
+    const least = Math.min(1, LEAST / Math.max(box.w, box.h));
+    const k = Math.max(least, Math.abs(x - 1) * box.w > Math.abs(y - 1) * box.h ? x : y);
     [w, h] = [box.w * k, box.h * k];
   }
   const [x, y] = turned([(across * (w - box.w)) / 2, (down * (h - box.h)) / 2], box.turn);

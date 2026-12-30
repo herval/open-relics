@@ -5,6 +5,7 @@
 import { lined } from "../board/change.js";
 import type { Guide } from "../board/change.js";
 import { byFinger, composes, keyOf } from "../ui.js";
+import { apart } from "../../weave.js";
 import { Bar } from "./bar.js";
 import { anew, markupOf, traded, twice, withMore, withStyle, without } from "./change.js";
 import type { Style } from "./change.js";
@@ -63,6 +64,31 @@ export interface Around {
   /** Asks for a picture: one in the place of what's picked. */
   browse(): void;
 }
+/** What's picked: by its place in the slide's file, which is where it's drawn too, and as the file had it. */
+export interface Picked {
+  /** The slide that it's on. */
+  id: string;
+  path: number[];
+  was: Element;
+}
+// How many letters two elements differ in, in what their tags say too.
+const unlike = (a: string, b: string): number =>
+  apart(...([a, b].map((x) => x.replace(/[<>]/g, "\n")) as [string, string]));
+/** That one in the slide's file as it is now, wherever somebody else has put it. Null: it isn't there any more. */
+export function foundIn(section: HTMLElement, { path, was }: Picked): Element | null {
+  const [name, text] = [was.localName, was.outerHTML];
+  const there = placed(section, path);
+  if (there?.outerHTML === text) return there;
+  const same = [...section.querySelectorAll(name)].filter((el) => el.outerHTML === text);
+  if (same.length === 1) return same[0];
+  if (there?.localName !== name) return null;
+  // Somebody has changed it, or taken it out, and there's another one now that was somewhere else on the slide: the one that
+  // it's most like.
+  const now = there.outerHTML;
+  const far = unlike(text, now);
+  const others = [...(was.getRootNode() as ParentNode).querySelectorAll(name)];
+  return others.some((el) => el !== was && unlike(el.outerHTML, now) < far) ? null : there;
+}
 interface Made {
   html: string;
   /** What's picked then, in the section that it was made in. */
@@ -82,10 +108,8 @@ export class Hands {
   /** There's a press on the slide. What others change in it is drawn once that's over, or it would come to nothing. */
   holds = false;
   #a: Around;
-  // What's picked: by its place in the slide's file, which is where it's drawn too, and as the file had it.
-  #path: number[] | null = null;
-  #was: Element | null = null;
-  #el: Part | null = null;
+  #pick: Picked | null = null;
+  #el: Part | null = null; // as it's drawn
   #nudged = 0;
   #stop: (() => void) | null = null;
   #went = false; // a click that a drag ends with isn't one
@@ -185,6 +209,9 @@ export class Hands {
   get part(): Part | null {
     return this.#el;
   }
+  get picked(): Picked | null {
+    return this.#pick;
+  }
   get plane(): Plane | null {
     const slide = this.#a.slide();
     return slide && new Plane(slide.drawn);
@@ -254,25 +281,19 @@ export class Hands {
     const el = file && placed(slide!.drawn.section, path!);
     // What the notes are in now, where words were that nothing was typed in, isn't to be picked.
     const isThere = !!el && isShown(el);
-    this.#path = isThere ? path : null;
-    this.#was = isThere ? file : null;
+    this.#pick = isThere ? { id: slide!.id, path: path!, was: file } : null;
     this.#el = isThere ? el : null;
   }
-  // What's picked in the slide's file as it is now, wherever somebody else has put it.
-  #found(section: HTMLElement): Element | null {
-    if (!this.#path) return null;
-    const { localName: name, outerHTML: was } = this.#was!;
-    const there = placed(section, this.#path);
-    const same = [...section.querySelectorAll(name)].filter((el) => el.outerHTML === was);
-    if (there?.outerHTML !== was && same.length === 1) return same[0];
-    return there?.localName === name ? there : null;
+  // On another slide it's nothing that's at the same place.
+  #found({ id }: Shown, section: HTMLElement): Element | null {
+    return this.#pick?.id === id ? foundIn(section, this.#pick) : null;
   }
   /** The slide is drawn anew. */
   drawn(): void {
     this.#stop?.();
     const slide = this.#a.slide();
     const section = slide && sectionOf(slide.html);
-    const el = section && this.#found(section);
+    const el = section && this.#found(slide, section);
     this.#set(slide, el && pathOf(el, section));
     this.#hover(null);
     this.placed();
@@ -381,10 +402,12 @@ export class Hands {
       if (wait && keeps) go();
       [this.#stop, this.dragging] = [null, false];
       if (!made) return;
-      this.holds = false;
       this.#went = true;
       this.over.lines(null, []);
-      if (keeps && says) return this.#styled(says, was);
+      if (keeps && says) {
+        this.holds = false;
+        return this.#styled(says, was);
+      }
       back(el, was);
       this.placed();
     };
@@ -478,7 +501,7 @@ export class Hands {
     this.#stop?.();
     const slide = this.#a.slide();
     const section = slide && sectionOf(slide.html);
-    const el = section && this.#found(section);
+    const el = section && this.#found(slide, section);
     if (!slide || !el) return false;
     const { html, pick } = make(slide.html, section, el);
     if (html === slide.html) {
@@ -486,11 +509,10 @@ export class Hands {
       this.placed();
       return true;
     }
-    const had = [this.#path, this.#was] as const;
-    this.#path = pick && pathOf(pick, section);
-    this.#was = pick;
+    const had = this.#pick;
+    this.#pick = pick && { id: slide.id, path: pathOf(pick, section), was: pick };
     if (this.#a.write(slide.id, html, how)) return true;
-    [this.#path, this.#was] = had;
+    this.#pick = had;
     return false;
   }
   // The drawn one, whose style `was` another one, looks like that already.
@@ -502,7 +524,13 @@ export class Hands {
       html: styled(html, section, el, says),
       pick: el,
     });
-    if (!this.edit(looks, { join, drawn: true })) back(el, was);
+    // Words are written as they're drawn, with what's in them: that's drawn anew, as its file has it.
+    const isInWords = !!this.#words(el.parentElement!);
+    if (!this.edit(looks, { join, drawn: !isInWords })) {
+      back(el, was);
+      // Somebody else may have changed the slide meanwhile, or taken it out.
+      this.#a.draw();
+    }
     this.placed();
   }
   /** `on`: the key is held, and it's all one step. */
@@ -516,7 +544,8 @@ export class Hands {
   }
   /** Somewhere else, or as large as somebody says in numbers. */
   put(to: Partial<Box>, join: string): void {
-    const [plane, el] = [this.plane!, this.#el!];
+    const [plane, el] = [this.plane, this.#el];
+    if (!plane || !el) return;
     const box = plane.box(el);
     if (Object.entries(to).every(([k, n]) => Math.abs(box[k as keyof Box] - n) < 1)) return;
     const keeps = keepsShape(el);
@@ -667,9 +696,9 @@ export class Hands {
   copy(e: ClipboardEvent, cut: boolean): void {
     const [slide, el] = [this.#a.slide(), this.#el];
     const section = slide && sectionOf(slide.html);
-    const there = section && this.#found(section);
+    const there = section && this.#found(slide, section);
     if (!there || !el || !e.clipboardData || el.matches(PLACE)) return;
-    const html = anew(markupOf(slide.html, section, there));
+    const html = markupOf(slide.html, section, there);
     const laid = { by: layoutOf(section), html };
     const text = (isPicture(el) ? el.alt : textOf(el)).trim() || " ";
     e.clipboardData.setData("text/plain", text);
@@ -684,14 +713,13 @@ export class Hands {
     if (!section || !copied || copied.text !== text) return false;
     // After what's picked, or last of all that's to be seen.
     const last = [...section.children].filter((el) => !el.matches("aside,style")).at(-1) ?? null;
-    const after = this.#found(section) ?? last;
+    const after = this.#found(slide, section) ?? last;
     const { own, laid, had } = copied;
     // In another slide, or another layout, it's as it is without that one.
     const isAlike = had.has(slide.id) && laid.by === layoutOf(section);
-    const html = withMore(slide.html, section, isAlike ? laid.html : own, after);
+    const html = withMore(slide.html, section, anew(isAlike ? laid.html : own, section), after);
     const made = after ? after.nextElementSibling! : section.firstElementChild!;
-    this.#path = pathOf(made, section);
-    this.#was = made;
+    this.#pick = { id: slide.id, path: pathOf(made, section), was: made };
     const join = `paste ${++this.#nudged}`;
     if (!this.#a.write(slide.id, html, { join })) return true;
     // Not right over the one it was copied from.
