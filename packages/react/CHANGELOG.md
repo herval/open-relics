@@ -1,5 +1,11 @@
 # What's new in @open-relics/react
 
+## Next
+
+### New
+
+- **Sheets.** People can color cells and their words, merge cells, and make charts, with buttons in the bar and in the menus. A chart is dragged and resized on the sheet, and a pane beside it changes its kind, title, series and colors. The README has [what people can do in each editor](README.md#let-people-edit-it).
+
 ## 0.3.0
 
 People can edit sheets, whiteboards and slides, and save slides as PowerPoint files and docs as Word files.
