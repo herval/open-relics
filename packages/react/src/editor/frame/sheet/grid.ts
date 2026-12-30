@@ -191,7 +191,11 @@ export class Grid {
     this.#drawn.clear();
     this.#drawnBlocks.clear();
     this.#cols = this.#inView();
-    this.#top.replaceChildren(this.#letters());
+    // The same letters stay the same boxes: one that's pressed ends what's typed, which draws all of it again before it's let
+    // go of.
+    const [letters, now] = [this.#letters(), this.#top.firstElementChild];
+    if (now?.outerHTML === letters.outerHTML) while (now!.nextSibling) now!.nextSibling.remove();
+    else this.#top.replaceChildren(letters);
     const held = this.heldRows;
     for (let i = 0; i < held; i++) this.#top.append(this.#line(i));
     for (const b of this.view.merged) if (b.area.top < held && this.#across(b)) this.#top.append(this.#block(b, false));

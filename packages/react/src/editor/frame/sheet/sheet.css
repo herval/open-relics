@@ -73,6 +73,9 @@ a {
   margin-top: 2px;
   color: var(--soft);
 }
+#more {
+  display: none;
+}
 #find {
   display: flex;
   align-items: center;
@@ -760,6 +763,9 @@ a {
 }
 
 @media (pointer: coarse) {
+  #more {
+    display: grid;
+  }
   .l > .lm {
     opacity: 1;
   }
@@ -768,6 +774,12 @@ a {
     height: 16px;
     margin: -4px 0 0 -4px;
     border-radius: 99px;
+  }
+  /* As large as a finger. */
+  .corner::after {
+    content: "";
+    position: absolute;
+    inset: -14px;
   }
   #edit {
     padding-top: 9px;
@@ -782,6 +794,18 @@ a {
   #name {
     min-width: 56px;
     padding: 12px 10px;
+  }
+  /* The tabs have the line under the grid for themselves. */
+  #sum:not(:empty) {
+    position: absolute;
+    right: 8px;
+    bottom: 46px;
+    z-index: 5;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--pop);
+    box-shadow: var(--shade);
+    pointer-events: none;
   }
   #holds,
   #type {

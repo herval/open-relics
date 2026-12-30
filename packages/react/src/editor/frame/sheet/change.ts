@@ -298,6 +298,20 @@ export class Change {
     }
     this.put(puts);
   }
+  /** What an area begins with goes on through the rest of it: its lines that hold something, or the first of them. */
+  fillRest(a: Area, down: boolean): void {
+    const [first, last] = down ? [a.top, a.bottom] : [a.left, a.right];
+    const [from, to] = down ? [a.left, a.right] : [a.top, a.bottom];
+    const has = (i: number): boolean => {
+      for (let k = from; k <= to; k++)
+        if ((down ? this.#grid.cellAt(i, k) : this.#grid.cellAt(k, i)) != null) return true;
+      return false;
+    };
+    let end = first;
+    while (end < last && has(end + 1)) end++;
+    if (end === last) end = first;
+    this.fill(down ? { ...a, bottom: end } : { ...a, right: end }, a);
+  }
 
   /* ---------- rows and columns ---------- */
 

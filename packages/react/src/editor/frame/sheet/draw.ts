@@ -29,6 +29,8 @@ export const picked = (col: Column | undefined, text: string): string[] =>
 
 export function tick(on: boolean): HTMLElement {
   const box = el("span", `tick${on ? " is-on" : ""}`);
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", on ? "Checked" : "Unchecked");
   if (on) box.innerHTML = icon("check", 14);
   return box;
 }
@@ -82,7 +84,12 @@ export function drawCell(box: HTMLElement, c: Cell | undefined, col: Column | un
   }
   if (v == null) return;
   if (typeof v === "boolean") return box.append(tick(v));
-  if (typeof v === "object" && "markdown" in v) return box.append(marked(v.markdown));
+  if (typeof v === "object" && "markdown" in v) {
+    box.append(marked(v.markdown));
+    // The keyboard goes to the grid, and from there to what the bar says of the cell, its links among that.
+    for (const link of box.querySelectorAll("a")) link.tabIndex = -1;
+    return;
+  }
   const label = shownIn(c, col, locale);
   if (typeOf(col) === "dropdown") return box.append(...chips(optionsOf(col), picked(col, label)));
   if (typeof v === "object" && "error" in v) box.classList.add("is-bad");

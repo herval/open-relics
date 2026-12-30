@@ -29,7 +29,7 @@ import { addressed } from "../../workbook/refs.js";
 import { blockFrom, saidOut, shownIn } from "../../workbook/words.js";
 import type { Engine } from "../../messages.js";
 import { ask, listen, openLink, saveFile, send } from "../page.js";
-import { byFinger, composes, draws, el, homeBy, icon, iconButton, isOpen, keyOf, say } from "../ui.js";
+import { byFinger, composes, draws, el, homeBy, icon, iconButton, isOpen, keyOf, say, shut } from "../ui.js";
 import type { At } from "../ui.js";
 import { Change } from "./change.js";
 import type { Copied } from "./change.js";
@@ -42,13 +42,17 @@ import { Menus } from "./menus.js";
 import { Store } from "./store.js";
 import { Typing } from "./type.js";
 
-draws({ find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>' });
+draws({
+  find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  more: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
+});
 document.body.insertAdjacentHTML(
   "beforeend",
   `<div id="app">
   <header id="bar"><span id="name"></span><div id="holds" tabindex="-1"></div><textarea id="type" rows="1" spellcheck="false" aria-label="Cell" hidden></textarea></header>
   <p id="stuck" role="status" hidden>What calculates formulas couldn't be loaded, so they keep the values they have.</p>
-  <main id="sheet"><div id="grid" aria-label="Cells"></div><div id="over"></div></main>
+  <main id="sheet"><div id="grid" aria-label="Cells" aria-describedby="way"></div><div id="over"></div></main>
+  <p id="way" hidden>Escape, then Tab, leaves the cells.</p>
   <footer id="foot"><nav id="tabs" role="tablist" aria-label="Tabs"></nav><span id="sum" role="status"></span></footer>
 </div>`,
 );
@@ -75,6 +79,7 @@ const places = new Map<string, { line: number; x: number; top: number; left: num
 const tab = (): Tab => tabIn(store.book, here) ?? store.book.shape.tabs[0];
 const placeOf = (e: Element | null): At => (e ?? host).getBoundingClientRect();
 const column = (head: boolean, col: Column): Column | undefined => (head ? undefined : col);
+const toGrid = (): void => host.focus({ preventScroll: true });
 
 const grid: Grid = new Grid(host, {
   cell(box, { row }, col) {
@@ -114,7 +119,10 @@ const grid: Grid = new Grid(host, {
     grid.set({ ...grid.view, columns });
     drawCharts();
   },
-  add: () => change.insertColumns(tab().columns.length),
+  add() {
+    change.insertColumns(tab().columns.length);
+    toGrid();
+  },
   // A finger's second tap on a cell types in it, and on a row's number, its menu.
   tapped(h) {
     const again = h.what === "cell" && h.line === grid.at.line && h.x === grid.at.x && !grid.many;
@@ -139,6 +147,8 @@ const menus: Menus = new Menus({
   filtered: () => drawAll(),
   rename,
   save: saveFile,
+  clip,
+  clips: () => !!copied,
 });
 const typing: Typing = new Typing({
   grid,
@@ -148,14 +158,15 @@ const typing: Typing = new Typing({
   tab,
   save: (line, x, what) => void change.put([{ line, x, ...what }], true),
   done(down, right) {
-    host.focus({ preventScroll: true });
+    toGrid();
     if (down || right) grid.step(down, right);
   },
   shown: holdsShown,
   options: (x) => menus.options(placeOf(host.querySelector(`.hd > .l[data-x="${x}"]`)), x),
   open,
+  lost: (text) => say("The cell you were typing in was deleted.", { label: "Copy it", run: () => copyWords(text) }),
 });
-homeBy(() => host.focus({ preventScroll: true }));
+homeBy(toGrid);
 
 /* ---------- the tab you're on ---------- */
 
@@ -232,33 +243,51 @@ function drawCharts(): void {
     h: (a.bottom - a.top + 1) * grid.ROW - 2 * INSET,
   }));
 }
+const addTab = iconButton("plus", "Add tab", () => {
+  menus.addTab();
+  toGrid();
+});
+const buttons = new Map<string, HTMLButtonElement>(); // the tabs', by id
+function tabButton(id: string): HTMLButtonElement {
+  const b = el("button");
+  b.type = "button";
+  b.setAttribute("role", "tab");
+  b.dataset.tab = id;
+  b.onpointerdown = (e) => {
+    if (id !== here && typing.away()) e.preventDefault();
+  };
+  b.onclick = () => {
+    if (id === here) return menus.tab(placeOf(b), id);
+    open(id);
+    if (!typing.on) toGrid();
+  };
+  b.ondblclick = () => rename(id);
+  b.oncontextmenu = (e) => {
+    e.preventDefault();
+    menus.tab(placeOf(b), id);
+  };
+  return b;
+}
+// Those that are there stay the same boxes, in place: pressing one ends what's typed, which draws all of it again, and a box
+// that isn't there any more once it's let go of was never pressed.
 function drawTabs(): void {
   if (tabs.querySelector("input")) return;
-  const list: HTMLElement[] = store.book.shape.tabs.map((t) => {
-    const b = el("button", "", t.name);
-    const on = t.id === here;
-    b.type = "button";
-    b.setAttribute("role", "tab");
-    b.setAttribute("aria-selected", String(on));
-    b.dataset.tab = t.id;
-    b.onpointerdown = (e) => typing.on && !on && typing.away() && e.preventDefault();
-    b.onclick = () => {
-      if (on) return menus.tab(placeOf(b), t.id);
-      open(t.id);
-      if (!typing.on) host.focus({ preventScroll: true });
-    };
-    b.ondblclick = () => rename(t.id);
-    b.oncontextmenu = (e) => {
-      e.preventDefault();
-      menus.tab(placeOf(b), t.id);
-    };
-    if (on) b.insertAdjacentHTML("beforeend", icon("down", 14));
+  const list: HTMLElement[] = store.book.shape.tabs.map(({ id, name }) => {
+    const b = buttons.get(id) ?? tabButton(id);
+    buttons.set(id, b);
+    const on = String(id === here);
+    if (b.textContent === name && b.getAttribute("aria-selected") === on) return b;
+    b.setAttribute("aria-selected", on);
+    b.textContent = name;
+    if (id === here) b.insertAdjacentHTML("beforeend", icon("down", 14));
     return b;
   });
-  const add = iconButton("plus", "Add tab", () => menus.addTab());
-  tabs.replaceChildren(...list, add);
+  list.push(addTab);
+  for (const b of [...tabs.children]) if (!list.includes(b as HTMLElement)) b.remove();
+  list.forEach((b, i) => tabs.children[i] === b || tabs.insertBefore(b, tabs.children[i] ?? null));
 }
 function rename(id: string): void {
+  shut();
   const b = tabs.querySelector<HTMLElement>(`[data-tab="${CSS.escape(id)}"]`);
   const t = tabIn(store.book, id);
   if (!b || !t) return;
@@ -278,7 +307,7 @@ function rename(id: string): void {
     e.stopPropagation();
     if (composes(e) || (e.key !== "Enter" && e.key !== "Escape")) return;
     done(e.key === "Enter");
-    host.focus({ preventScroll: true });
+    toGrid();
   };
   input.onblur = () => done(true);
   b.replaceWith(input);
@@ -372,13 +401,21 @@ function back(again: boolean): void {
   const x = at.column === undefined ? grid.at.x : grid.view.columns.findIndex((c) => c.id === at.column);
   if (line >= 0) grid.go(line, x);
 }
-const undo = iconButton("undo", "Undo", () => back(false));
-const redo = iconButton("redo", "Redo", () => back(true));
+const stepper = (name: "undo" | "redo", label: string) =>
+  iconButton(name, label, () => {
+    back(name === "redo");
+    toGrid();
+  });
+const [undo, redo] = [stepper("undo", "Undo"), stepper("redo", "Redo")];
+// What a mouse has at its other button, a finger has here.
+const more = iconButton("more", "Menu", () => menuHere(placeOf(more)));
+more.id = "more";
 bar.append(undo, redo);
 
 /* ---------- filling down ---------- */
 
-// The square at the corner of what's selected: dragged down or across, what's there goes on.
+// The square at the corner of what's selected: dragged down or across, what's there goes on. A finger drags the corner
+// itself, and selects more: what it drags anywhere else scrolls.
 const corner = el("div", "corner");
 const ghost = el("div", "ghost");
 const leaves = el("div", "ghost"); // around what's cut, until it's pasted
@@ -402,7 +439,7 @@ function corners(): void {
   if (r) Object.assign(corner.style, { left: `${r.left + r.width - 5}px`, top: `${r.top + r.height - 5}px` });
   around(leaves, copied?.cut && copied.tab === here ? change.areaOf(copied) : null);
 }
-let filling: { from: Area; to: Area | null } | null = null;
+let filling: { from: Area; to: Area | null; selects: boolean } | null = null;
 function fillOver(): void {
   filling = null;
   ghost.hidden = true;
@@ -411,7 +448,7 @@ corner.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
   corner.setPointerCapture(e.pointerId);
-  filling = { from: grid.area, to: null };
+  filling = { from: grid.area, to: null, selects: e.pointerType === "touch" };
 });
 corner.addEventListener("pointermove", (e) => {
   if (!filling) return;
@@ -420,6 +457,7 @@ corner.addEventListener("pointermove", (e) => {
   if (e.clientY > host.getBoundingClientRect().bottom - 24) host.scrollTop += grid.ROW;
   const h = grid.hit(at ?? null);
   if (!h) return;
+  if (filling.selects) return grid.extend(h.line, h.x, false);
   const past = (n: number, first: number, last: number) => (n > last ? n - last : n < first ? n - first : 0);
   const [dy, dx] = [past(h.line, from.top, from.bottom), past(h.x, from.left, from.right)];
   const down = { ...from, top: Math.min(from.top, h.line), bottom: Math.max(from.bottom, h.line) };
@@ -459,16 +497,22 @@ const finder = new Finder(bar, {
     ),
   go: (line, x) => grid.go(line, x),
   at: () => grid.at,
-  done: () => host.focus({ preventScroll: true }),
+  done: toGrid,
 });
+bar.append(more);
+// Tab goes to the next cell. Once Escape has been pressed, with nothing to give up, it goes on from the grid.
+let goesOn = false;
 host.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented) return;
+  // The button in it that adds a column has keys of its own.
+  if (e.defaultPrevented || e.target !== host) return;
   if (e.key === "Escape" && (filling || grid.stop() || copied?.cut)) {
     if (!filling && copied) copied.cut = false;
     fillOver();
     corners();
     return e.preventDefault();
   }
+  if (e.key === "Tab" && goesOn) return;
+  if (e.key !== "Shift") goesOn = e.key === "Escape";
   const far = e.metaKey || e.ctrlKey;
   if (!composes(e) && (does(e, far) || grid.key(e, far))) return e.preventDefault();
   // A letter, or the start of one (an accent, a word a keyboard puts together): typed in the cell, in an empty box that
@@ -479,6 +523,13 @@ function does(e: KeyboardEvent, far: boolean): boolean {
   const a = grid.area;
   const { line, x } = grid.at;
   const key = keyOf(e);
+  if (key === " " && e.shiftKey !== e.ctrlKey && !e.metaKey && !e.altKey) {
+    // All of the rows, or of the columns.
+    const what = e.shiftKey ? "row" : "letter";
+    grid.select({ line: a.top, x: a.left, what });
+    grid.select({ line: a.bottom, x: a.right, what }, true);
+    return true;
+  }
   if (far && !e.altKey) {
     if (key === "z") back(e.shiftKey);
     else if (key === "y") back(true);
@@ -494,7 +545,8 @@ function does(e: KeyboardEvent, far: boolean): boolean {
     return true;
   }
   if (far || e.altKey) return false;
-  if (key === "delete" || key === "backspace") change.clear(a);
+  if (key === "contextmenu" || (key === "f10" && e.shiftKey)) menuHere();
+  else if (key === "delete" || key === "backspace") change.clear(a);
   else if (key === " " && change.ticks(line, x)) change.tick(a);
   else if (key === "enter" && e.shiftKey) grid.step(-1, 0);
   else if (key === "enter" || key === "f2") typing.start();
@@ -518,7 +570,7 @@ host.addEventListener("dblclick", (e) => {
 });
 host.addEventListener("click", (e) => {
   // When a box of the page around it had the keyboard, Firefox gives it to nothing in here.
-  if (!typing.on && !isOpen()) host.focus({ preventScroll: true });
+  if (!typing.on && !isOpen()) toGrid();
   const link = (e.target as Element).closest("a");
   if (link) return openLink(link.href);
   // A tick by the mouse: on the box itself.
@@ -561,15 +613,26 @@ host.addEventListener("contextmenu", (e) => {
   }
 });
 
+// The menu of what's selected, for those who don't point at it.
+function menuHere(at?: At): void {
+  const { area: a, many } = grid;
+  grid.show(grid.at.line, grid.at.x);
+  at ??= placeOf(document.getElementById("at"));
+  const isAll = (what: "row" | "letter") => many && grid.whole({ line: a.top, x: a.left, what });
+  if (isAll("letter") && !isAll("row")) menus.column(at, a.left);
+  else if (isAll("row") && !isAll("letter")) menus.row(at, a.top);
+  else menus.cell(at);
+}
+
 /* ---------- the clipboard ---------- */
 
-// What's selected, as a block other sheets take: words between tabs, and a table. Here, it's pasted as what it is: the
-// table says so.
 let copied: Copied | null = null;
 const atGrid = () => !typing.on && !isOpen() && host.contains(document.activeElement);
-function copy(e: ClipboardEvent, cut: boolean): void {
+// What's selected, as a block that other sheets take: words between tabs, and a table. Here, it's pasted as what it is: the
+// table says so.
+function taken(cut: boolean): { text: string; html: string } | null {
   const { lines, columns } = grid.view;
-  if (!atGrid() || !lines.length) return;
+  if (!lines.length) return null;
   const { at, many } = grid;
   const a = many ? { ...grid.area } : { top: at.line, bottom: at.line, left: at.x, right: at.x };
   let last = lines.length - 1;
@@ -597,13 +660,34 @@ function copy(e: ClipboardEvent, cut: boolean): void {
     const tr = table.insertRow();
     for (const s of r) tr.insertCell().innerText = s;
   }
-  e.clipboardData!.setData("text/plain", rows.map((r) => r.map(said).join("\t")).join("\n"));
-  e.clipboardData!.setData("text/html", table.outerHTML);
   corners();
-  e.preventDefault();
+  return { text: rows.map((r) => r.map(said).join("\t")).join("\n"), html: table.outerHTML };
 }
-document.addEventListener("copy", (e) => copy(e, false));
-document.addEventListener("cut", (e) => copy(e, true));
+for (const what of ["copy", "cut"] as const) {
+  document.addEventListener(what, (e) => {
+    const block = atGrid() && taken(what === "cut");
+    if (!block) return;
+    e.clipboardData!.setData("text/plain", block.text);
+    e.clipboardData!.setData("text/html", block.html);
+    e.preventDefault();
+  });
+  // A menu's asks first whether there's something, and to the browser there isn't.
+  document.addEventListener(`before${what}`, (e) => atGrid() && e.preventDefault());
+}
+// From a menu. What's pasted then is what was copied here: nobody may look at the rest without being asked to paste.
+function clip(what: "cut" | "copy" | "paste"): void {
+  if (what === "paste") pasted(copied!);
+  else if (!document.execCommand(what)) taken(what === "cut");
+}
+function copyWords(text: string): void {
+  const box = el("textarea");
+  box.value = text;
+  document.body.append(box);
+  box.select();
+  document.execCommand("copy");
+  box.remove();
+  toGrid();
+}
 document.addEventListener("paste", (e) => {
   if (!atGrid()) return;
   const [text, html] = ["text/plain", "text/html"].map((type) => e.clipboardData?.getData(type) ?? "");
@@ -612,12 +696,18 @@ document.addEventListener("paste", (e) => {
   copied = mine;
   if (!text && !mine) return corners();
   e.preventDefault();
-  const a = change.paste(mine ?? blockFrom(text));
+  pasted(mine ?? blockFrom(text));
+});
+function pasted(what: Copied | string[][]): void {
+  const a = change.paste(what);
   if (a) grid.go(a.top, a.left, { to: { line: a.bottom, x: a.right }, show: false });
   // What moved is where it is now, and pasted again, it's a copy of that.
-  if (a && mine?.cut) copied = { ...change.copy(a, false), id: mine.id };
+  if (a && "cut" in what && what.cut) copied = { ...change.copy(a, false), id: what.id };
   corners();
-});
+}
+
+// Taken off the page, by an app that goes on to another, it still has what's being typed.
+addEventListener("pagehide", () => typing.commit(0, 0, false));
 
 listen({
   start(rows) {

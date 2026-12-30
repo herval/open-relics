@@ -22,7 +22,7 @@ import type { Area, Cell, Column, ColumnType, Option, SheetRow, Tab } from "../.
 import type { CellAt } from "../../workbook/edits.js";
 import { mergedOf } from "../../workbook/looks.js";
 import { csvText, saidOut, shownIn } from "../../workbook/words.js";
-import { composes, el, iconButton, menu, panel, shut } from "../ui.js";
+import { byFinger, composes, el, iconButton, menu, panel, shortcut, shut } from "../ui.js";
 import type { At, Item } from "../ui.js";
 import type { Change } from "./change.js";
 import { chip, picked } from "./draw.js";
@@ -39,6 +39,9 @@ interface Does {
   filtered(): void;
   rename(tab: string): void;
   save(name: string, text: string): void;
+  // What's selected, to the clipboard, or what was copied here from it.
+  clip(what: "cut" | "copy" | "paste"): void;
+  clips(): boolean;
 }
 const TYPES: [ColumnType | "", string][] = [
   ["", "Any"],
@@ -99,8 +102,11 @@ export class Menus {
       ...(type === "dropdown" ? [{ label: "Options", run: () => this.options(at, x) }] : []),
       ...(looks.length ? [{ label: "Format", says: looks.find((i) => i.on)?.label, more: () => looks }] : []),
       null,
+      ...this.#clip(),
+      null,
       { label: `Insert ${some(n, "column")} left`, run: () => change.insertColumns(a.left, n) },
       { label: `Insert ${some(n, "column")} right`, run: () => change.insertColumns(a.right + 1, n) },
+      ...this.#moves(a, "letter"),
       {
         label: frozen ? "Unfreeze" : `Freeze to ${letters(x)}`,
         run: () => void store.make([{ kind: "setFrozen", tab: t.id, columns: frozen ? 0 : x + 1 }]),
@@ -109,6 +115,27 @@ export class Menus {
         ? [{ label: `Delete ${some(n, "column")}`, bad: true, run: () => change.deleteColumns(a) }]
         : []),
     ]);
+  }
+  #clip(): Item[] {
+    const { clip, clips } = this.#d;
+    const item = (label: string, what: "cut" | "copy" | "paste", key: string): Item => ({
+      label,
+      says: byFinger() ? undefined : shortcut(key),
+      run: () => clip(what),
+    });
+    return [item("Cut", "cut", "X"), item("Copy", "copy", "C"), ...(clips() ? [item("Paste", "paste", "V")] : [])];
+  }
+  // For those who don't drag them.
+  #moves(a: Area, what: "row" | "letter"): Item[] {
+    const { change, grid } = this.#d;
+    const [first, last, n, back, on] =
+      what === "row"
+        ? [a.top, a.bottom, grid.view.lines.filter((l) => l.row).length, "Move up", "Move down"]
+        : [a.left, a.right, grid.view.columns.length, "Move left", "Move right"];
+    return [
+      ...(first > 0 ? [{ label: back, run: () => change.drop(what, a, first - 1) }] : []),
+      ...(last < n - 1 ? [{ label: on, run: () => change.drop(what, a, last + 2) }] : []),
+    ];
   }
   // How a column's numbers or dates may look, each said by one of its own.
   #formats(col: Column, x: number): Item[] {
@@ -161,6 +188,8 @@ export class Menus {
     const next = (hue: string) => HUES[(HUES.indexOf(hue as (typeof HUES)[number]) + 1) % HUES.length];
     if (!list.length) list.push({ was: null, label: "", color: HUES[0] });
     const box = el("div", "opts");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Options");
     const rows = el("div", "opts-list");
     const button = (cls: string, label: string, run: () => void) => {
       const b = el("button", cls, label);
@@ -315,6 +344,8 @@ export class Menus {
     };
     if (mine.size) show();
     const box = el("div", "filt");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Filter");
     const q = el("input");
     Object.assign(q, { type: "search", placeholder: "Find" });
     q.setAttribute("aria-label", "Find");
@@ -378,7 +409,10 @@ export class Menus {
     const row = grid.view.lines[line]?.row;
     if (!row) return;
     menu(at, [
+      ...this.#clip(),
+      null,
       ...this.#rowItems(a),
+      ...this.#moves(a, "row"),
       { label: "Header", on: isHead(row) ? true : undefined, run: () => change.header(a.bottom) },
       { label: `Delete ${some(a.bottom - a.top + 1, "row")}`, bad: true, run: () => change.deleteRows(a) },
     ]);
@@ -396,7 +430,10 @@ export class Menus {
     const [h, w] = [a.bottom - a.top + 1, a.right - a.left + 1];
     const there = !!grid.view.lines[a.top]?.row;
     menu(at, [
+      ...this.#clip(),
       { label: "Clear", run: () => change.clear(a) },
+      ...(h > 1 ? [{ label: "Fill down", run: () => change.fillRest(a, true) }] : []),
+      ...(w > 1 ? [{ label: "Fill right", run: () => change.fillRest(a, false) }] : []),
       null,
       ...(there ? this.#rowItems(a) : []),
       { label: `Insert ${some(w, "column")} left`, run: () => change.insertColumns(a.left, w) },

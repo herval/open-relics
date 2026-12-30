@@ -17,8 +17,8 @@ import {
 } from "../../workbook/cells.js";
 import type { Area, Cell, Column, Person, Tab } from "../../workbook/cells.js";
 import { addressed, quoted, refsIn } from "../../workbook/refs.js";
-import { asTyped } from "../../workbook/words.js";
-import { composes, el } from "../ui.js";
+import { asTyped, optionNamed } from "../../workbook/words.js";
+import { composes, el, keyOf } from "../ui.js";
 import { chip } from "./draw.js";
 import type { Grid, Hit } from "./grid.js";
 
@@ -36,6 +36,8 @@ interface Does {
   shown(): void;
   options(x: number): void;
   open(tab: string): void;
+  // Its cell is gone, and these were typed for it.
+  lost(text: string): void;
 }
 interface On {
   tab: string;
@@ -91,6 +93,7 @@ export class Typing {
     this.#box.setAttribute("aria-label", "Cell");
     Object.assign(this.#list, { id: "choices", hidden: true });
     this.#list.setAttribute("role", "listbox");
+    this.#list.setAttribute("aria-label", "Options");
     d.over.append(this.#outlines, this.#box, this.#list);
     for (const t of [this.#box, d.bar]) {
       t.addEventListener("input", () => this.#typed(t));
@@ -158,7 +161,12 @@ export class Typing {
     const { grid } = this.#d;
     if (this.on) {
       const here = this.on.tab === this.#d.tab().id;
-      if (here && !this.#find(this.on)) return this.cancel();
+      if (here && !this.#find(this.on)) {
+        const { text, on } = this;
+        this.cancel();
+        if (text !== on.was) this.#d.lost(text);
+        return;
+      }
       const r = here ? grid.rect(this.#area(this.on)) : null;
       this.#box.classList.toggle("is-off", !r || r.cut);
       if (r)
@@ -216,7 +224,11 @@ export class Typing {
     const { text } = this;
     this.#over();
     if (on.tab !== this.#d.tab().id) this.#d.open(on.tab);
-    if (text !== on.was && this.#find(on)) this.#d.save(on.line, on.x, { text, marks: on.marks });
+    const isThere = on.tab === this.#d.tab().id && this.#find(on);
+    if (text !== on.was) {
+      if (isThere) this.#d.save(on.line, on.x, { text, marks: on.marks });
+      else this.#d.lost(text);
+    }
     if (home) this.#d.done(down, right);
   }
   cancel(): void {
@@ -231,6 +243,7 @@ export class Typing {
     this.#box.hidden = true;
     this.#list.hidden = true;
     this.#choices = null;
+    this.#tells();
     this.#outlines.replaceChildren();
     this.#d.shown();
   }
@@ -243,7 +256,9 @@ export class Typing {
       this.#mark((c.at + (arrow === "Down" ? 1 : c.at < 0 ? 0 : -1) + c.items.length) % c.items.length);
     } else if (c && c.at >= 0 && (e.key === "Enter" || e.key === "Tab") && !e.altKey && !far) {
       c.items[c.at].click();
-      if (e.key === "Tab" && !this.on) this.#d.done(0, e.shiftKey ? -1 : 1);
+      const by = e.shiftKey ? -1 : 1;
+      // Of several, that was one: it's still typed in.
+      if (e.key === "Tab") this.on ? this.commit(0, by) : this.#d.done(0, by);
     } else if (e.key === "Enter" && (e.altKey || far)) {
       t.setRangeText("\n", t.selectionStart, t.selectionEnd, "end");
       this.#typed(t);
@@ -253,7 +268,11 @@ export class Typing {
     else if (e.key === "F4") this.#hold(t);
     else if (this.on.quick && arrow && !e.shiftKey && !e.altKey && !far && !this.#names(t))
       this.commit(arrow === "Down" ? 1 : arrow === "Up" ? -1 : 0, arrow === "Right" ? 1 : arrow === "Left" ? -1 : 0);
-    else return e.stopPropagation();
+    else {
+      // Find is the page's (main.ts), whatever's typed.
+      if (!far || keyOf(e) !== "f") e.stopPropagation();
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
   }
@@ -356,27 +375,27 @@ export class Typing {
   #choose(words: string | null | false): void {
     this.#choices = null;
     this.#list.hidden = true;
+    this.#tells();
     if (!this.on || words === false) return;
     const { col, was } = this.on;
     const person = typeOf(col) === "person";
     const options = optionsOf(col);
     const several = !person && col.several === true;
-    const chosen = several
-      ? this.text
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
-    const q = (words == null ? "" : several ? words.slice(words.lastIndexOf(",") + 1) : words).trim().toLowerCase();
-    const items: HTMLElement[] = [];
+    const parts = several ? this.text.split(",") : [];
+    // The last of several is the one that's being typed.
+    const q = (words === null ? "" : several ? parts.pop()! : words).trim().toLowerCase();
+    const chosen = new Set(parts.flatMap((s) => optionNamed(col, s) ?? []));
+    const found: { b: HTMLElement; far: number }[] = [];
     const add = (label: string, inside: Node, run: () => void, on = false) => {
-      if (q && !label.toLowerCase().includes(q)) return;
+      const at = label.toLowerCase().indexOf(q);
+      if (at < 0) return;
       const b = el("button", `ch${on ? " is-on" : ""}`);
       Object.assign(b, { type: "button", tabIndex: -1, onclick: run });
       b.setAttribute("role", "option");
       b.setAttribute("aria-selected", String(on));
       b.append(inside);
-      items.push(b);
+      // What's typed is the one that it's all of, before one that it begins, before one that it's in.
+      found.push({ b, far: at ? 2 : Number(label.length > q.length) });
     };
     const quiet = (label: string, run: () => void) => {
       const b = el("button", "ch is-quiet", label);
@@ -386,16 +405,20 @@ export class Typing {
     if (person)
       for (const p of peopleIn(this.#d.book())) add(p.name, new Text(p.name), () => this.#take({ cell: { ...p } }));
     else
-      for (const o of options) {
-        const on = chosen.includes(o.label);
+      for (const { label, color } of options) {
+        const on = chosen.has(label);
         const pick = () => {
-          if (!several) return this.#take({ cell: o.label });
-          const rest = chosen.filter((x) => x !== o.label && options.some((y) => y.label === x));
-          this.#set((on ? rest : [...rest, o.label]).join(", "));
+          if (!several) return this.#take({ cell: label });
+          // Typed, it's one more, and another may be typed after it.
+          if (on && !q) chosen.delete(label);
+          else chosen.add(label);
+          this.#set([...chosen].join(", ") + (q ? ", " : ""));
           this.#choose(null);
         };
-        add(o.label, chip(o.label, o.color), pick, on);
+        add(label, chip(label, color), pick, on);
       }
+    const items = (q ? found.sort((a, b) => a.far - b.far) : found).map(({ b }) => b);
+    items.forEach((b, i) => (b.id = `choice-${i}`));
     const more = [
       ...(was && !q ? [quiet("Clear", () => this.#take({ cell: null }))] : []),
       ...(person ? [] : [quiet("Edit options", () => this.#edits())]),
@@ -405,7 +428,22 @@ export class Typing {
     this.#list.hidden = false;
     this.#choices = { items, at: -1 };
     if (q && items.length) this.#mark(0);
+    this.#tells();
     this.#listAt();
+  }
+  // To a screen reader: that there's a list, and which of it is marked.
+  #tells(): void {
+    const c = this.#choices;
+    const says = {
+      role: "combobox",
+      "aria-expanded": "true",
+      "aria-controls": this.#list.id,
+      "aria-activedescendant": c?.items[c.at]?.id ?? "",
+    };
+    for (const t of [this.#box, this.#d.bar])
+      for (const [name, value] of Object.entries(says))
+        if (c && value) t.setAttribute(name, value);
+        else t.removeAttribute(name);
   }
   #edits(): void {
     const x = this.on!.x;
@@ -425,6 +463,7 @@ export class Typing {
     c.at = i;
     c.items.forEach((b, n) => b.classList.toggle("is-at", n === i));
     c.items[i]?.scrollIntoView({ block: "nearest" });
+    this.#tells();
   }
   #listAt(): void {
     if (this.#list.hidden || !this.on) return;

@@ -75,6 +75,7 @@ export async function editorApp(browser) {
             frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={props.engineUrl}
             onChange={(files, change) => {
               app.changes.push(change);
+              app.handed = files;
               if (rows) setRows((rows) => kept(rows, change.rows));
               if (props.late) setTimeout(set, props.late, files);
               else set(files);
@@ -169,15 +170,21 @@ export async function editorApp(browser) {
   );
 
   // `allowed`: errors that it's right for the console to have. `without`: a file that isn't there. `plain`: a page that says
-  // nothing of its charset, with a script of the kind there was before modules.
+  // nothing of its charset, with a script of the kind there was before modules. `soon`: seconds that
+  // are counted go by quickly.
   async function open(
     name,
     files,
     props = {},
-    { width = 1200, height = 800, csp, allowed = /^$/, without, plain, ...context } = {},
+    { width = 1200, height = 800, csp, allowed = /^$/, without, plain, soon, ...context } = {},
   ) {
     const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
     page.setDefaultTimeout(8000);
+    if (soon)
+      await page.addInitScript(() => {
+        const each = window.setInterval;
+        window.setInterval = (run, ms, ...rest) => each(run, ms / 20, ...rest);
+      });
     const [wrong, said] = [[], []];
     page.on("pageerror", (e) => wrong.push(e.stack));
     page.on("console", (m) => m.type() === "error" && (allowed.test(m.text()) ? said : wrong).push(m.text()));

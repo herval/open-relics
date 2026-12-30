@@ -543,7 +543,7 @@ export async function sheetTest(browser) {
     assert.equal(await cell("A4").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(255, 240, 163)");
     // An option's cells go with its name.
     await menu(letter("E"), "Options");
-    await frame.getByLabel("Option").nth(1).fill("Not yet");
+    await frame.getByRole("textbox", { name: "Option" }).nth(1).fill("Not yet");
     await frame.getByRole("button", { name: "Save" }).click();
     await until((now) => {
       assert.deepEqual([budget(now)[3].cells.books, budget(now)[7].cells.books], ["Not yet", "Not yet"]);
@@ -1014,6 +1014,250 @@ export async function sheetTest(browser) {
     await on.done();
   }
 
+  // What's typed where there are options is the one that it says, or that it begins, and one of several goes after another.
+  async function picked() {
+    const options = (...all) => ({ type: "dropdown", options: all.map((label) => ({ label })) });
+    const on = await open("sheet-picked", {
+      "sheet.json": JSON.stringify({
+        tabs: [
+          {
+            id: "bills",
+            name: "Bills",
+            columns: [
+              { id: "one", ...options("Unpaid", "Paid", "Half paid") },
+              { id: "some", ...options("Late", "Paid", "Held"), several: true },
+              { id: "done", type: "checkbox" },
+            ],
+          },
+        ],
+      }),
+      "rows.json": JSON.stringify({ bills: [{ cells: { done: true } }, { cells: {} }, { cells: {} }] }),
+    });
+    const { page, frame, cell, until } = on;
+    const { keyboard } = page;
+    const typed = frame.locator("#edit");
+    const says = (a1, words) =>
+      until((now) => {
+        const [row, column] = [rowsOf(now).bills[a1.slice(1) - 1], { A: "one", B: "some" }[a1[0]]];
+        assert.equal(row.cells[column], words);
+        validate(now);
+      }, a1);
+    for (const [a1, words, comes] of [
+      ["A1", "paid", "Paid"],
+      ["A2", "un", "Unpaid"],
+      ["A3", "ha", "Half paid"],
+    ]) {
+      await on.type(a1, words);
+      await says(a1, comes);
+    }
+    await cell("B1").click();
+    await keyboard.type("late");
+    // A screen reader is told that there's a list, and what's marked in it.
+    assert.deepEqual(
+      [await typed.getAttribute("role"), await typed.getAttribute("aria-expanded")],
+      ["combobox", "true"],
+    );
+    const marked = await typed.getAttribute("aria-activedescendant");
+    assert.equal(await frame.locator(`#${marked}`).innerText(), "Late");
+    await keyboard.press("Enter");
+    assert.equal(await typed.inputValue(), "Late, ");
+    await keyboard.type("held");
+    await keyboard.press("Enter");
+    await keyboard.press("Enter");
+    await says("B1", "Late, Held");
+    assert.equal(await frame.getByRole("combobox").count(), 0);
+    await cell("B2").click();
+    await keyboard.type("Late, Paid");
+    await keyboard.press("Tab");
+    await says("B2", "Late, Paid");
+    await on.at("C2");
+    // One that's pressed goes, when it's there.
+    await cell("B2").dblclick();
+    await frame.getByRole("option", { name: "Late" }).click();
+    await keyboard.press("Enter");
+    await says("B2", "Paid");
+    assert.deepEqual(
+      [await cell("C1").getByRole("img").getAttribute("aria-label"), await cell("C2").getByRole("img").count()],
+      ["Checked", 1],
+    );
+    // Its column, moved by the keyboard.
+    await cell("B3").click();
+    await keyboard.press("Control+Space");
+    await on.at("B1:B100");
+    await keyboard.press("Shift+F10");
+    await frame.getByRole("menuitem", { name: "Move right" }).focus();
+    await keyboard.press("Enter");
+    await until((now) => {
+      const ids = shapeOf(now).tabs[0].columns.map(({ id }) => id);
+      assert.deepEqual(ids, ["one", "done", "some"]);
+    }, "Moved");
+    await on.at("C1:C100");
+    await same(on, 7);
+    await on.done();
+  }
+
+  // All that a mouse does, by the keyboard: in the cells, in the menu of what's selected, and out again.
+  async function keyed() {
+    const on = await open("sheet-keyed", charts);
+    const { page, frame, cell, until } = on;
+    const { keyboard } = page;
+    const press = async (...all) => {
+      for (const one of all) await keyboard.press(one);
+    };
+    const inFrame = () =>
+      frame.locator("body").evaluate(() => {
+        const e = document.activeElement;
+        return e.id || e.getAttribute("aria-label") || e.innerText;
+      });
+    const pick = async (name) => {
+      await press("Shift+F10");
+      await frame.getByRole("menuitem", { name, exact: true }).focus();
+      await press("Enter");
+    };
+    await cell("A3").click();
+    await press("Tab", "Tab", "Shift+Tab");
+    await on.at("B3");
+    // Escape gives up what's typed, and then Tab goes on from the cells.
+    await keyboard.type("5");
+    await press("Escape", "Tab");
+    await on.at("C3");
+    await press("Escape", "Tab");
+    assert.equal(await inFrame(), "Add column");
+    await press("Enter");
+    await until((now) => assert.equal(shapeOf(now).tabs[0].columns.length, 6), "Add column by Enter");
+    assert.equal(await inFrame(), "grid");
+    await press("Escape", "Shift+Tab");
+    assert.equal(await inFrame(), "Find");
+    await press("Tab");
+
+    await cell("A4").click();
+    await press("Shift+Space");
+    await on.at("A4:F4");
+    await pick("Move up");
+    await until((now) => {
+      assert.deepEqual(
+        [3, 4].map((n) => rowsOf(now).budget[n - 1].cells.month),
+        ["Feb", "Jan"],
+      );
+      validate(now);
+    }, "A row moved");
+    await on.at("A3:F3");
+    await same(on, 2);
+
+    // The menu copies, cuts, pastes and fills.
+    const box = await page.evaluateHandle(() => document.body.appendChild(document.createElement("textarea")));
+    await cell("A3").click();
+    await cell("B4").click({ modifiers: ["Shift"] });
+    await pick("Copy Ctrl+C".replace("Ctrl+", process.platform === "darwin" ? "⌘" : "Ctrl+"));
+    await box.evaluate((el) => el.focus());
+    await press("ControlOrMeta+v");
+    await until(async () => assert.equal(await box.evaluate((el) => el.value), "Jan\t$4,200\nFeb\t$4,200"), "Copied");
+    await cell("A12").click();
+    await press("Shift+F10");
+    await frame.getByRole("menuitem", { name: "Paste" }).click();
+    await until((now) => assert.equal(rowsOf(now).budget[12].cells.month, "Feb"), "Pasted");
+    await on.at("A12:B13");
+    await press("Shift+F10");
+    await frame.getByRole("menuitem", { name: "Cut" }).click();
+    await cell("D12").click();
+    await press("Shift+F10");
+    await frame.getByRole("menuitem", { name: "Paste" }).click();
+    await until((now) => {
+      const { month, left } = rowsOf(now).budget[12].cells;
+      assert.deepEqual([month, left], [undefined, "Feb"]);
+    }, "Cut, and pasted");
+    await on.type("A14", "1");
+    await on.type("A15", "3");
+    await cell("A14").click();
+    await cell("A17").click({ modifiers: ["Shift"] });
+    await pick("Fill down");
+    await until((now) => {
+      const { budget } = rowsOf(now);
+      assert.deepEqual([budget[15].cells.month, budget[16].cells.month], [5, 7]);
+    }, "Filled");
+    await same(on, 5);
+    // A tab that's added is where the keyboard is.
+    await frame.getByRole("button", { name: "Add tab" }).focus();
+    await press("Enter");
+    await keyboard.type("Here");
+    await press("Enter");
+    await until((now) => assert.equal(shapeOf(now).tabs.length, 3), "A tab");
+    await cell("A1").getByText("Here").waitFor();
+    await same(on, 2);
+    await on.done();
+  }
+
+  // However typing ends, what was typed isn't lost.
+  async function ended() {
+    const on = await open("sheet-ended", charts);
+    const { page, frame, cell, letter, until } = on;
+    const { keyboard } = page;
+    const budget = (now) => rowsOf(now).budget;
+    const type = async (a1, words) => {
+      await cell(a1).click();
+      await keyboard.type(words);
+    };
+    // A button that's pressed does what it does, once what's typed is in its cell.
+    await type("A12", "Tab");
+    await frame.getByRole("tab", { name: "Busy hours" }).click();
+    await until((now) => assert.equal(budget(now)[11].cells.month, "Tab"), "Another tab pressed");
+    await cell("A3").getByText("Monday").waitFor();
+    await frame.getByRole("tab", { name: "Budget" }).click();
+    await type("A13", "Column");
+    await frame.getByRole("button", { name: "Add column" }).click();
+    await until((now) => {
+      assert.equal(budget(now)[12].cells.month, "Column");
+      assert.equal(shapeOf(now).tabs[0].columns.length, 6);
+    }, "Add column pressed");
+    await type("A14", "Menu");
+    await letter("B").hover();
+    await letter("B").getByRole("button").click();
+    await frame.getByRole("menuitem", { name: "Sort A → Z" }).waitFor();
+    await keyboard.press("Escape");
+    await until((now) => assert.equal(budget(now)[13].cells.month, "Menu"), "A column's menu opened");
+    await type("A15", "Found");
+    await keyboard.press("ControlOrMeta+f");
+    await frame.getByPlaceholder("Find").pressSequentially("jan");
+    await on.at("A3");
+    await keyboard.press("Escape");
+    await until((now) => assert.equal(budget(now)[14].cells.month, "Found"), "Find opened");
+    await same(on, 5);
+
+    // Its row is deleted by somebody else.
+    await type("E5", "Kept?");
+    await page.evaluate(() => {
+      const { files } = window.app;
+      const [sheet, rows] = ["sheet.json", "rows.json"].map((path) => JSON.parse(files[path]));
+      rows.budget.splice(4, 1);
+      const up = (text) => text.replaceAll(/([A-E])([5-9])\b/g, (_, letter, n) => letter + (n - 1));
+      for (const row of rows.budget.slice(4))
+        for (const cell of Object.values(row.cells)) if (cell.formula) cell.formula = up(cell.formula);
+      const [tab] = sheet.tabs;
+      for (const one of tab.conditionalFormats) one.range = up(one.range);
+      for (const one of [...tab.charts[0].series, tab.charts[0]])
+        for (const key of ["values", "x"]) if (one[key]) one[key] = up(one[key]);
+      window.app.set({ ...files, "sheet.json": JSON.stringify(sheet), "rows.json": JSON.stringify(rows) });
+    });
+    const said = frame.locator("#say");
+    await said.getByText("The cell you were typing in was deleted.").waitFor();
+    await said.getByRole("button", { name: "Copy it" }).click();
+    await cell("E6").click();
+    await keyboard.press("ControlOrMeta+v");
+    await until((now) => {
+      assert.equal(budget(now)[5].cells.books, "Kept?");
+      validate(now);
+    }, "Copied, and pasted elsewhere");
+
+    // The app goes on to something else while it's typed.
+    await type("A12", "Last");
+    await page.evaluate(() => window.hide());
+    await until(async () => {
+      const last = await page.evaluate(() => window.app.handed);
+      assert.equal(budget(last)[11].cells.month, "Last");
+    }, "Taken off the page");
+    await on.done();
+  }
+
   const hostedRows = () => {
     const rows = { "sheet/shape": shapeOf(charts) };
     for (const [tab, list] of Object.entries(rowsOf(charts)))
@@ -1178,10 +1422,46 @@ export async function sheetTest(browser) {
     await on.number(4).tap();
     await frame.getByRole("menuitem", { name: "Insert row below" }).tap();
     await until((now) => assert.equal(rowsOf(now).budget.length, 10), "A row");
+
+    // What's selected has its menu in the bar, and a corner to drag: anywhere else, a finger scrolls.
+    const menu = async (name) => {
+      await frame.getByRole("button", { name: "Menu" }).tap();
+      await frame.getByRole("menuitem", { name }).tap();
+    };
+    const add = await frame.getByRole("button", { name: "Add tab" }).boundingBox();
+    await cell("A3").tap();
+    if (browser.browserType().name() === "chromium") {
+      const touch = await page.context().newCDPSession(page);
+      const [from, to] = [await frame.locator("#over > .corner").boundingBox(), await cell("B4").boundingBox()];
+      const at = (box, n = 0.5) => [{ x: Math.round(box.x + box.width * n), y: Math.round(box.y + box.height * n) }];
+      const finger = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+      await finger("touchStart", at(from));
+      await finger("touchMove", at(to, 0.4));
+      await finger("touchMove", at(to));
+      await finger("touchEnd", []);
+      await on.at("A3:B4");
+      assert.equal(rowsOf(await on.now()).budget[3].cells.month, "Feb");
+      // What it says of them lies over nothing that's pressed.
+      await frame.getByText("Sum").waitFor();
+      assert.deepEqual(await frame.getByRole("button", { name: "Add tab" }).boundingBox(), add);
+      await menu("Copy");
+      await cell("A12").tap();
+      await menu("Paste");
+      await until((now) => {
+        const { month, planned } = rowsOf(now).budget[12].cells;
+        assert.deepEqual([month, planned], ["Feb", 4300]);
+      }, "Copied, and pasted");
+      await on.at("A12:B13");
+      await menu("Clear");
+      await until((now) => assert.deepEqual(rowsOf(now).budget[12].cells, {}), "Cleared");
+    }
+    await on.number(4).tap();
+    await menu("Move up");
+    await until((now) => assert.equal(rowsOf(now).budget[2].cells.month, "Feb"), "Moved");
     await on.done();
   }
 
-  await Promise.all([typed(), moved(), menus(), tabs(), alike()]);
+  await Promise.all([typed(), moved(), menus(), tabs(), alike(), picked()]);
   await Promise.all([together(), hosted(), saved("row"), saved("file")]);
   await Promise.all([around(), phone(), plain()]);
   await Promise.all([found(), read(), again(), scrolled()]);
@@ -1189,5 +1469,7 @@ export async function sheetTest(browser) {
   await merged();
   await copied();
   await cut();
+  await keyed();
+  await ended();
   console.log("A sheet edited by hand, with its formulas, charts, colors and merged cells, passed");
 }
