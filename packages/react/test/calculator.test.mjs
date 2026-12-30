@@ -51,11 +51,12 @@ function keeping(now, by = hear) {
       return Array.from({ length: rows }, (_, i) => Array.from({ length: columns }, (_, j) => value(at(name(i, j)))));
     },
     book: () => bookOf(now),
+    rows: () => now,
     said: () => said,
-    /** Hears of a change to its rows. */
-    hear(patch) {
-      now = applied(now, patch);
-      take({ n: 2, patches: [patch] });
+    /** Hears of changes to its rows, all at once. */
+    hear(...patches) {
+      for (const patch of patches) now = applied(now, patch);
+      take({ n: 2, patches });
     },
     /** Makes edits, which it hears of. */
     edit(...edits) {
@@ -800,6 +801,121 @@ test("a value goes along with its formula, and stays with one that names what ha
   assert.equal(written.is("C1"), 4);
   assert.deepEqual(write(1, { formula: '=VALUE("three")+1', value: 3 }), { error: "#VALUE!" });
   assert.equal(write(2, { formula: "=1+1", value: 7 }), 2);
+});
+
+test("a value that came with a formula is let go once what it names or fills changes, though both are heard at once", () => {
+  for (const [rows, typed, column, [before, there], [after, here]] of [
+    // The column goes that the others' formulas name, and with that what they come to.
+    [
+      [
+        [1, { formula: "=A1+1", value: 2 }, null],
+        [2, { formula: "=A2+1", value: 3 }, null],
+      ],
+      ...[{ C1: "=SUM(B1:B2)" }, 0, ["C1", 5], ["B1", "#REF!"]],
+    ],
+    // Or one of three that it fills, and then another cell is in its way.
+    [[[null, null, null, "Here"]], { A1: "=SEQUENCE(1,3)" }, 1, ["C1", 3], ["A1", "#SPILL!"]],
+  ]) {
+    const s = opened(rows);
+    const { id, columns } = s.book().shape.tabs[0];
+    const past = [s.rows()];
+    s.type(typed);
+    past.push(s.rows());
+    assert.equal(s.is(before), there);
+    const goes = { kind: "deleteColumns", tab: id, columns: [columns[column].id] };
+    const { cells: its } = patchOf(s.book(), applyEdits(s.book(), [goes]).book)["t/r1"].set;
+    s.edit(goes);
+    past.push(s.rows());
+    const [none, one, both] = past;
+    // Both are undone, and done again: each has what it changed itself, and not what the others came to.
+    const last = changesIn(one, both);
+    const { cells } = last["t/r1"].set;
+    for (const id of Object.keys(cells)) if (!(id in its)) delete cells[id];
+    s.hear(changesIn(both, one), changesIn(one, none));
+    assert.deepEqual(s.rows(), none);
+    s.hear(changesIn(none, one), last);
+    assert.deepEqual([s.is(after), s.rows()], [{ error: here }, both]);
+  }
+
+  // It comes to what it does where one is heard after the other. A value that nothing here comes to stays, unless it's what
+  // the formula names that was changed.
+  const unlike = [[1, null, { formula: '=VALUE("one")+A1', value: 11 }, null]];
+  const three = { formula: "=SEQUENCE(3)", value: 1 };
+  const crowded = [
+    [1, three],
+    [2, "Here"],
+    [3, null],
+  ];
+  const last = [
+    [1, "Here"],
+    [2, null],
+    [3, three],
+  ];
+  const spill = { error: "#SPILL!" };
+  const other = calculator();
+  for (const [rows, change, to, is] of [
+    [unlike, (s) => s.type({ D1: "Else" }), "C1", 11],
+    [unlike, (s) => s.move("A1", "D1"), "C1", 11],
+    [unlike, (s) => s.edit({ kind: "insertRows", tab: "t", after: null, rows: [{ id: "new" }] }), "C2", 11],
+    [unlike, (s) => s.type({ A1: 2 }), "C1", { error: "#VALUE!" }],
+    // Another program had no room for what it fills, and there's none still. Or there was, and there's none now.
+    [crowded, (s) => s.type({ A3: 4, B2: "There" }), "B1", 1],
+    [crowded, (s) => s.type({ B2: null }), "B3", 3],
+    [last, (s) => s.edit({ kind: "moveRows", tab: "t", rows: ["r3"], after: null }), "B1", spill],
+    [last, (s) => s.edit({ kind: "moveRows", tab: "t", rows: ["r1"], after: "r3" }), "B2", spill],
+  ]) {
+    const theirs = opened(rows, {}, other);
+    const without = rows.map((r) => r.map((cell) => (cell?.formula ? null : cell)));
+    const [mine, given] = [opened(without), theirs.rows()];
+    change(theirs);
+    mine.hear(changesIn(mine.rows(), given), changesIn(given, theirs.rows()));
+    assert.deepEqual([mine.is(to), theirs.is(to)], [is, is], String(change));
+  }
+});
+
+test("a formula has room or none by what's there now, whatever was heard at once before that", () => {
+  const spill = { error: "#SPILL!" };
+  const its = (value) => ({ spill: "«c0.r1»", value });
+  const cells = (row, cell) => ({ [`t/${row}`]: { set: { cells: { c0: cell } } } });
+  // Something is typed in its way, and all's undone before anybody hears of that. What comes back of a cell that it fills is
+  // a number alone: it says what's in there, whatever became of it meanwhile.
+  const list = opened([[{ formula: "=SEQUENCE(3,1,1,9)", value: 1 }], [], []]);
+  const first = list.rows();
+  list.type({ A1: "=SEQUENCE(3)" });
+  const [second, late] = [list.rows(), calculator()];
+  late({ n: 1, rows: [...second] });
+  assert.deepEqual(late({ n: 2, patches: [cells("r3", "Here")] }).cells.length, 2);
+  const back = changesIn(second, first);
+  assert.deepEqual(back["t/r2"], { set: { cells: { c0: { value: 10 } } } });
+  const says = late({ n: 3, patches: [cells("r3", its(3)), back] });
+  const none = applied(first, { ...cells("r2", { __delete__: true }), ...cells("r3", { __delete__: true }) });
+  assert.deepEqual(applied(none, valued(none, says.cells)), first);
+
+  // Another program had no room for it. There's some once what's there is gone, and then something else is in its way.
+  const theirs = [[{ formula: "=SEQUENCE(3)", value: 1 }], ["Here"], [null], ["There"]];
+  const gone = { ...cells("r2", its(2)), ...cells("r3", its(3)) };
+  const other = calculator();
+  const { at } = opened(theirs).rows().get("t/r1");
+  for (const then of [cells("r3", "Here"), { "t/r4": { set: { at: `${at}V` } } }]) {
+    const [one, both] = [opened(theirs, {}, other), opened(theirs)];
+    assert.deepEqual([one.is("A1"), both.is("A1")], [1, 1]);
+    one.hear(gone);
+    assert.deepEqual(one.area("A1", 3), [[1], [2], [3]]);
+    one.hear(then);
+    both.hear(gone, then);
+    assert.deepEqual([one.is("A1"), both.rows()], [spill, one.rows()]);
+  }
+});
+
+test("a formula that's moved before anybody says what it comes to has that where it is then", () => {
+  const s = opened([[5, { formula: "=A1+1", value: 6 }, { formula: '=VALUE("one")+D1', value: 7 }, 1, null, null]]);
+  const [sum, theirs] = [s.at("B1"), s.at("C1")];
+  s.type({ A1: "Five" });
+  assert.deepEqual([s.is("B1"), s.is("C1")], [{ error: "#VALUE!" }, 7]);
+  // Whoever moved them had the number still. One that nothing here can work out keeps what it came with.
+  const gone = { __delete__: true };
+  s.hear({ "t/r1": { set: { cells: { c1: gone, c2: gone, c4: sum, c5: theirs } } } });
+  assert.deepEqual([s.is("E1"), s.is("F1")], [{ error: "#VALUE!" }, 7]);
 });
 
 test("a value that says the same in other words stays as it was", () => {

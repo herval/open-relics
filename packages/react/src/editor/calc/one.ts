@@ -2,7 +2,7 @@
 
 import { rowsIn, tabIn } from "../workbook/book.js";
 import type { Book } from "../workbook/book.js";
-import type { Area, Column, Formula, SheetRow } from "../workbook/cells.js";
+import type { Area, Column, Formula, SheetRow, Value } from "../workbook/cells.js";
 import { addressed, refsIn } from "../workbook/refs.js";
 import { mayBeDate } from "./dates.js";
 import { fitted, isSign, many, SIZED } from "./dialect.js";
@@ -13,7 +13,7 @@ import type { Parts } from "./formula.js";
 import { CLOCKS, RANDOM, register } from "./functions.js";
 import { keyOf, tabCalled, whereIs } from "./places.js";
 import type { Place, Size, Where } from "./places.js";
-import { isWorded } from "./values.js";
+import { isError, isWorded } from "./values.js";
 
 export interface One extends Place {
   /** Its place in one (`keyOf`). */
@@ -54,6 +54,8 @@ export interface One extends Place {
 }
 /** And what it says then. */
 export const SAYS = { blocked: "#SPILL!", endless: "#REF!", unread: "#ERROR!" } as const;
+/** There's no room for what it fills. */
+export const isBlocked = (value: Value | null): boolean => isError(value) && value.error === SAYS.blocked;
 
 const known = new Map<string, boolean>();
 // Whether anything here has a function by this name: the engine says #NAME? for one it doesn't.

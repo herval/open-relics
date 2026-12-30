@@ -36,7 +36,7 @@ import { LIMIT, workbook } from "./engine.js";
 import type { Engine, SheetOf, Workbook } from "./engine.js";
 import { textOf } from "./formula.js";
 import { register } from "./functions.js";
-import { read, SAYS, withRoom } from "./one.js";
+import { isBlocked, read, SAYS, withRoom } from "./one.js";
 import type { One } from "./one.js";
 import { areaOf, cellAt, idOf, isWithin, keyOf, placesIn, placesOf, sizeOf, Spots } from "./places.js";
 import type { Place, Size } from "./places.js";
@@ -65,8 +65,8 @@ export interface News {
   sure: readonly Place[];
   /** The formulas that have a value of their own still, or came with one: it stays where the engine makes an error of them, */
   came: ReadonlySet<string>;
-  /** but for those that it had worked out itself, somewhere else. */
-  worked: ReadonlySet<string>;
+  /** unless this says that what the engine makes of one is right all the same. */
+  isRight?: (at: Place, value: Value | null) => boolean;
 }
 /** Those that asked for more rows or columns, by their cells' ids: what there was then, and how often there was more. */
 export type Short = ReadonlyMap<string, Size & { often: number }>;
@@ -120,7 +120,8 @@ export class Calc {
   }
 
   /** Every cell, for the first time. */
-  load(book: Book, { touched, other, sure, came, worked }: News, hold: Hold): Came {
+  load(book: Book, news: News, hold: Hold): Came {
+    const { touched, other, sure, came } = news;
     const look = new Map(sure.map((at) => [keyOf(at.tab, at.y, at.x), at]));
     const filled = new Map<string, Place[]>(); // by the formula that fills them
     for (const { id: tab, columns } of book.shape.tabs) {
@@ -154,10 +155,11 @@ export class Calc {
       else if (isHeld && !one.crowded) this.#asIs(book, one, "held");
       else this.#tell(book, one);
     }
-    return this.#settle(book, look, sure, hold === "all" ? hold : came, worked);
+    return this.#settle(book, look, news, hold === "all");
   }
   /** Some cells, as they are in `book` now, with its rows and columns where they were. */
-  set(book: Book, { touched, other, sure, came, worked }: News): Came {
+  set(book: Book, news: News): Came {
+    const { touched, other, sure, came } = news;
     const look = new Map(sure.map((at) => [keyOf(at.tab, at.y, at.x), at]));
     let others = false; // there are other formulas than there were
     const filled = new Map<string, Map<string, Place[]>>(); // by tab, and by the formula that fills them
@@ -199,7 +201,7 @@ export class Calc {
       one.filled = filledBy(one);
       this.#asIs(book, one, one.as);
     }
-    return this.#settle(book, look, sure, came, worked);
+    return this.#settle(book, look, news);
   }
   /** Those that are held. */
   held(book: Book): Map<string, Held> {
@@ -333,25 +335,18 @@ export class Calc {
 
   /* ---------- running it ---------- */
 
-  // Runs it until everything's right, and says what came of that. `came`: the formulas whose value stays where the engine
-  // makes an error of them, without those that it had `worked` out.
-  #settle(
-    book: Book,
-    look: Map<string, Place>,
-    sure: readonly Place[],
-    came: "all" | News["came"],
-    worked: News["worked"],
-  ): Came {
+  // Runs it until everything's right, and says what came of that. `all`: every formula came with its value.
+  #settle(book: Book, look: Map<string, Place>, { sure, came, isRight }: News, all = false): Came {
     const since = new Spots(sure);
-    const isIts = ({ key }: One): boolean => came === "all" || (came.has(key) && !worked.has(key));
+    const isIts = (one: One, value: Value | null): boolean => came.has(one.key) && !isRight?.(one, value);
     const stays: Stays = {
-      value: (one) => (isIts(one) || one.crowded) && !one.free,
-      cell: (at) => came === "all" || since.has(at),
+      value: (one, value) => !one.free && (all || one.crowded || isIts(one, value)),
+      cell: (at) => all || since.has(at),
     };
     const heard = new Map<string, Cell | null>();
     for (let round = 0; ; round++) {
       for (const at of this.#run(book)) look.set(keyOf(at.tab, at.y, at.x), at);
-      const out = new Out(book, sure, came === "all");
+      const out = new Out(book, sure, all);
       const amiss: Amiss[] = [];
       for (const at of look.values()) this.#look(book, at, out, stays, amiss);
       if (round < ROUNDS) {
@@ -460,11 +455,7 @@ export class Calc {
       const cell = cellAt(book, at);
       return cell != null && !isSpill(cell);
     };
-    const isBlocked = (one: One) => {
-      const value = valueOf(cellAt(book, one));
-      return isError(value) && value.error === SAYS.blocked;
-    };
-    const first = all.filter((one) => one.filled.some(taken) || isBlocked(one));
+    const first = all.filter((one) => one.filled.some(taken) || isBlocked(valueOf(cellAt(book, one))));
     for (const one of first) one.free = true;
     return [first, all.filter((one) => this.#fresh.has(one) && !first.includes(one))];
   }
@@ -485,9 +476,10 @@ export class Calc {
       if (one.as === "kept") return out.say(at, one.lacks ? { ...had, kept: true } : rest, false);
       if (one.as !== "itself") {
         const came = one.filled.filter(stays.cell);
-        if (one.as === "unread" && stays.value(one) && isLost(book, had, came, { error: SAYS.unread }, one))
+        const value = { error: SAYS[one.as] };
+        if (one.as === "unread" && stays.value(one, value) && isLost(book, had, came, value, one))
           amiss.push([one, "held"]);
-        out.say(at, { ...rest, value: { error: SAYS[one.as] } }, one.free);
+        out.say(at, { ...rest, value }, one.free);
         for (const to of one.filled) this.#look(book, to, out, stays, amiss);
         return;
       }
@@ -496,9 +488,9 @@ export class Calc {
       const was = one.filled;
       const area = cell.spill?.role === "anchor" ? areaOf(cell.spill.extent) : { top: y, left: x, bottom: y, right: x };
       one.filled = [...placesOf({ tab, area })].filter((to) => to.y !== y || to.x !== x);
-      const isHeld = stays.value(one) && isLost(book, had, was.filter(stays.cell), value, one);
+      const isHeld = stays.value(one, value) && isLost(book, had, was.filter(stays.cell), value, one);
       const aside = isHeld ? "held" : this.#roomFor(book, one, { rows: area.bottom + 1, columns: area.right + 1 });
-      one.crowded = isHeld && isError(value) && value.error === SAYS.blocked;
+      one.crowded = isHeld && isBlocked(value);
       if (aside) {
         one.filled = was;
         amiss.push([one, aside]);
@@ -629,7 +621,8 @@ function isLost(
 // What stays as it came where the engine makes something else of it: a formula's value, and the cells that it fills if those
 // came with it. The ones that were filled before may be another formula's, which it was until then.
 interface Stays {
-  value(one: One): boolean;
+  /** `value`: what the engine makes of it. */
+  value(one: One, value: Value | null): boolean;
   cell(at: Place): boolean;
 }
 // One that has to be in the engine as something else, or as if there were more rows and columns.
