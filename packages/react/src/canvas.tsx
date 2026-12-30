@@ -1,13 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { record, uniqueIds } from "./data.js";
 import { asset, color, jsonObject, number, resolvePath, text } from "./files.js";
 import { StaticHtml } from "./page.js";
 import { defineReader, type Files, type Host } from "./registry.js";
 import { Fit, Picker, Viewport, place, type Box } from "./viewport.js";
 
-type Screen = Box & { id: string; page: string; name: string; fill: boolean; radius: number; frameless: boolean };
-type Annotation = Box & { id: string; page: string; kind: string; data: Record<string, unknown>; size: number };
-type CanvasModel = ReturnType<typeof readCanvas>;
+export type Screen = Box & { id: string; page: string; name: string; fill: boolean; radius: number; frameless: boolean };
+export type Annotation = Box & { id: string; page: string; kind: string; data: Record<string, unknown>; size: number };
+export type CanvasModel = ReturnType<typeof canvasOf>;
+export const SIZES: Readonly<Record<string, number>> = { s: 14, m: 18, l: 24, xl: 36, xxl: 56 };
+// How large one is that doesn't say.
+const [TITLE, WORDS] = [72, 18];
+// About how wide a letter is in most faces, for its size: a slim one, one that fills a square, a broad one, a tall one, and
+// any other.
+const WIDE: readonly (readonly [RegExp, number])[] = [
+  [/[\sijl.,:;!|'’`()[\]]/, 0.28],
+  [/[frtI"“”*/\\+-]/, 0.4],
+  [/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{Extended_Pictographic}\u3000-\u303f\uff00-\uff60]/u, 1],
+  [/[mwMW@%&—…→]/, 0.88],
+  [/[\p{Lu}\p{Nd}$#?]/u, 0.66],
+];
+const wide = (words: string) =>
+  words.length > 400 ? words.length * 0.55 : [...words].reduce((sum, letter) => sum + (WIDE.find(([of]) => of.test(letter))?.[1] ?? 0.57), 0);
+// What's around the words of a sticky note, on both sides, and how far apart its lines are (readers.css).
+const [EDGES, LINE] = [32, 1.25];
 const title = (path: string) =>
   path
     .split("/")
@@ -16,8 +32,15 @@ const title = (path: string) =>
     .replace(/[-_]/g, " ")
     .replace(/\b\w/g, (s) => s.toUpperCase());
 
-export function readCanvas(source: string) {
-  const raw = jsonObject(source);
+// Further out than a browser can show anything, and larger.
+const FAR = 10_000_000;
+const near = (at: number) => Math.max(-FAR, Math.min(FAR, at));
+/** How large something is that says so: a size of nothing, or of less, is none. */
+const sized = (value: unknown, otherwise: number) => Math.min(FAR, number(value) > 0 ? number(value) : otherwise);
+
+export const readCanvas = (source: string) => canvasOf(jsonObject(source));
+/** `named`: its notes by what they're called, the lowest first, where that isn't what `raw` says. */
+export function canvasOf(raw: Record<string, unknown>, named?: readonly (readonly [string, unknown])[]) {
   const launch = record(raw.launch) ? raw.launch : {};
   const pages = (Array.isArray(raw.pages) ? raw.pages : [])
     .filter(record)
@@ -44,15 +67,15 @@ export function readCanvas(source: string) {
   for (const [id, b] of boards) {
     if (!record(b) || resolvePath(id) !== id) throw Error("Invalid screen.");
     const group = page(b.page);
-    const x = number(b.x, cursors.get(group) ?? 0),
-      w = number(b.w, 1280),
-      h = number(b.h, 800);
+    const x = near(number(b.x, cursors.get(group) ?? 0)),
+      w = near(number(b.w, 1280)),
+      h = near(number(b.h, 800));
     if (w <= 0 || h <= 0) throw Error("Invalid screen dimensions.");
     screens.push({
       id,
       name: text(b.title, title(id)),
       x,
-      y: number(b.y),
+      y: near(number(b.y)),
       w,
       h,
       page: group,
@@ -62,35 +85,30 @@ export function readCanvas(source: string) {
     });
     cursors.set(group, x + w + 80);
   }
-  const notes = record(raw.notes)
-    ? Object.entries(raw.notes)
-    : Array.isArray(raw.annotations)
-      ? Object.entries(raw.annotations)
-      : [];
+  const all = record(raw.notes) ? raw.notes : Array.isArray(raw.annotations) ? raw.annotations : [];
+  const notes = named ?? Object.entries<unknown>(all);
   const annotations: Annotation[] = [];
   for (const [id, n] of notes) {
     if (!record(n)) continue;
     const kind = text(n.kind, "sticky");
-    const sizes = new Map([
-      ["s", 14],
-      ["m", 18],
-      ["l", 24],
-      ["xl", 36],
-      ["xxl", 56],
-    ]);
-    const size = number(n.size, sizes.get(text(n.size)) ?? (kind === "title1" ? 48 : 18));
-    const naturalWidth = Math.max(1, text(n.text).length) * size * 0.61;
-    const w = number(n.w, kind === "title1" ? Math.min(number(n.maxW, Infinity), naturalWidth) : 220);
+    const said = text(n.size);
+    const title = kind === "title1";
+    const size = sized(n.size, Object.hasOwn(SIZES, said) ? SIZES[said] : title ? TITLE : WORDS);
+    // A title is one line, and smaller where there's no room for that.
+    const long = Math.max(0.28, title ? wide(text(n.text)) : 0) * size;
+    const w = sized(n.w, title ? Math.min(sized(n.maxW, Infinity), long) : 220);
+    const across = Math.max(size, w - EDGES) / size;
+    const lines = title ? 1 : text(n.text).split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(wide(line) / across)), 0);
     annotations.push({
       id,
       data: n,
       page: page(n.page),
       kind,
-      x: number(n.x),
-      y: number(n.y),
+      x: near(number(n.x)),
+      y: near(number(n.y)),
       w,
-      h: number(n.h, kind === "title1" ? size * 1.35 : Math.max(120, 38 + size * 1.4 * Math.ceil(naturalWidth / w))),
-      size: kind === "title1" ? Math.min(size, (size * w) / naturalWidth) : size,
+      h: sized(n.h, title ? size * 1.35 : Math.max(120, EDGES + lines * size * LINE)),
+      size: title ? Math.min(size, (size * w) / long) : size,
     });
   }
   const first = page(launch.page);
@@ -109,28 +127,57 @@ export function readCanvas(source: string) {
   };
 }
 
-function Note({ note, files, host }: { note: Annotation; files: Files; host?: Host }) {
-  const { data, kind, size } = note;
+export const looksOf = ({ data, kind, size, h }: Annotation): CSSProperties => ({
+  // As tall as its words take, or taller.
+  ...(kind === "sticky" && { height: "auto", minHeight: h }),
+  background: color(data.fill, kind === "sticky" ? "#fff1ab" : "transparent"),
+  color: color(data.color, "#233037", true),
+  fontSize: size,
+  fontWeight: data.bold || kind === "title1" ? 650 : 400,
+  fontStyle: data.italic ? "italic" : undefined,
+});
+export function Inside({ note, files, host }: { note: Annotation; files: Files; host?: Host }) {
+  const { data, kind } = note;
   const src = kind === "image" ? asset(text(data.src), files, host) : undefined;
+  return src ? <img alt={text(data.alt)} src={src} /> : <>{text(data.text)}</>;
+}
+function Note(props: { note: Annotation; files: Files; host?: Host }) {
+  const { note } = props;
   return (
-    <div
-      data-note={kind}
-      className="or-annotation"
-      style={{
-        ...place(note),
-        background: color(data.fill, kind === "sticky" ? "#fff1ab" : "transparent"),
-        color: color(data.color, "#233037", true),
-        fontSize: size,
-        fontWeight: data.bold || kind === "title1" ? 650 : 400,
-        fontStyle: data.italic ? "italic" : undefined,
-      }}
-    >
-      {src ? <img alt={text(data.alt)} src={src} /> : text(data.text)}
+    <div data-note={note.kind} className="or-annotation" style={{ ...place(note), ...looksOf(note) }}>
+      <Inside {...props} />
     </div>
   );
 }
 
-export function Canvas({ model, files, host }: { model: CanvasModel; files: Files; host?: Host }) {
+/** A screen as it's shown: in a frame that the host has for it, or drawn here. */
+export function ScreenView({
+  screen,
+  files,
+  host,
+  navigate,
+  preview,
+}: {
+  screen: Pick<Screen, "id" | "name">;
+  files: Files;
+  host?: Host;
+  navigate: (path: string) => void;
+  /** It's only looked at. */
+  preview?: boolean;
+}) {
+  if (!Object.hasOwn(files, screen.id)) return <p role="alert">Missing {screen.id}.</p>;
+  const frame = host?.renderFrame?.({ kind: "canvas", files, path: screen.id, title: screen.name, navigate });
+  if (frame !== undefined) return <>{frame}</>;
+  return <StaticHtml files={files} host={host} path={screen.id} navigate={preview ? undefined : navigate} />;
+}
+
+export function Canvas({ model, files, host, beside }: {
+  model: CanvasModel;
+  files: Files;
+  host?: Host;
+  /** Something else has the keyboard, and keeps it. */
+  beside?: boolean;
+}) {
   const [page, setPage] = useState(model.first);
   const [focus, setFocus] = useState(model.focus);
   const screens = model.screens.filter((b) => b.page === page);
@@ -139,8 +186,8 @@ export function Canvas({ model, files, host }: { model: CanvasModel; files: File
   const active = screens[at];
   const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    stage.current?.focus({ preventScroll: true });
-  }, [active?.id]);
+    if (!beside) stage.current?.focus({ preventScroll: true });
+  }, [active?.id, beside]);
   function navigate(path: string) {
     const next = model.screens.find((s) => s.id === path);
     if (next) {
@@ -148,12 +195,9 @@ export function Canvas({ model, files, host }: { model: CanvasModel; files: File
       setFocus(path);
     }
   }
-  function display(screen: Screen, preview = false) {
-    if (!Object.hasOwn(files, screen.id)) return <p role="alert">Missing {screen.id}.</p>;
-    const frame = host?.renderFrame?.({ kind: "canvas", files, path: screen.id, title: screen.name, navigate });
-    if (frame !== undefined) return frame;
-    return <StaticHtml files={files} host={host} path={screen.id} navigate={preview ? undefined : navigate} />;
-  }
+  const display = (screen: Screen, preview?: boolean) => (
+    <ScreenView screen={screen} files={files} host={host} navigate={navigate} preview={preview} />
+  );
   return (
     <section
       className="or-reader or-canvas"

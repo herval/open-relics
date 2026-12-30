@@ -1,7 +1,7 @@
 // A page's words, typed where they are (still.ts), and what else there is to do with what's pressed: a link goes somewhere
 // else, a picture is another one, and a line, a row or all of what's around it is copied, moved or taken out.
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { resolvePath } from "../../paths.js";
 import type { Host } from "../../registry.js";
@@ -34,6 +34,10 @@ export interface WordsProps {
   title: string;
   /** Somebody went to it: the keyboard goes along. */
   takes?: boolean;
+  /** Escape, where there's nothing here to leave. */
+  leave?: () => void;
+  /** How large it's drawn. */
+  style?: CSSProperties;
   children?: ReactNode;
 }
 interface On {
@@ -42,11 +46,12 @@ interface On {
   as: "typing" | "picked" | "pressed";
 }
 export function Words(props: WordsProps) {
-  const { still, link, path, tools, title, children } = props;
+  const { still, link, path, tools, title, style, children } = props;
   const box = useRef<HTMLDivElement>(null);
   const now = useRef(props);
   const held = useRef(false);
   const [on, press] = useState<On | null>(null);
+  const some = useRef(false);
   const [form, setForm] = useState<{ is: "link" | "more"; by?: HTMLElement } | null>(null);
   const [, moved] = useState(0);
   const hold = (to: typeof form) => {
@@ -55,6 +60,7 @@ export function Words(props: WordsProps) {
   };
   useEffect(() => {
     now.current = props;
+    some.current = !!on;
     if (!still.current) return;
     still.current.title = title;
     still.current.draw();
@@ -84,6 +90,7 @@ export function Words(props: WordsProps) {
       follow: (href) => opens(href, now.current)?.(),
       key(e) {
         if (e.key !== "Escape") return now.current.keyed(e);
+        if (!some.current) return now.current.leave?.();
         one.pick(null);
         press(null);
       },
@@ -152,7 +159,7 @@ export function Words(props: WordsProps) {
           tools,
         )}
       {children}
-      <div ref={box} className="or-still" />
+      <div ref={box} className="or-still" style={style} />
       {form?.is === "more" && el && <Menu at={beside(form.by!)} by={form.by} label="More" items={partMenu(typing, el, one!, path, change, pick)} close={back} />}
       {form?.is === "link" && el && <LinkForm {...props} {...about} still={one!} way={way ?? undefined} back={back} />}
       {!form && typing && way && (

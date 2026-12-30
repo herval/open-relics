@@ -1,14 +1,14 @@
 // A page's files, as text to change, and beside them the page as its readers have it.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { readDashboard } from "../../data.js";
 import { mediaType } from "../../decode.js";
 import { natural } from "../../paths.js";
 import { RelicView } from "../../readers.js";
-import type { Host } from "../../registry.js";
+import type { Files, Host } from "../../registry.js";
 import { ROWS } from "../form.js";
 import { LOST } from "../live.js";
-import { isObj } from "../rows.js";
+import { isObj, type RowChanges } from "../rows.js";
 import type { Link } from "../view/link.js";
 import { beside, Field, Icon, Popup, Tool } from "../view/ui.js";
 import { woven } from "../weave.js";
@@ -93,7 +93,7 @@ function useCalm<T>(value: T, ms: number): T {
   }, [value, calm, ms]);
   return calm;
 }
-export function Texts({ link, held, host, texts, file, home, pick, turns }: {
+export function Texts({ link, held, host, texts, file, home, pick, turns, without = (path) => ({ [path]: null }), children }: {
   link: Link;
   held: Held;
   host?: Host;
@@ -105,6 +105,10 @@ export function Texts({ link, held, host, texts, file, home, pick, turns }: {
   home: string;
   pick: (path: string) => void;
   turns: number;
+  /** What takes one out. */
+  without?: (path: string) => RowChanges;
+  /** What's beside them, but for all of it as its readers have it. */
+  children?: (files: Files) => ReactNode;
 }) {
   const [adds, setAdds] = useState<HTMLElement | null>(null);
   const [bad, setBad] = useState("");
@@ -138,7 +142,7 @@ export function Texts({ link, held, host, texts, file, home, pick, turns }: {
                 icon="trash"
                 label={`Delete ${path}`}
                 run={() => {
-                  if (live.edit({ [path]: null })) link.say(`${path} is gone. Undo brings it back.`);
+                  if (live.edit(without(path))) link.say(`${path} is gone. Undo brings it back.`);
                 }}
               />
             )}
@@ -180,7 +184,7 @@ export function Texts({ link, held, host, texts, file, home, pick, turns }: {
         )}
       </div>
       <div className="or-shown">
-        <RelicView files={calm} host={host} />
+        {children ? children(calm) : <RelicView files={calm} host={host} />}
       </div>
     </div>
   );
