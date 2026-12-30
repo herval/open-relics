@@ -7,6 +7,7 @@ import { designSystemTest } from "./design-system-browser.mjs";
 import { build } from "esbuild";
 import { editorTest } from "./editor-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
+import { previewTest } from "./preview-browser.mjs";
 import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
 import { sheetLooksTest } from "./sheet-looks-browser.mjs";
 
@@ -192,6 +193,7 @@ try {
   await drawTest(browser);
   await designTest(browser);
   await designSystemTest(browser);
+  await previewTest(browser);
   await chartTest(browser);
   await rangeTest(browser);
 } finally {

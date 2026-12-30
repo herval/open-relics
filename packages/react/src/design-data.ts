@@ -2,6 +2,7 @@
 
 import { record } from "./data.js";
 import { asset, jsonObject, natural, text } from "./files.js";
+import { unmarked } from "./markdown.js";
 import type { Files, Host } from "./registry.js";
 import { cssSays, tokensCss, type TokensCss } from "./tokens-css.js";
 
@@ -35,7 +36,8 @@ export interface DesignToken {
   /** What it comes to in each theme, in their order. */
   is: string[];
   sample?: string;
-  old?: boolean;
+  /** Not to be used any more: why, or "" where it doesn't say. */
+  old?: string;
 }
 export interface DesignPart {
   name: string;
@@ -216,7 +218,7 @@ export function designData(system: DesignSystemFile, files: Files, host?: Pick<H
       const token: DesignToken = { id, path, name, type, about, is: [] };
       token.is = themes.map((theme) => made?.by?.[theme]?.get(id)?.comes ?? comes ?? "");
       if (typeof more?.sample === "string") token.sample = more.sample.slice(0, 200);
-      if (deprecated) token.old = true;
+      if (deprecated) token.old = text(deprecated);
       return [token];
     }),
     components: inOrder(system.components, parts).map((name) => {
@@ -234,7 +236,9 @@ export function designData(system: DesignSystemFile, files: Files, host?: Pick<H
 }
 
 /** A file's path as a page would link to it: its name may have a % or a # in it. */
-export const address = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+export const address = (path: string) =>
+  // Half of a sign of two halves can't be in an address.
+  path.replace(/[\ud800-\udfff]/gu, "\ufffd").split("/").map(encodeURIComponent).join("/");
 
 /** The theme it's shown in: the one picked, or the app's own where the system has one called that, or its first. */
 export const shownTheme = (themes: readonly string[], picked: string, app: string) =>
@@ -256,11 +260,11 @@ export function grouped<T>(list: readonly T[], key: (item: T) => string): [strin
 
 /** The first paragraph of a README as plain words, and whether it says more than that. */
 export function firstWords(readme: string): [string, boolean] {
-  const said = readme.replace(/^\s*(?:#[^\n]*(?:\n+|$))+/, "").trim();
+  const top = readme.slice(0, 4000);
+  const said = top.replace(/^\s*(?:#[^\n]*(?:\n+|$))+/, "").trim();
   const [first, ...more] = said.split(/\n\s*\n/);
   if (!first || /^\s*(?:[-*|>#]|\d+\.|```)/.test(first)) return ["", !!said];
-  const plain = first.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]+/g, "");
-  return [plain.replace(/\s+/g, " ").trim(), more.length > 0];
+  return [unmarked(first).replace(/\s+/g, " ").trim(), more.length > 0 || top !== readme];
 }
 
 /**
@@ -272,7 +276,8 @@ export function groundOf(tokens: readonly DesignToken[], is: (token: DesignToken
   const names = [
     /^(?:bg|background|page|canvas|ground|paper)$/i,
     /^(?:surface|base)$/i,
-    /(?:^|[-. ])(?:bg|background|page|canvas|ground|paper)(?:[-. ](?:base|default|primary|page|1|0))?$/i,
+    // Under other names for the whole, and not a part's own: button.bg is no page.
+    /^(?:(?:colou?rs?|semantic|sys|system|theme|brand|global|app|site|body|page|surface|base|neutral|ui)[-. ])*(?:bg|background|page|canvas|ground|paper)(?:[-. ](?:base|default|primary|page|1|0))?$/i,
   ];
   for (const name of names) {
     const found = colors.find(({ path, name: said }) => {

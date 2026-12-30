@@ -10,7 +10,7 @@ export async function sheetTest(browser) {
   const open = await sheetApp(browser);
 
   async function typed() {
-    const on = await open("sheet", charts);
+    const on = await open("sheet", charts, {}, { patient: true });
     const { page, frame, cell, until, type, says } = on;
     assert.equal(await page.evaluate(() => window.app.changes.length), 0, "Opened, it changes nothing");
 
@@ -1339,7 +1339,7 @@ export async function sheetTest(browser) {
   // An app that keeps the rows itself: each change is one of the rows it's in, and the shape is a row too.
   async function hosted() {
     const [files, rows] = [{ "sheet.json": charts["sheet.json"] }, hostedRows()];
-    const on = await open("sheet-hosted", files, { rows });
+    const on = await open("sheet-hosted", files, { rows }, { patient: true });
     const { page, cell, menu, until, says } = on;
     const kept = (check, what) => until(async () => check(await page.evaluate(() => window.app.rows)), what);
     await on.type("C4", "4000");
@@ -1382,10 +1382,8 @@ export async function sheetTest(browser) {
   async function saved(shape) {
     const { "sheet/shape": its, ...rest } = hostedRows();
     const files = { "sheet.json": charts["sheet.json"] };
-    const on = await open(`sheet-saved-${shape}`, files, {
-      rows: shape === "row" ? { "sheet/shape": its, ...rest } : rest,
-      server: true,
-    });
+    const rows = shape === "row" ? { "sheet/shape": its, ...rest } : rest;
+    const on = await open(`sheet-saved-${shape}`, files, { rows, server: true }, { patient: true });
     const { page, until, type, says } = on;
     const kept = (check, what) =>
       until(async (files) => {
@@ -1605,6 +1603,8 @@ export async function sheetTest(browser) {
       await finger("touchStart", at(from));
       await finger("touchMove", at(to, 0.4));
       await finger("touchMove", at(to));
+      // It rests here too: lifted as it moves it's a flick, and Chrome may make no click of the tap that comes after one.
+      await page.waitForTimeout(100);
       await finger("touchEnd");
       await on.at("A3:B4");
       assert.equal(rowsOf(await on.now()).budget[3].cells.month, "Feb");

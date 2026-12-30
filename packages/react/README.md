@@ -10,7 +10,9 @@ For a published version, run this command in your app.
 npm install @open-relics/react
 ```
 
-For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.2.0.tgz` with the generated file, and the same with `open-relics-formulas-0.1.0.tgz` to have [formulas](#formulas) calculated in the sheet editor.
+[CHANGELOG.md](CHANGELOG.md) has what's new in each version, and what looks different after an update.
+
+For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.3.0.tgz` with the generated file, and the same with `open-relics-formulas-0.1.0.tgz` to have [formulas](#formulas) calculated in the sheet editor.
 
 Import one stylesheet for the views you use.
 
@@ -199,7 +201,7 @@ Each widget below is a named export. Import `@open-relics/react/dashboard.css` o
 | Link | `LinkCard` | External links are inert until the host supplies `openLink` or a trusted `linkHref` resolver. |
 | Diagram | `Diagram` | Pass nodes and edges, optional host geometry in `layout`, or a Mermaid source and `host.renderBlock`. |
 | HTML | `HtmlPanel` | Executable content requires a host-owned frame through `host.renderFrame`. |
-| Filter | `Filter` | Pass the active value, choices and `onChange`. adds a button that selects null. Add `DateRange` as a child for a custom period, which gives `2026-12-01/2026-12-15`. A grid shows it for a filter with `kind: "time"` and `custom: true`. |
+| Filter | `Filter` | Pass the active value, choices and `onChange`. Supplying `all` adds a button that selects null. Add `DateRange` as a child for a custom period, which gives `2026-12-01/2026-12-15`. A grid shows it for a filter with `kind: "time"` and `custom: true`. |
 
 A host that owns the cards can compose the grid with `DashboardGrid`. The first panel in a stack determines placement and width. Use `className` and `stackClassName` to keep existing grid styles, or `groupPanels` for just the grouping logic. A `Chart` is as high as its width asks for, or takes `height`, the pixels for it and its legend, 120 or more. `formatNumber` says the numbers of the axis, and those of the series too unless `formatValue(value, series)` does. If it rounds, give the `decimals` it leaves, and the axis goes by steps it can say.
 
@@ -306,7 +308,7 @@ Set `host.scope` to a stable string for the viewer, artifact and version. Changi
 | Host field | Contract |
 | --- | --- |
 | `rows` | Supply an authorized, immutable snapshot keyed by row path. Sheets read `sheet/shape` and `<tab>/<row>`. Whiteboards read `board/meta`, `board/pages` and `elements/<id>`. Replace the object on change. Omitting the field reads the package's `rows.json`. An empty object means no rows. |
-| `assetUrl(path)` | Resolve a package-relative asset from authorized files. Return `undefined` for missing or denied assets. |
+| `assetUrl(path)` | Resolve a package-relative asset from authorized files. Return `undefined` for missing or denied assets. An SVG at a `blob:` address of your app runs its scripts as your app once someone opens it in a tab of its own, so give the `data:` address that `decodeFiles` makes, or one on another origin. |
 | `paths` | The path of every file in the package, as `decodeFiles` returns it. A design system's pictures are found by it. |
 | `theme` | `"light"` or `"dark"`, as the app is now, for a design system that has both. Without it the reader goes by `--or-text`, which is light in a dark app. |
 | `renderFrame(frame)` | Mount an isolated frame for a page, HTML dashboard, Canvas screen, embedded slide or live block. Return `undefined` for the default preview or `null` to hide the frame. |
@@ -390,9 +392,18 @@ export function Brand({ upload }: { upload: Record<string, string> }) {
 }
 ```
 
-With no frame, a component is drawn from its preview's markup and styles, with fields and buttons that can't be used, and one that only a script can draw says so. In a frame its scripts run. `frame.html` has the package's tokens, bundle, libraries, fonts and pictures inside it and a policy that lets it load nothing else, so the frame needs no origin and no server. A script there has nothing of your app's or the viewer's, but it can send its own frame to another address: `frame-src 'none'` in your page's policy stops that, and a `srcDoc` page still opens. The reader gives the frame its size and tells it the theme. To be put in, a picture or a font is fetched from the address that `assetUrl` gives, unless that's a `data:` address as `decodeFiles` makes, so a Content Security Policy needs `connect-src` for it, such as `blob:`. A `srcDoc` page is under your own page's policy too. Where that has no `'unsafe-inline'` for scripts, serve `frame.html` from an origin of its own instead.
+With no frame, a component is drawn from its preview's markup and styles, with fields and buttons that can't be used. One that only a script can draw says so, and so does one where a script draws a part of it. In a frame its scripts run. `frame.html` has the package's tokens, bundle, libraries, fonts and pictures inside it, so the frame needs no origin and no server. The reader gives the frame its size and tells it the theme. To be put in, a picture or a font is fetched from the address that `assetUrl` gives, unless that's a `data:` address as `decodeFiles` makes, so a Content Security Policy needs `connect-src` for it, such as `blob:`.
 
-A script in `frame.html` can't import another file of the package by its path or fetch one. If your server already serves a package in a sandbox, open `frame.path` there, with `frame.theme` in `data-theme`, and give the page what [the spec](https://github.com/herval/open-relics) says a host has to. For a frame that says no height, the reader hears `{ relic: 1, type: "size", height }` from it.
+A `srcDoc` page is under your own page's policy too. What's inside it is written into the page or into `data:` addresses, so your policy has to let both through: `'unsafe-inline'` and `data:` for scripts and styles, and `data:` for fonts and pictures. If you'd rather not allow that, serve `frame.html` from an origin of its own.
+
+A component's script can't read your app, its cookies or its storage, and the page's own policy lets it load nothing from the web, apart from the pictures of the package that couldn't be fetched to be put in. Some things no policy stops, so open frames only for packages whose makers you'd trust with these:
+
+- It can read the address of your page, unless the page comes from an origin of its own.
+- It can send its own frame to another address. `frame-src 'none'` in your page's policy stops that, and a `srcDoc` page still opens. It can also connect to others by WebRTC.
+- It can take the keyboard's focus, and what's typed next goes to it. In Chrome and Safari that takes a click in the component first.
+- In Firefox and Safari your app waits while it's busy.
+
+A script in `frame.html` can't import another file of the package by its path or fetch one. If your server already serves a package in a sandbox, open `frame.path` there, with `frame.theme` in `data-theme`, and give the page what [the spec](https://github.com/herval/open-relics) says a host has to. The reader then hears how large the page is from the page itself, by `postMessage`: `{ relic: 1, type: "size", height, wide, window }`. `wide` is how wide it is where that's more than its window, else 0, and `window` how tall its window was then.
 
 `designData(readDesignSystem(files["design-system.json"]), files, host)` gives the same facts as plain values, for a page of your own.
 
@@ -414,6 +425,8 @@ A script in `frame.html` can't import another file of the package by its path or
      View: ({ model, files }) => <article>{files[model.body]}</article>
    })
    ```
+
+   Where `read` or the view throws, the reader's place says "Cannot open letter.json." and the rest of your app goes on.
 
 3. Register the reader with `readers={[...officialReaders, quiz, letter]}`. Stable 1.0 markers always win, even when the host lacks a renderer. Registered drafts follow in array order, then `index.html`. Omitting `quiz` lets a quiz package use the host's page fallback.
 4. To share a reader across apps, export the reader and component from [src/index.ts](src/index.ts). Test a valid example, bad input, unknown fields and fallback behavior. See [the quiz parser](src/study.ts), [view](src/quiz.tsx) and [reader tests](test/readers.test.mjs). Both apps can adopt the new export on their own schedule.
