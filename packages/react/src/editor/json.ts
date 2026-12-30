@@ -146,7 +146,7 @@ function styleOf(whole: string): Style {
     inside: /\{"/.test(text) && !/\{ "/.test(text) ? "" : " ",
     step: /\n([ \t]+)"/.exec(text)?.[1] ?? "  ",
     lines: text.includes("\n") || text.length < 5,
-    wide: /\{[^\n{}]*"[^\n{}]*\}/.test(text),
+    wide: /\{[^\n{}"]*"[^\n{}]*\}/.test(text),
   };
 }
 const membersOf = (value: Record<string, unknown>) => Object.entries(value).filter(([, v]) => v !== undefined);
@@ -199,6 +199,15 @@ function fresh(value: unknown, beside: Part | undefined, before: string, s: Styl
   return { text: printed(value, like, before, style), has: value, written: "", was: undefined };
 }
 
+// Whether a list is written as it was but for what's changed in it, thing by thing. A long one is when most of it is as it
+// was: the points of a line that's drawn are all others once that's moved.
+const LONG = 500;
+function kept(had: readonly unknown[], now: readonly unknown[]): boolean {
+  if (!had.length || !now.length) return false;
+  if (Math.max(had.length, now.length) <= LONG || (had.some(isObj) && now.some(isObj))) return true;
+  const some = [...Array(50).keys()].map((i) => Math.floor((i * had.length) / 50));
+  return some.filter((i) => same(had[i], now[i]) || same(had[i], now[i + now.length - had.length])).length > 25;
+}
 // -> whether it's another one now.
 function change(part: Part, value: unknown, before: string, s: Style, nameOf: NameOf): boolean {
   const had = part.has;
@@ -209,7 +218,7 @@ function change(part: Part, value: unknown, before: string, s: Style, nameOf: Na
     const p = typeof part.text === "string" ? piecesOf(part.text, had, s) : (part.text as Pieces);
     for (const key of new Set([...Object.keys(had), ...Object.keys(value)])) put(p, key, own(value, key), s, nameOf);
     part.text = p;
-  } else if (Array.isArray(had) && Array.isArray(value) && had.some(isObj) && value.some(isObj)) {
+  } else if (Array.isArray(had) && Array.isArray(value) && kept(had, value)) {
     const l = typeof part.text === "string" ? listOf(part.text, had, s) : (part.text as List);
     relist(l, value, s, nameOf);
     part.text = l;

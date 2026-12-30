@@ -14,7 +14,9 @@ export type WidgetAction = (
 ) => boolean | void | Promise<boolean | void>;
 
 const display = (value: unknown) => (scalar(value) ? value : "");
-const entries = (data: PanelData) => Array.isArray(data.items) ? data.items : [];
+const entries = (data: PanelData): readonly unknown[] => Array.isArray(data.items) ? data.items : [];
+// A line of a list, or of what's to do, may be no more than its words.
+const lines = (data: PanelData) => entries(data).map((item) => (typeof item === "string" ? { text: item } : item));
 
 function ItemLink({ url, children, linkHref, files, host }: Links & {
   url: string; children: ReactNode; files: Files; host?: Host;
@@ -107,7 +109,7 @@ function ListRow({ item, index, check, host, files = {}, linkHref, viewer, onAct
 }
 
 export function List({ data, ...props }: ListProps) {
-  const items = entries(data);
+  const items = lines(data);
   if (!items.some(record)) return <p>No items.</p>;
   return (
     <ul className="or-list">
@@ -131,8 +133,10 @@ export function TaskList<T>({ items, renderItem, className, empty }: TaskListPro
 }
 
 export function Tasks({ data, ...props }: ItemProps & Links) {
-  return <TaskList items={entries(data)} renderItem={(item, index) =>
-    record(item) ? <ListRow key={index} item={item} index={index} check {...props} /> : null
+  return <TaskList items={lines(data)} renderItem={(item, index) =>
+    record(item) ? (
+      <ListRow key={index} item={{ sub: item.note, label: item.for, ...item }} index={index} check {...props} />
+    ) : null
   } />;
 }
 

@@ -69,6 +69,11 @@ export interface Form {
   madeOf?(now: State, had: State, sent: readonly State[]): Rows;
   /** A row with lists in it, which the app has as the last to change it wrote them. */
   lump?(path: string): boolean;
+  /**
+   * What `one` and `other` both made of a row that has lists or texts in it, or undefined for one that hasn't. `lost` hears
+   * that some of the words in `one` aren't in it, as `other` has others there.
+   */
+  both?(path: string, was: Row, one: Row, other: Row, lost?: () => void): Row | undefined;
   /** A field of a row that nobody writes: every editor works it out from the others. */
   follows?(path: string, keys: readonly string[]): boolean;
   /** Something was changed here, as the editor's frame `said`: some of that may only follow from the rest (`when`, rows.ts). */

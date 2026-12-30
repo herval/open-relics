@@ -2,6 +2,9 @@ import { Fragment, type CSSProperties, type ReactNode } from "react";
 
 type Placement = { id: string; stack?: string | null; width?: string | null; type?: string };
 const spans = new Map([["quarter", 3], ["third", 4], ["half", 6], ["two-thirds", 8], ["full", 12]]);
+/** How many of the grid's 12 columns a panel takes. In a stack, the first one's say so for all. */
+export const spanOf = ({ width, type }: Omit<Placement, "id">): number =>
+  spans.get(width ?? "") ?? (type === "metric" ? 3 : 6);
 
 /** Stack order follows the first occurrence of each group, including non-adjacent members. */
 export function groupPanels<T extends Placement>(panels: readonly T[]): T[][] {
@@ -34,7 +37,7 @@ export function DashboardGrid<T extends Placement>({
     <div className={className}>
       {groupPanels(panels).map((group) => {
         const first = group[0];
-        const span = spans.get(first.width ?? "") ?? (first.type === "metric" ? 3 : 6);
+        const span = spanOf(first);
         const cards = group.map((p) =>
           <Fragment key={p.id}>{renderPanel(p, !!first.stack, span)}</Fragment>
         );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { field, readDashboard, record, savedData, type Grid, type HtmlDashboard, type Panel } from "./data.js";
 import { PanelBody } from "./panels.js";
 import { defineReader, type Files, type Host, type PanelData, type Params } from "./registry.js";
@@ -47,6 +47,26 @@ function useReports(model: Grid, params: Params, query: Host["query"]) {
   return { current: result?.request === request ? result : undefined, retry: () => setRetry((n) => n + 1) };
 }
 
+/**
+ * What there is to pick from in a filter: what every query that has a rule for it takes. `all`: all of them at once.
+ * `custom`: any two days, too.
+ */
+export function choicesOf({ id, data }: Panel, { datasets, panels }: Pick<Grid, "datasets" | "panels">) {
+  const values = Array.isArray(data?.values) ? data.values.filter((v): v is string => typeof v === "string") : [];
+  const rules = Object.values(datasets)
+    .map((ds) => field(field(field(ds, "source"), "rules"), id))
+    .concat(panels.map((p) => field(p.query?.rules, id)))
+    .filter(record);
+  const time = data?.kind === "time";
+  const all = !time && rules.every((r) => Array.isArray(r.enum) && r.enum.includes(null));
+  return {
+    values: values.filter((v) => rules.every((r) => !Array.isArray(r.enum) || r.enum.includes(v))),
+    all: all ? (typeof data?.all === "string" ? data.all : "All") : undefined,
+    // A rule that lists its values allows no other period.
+    custom: time && data.custom === true && rules.every((r) => !Array.isArray(r.enum)),
+  };
+}
+
 function GridFilter({
   panel,
   model,
@@ -58,21 +78,12 @@ function GridFilter({
   params: Params;
   pick: (choice: string | null) => void;
 }) {
-  const data = panel.data;
-  const values = Array.isArray(data?.values) ? data.values.filter((v): v is string => typeof v === "string") : [];
-  const rules = Object.values(model.datasets)
-    .map((ds) => field(field(field(ds, "source"), "rules"), panel.id))
-    .concat(model.panels.map((p) => field(p.query?.rules, panel.id)))
-    .filter(record);
-  const allowed = values.filter((v) => rules.every((r) => !Array.isArray(r.enum) || r.enum.includes(v)));
-  const all = data?.kind !== "time" && rules.every((r) => Array.isArray(r.enum) && r.enum.includes(null));
+  const { values, all, custom } = choicesOf(panel, model);
   const value = params[panel.id];
-  // A rule that lists its values allows no other period.
-  const custom = data?.kind === "time" && data.custom === true && rules.every((r) => !Array.isArray(r.enum));
   return (
-    <Filter label={panel.title || panel.id} values={allowed}
+    <Filter label={panel.title || panel.id} values={values}
       value={typeof value === "string" ? value : null}
-      all={all ? (typeof data?.all === "string" ? data.all : "All") : undefined} onChange={pick}>
+      all={all} onChange={pick}>
       {custom && <DateRange value={typeof value === "string" ? value : null} onChange={pick} />}
     </Filter>
   );
@@ -87,16 +98,20 @@ export function Dashboard({ model, host, files = {} }: { model: Grid | HtmlDashb
   );
 }
 
-function GridView({ model, host, files }: { model: Grid; host?: Host; files: Files }) {
+/**
+ * A grid's filters as they're picked, and its panels with what they show. `asks`: what the host is asked for, by an editor:
+ * the same object for as long as that's the same, however often the rest of the model changes.
+ */
+export function useGrid(model: Grid, files: Files, host?: Host, asks = model) {
   const [changes, change] = useState<Params>({});
   const params = useMemo(
     () => ({ ...model.params, ...changes, ...host?.params }),
     [model.params, changes, host?.params],
   );
-  const { current, retry } = useReports(model, params, host?.query);
-  function body(panel: Panel) {
+  const { current, retry } = useReports(asks, params, host?.query);
+  const body = useCallback((panel: Panel): ReactNode => {
     if (!supported(panel)) return <p>Unsupported panel · {panel.type}</p>;
-    const dataset = savedCall(model, panel);
+    const dataset = savedCall(asks, panel);
     if (dataset) return <Snapshot dataset={dataset} files={files} host={host} panel={panel} params={params} />;
     const data = field(current?.data, panel.id);
     if (!panel.dataset && !panel.query)
@@ -121,23 +136,27 @@ function GridView({ model, host, files }: { model: Grid; host?: Host; files: Fil
       );
     if (!record(data)) return <p>Dataset unavailable.</p>;
     return <PanelBody panel={panel} data={data} files={files} host={host} />;
-  }
+  }, [asks, files, host, params, current]);
+  const filter = (panel: Panel) => (
+    <GridFilter
+      key={panel.id}
+      panel={panel}
+      model={model}
+      params={params}
+      pick={(value) => {
+        change((prev) => ({ ...prev, [panel.id]: value }));
+        host?.onParamsChange?.({ ...params, [panel.id]: value });
+      }}
+    />
+  );
+  return { params, body, filter };
+}
+
+function GridView({ model, host, files }: { model: Grid; host?: Host; files: Files }) {
+  const { body, filter } = useGrid(model, files, host);
   return (
     <div className="or-dashboard">
-      {model.panels
-        .filter((p) => p.type === "filter")
-        .map((p) => (
-          <GridFilter
-            key={p.id}
-            panel={p}
-            model={model}
-            params={params}
-            pick={(value) => {
-              change((prev) => ({ ...prev, [p.id]: value }));
-              host?.onParamsChange?.({ ...params, [p.id]: value });
-            }}
-          />
-        ))}
+      {model.panels.filter((p) => p.type === "filter").map(filter)}
       <DashboardGrid
         panels={model.panels.filter((p) => p.type !== "filter")}
         renderPanel={(p, _stacked, span) => (

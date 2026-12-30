@@ -21,6 +21,14 @@ function Cell({ value }: { value: unknown }) {
   return <>{scalar(text) ? text : "—"}</>;
 }
 
+/** Which of two cells comes first, smallest first. */
+export function compareCells(a: unknown, b: unknown): number {
+  const x = cellValue(a), y = cellValue(b);
+  return typeof x === "number" && typeof y === "number"
+    ? x - y
+    : String(scalar(x) ? x : "").localeCompare(String(scalar(y) ? y : ""), undefined, { numeric: true });
+}
+
 export type TableSort = { col: number; dir: "asc" | "desc" };
 export type TableProps = {
   data: PanelData;
@@ -53,10 +61,7 @@ export function Table({ data, manualSort, bars, empty, pageSize = Number(data.pa
   if (!rows.length || !columns.length) return <>{empty ?? <p>No rows.</p>}</>;
   if (!manualSort && by && by.col >= 0 && by.col < columns.length) {
     rows.sort((a, b) => {
-      const x = cellValue(a.cells[by.col]), y = cellValue(b.cells[by.col]);
-      const order = typeof x === "number" && typeof y === "number"
-        ? x - y
-        : String(scalar(x) ? x : "").localeCompare(String(scalar(y) ? y : ""), undefined, { numeric: true });
+      const order = compareCells(a.cells[by.col], b.cells[by.col]);
       return by.dir === "desc" ? -order : order;
     });
   }
