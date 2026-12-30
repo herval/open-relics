@@ -399,14 +399,18 @@ export async function editorTest(browser) {
     await page.keyboard.press(LINE_END);
     await page.keyboard.type(".");
     await page.keyboard.press("Escape");
-    await until(
-      (now) =>
-        assert.match(
-          now[cover],
-          /<p>Three bets, <em>one<\/em> quarter &amp; a bit\.\n {2}<p>By Ana&nbsp;B\.\n {2}<!-- kept --><aside>/,
-        ),
-      "Tags left open",
-    );
+    const signed = (now) =>
+      assert.match(
+        now[cover],
+        /<p>Three bets, <em>one<\/em> quarter &amp; a bit\.\n {2}<p>By Ana&nbsp;B\.\n {2}<!-- kept --><aside>/,
+      );
+    await until(signed, "Tags left open");
+    // In a line that nothing has been typed in, it's what was done before that's undone.
+    await words("Q3 plan").click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await until((now) => assert.equal(now[cover], typed), "Undone from another line");
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await until(signed, "And done again");
     await frame.getByLabel("Speaker notes").fill("Say it <fast>.");
     await until((now) => assert.match(now[cover], /<aside>Say it &lt;fast&gt;\.<\/aside>\n<\/section>\n$/), "Notes");
     await frame.locator("#at").click();
@@ -768,11 +772,38 @@ one
     await on.until((now) => assert.match(now["slides/cover.html"], /x.*<\/H1>/), "Typed on a phone");
     await on.done();
 
-    const other = await open("phone-board", board, { theme: "dark" }, small);
+    // Its words are at the top of a sticky note, away from the finger.
+    const note = { "elements/cart": { type: "note", x: 0, y: 0, w: 180, h: 180, text: "Tea" } };
+    const other = await open("phone-board", { ...board, "rows.json": JSON.stringify(note) }, { theme: "dark" }, small);
     await first(other);
     await inside(other);
-    await other.frame.locator('[data-id="cart"]').tap();
+    // An iPhone gives what's in a frame the keyboard only in the click that a tap ends with. Chrome's `select` gives it too.
+    await other.frame.locator("body").evaluate(() => {
+      const { focus } = HTMLElement.prototype;
+      let clicked = false;
+      addEventListener("click", () => ((clicked = true), setTimeout(() => (clicked = false))), true);
+      HTMLElement.prototype.focus = function (...how) {
+        if (clicked) focus.apply(this, how);
+      };
+      HTMLTextAreaElement.prototype.select = function () {
+        this.setSelectionRange(0, this.value.length);
+      };
+    });
+    const cart = other.frame.locator('[data-id="cart"]');
+    await cart.tap();
     await other.frame.getByRole("toolbar", { name: "Selected" }).waitFor();
+    // Twice types in it, and what a browser makes of the second tap doesn't end that. On a slow machine the two may come too
+    // far from each other.
+    const { x, y, width, height } = await cart.boundingBox();
+    for (let i = 0; i < 6 && !(await other.frame.locator("#words").isVisible()); i++) {
+      await other.page.waitForTimeout(450);
+      for (const _ of "12") await other.page.touchscreen.tap(x + width / 2, y + height / 2);
+    }
+    await other.page.keyboard.type("Coffee");
+    // A tap in them puts the cursor there.
+    await other.frame.locator("#words").tap({ position: { x: 1, y: 4 } });
+    await other.page.keyboard.type("Iced ");
+    await other.until((now) => assert.match(now["rows.json"], /"text":\s*"Iced Coffee"/), "Typed on a phone, on a whiteboard");
     await other.done();
   }
 

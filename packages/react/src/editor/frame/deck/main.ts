@@ -370,7 +370,7 @@ notes.addEventListener("input", () => {
 document.addEventListener("keydown", (e) => {
   if (presenting() || isOpen() || e.defaultPrevented) return;
   const on = e.composedPath()[0];
-  if (on instanceof HTMLTextAreaElement || (on instanceof HTMLElement && on.isContentEditable)) return;
+  if (on instanceof HTMLTextAreaElement) return;
   const key = keyOf(e);
   if ((e.metaKey || e.ctrlKey) && (key === "z" || key === "y")) {
     e.preventDefault();

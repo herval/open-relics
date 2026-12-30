@@ -22,6 +22,7 @@ export class View {
   #press: (e: PointerEvent) => Press | null;
   #down = new Map<number, PointerEvent>();
   #on: { id: number; press: Press } | null = null;
+  #touched = false; // by a finger
   constructor(
     host: HTMLElement,
     stage: SVGGElement,
@@ -47,6 +48,12 @@ export class View {
     host.addEventListener("pointermove", (e) => this.#moved(e));
     for (const t of ["pointerup", "pointercancel"] as const)
       host.addEventListener(t, (e) => this.#ended(e, t === "pointercancel"));
+    // A browser makes a press of the mouse of a tap once that's over, which would take the keyboard from what the tap opened.
+    // The click that comes of it is still to be: an iPhone gives nothing in a frame its keyboard before the first one there.
+    const words = () => host.querySelector<HTMLElement>("textarea:not([hidden])");
+    host.addEventListener("pointerdown", () => (this.#touched = false), true);
+    host.addEventListener("mousedown", (e) => void (this.#touched && e.preventDefault()));
+    host.addEventListener("click", () => void (this.#touched && words()?.focus({ preventScroll: true })));
   }
   #began(e: PointerEvent): void {
     if (this.#down.size >= 2) return;
@@ -59,6 +66,7 @@ export class View {
       return;
     }
     const press = this.hand || e.button === 1 ? null : e.button ? undefined : this.#press(e);
+    this.#touched = e.pointerType === "touch" && press !== undefined;
     if (press === undefined) return void this.#down.delete(e.pointerId);
     this.#host.setPointerCapture(e.pointerId);
     if (press) this.#on = { id: e.pointerId, press };
@@ -97,6 +105,10 @@ export class View {
     return true;
   }
 
+  /** Has the keyboard. A tap doesn't give it to anything on its own. */
+  focus(): void {
+    this.#host.focus({ preventScroll: true });
+  }
   at(e: { clientX: number; clientY: number }): Point {
     const r = this.#host.getBoundingClientRect();
     return [(e.clientX - r.left - this.x) / this.z, (e.clientY - r.top - this.y) / this.z];
