@@ -1,0 +1,197 @@
+// A doc's blocks as its reader has them, to type in, with what's over them: the menus, what a block can be done with, and
+// how words look. A dashboard's notes have the same.
+
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import type { Files, Host } from "../../registry.js";
+import { beside, Field, Menu, Popup } from "../view/ui.js";
+import { wordsIn } from "./blocks.js";
+import { edgeOf, isCaret, placeAt, placeFrom, whoseWords } from "./caret.js";
+import { choicesOf } from "./choices.js";
+import { thingIn } from "./draw.js";
+import * as edits from "./edits.js";
+import { newText } from "./edits.js";
+import { blockMenu, Bubble, Colors, Gutter, LinkPanel, LinkTip, Slash, ThingPanel, useSelected } from "./menus.js";
+import type { Editing } from "./state.js";
+import { TableTools } from "./tables.js";
+import { Blocks, dressing, notesOf, type With } from "./view.js";
+import { pictureOf } from "./words.js";
+
+// Which block the caret is in, and what's selected that has no words to show that by.
+function Marks({ ed }: { ed: Editing }) {
+  const sel = useSelected(ed);
+  useLayoutEffect(() => {
+    const { root } = ed;
+    if (!root) return;
+    const some = new Set(sel && !isCaret(sel) ? ed.selected().filter((block) => !ed.typesIn(block)).map(({ id }) => String(id)) : []);
+    for (const el of root.querySelectorAll<HTMLElement>("[data-on],[data-here]")) {
+      if (!some.has(el.dataset.b!)) el.removeAttribute("data-on");
+      if (el.dataset.b !== String(sel?.focus.id)) el.removeAttribute("data-here");
+    }
+    for (const id of some) root.querySelector(`[data-b="${id}"]`)?.setAttribute("data-on", "");
+    if (sel) root.querySelector(`[data-b="${sel.focus.id}"]`)?.setAttribute("data-here", "");
+  });
+  return null;
+}
+/** Where a thing among the words is: before it. */
+function placeOf(ed: Editing, el: HTMLElement): edits.Place | undefined {
+  const line = el.closest<HTMLElement>("[data-w]");
+  if (!ed.root || !line || !whoseWords(line) || !el.parentNode) return undefined;
+  const place = placeFrom(ed.root, el.parentNode, [...el.parentNode.childNodes].indexOf(el));
+  return place && ed.exact({ anchor: place, focus: place }).anchor;
+}
+
+export function Paper({ ed, files, host, label }: {
+  ed: Editing;
+  /** What its words name: pictures, and other files. */
+  files: Files;
+  host?: Host;
+  label: string;
+}) {
+  const [asks, setAsks] = useState<number | null>(null);
+  const article = useRef<HTMLElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const { doc, names, open } = ed;
+  const lists = JSON.stringify(choicesOf(doc));
+  const notes = JSON.stringify([...notesOf(doc, (block) => wordsIn(block, names))]);
+  const by = useMemo((): With => {
+    const hues = new Map<string, string | undefined>();
+    for (const { name, options } of JSON.parse(lists) as ReturnType<typeof choicesOf>)
+      for (const { label, hue } of options) hues.set(`${name}: ${label}`, hue);
+    const numbers = new Map(JSON.parse(notes) as [string, number][]);
+    return { ed, files, hue: (says) => hues.get(says), note: (name) => numbers.get(name) ?? 1 };
+  }, [ed, files, lists, notes]);
+  // The lines draw themselves by these, before this is told that they're there.
+  ed.host = host;
+  ed.dress = useMemo(() => dressing(by), [by]);
+  ed.now = flushSync;
+
+  useLayoutEffect(() => ed.listen(article.current!), [ed, ed.epoch]);
+  useLayoutEffect(() => ed.drawn());
+
+  // What isn't words takes a press by itself.
+  function pick(e: React.PointerEvent | React.MouseEvent): boolean {
+    const el = e.target as HTMLElement;
+    if (e.button || el.closest("input,textarea,button,select,.or-size,.or-source")) return false;
+    const own = el.closest<HTMLElement>('[data-b][contenteditable="false"]');
+    if (!own) return false;
+    e.preventDefault();
+    ed.focus();
+    ed.over(null);
+    ed.pick(Number(own.dataset.b));
+    return true;
+  }
+  // A finger may be there to scroll: that's no click.
+  const press = (e: React.PointerEvent) => void (e.pointerType === "mouse" && pick(e));
+  function click(e: React.MouseEvent) {
+    const el = e.target as HTMLElement;
+    if ((e.nativeEvent as PointerEvent).pointerType !== "mouse" && pick(e)) return;
+    const to = el.closest<HTMLElement>("a[data-h]")?.dataset.h;
+    if (to && (e.metaKey || e.ctrlKey) && /^(?:https?:|mailto:)/i.test(to)) return host?.openLink?.(to);
+    const own = el.closest<HTMLElement>("[data-t]");
+    const thing = own && thingIn(own);
+    const place = own && placeOf(ed, own);
+    if (!thing || !place) return;
+    if (thing.kind === "check") {
+      e.preventDefault();
+      const done = thing.says === " ";
+      return ed.do(edits.withThing(ed.doc, place, { ...thing, says: done ? "x" : " ", source: done ? "[x]" : "[ ]" }));
+    }
+    if (thing.kind === "note") {
+      const note = ed.doc.blocks.find((block) => block.kind === "text" && block.note === thing.says);
+      return note && ed.caret({ id: note.id, at: 0 });
+    }
+    ed.over({ is: "thing", place, by: own });
+  }
+  // Beside a line's words, between two blocks and under the last is nothing to have the caret in.
+  function around(e: React.MouseEvent) {
+    const [el, root] = [e.target as HTMLElement, article.current!];
+    const { clientX: x, clientY: y } = e;
+    if (e.button || el.closest('[data-w],[data-b][contenteditable="false"],input,button,textarea') || !page.current?.contains(el)) return;
+    const all = [...root.querySelectorAll<HTMLElement>("[data-b]")];
+    const rects = all.map((one) => one.getBoundingClientRect());
+    const next = rects.findIndex((r) => r.bottom >= y);
+    const mine = () => {
+      e.preventDefault();
+      ed.focus();
+    };
+    // Under the last block there's always a line to go on in.
+    if (next < 0) {
+      if (el !== page.current && el !== root) return;
+      const last = ed.block(Number(all.at(-1)!.dataset.b));
+      mine();
+      if (last?.kind === "text" && !last.item && !last.level && last.note === undefined && !ed.wordsAt(last)?.text) return ed.caret({ id: last.id, at: 0 });
+      const line = newText();
+      return ed.do({ doc: edits.settled(ed.doc, [...ed.doc.blocks, line]), from: { id: line.id, at: 0 } });
+    }
+    if (!root.contains(el)) return;
+    // The browser may have it far from there, where none of those beside it has words.
+    const near = rects[next].top <= y || !next ? [next] : [next - 1, next];
+    const own = placeAt(root, x, y);
+    if (own && near.some((i) => Number(all[i].dataset.b) === own.id)) return;
+    const lines = near.filter((i) => all[i].matches("[data-w]") || all[i].querySelector("[data-w]"));
+    mine();
+    if (!lines.length) {
+      const [id] = near.map((i) => Number(all[i].dataset.b));
+      return near.length > 1 ? ed.do(edits.split(ed.doc, { id, at: 1 })) : ed.pick(id);
+    }
+    const far = (i: number) => Math.max(rects[i].top - y, y - rects[i].bottom, 0);
+    const [i] = lines.sort((a, b) => far(a) - far(b));
+    const { left, right, top, bottom } = rects[i];
+    const within = (at: number, from: number, to: number) => Math.max(from + 2, Math.min(to - 2, at));
+    const place = placeAt(root, within(x, left, right), within(y, top, bottom));
+    ed.caret(place && place.id === Number(all[i].dataset.b) ? place : edgeOf(all[i], y > bottom));
+  }
+  const asked = asks === null ? undefined : ed.wordsAt({ id: asks })?.things.get(0);
+  return (
+    <div ref={page} className="or-paper" onMouseDown={around}>
+      <article
+        key={`${ed.path} ${ed.epoch}`}
+        ref={article}
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-multiline="true"
+        aria-label={label}
+        onPointerDown={press}
+        onClick={click}
+      >
+        <Blocks by={by} host={host} doc={doc} names={names} />
+      </article>
+      <Marks ed={ed} />
+      <Gutter ed={ed} page={page} />
+      <TableTools ed={ed} page={page} />
+      <Slash ed={ed} />
+      <Bubble ed={ed} />
+      <LinkTip ed={ed} />
+      {open?.is === "link" && <LinkPanel ed={ed} />}
+      {open?.is === "color" && <Colors ed={ed} />}
+      {open?.is === "thing" && <ThingPanel key={`${open.place.id} ${open.place.at}`} ed={ed} place={open.place} by={open.by} />}
+      {open?.is === "block" && (
+        <Menu
+          at={beside(open.by ?? article.current!)}
+          by={open.by}
+          label="Block"
+          items={blockMenu(ed, open.id, () => setAsks(open.id))}
+          close={(back) => {
+            ed.over(null);
+            if (back) ed.focus();
+          }}
+        />
+      )}
+      {asks !== null && asked && (
+        <Popup at={() => article.current?.querySelector(`[data-b="${asks}"]`)?.getBoundingClientRect()} label="Description" close={() => setAsks(null)}>
+          <Field
+            label="What it shows"
+            value={asked.says}
+            done={(says) => {
+              setAsks(null);
+              ed.do(edits.withThing(ed.doc, { id: asks, at: 0 }, pictureOf(asked, { says: says.trim() })));
+              ed.focus();
+            }}
+          />
+        </Popup>
+      )}
+    </div>
+  );
+}

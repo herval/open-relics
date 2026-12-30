@@ -21,8 +21,14 @@ const media = new Map(
     ttf: "font/ttf",
     otf: "font/otf",
     pdf: "application/pdf",
+    zip: "application/zip",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   }),
 );
+/** What a file is that isn't text, by its name. */
+export const mediaType = (path: string): string | undefined => media.get(path.split(".").at(-1)!.toLowerCase());
 const toBytes = (input: string) => Uint8Array.from(atob(input), (c) => c.charCodeAt(0));
 function toBase64(bytes: Uint8Array) {
   let raw = "";
@@ -31,15 +37,15 @@ function toBase64(bytes: Uint8Array) {
 }
 
 /**
- * The files' bytes, to write or to zip: what decodeFiles took, with the pictures that an editor added, which are in `files`
- * as `data:` URLs. `paths`: only these, such as the ones that a change names.
+ * The files' bytes, to write or to zip: what decodeFiles took, with the pictures and files that an editor added, which are in
+ * `files` as `data:` URLs. `paths`: only these, such as the ones that a change names.
  */
 export function encodeFiles(files: Files, paths: readonly string[] = Object.keys(files)): Record<string, Uint8Array> {
   const encoder = new TextEncoder();
   const out: Record<string, Uint8Array> = Object.create(null);
   for (const path of paths) {
     if (!Object.hasOwn(files, path)) continue;
-    const data = media.has(path.split(".").at(-1)!.toLowerCase()) && /^data:[^;,]+;base64,/.exec(files[path]);
+    const data = mediaType(path) && /^data:[^;,]+;base64,/.exec(files[path]);
     out[path] = data ? toBytes(files[path].slice(data[0].length)) : encoder.encode(files[path]);
   }
   return out;
@@ -58,8 +64,7 @@ export function decodeFiles(input: Readonly<Record<string, string | Uint8Array>>
       path.split("/").some((s) => !s || s.startsWith(".") || s === "node_modules")
     )
       throw Error("Invalid package path.");
-    const ext = path.split(".").at(-1)?.toLowerCase() ?? "";
-    const mime = media.get(ext);
+    const mime = mediaType(path);
     if (!mime) {
       files[path] = decoder.decode(typeof value === "string" ? toBytes(value) : value);
       continue;

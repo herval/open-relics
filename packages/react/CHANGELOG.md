@@ -1,5 +1,17 @@
 # What's new in @open-relics/react
 
+## Next
+
+People can edit docs too.
+
+### New
+
+- **Docs.** `RelicEditor` edits a doc where its reader would show it, with its tabs, its look and its Markdown, in the design system that it follows. The README has [what people can do in it](README.md#let-people-edit-it).
+
+### What looks different from 0.3.0
+
+- **Markdown** says a few things in docs that it didn't. `\$` and `\@` are plain signs, `$5 and $6` are two prices, `<br>` starts a new line, an empty `- [ ]` is a to-do, and `@ana.` is a person and a period. A to-do's box is where another item has its dot.
+
 ## 0.3.0
 
 People can edit sheets, whiteboards and slides, and save slides as PowerPoint files and docs as Word files.

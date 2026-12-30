@@ -1,17 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { asset } from "../files.js";
 import { officialReaders, RelicView } from "../readers.js";
 import { selectMarker, type Files, type Host, type Reader, type Rows } from "../registry.js";
-import { editors, type Editor, type EditorName } from "./kinds.js";
+import { editors, type Editor, type EditorName, type Framed, type FramedName, type Shown } from "./kinds.js";
 import type { Engine } from "./messages.js";
 import { mergeRows as rowsWith, type RowChanges } from "./rows.js";
 import { Session, type RelicChange } from "./session.js";
+import type { ViewProps } from "./view/link.js";
 
 // How many seconds a frame that has loaded may take to say something. They're counted: a computer that sleeps for an hour in
 // one of them has waited for one.
 const SILENT = 8;
 
-export type { EditorName } from "./kinds.js";
+export type { EditorName, FramedName } from "./kinds.js";
 export { mergeRow } from "./rows.js";
 export type { RowChange, RowChanges } from "./rows.js";
 export type { RelicChange } from "./session.js";
@@ -39,7 +40,7 @@ export interface RelicEditorProps {
    * Where an editor's page is, for an app whose content security policy doesn't let a frame have scripts of its own: serve
    * the default exports of `@open-relics/react/editor/whiteboard`, `…/slides` and `…/sheet` as HTML.
    */
-  frameUrl?: (editor: EditorName) => string;
+  frameUrl?: (editor: FramedName) => string;
   /**
    * Where what calculates a sheet's formulas is: `engineUrl` of `@open-relics/formulas`, a package of its own. It's loaded
    * once a sheet has a formula. Without it, formulas keep the values they have, and nobody can add one.
@@ -61,11 +62,12 @@ const editorFor = (files: Files, readers = officialReaders) => {
 export const editorOf = (files: Files, readers?: readonly Reader[]): EditorName | undefined =>
   editorFor(files, readers)?.name;
 
-/** Edits the package of a sheet, a whiteboard or slides, and shows any other as RelicView does. */
+/** Edits the package of a doc, a sheet, a whiteboard or slides, and shows any other as RelicView does. */
 export function RelicEditor(props: RelicEditorProps) {
   const { files, host, readers = officialReaders } = props;
   const editor = editorFor(files, readers);
   if (!editor) return <RelicView files={files} host={host} readers={readers} />;
+  if ("view" in editor) return <View key={editor.name} editor={editor} {...props} />;
   return <Frame key={editor.name} editor={editor} {...props} />;
 }
 
@@ -95,42 +97,31 @@ function keepFile(name: string, text: string): void {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
-function Frame({
-  editor,
-  files,
-  host,
-  onChange,
-  user = "",
-  theme = "light",
-  frameUrl,
-  engineUrl,
-  className,
-  style,
-}: RelicEditorProps & { editor: Editor }) {
-  const [page, setPage] = useState<{ srcDoc: string } | { src: string } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [full, setFull] = useState(false);
-  const [nth, again] = useState(0);
-  const silent = useRef<ReturnType<typeof setInterval>>(undefined);
+type Props<E extends Editor> = RelicEditorProps & { editor: E };
+const nothing = () => {};
+// The package while it's edited. `there`: whether its editor is on the page still. `ready`: that one's frame answers.
+function useSession(
+  { editor, files, host, onChange, user = "", theme = "light", engineUrl }: Props<Editor>,
+  there: () => boolean,
+  full: (on: boolean) => void = nothing,
+  ready = nothing,
+) {
   const now = useRef({ host, onChange, engineUrl });
-  const frame = useRef<HTMLIFrameElement>(null);
-  const opened = useRef<HTMLIFrameElement>(null);
   const [session] = useState(
     () =>
       new Session(editor, files, host?.rows, {
         change: (next, change) => now.current.onChange(next, change),
         open: (url) => now.current.host?.openLink?.(url),
         url: (ref, all) => asset(ref, all, now.current.host),
-        full: setFull,
+        full,
         save: keepFile,
         engine: () => engineFrom(now.current.engineUrl ?? ""),
-        there: () => !!opened.current?.isConnected,
-        ready: () => clearInterval(silent.current),
+        there,
+        ready,
       }),
   );
   const [broken, setBroken] = useState(session.broken);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const url = frameUrl?.(editor.name);
 
   // With what's shown, and not a while after: a save may be done in between, and say what came later.
   useLayoutEffect(() => {
@@ -142,6 +133,95 @@ function Frame({
   }, [session, files, host?.rows]);
   const formulas = !!engineUrl;
   useEffect(() => session.look({ theme, user, formulas }), [session, theme, user, formulas]);
+  // What was typed last may still be on its way when it's taken off the page. One that's only hidden, by React's Activity,
+  // goes on.
+  const on = useRef(there);
+  useEffect(() => {
+    clearTimeout(closing.current);
+    return () => {
+      closing.current = setTimeout(() => on.current() || session.close(), 1000);
+    };
+  }, [session]);
+  return { session, broken, look: { theme, user, formulas } };
+}
+const classes = (more?: string) => "or-reader or-editor" + (more ? " " + more : "");
+
+// What goes wrong in an editor that's drawn here is no reason for the app's own page to go. What was changed is with the app
+// by then: it gets each change as it's made.
+class Guard extends Component<{ instead: ReactNode; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <>
+        <p role="alert">
+          The editor had to stop. Your changes are kept.{" "}
+          <button type="button" className="or-text-link" onClick={() => this.setState({ failed: false })}>
+            Open it again
+          </button>
+        </p>
+        {this.props.instead}
+      </>
+    );
+  }
+}
+
+// One that's drawn here. Until that's loaded, it's as its reader has it.
+function View(props: Props<Shown>) {
+  const { editor, files, readers = officialReaders, theme, className, style } = props;
+  // What follows a design system is in the editor's theme.
+  const host = useMemo(() => (theme ? { ...props.host, theme } : props.host), [props.host, theme]);
+  const box = useRef<HTMLDivElement>(null);
+  const { session, broken, look } = useSession(props, () => !!box.current?.isConnected);
+  const [Edits, setEdits] = useState<ComponentType<ViewProps> | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let on = true;
+    editor.view().then(
+      (m) => on && setEdits(() => m.default),
+      () => on && setFailed(true),
+    );
+    return () => {
+      on = false;
+    };
+  }, [editor]);
+  const read = <RelicView files={files} host={host} readers={readers} />;
+  return (
+    <div ref={box} className={classes(className)} data-view={editor.name} data-theme={look.theme} style={style}>
+      {broken || failed ? (
+        <p role="alert">{broken ? "Cannot open " + broken + "." : "Cannot load the editor."}</p>
+      ) : Edits ? (
+        <Guard instead={read}>
+          <Edits session={session} host={host} look={look} />
+        </Guard>
+      ) : (
+        read
+      )}
+    </div>
+  );
+}
+
+function Frame(props: Props<Framed>) {
+  const { editor, frameUrl, className, style } = props;
+  const [page, setPage] = useState<{ srcDoc: string } | { src: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [full, setFull] = useState(false);
+  const [nth, again] = useState(0);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const opened = useRef<HTMLIFrameElement>(null);
+  const silent = useRef<ReturnType<typeof setInterval>>(undefined);
+  const { session, broken, look } = useSession(
+    props,
+    () => !!opened.current?.isConnected,
+    setFull,
+    () => clearInterval(silent.current),
+  );
+  const url = frameUrl?.(editor.name);
+  useEffect(() => () => clearInterval(silent.current), []);
+
   // Not before it's on a page: a frame that a server wrote may have loaded by the time somebody listens for that.
   useEffect(() => {
     if (url !== undefined) return setPage({ src: url });
@@ -154,15 +234,6 @@ function Frame({
       on = false;
     };
   }, [editor, url]);
-  // What was typed last may still be on its way when it's taken off the page. One that's only hidden, by React's Activity,
-  // goes on.
-  useEffect(() => {
-    clearTimeout(closing.current);
-    return () => {
-      clearInterval(silent.current);
-      closing.current = setTimeout(() => opened.current?.isConnected || session.close(), 1000);
-    };
-  }, [session]);
 
   function loaded() {
     const to = frame.current?.contentWindow;
@@ -171,7 +242,7 @@ function Frame({
     if (opened.current === frame.current) return again(nth + 1);
     opened.current = frame.current;
     const { port1, port2 } = new MessageChannel();
-    to.postMessage(session.open(port1, { theme, user, formulas }), "*", [port2]);
+    to.postMessage(session.open(port1, look), "*", [port2]);
     let left = SILENT;
     clearInterval(silent.current);
     silent.current = setInterval(() => {
@@ -187,8 +258,8 @@ function Frame({
   const alert = broken ? "Cannot open " + broken + "." : failed ? "Cannot load the editor." : "";
   return (
     <div
-      className={"or-reader or-editor" + (className ? " " + className : "")}
-      data-theme={theme}
+      className={classes(className)}
+      data-theme={look.theme}
       data-full={full || undefined}
       style={full ? undefined : style}
     >

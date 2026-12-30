@@ -1,6 +1,6 @@
 // A deck while it's edited: its slides in order, and what makes other ones of them.
 
-import { Live, Refused } from "../live.js";
+import { Live, Refused } from "../../live.js";
 import { applied, orderBack, orderMended } from "../../rows.js";
 import type { RowChanges, Rows } from "../../rows.js";
 import { DECK_JSON, SLIDES_MAX, deckFrom, orderOf, slideFile, slideId } from "./rules.js";

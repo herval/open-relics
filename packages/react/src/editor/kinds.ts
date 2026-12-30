@@ -1,17 +1,30 @@
-// The types that have an editor: what each has of its package, and the page that goes in its frame.
+// The types that have an editor: what each has of its package, and the page that goes in its frame, or what the app's own page
+// shows.
 
+import type { ComponentType } from "react";
 import { readBoard } from "../board-model.js";
 import { readSheet } from "../sheet.js";
 import { readDeck } from "../slides.js";
 import type { Kind } from "./session.js";
+import type { ViewProps } from "./view/link.js";
 import { isPath, SheetForm } from "./workbook/codec.js";
 
-export type EditorName = "whiteboard" | "slides" | "sheet";
-export interface Editor extends Kind {
-  name: EditorName;
+/** Those with a page of their own, in a frame. */
+export type FramedName = "whiteboard" | "slides" | "sheet";
+export type EditorName = FramedName | "doc";
+interface Named extends Kind {
   title: string;
+}
+export interface Framed extends Named {
+  name: FramedName;
   page(): Promise<{ default: string }>;
 }
+/** One whose readers draw what the app gives them: live blocks, formulas, charts. */
+export interface Shown extends Named {
+  name: Exclude<EditorName, FramedName>;
+  view(): Promise<{ default: ComponentType<ViewProps> }>;
+}
+export type Editor = Framed | Shown;
 export const editors: readonly Editor[] = [
   {
     name: "whiteboard",
@@ -44,5 +57,17 @@ export const editors: readonly Editor[] = [
     row: isPath,
     form: (files, app) => new SheetForm(files, app),
     page: () => import("./sheet.js"),
+  },
+  {
+    name: "doc",
+    title: "Doc",
+    marker: "doc.md",
+    read: (text) => text,
+    file(path) {
+      if (path === "doc.json") return "json";
+      return path === "doc.md" || /^tabs\/[a-z0-9_-]{1,64}\.md$/i.test(path) ? "text" : undefined;
+    },
+    row: () => false,
+    view: () => import("./doc/editor.js"),
   },
 ];

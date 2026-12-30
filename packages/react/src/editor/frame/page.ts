@@ -22,7 +22,7 @@ export const ask = <T>(op: Asked, value: unknown): Promise<T> =>
 
 export interface Hears {
   start(rows: Map<string, unknown>): void;
-  take(patch: RowChanges, has: number, both?: number, off?: RowChanges): void;
+  take(patch: RowChanges, has: number, both?: number, off?: RowChanges, lost?: boolean): void;
   has(n: number): void;
   files(refs: readonly string[]): void;
   look(look: Look): void;
@@ -50,7 +50,7 @@ export function listen(to: Hears): void {
       look(m.look);
       to.start(new Map(m.rows));
     } else if ("look" in m) look(m.look);
-    else if ("patch" in m) to.take(m.patch, m.has, m.both, m.off);
+    else if ("patch" in m) to.take(m.patch, m.has, m.both, m.off, m.lost);
     else if ("files" in m) to.files(m.files);
     else to.has(m.has);
   };

@@ -10,7 +10,7 @@ import { added, moved, removed, Store as Deck } from "../dist/editor/frame/deck/
 import { JsonFile } from "../dist/editor/json.js";
 import { applied, changesIn, undoing } from "../dist/editor/rows.js";
 import { Session } from "../dist/editor/session.js";
-import { woven } from "../dist/editor/weave.js";
+import { carried, woven } from "../dist/editor/weave.js";
 import { simulate } from "./editor-session.mjs";
 
 const rowsOf = (rows) => new Map(Object.entries(rows));
@@ -34,6 +34,56 @@ test("two changes to one text are both kept", () => {
   // A tag is one thing: neither of them can come out broken.
   const styled = was.replace("<h1>", '<h1 class="a b">');
   assert.deepEqual(both(styled, was.replace("Plan", "Q3")), Array(2).fill(styled.replace("Plan", "Q3")));
+});
+
+test("so are two to a long one, and what can't be is said", () => {
+  const file = (says) => `<h1>Trip</h1>\n${Array.from({ length: 900 }, (_, i) => `<p>Line ${i} ${says} this.</p>\n`).join("")}`;
+  const [was, all] = [file("says"), file("tells")];
+  // Each line of it changed by one, and a word, a line or some lines by the other.
+  for (const [out, put] of [
+    ["Line 200", "Row 200"],
+    ["<p>Line 1 ", "<p>News</p>\n<p>And more</p>\n<p>Line 1 "],
+    ["Trip</h1>\n", "Our trip</h1>\n<p>In spring</p>\n"],
+  ]) {
+    const [other, want] = [was, all].map((text) => text.replace(out, put));
+    assert.ok(woven(was, all, other) === want && woven(was, other, all) === want, put);
+  }
+  // One that's gone stays so.
+  const line = (says) => `<p>Line 700 ${says} this.</p>\n`;
+  assert.ok(woven(was, all, was.replace(line("says"), "")) === all.replace(line("tells"), ""));
+  // A line that's put in before the one that somebody types in, which looks much the same.
+  const list = "<ul>\n  <li>Bread</li>\n  <li>Water</li>\n</ul>\n";
+  const typed = list.replace("Water", "Water, still");
+  for (const line of ["  <li>Bread</li>\n", "  <li>Wine</li>\n", "  <li>Water, warm</li>\n"])
+    assert.equal(woven(list, typed, list.replace("  <li>Water", `${line}  <li>Water`)), typed.replace("  <li>Water", `${line}  <li>Water`), line);
+  // What two typed instead of the same words can't both be there: the one whose it isn't is told.
+  let lost = 0;
+  // A line put in before the one that somebody types in, and the one after it taken out: that one is as it was.
+  const menu = "<p>Bread at one</p>\n<p>Rye at two</p>\n<p>Soup at three</p>\n<p>Cake at four</p>\n";
+  const [dark, tea] = [menu.replace("Rye", "Dark rye"), menu.replace("<p>Rye", "<p>Tea at noon</p>\n<p>Rye").replace("<p>Soup at three</p>\n", "")];
+  for (const [one, other] of [[dark, tea], [tea, dark]]) assert.equal(woven(menu, one, other, () => lost++), tea.replace("Rye", "Dark rye"));
+  assert.equal(lost, 0);
+  const one = (text) => woven("<h1>Plan</h1>\n<p>Three bets</p>", ...text, () => lost++);
+  assert.equal(one(["<h1>Q3</h1>\n<p>Three bets, or two</p>", "<h1>Q4</h1>\n<p>Three bets</p>"]), "<h1>Q4</h1>\n<p>Three bets, or two</p>");
+  assert.equal(lost, 1);
+  one(["<h1>Plan B</h1>\n<p>Three bets</p>", "<h1>Plan</h1>\n<p>Four bets</p>"]);
+  assert.equal(lost, 1);
+});
+
+test("a caret stays at its letters, whatever others change around them", () => {
+  const at = (was, now) => {
+    const i = was.indexOf("|");
+    const [from, to] = [was.replace("|", ""), now.replace("|", "")];
+    assert.equal(carried(from, to, i), now.indexOf("|"), now);
+  };
+  at("We leave at |five.", "We all leave at |five.");
+  at("We leave at |five.", "We leave at |five, or six.");
+  at("We leave at |five.\n", "News\nWe leave at |five.\nMore\n");
+  at("One two| three", "One two| four three");
+  // In what's gone, it's where that was.
+  at("One two th|ree four", "One two |four");
+  at("|One", "|Two One");
+  at("One|", "Two One|");
 });
 
 test("a patch changes only the fields it says, and what undoes it only those", () => {
@@ -259,11 +309,11 @@ test("the editor and the app come to the same with all that both people did, who
 });
 
 // A session whose app answers when it's told to. `of`: more that the app does. `rows`: those that it keeps itself.
-function saved(files, of = {}, rows) {
+function saved(files, of = {}, rows, read = JSON.parse) {
   const [calls, said] = [[], []];
   const kind = {
     marker: "m.json",
-    read: JSON.parse,
+    read,
     file: (path) => (path === "m.json" ? "json" : path.startsWith("t/") ? "text" : undefined),
     row: (path) => path.startsWith("e/"),
   };
@@ -467,6 +517,46 @@ test("a picture that's put in is handed over once, and the others aren't fetched
   kept["/_blob/old"] = "data:image/png;base64,bmV3";
   session.given({ ...calls[1].files, "other.css": "p { }" }, undefined);
   assert.deepEqual(others(), [["/_blob/old"]]);
+});
+
+test("a file that's put in is called what it was, and by what's in it", async () => {
+  const start = { "m.json": "{}", "t/a": "" };
+  const [mine, theirs] = [saved(start), saved(start)].map(({ session }) => session);
+  const put = (session, says, name, type) => session.attach(Object.assign(new Blob([says], { type }), { name }));
+  const red = await put(mine, "red", "image.png", "image/png");
+  assert.match(red, /^files\/image-[a-z\d]{6}\.png$/);
+  // Two people may each put in an image.png before they have the other's.
+  assert.notEqual(await put(theirs, "blue", "image.png", "image/png"), red);
+  // The same once more is the same, whoever has it.
+  assert.equal(await put(theirs, "red", "image.png", "image/png"), red);
+  assert.equal(await put(mine, "red", "image.png", "image/png"), red);
+  assert.match(await put(mine, "words", "../Año nuevo?.txt", "text/plain"), /^files\/Ano-nuevo-[a-z\d]{6}\.txt$/);
+  assert.match(await put(mine, "", ".png", "image/png"), /^files\/png-[a-z\d]{6}\.png$/);
+});
+
+test("what's undone is written as it was", async () => {
+  const start = { "m.json": '{ "b": {"x":1,  "y":[1, 2]},\n"a": 2 }', "t/a": "" };
+  const { session, calls, hears } = saved(start);
+  hears({ n: 1, patch: { "m.json": { set: { b: { __delete__: true } } } } });
+  assert.deepEqual(JSON.parse(calls[0].files["m.json"]), { a: 2 });
+  session.given(calls[0].files, undefined);
+  await settled(calls[0], "resolve");
+  hears({ n: 2, patch: { "m.json": { set: { b: { x: 1, y: [1, 2] } } } } });
+  assert.equal(calls[1].files["m.json"], start["m.json"]);
+});
+
+test("what's odd in a way that no reader thought of doesn't take the app's page down", () => {
+  const start = { "m.json": '{"all":[]}', "t/a": "one" };
+  const { session, calls, type } = saved(start, {}, undefined, (text) => JSON.parse(text).all.length);
+  const shows = (text, words) => session.given({ "m.json": text, "t/a": words }, undefined);
+  for (const text of ['{"none":1}', `${'{"all":'.repeat(3000)}[]${"}".repeat(3000)}`, "{"]) {
+    shows(text, "one");
+    assert.equal(session.broken, "m.json");
+    shows(start["m.json"], "two");
+    assert.equal(session.broken, "", "It's right again");
+  }
+  type("t/a", "two!", "two");
+  assert.deepEqual(calls.map(({ files }) => files), [{ "m.json": start["m.json"], "t/a": "two!" }]);
 });
 
 test("files go back to what they were decoded from", () => {

@@ -2,6 +2,7 @@
 @import "./design-system.css";
 @import "./documents.css";
 @import "./dashboard.css";
+@import "./editing.css";
 .or-quiz {
   padding: clamp(18px, 3.4vw, 30px);
 }
