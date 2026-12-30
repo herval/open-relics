@@ -59,7 +59,7 @@ The default registry follows the 1.0 marker order. Each named component is also 
 | `doc.md` | `Doc` | CommonMark, GFM tables, tabs, callouts, toggles, chips, attachments, tasks, footnotes and draft prompts |
 | `index.html` | `Page` | A host frame for interactive pages or a static preview |
 
-A deck that follows a design system, a draft, carries a copy of it in `ds/<name>/` and names that in `relic.json`. The reader puts the copy's `tokens.css` under `deck.css`, with its fonts, and `data-theme` on a slide or a part of one picks a theme. The PowerPoint file has the same colors and names the same fonts.
+A deck that follows a design system, a draft, carries a copy of it in `ds/<name>/` and names that in `relic.json`. The reader puts the copy's `tokens.css` under `deck.css`, with its fonts, and `data-theme` on a slide or a part of one picks a theme. The slide editor draws it the same way, and the PowerPoint file has the same colors and names the same fonts.
 
 Fonts that a package brings are loaded by your document, since most browsers read none in a shadow tree. They go in under names that nothing else has, so a package can't change your app's text, and go out with the view. `assetUrl` is asked for font files as for pictures, and a Content Security Policy needs `font-src` for what it returns: `data:` with `decodeFiles`.
 

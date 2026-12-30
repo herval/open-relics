@@ -3,9 +3,9 @@
 import { natural } from "../../../paths.js";
 import { isObj } from "../../rows.js";
 import type { Row, Rows } from "../../rows.js";
+import { stylesOf } from "../../styles.js";
 
 export const DECK_JSON = "deck.json";
-export const DECK_CSS = "deck.css";
 export const SLIDES_MAX = 500;
 const SLIDE_FILE = /^slides\/([A-Za-z0-9_-]{1,64})\.html$/;
 export const slideFile = (id: string): string => `slides/${id}.html`;
@@ -26,7 +26,9 @@ export interface Deck {
   slides: Slide[];
   order: string[];
   faces: Face[];
-  css: string;
+  /** Its stylesheets, and those of the design system that it follows, which go under them. */
+  css: string[];
+  system: string[];
 }
 const said = (v: unknown, most: number) =>
   typeof v === "string" || typeof v === "number" ? String(v).slice(0, most) : "";
@@ -53,8 +55,9 @@ function facesOf(deck: Row): Face[] {
   return out.slice(0, 32);
 }
 export function deckFrom(rows: Rows): Deck {
-  const [file, css] = [rows.get(DECK_JSON), rows.get(DECK_CSS)];
+  const file = rows.get(DECK_JSON);
   const deck = isObj(file) ? file : {};
+  const texts = [...rows].filter((row): row is [string, string] => typeof row[1] === "string");
   const there = new Map<string, string>();
   for (const [path, html] of rows) {
     const id = slideId(path);
@@ -69,7 +72,7 @@ export function deckFrom(rows: Rows): Deck {
     slides: [...named, ...rest].map((id) => ({ id, html: there.get(id)! })),
     order,
     faces: facesOf(deck),
-    css: typeof css === "string" ? css : "",
+    ...stylesOf(Object.fromEntries(texts)),
   };
 }
 export const orderOf = (deck: unknown): string[] =>

@@ -114,7 +114,7 @@ function sectionFor(s: Slide): HTMLElement | null {
 
 function changed(): void {
   deck = store.now;
-  const now = JSON.stringify([deck.size, deck.faces, deck.css]);
+  const now = JSON.stringify([deck.size, deck.faces, deck.system, deck.css]);
   if (looked !== now) {
     looked = now;
     look = lookOf(deck);

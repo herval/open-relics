@@ -1,10 +1,11 @@
-// A slide drawn: its <section> with deck.css's rules in a shadow tree of its own, on the deck's size, which whoever has it
+// A slide drawn: its <section> with the deck's rules in a shadow tree of its own, on the deck's size, which whoever has it
 // scales. It has what a reader gives it before its own rules (shadow-css.ts). Nothing in it runs: a live part is a box
 // with its name, and what the format leaves out stays in its place, unseen, so that each element is where the file has it.
 //
 // The copy that's drawn isn't the file. What drawing changes in it says what it was, and `unmark` puts that back.
 
 import { inShadow, rootCss, shapeCss, slideCss } from "../../../shadow-css.js";
+import { URLS } from "../../styles.js";
 import { fetched, urlOf } from "../files.js";
 import type { Deck, Face } from "./rules.js";
 import { ICONS } from "./icons.js";
@@ -16,7 +17,7 @@ export interface Drawn {
 // What all the slides of a deck are drawn with.
 export interface Look {
   size: Deck["size"];
-  sheet: CSSStyleSheet;
+  sheets: CSSStyleSheet[];
   // Those that a slide itself raises: page numbers, which go on from one to the next.
   counters: string[];
 }
@@ -49,18 +50,19 @@ const editing = sheet(`
 
 /* ---------- css, with the deck's files in it ---------- */
 
-const URLS = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))\s*\)/gi;
-// `use` gets it at once, with those files that are here, and again once the rest have come.
-function withFiles(css: string, use: (css: string) => void): void {
+// `use` gets all of it at once, with those files that are here, and again once the rest have come.
+function withFiles(all: string[], use: (all: string[]) => void): void {
   const wanted = new Set<string>();
   const now = () =>
-    css.replace(URLS, (all, a, b, c) => {
-      const ref: string = a ?? b ?? c ?? "";
-      if (!ref || /^(data:|#)/i.test(ref)) return all;
-      const url = urlOf(ref);
-      if (url === undefined) wanted.add(ref);
-      return `url("${url ?? ""}")`;
-    });
+    all.map((css) =>
+      css.replace(URLS, (all, a, b, c) => {
+        const ref: string = a ?? b ?? c ?? "";
+        if (!ref || /^(data:|#)/i.test(ref)) return all;
+        const url = urlOf(ref);
+        if (url === undefined) wanted.add(ref);
+        return `url("${url ?? ""}")`;
+      }),
+    );
   use(now());
   if (wanted.size) void Promise.all([...wanted].map(fetched)).then(() => use(now()));
 }
@@ -70,8 +72,9 @@ const onSlide = (css: string, [w, h]: Deck["size"]): string =>
     /(^|[\s:(,+*/-])(-?[\d.]+)(vw|vh)\b/gi,
     (_, at, n, u) => `${at}${(Number(n) * (u.toLowerCase() === "vw" ? w : h)) / 100}px`,
   );
-// A deck's rules, or a slide's own, as they go in a shadow tree. -> what only a document takes: its fonts, say.
-function rulesIn(s: CSSStyleSheet, css: string, counters: string[] = []): string[] {
+// A deck's rules, or a slide's own, as they go in a shadow tree. -> what only a document takes: its fonts, say. `plain`: all
+// others that start with an @ are left out, as the reader does it.
+function rulesIn(s: CSSStyleSheet, css: string, counters: string[] = [], plain = false): string[] {
   const out: string[] = [];
   s.replaceSync(css.replace(/@import\b[^;]*;/gi, ""));
   const walk = (list: CSSStyleSheet | CSSGroupingRule) => {
@@ -84,10 +87,11 @@ function rulesIn(s: CSSStyleSheet, css: string, counters: string[] = []): string
         if (/(^|[\s,])section(?![\w-])[^\s>+~]*\s*(,|$)/.test(selector))
           for (const [name] of rule.style.counterIncrement.matchAll(/[a-z_][\w-]*/gi))
             if (name !== "none" && !counters.includes(name)) counters.push(name);
-      } else if (rule instanceof CSSFontFaceRule || /^@property/i.test(rule.cssText)) {
+      } else if (rule instanceof CSSFontFaceRule || (!plain && /^@property/i.test(rule.cssText))) {
         out.push(rule.cssText);
         list.deleteRule(i);
-      } else if (rule instanceof CSSGroupingRule) walk(rule);
+      } else if (plain) list.deleteRule(i);
+      else if (rule instanceof CSSGroupingRule) walk(rule);
     }
   };
   walk(s);
@@ -102,11 +106,18 @@ const faceCss = (f: Face): string =>
     .join("");
 const fonts = document.createElement("style");
 document.head.append(fonts);
+// Where a font's file isn't there, or not yet: a browser would load this page itself for it.
+const NO_FILE = /,\s*url\(""\)[^,;}]*|url\(""\)[^,;}]*,?\s*/g;
+let latest: Look;
 export function lookOf(deck: Deck): Look {
-  const look: Look = { size: deck.size, sheet: new CSSStyleSheet(), counters: [] };
-  const faces = deck.faces.map(faceCss).join("");
-  withFiles(`${faces}${onSlide(deck.css, deck.size)}`, (css) => {
-    fonts.textContent = rulesIn(look.sheet, css, look.counters).reverse().join("\n");
+  const { size, faces, system, css } = deck;
+  const all = [...system, faces.map(faceCss).join(""), ...css].map((css) => onSlide(css, size));
+  const look: Look = (latest = { size, sheets: all.map(() => new CSSStyleSheet()), counters: [] });
+  withFiles(all, (all) => {
+    const brought = all.map((css, i) => rulesIn(look.sheets[i], css, look.counters, i < system.length).reverse());
+    const now = brought.flat().join("\n").replace(NO_FILE, "");
+    // Only a picture may have come: a font that's there is loaded anew when it's said again.
+    if (look === latest && fonts.textContent !== now) fonts.textContent = now;
   });
   return look;
 }
@@ -151,12 +162,12 @@ export function dress(top: Element, look: Look, live: boolean): CSSStyleSheet[] 
       put(el, "media", "not all");
       if (inside) continue;
       const s = new CSSStyleSheet();
-      withFiles(onSlide(el.textContent || "", look.size), (css) => rulesIn(s, css));
+      withFiles([onSlide(el.textContent || "", look.size)], ([css]) => rulesIn(s, css));
       own.push(s);
     }
     if (out) continue;
     const style = el.getAttribute("style") || "";
-    if (/url\(|\dv[wh]\b/i.test(style)) withFiles(onSlide(style, look.size), (css) => put(el, "style", css));
+    if (/url\(|\dv[wh]\b/i.test(style)) withFiles([onSlide(style, look.size)], ([css]) => put(el, "style", css));
     if (el instanceof HTMLImageElement) picture(el, "src");
     else if (el instanceof SVGImageElement) picture(el, el.hasAttribute("href") ? "href" : "xlink:href");
     else if (el instanceof SVGElement && el.localName !== "a")
@@ -198,7 +209,7 @@ export function drawSlide(
   if (!from) section.innerHTML = '<p style="margin:120px;font-size:48px">This slide can\'t be opened.</p>';
   put(section, "hidden", null);
   const own = dress(section, look, live);
-  tree.adoptedStyleSheets = [base, look.sheet, ...own, ...(live ? [] : [still]), ...(edit ? [editing] : [])];
+  tree.adoptedStyleSheets = [base, ...look.sheets, ...own, ...(live ? [] : [still]), ...(edit ? [editing] : [])];
   // What counts pages starts where the slide before leaves off. It takes a box, which the two round the section don't have.
   const count = document.createElement("or-count");
   count.style.cssText = "display:block;width:100%;height:100%";

@@ -5,6 +5,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { build } from "esbuild";
 import { pagesOf, boardFrom } from "../dist/board.js";
 import { drag, editorApp, LINE_END, lines, rowsOf } from "./editor-app.mjs";
+import { boxFont } from "./font.mjs";
 import { validate } from "./packages.mjs";
 
 const flow = {
@@ -1160,6 +1161,114 @@ section > .card { padding: 40px; background: #eef url("media/dot.png") 20px 30px
     await on.done();
   }
 
+  // A deck that follows a design system is drawn as the reader draws it, in a layout too: with the system's colors, type, fonts
+  // and pictures, in the theme that a slide says, and with what a stylesheet imports.
+  async function followed() {
+    const files = {
+      "relic.json": '{ "spec": "1.0", "design": { "files": "ds/harbor", "title": "Harbor" } }\n',
+      "ds/harbor/tokens.css": `:root { --font-sans: "Harbor Sans", monospace; --space-4: 16px }
+:root, [data-theme="light"] { --color-ground: #e8efe9; --color-ink: #0f2a2e; --color-line: #c2cfc7 }
+[data-theme="dark"] { --color-ground: #0c1a1c; --color-ink: #e6f0ec; --color-line: #2f4a4c }
+@media (min-width: 1px) { :root, [data-theme] { --color-ink: #ff0000 } }
+.type-title { font: 700 34px/1.2 var(--font-sans) }
+.type-body { font: 400 16px/1.5 var(--font-sans); color: var(--color-ink) }
+.wave { background: url(assets/wave.png) 0 0 / 80px 60px }
+@font-face { font-family: "Harbor Sans"; src: url("fonts/harbor%20sans.ttf") format("truetype"); font-weight: 400 700 }
+`,
+      "ds/harbor/fonts/harbor sans.ttf": boxFont("Harbor Sans", 700),
+      "ds/harbor/assets/wave.png": png(40, 30),
+      "ds/other/tokens.css": ":root, [data-theme] { --color-ink: #00ff00 }",
+      "deck.json":
+        '{ "v": 1, "order": ["day", "night"], "faces": { "own": { "family": "Own", "src": "files/own.ttf" } } }\n',
+      "files/own.ttf": boxFont("Own", 400),
+      "deck.css": `@import "looks/cards.css"; @import url("https://example.org/web.css");
+section { box-sizing: border-box; width: 1920px; height: 1080px; padding: 100px 140px; font: 40px/1.5 var(--font-sans);
+  background: var(--color-ground); color: var(--color-ink) }
+section .type-title { font-size: 90px }
+section .type-body { font-size: 40px }
+section > .type-body { margin: 40px 0; padding-left: var(--space-4); border-left: 6px solid var(--color-line) }
+`,
+      "looks/cards.css": `.cards { display: flex; gap: 40px }
+.cards > div { flex: 1; padding: calc(2 * var(--space-4)); border: 3px solid var(--color-line); background: url("../media/dot.png") }
+`,
+      "media/dot.png": png(9, 9),
+      "slides/day.html": `<section id="day">
+  <h2 class="type-title">Boats</h2>
+  <p class="type-body">Eight a day in summer, and four in the rest of the year</p>
+  <p class="type-body wave">From the mill</p>
+  <p class="type-body" style="font-family: Own, monospace">To the town</p>
+</section>
+`,
+      "slides/night.html": `<section id="night" data-theme="dark">
+  <h2 class="type-title">At night</h2>
+  <div class="cards"><div class="type-body">One</div><div class="type-body">Two</div><div class="type-body" data-theme="light">Three</div></div>
+</section>
+`,
+    };
+    const on = await slides("followed", {}, {}, files);
+    const { page, until, stage } = on;
+    // Each element of a slide: where it is on one of 1920 px, and how it looks. Only here there's something to see in a place
+    // that a layout has for a picture.
+    const drawn = (section) =>
+      section.evaluate(async (section) => {
+        section.getBoundingClientRect();
+        await section.ownerDocument.fonts.ready;
+        const all = section.getBoundingClientRect();
+        const k = 1920 / all.width;
+        const sides = ["left", "bottom"].flatMap((side) =>
+          ["width", "style", "color"].map((x) => `border-${side}-${x}`),
+        );
+        const looks = [
+          "font-size",
+          "font-weight",
+          "line-height",
+          "color",
+          "background-color",
+          "background-size",
+          ...sides,
+        ];
+        return [section, ...section.querySelectorAll(":not(div:empty)")].map((el) => {
+          const [at, css] = [el.getBoundingClientRect(), getComputedStyle(el)];
+          return {
+            is: `${el.localName} ${el.className}`.replace(/ ?or-\S+/g, ""),
+            at: [at.x - all.x, at.y - all.y, at.width, at.height].map((n) => Math.round(n * k)),
+            picture: /^url\("(blob|data):/.test(css.backgroundImage),
+            looks: looks.map((name) => css.getPropertyValue(name)).join(" "),
+          };
+        });
+      });
+    const read = async (id) => {
+      await page.evaluate(() => window.app.read(true));
+      if (id === "night") await page.getByRole("button", { name: "Next step" }).click();
+      const says = await drawn(page.locator(`.or-slide section#${id}`));
+      await page.evaluate(() => window.app.read(false));
+      await stage.locator("h2").waitFor();
+      return says;
+    };
+    // How it looks to somebody who reads it, whatever is chosen.
+    for (const id of ["day", "night"]) {
+      const should = await read(id);
+      assert.equal(should.length, id === "day" ? 5 : 6);
+      for (const name of ["", "Two columns", "Text and picture"]) {
+        if (id === "night") await on.go(/At night/);
+        if (name) await on.layout(name);
+        const now = await until((now) => {
+          assert.equal(/data-or-layout/.test(now[`slides/${id}.html`]), !!name);
+          return now;
+        }, name);
+        const shown = name ? await read(id) : should;
+        if (id === "night") await on.go(/At night/);
+        await until(async () => assert.deepEqual(await drawn(stage.locator("section")), shown), `${id} ${name}`);
+        validate(now);
+      }
+    }
+    // Somebody else brings in a newer copy of the system.
+    await on.theirs("ds/harbor/tokens.css", "--color-ground: #0c1a1c", "--color-ground: #101820");
+    const ground = () => stage.locator("section").evaluate((el) => getComputedStyle(el).backgroundColor);
+    await until(async () => assert.equal(await ground(), "rgb(16, 24, 32)"), "A newer copy");
+    await on.done();
+  }
+
   // Slides changed at random (slide-random.mjs), each of which has to be right.
   async function random() {
     const { outputFiles } = await build({
@@ -1193,6 +1302,6 @@ section > .card { padding: 40px; background: #eef url("media/dot.png") 20px 30px
   await Promise.all([pages(), gone(), phone(), random()]);
   await Promise.all([parts(), given(), laid(), anew()]);
   await Promise.all([finger(), during("during"), during("during-saved", { server: true })]);
-  await Promise.all([between(), late(), kept()]);
+  await Promise.all([between(), late(), kept(), followed()]);
   console.log("A whiteboard's pages, and what's on a slide, passed");
 }
