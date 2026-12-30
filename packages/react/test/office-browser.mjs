@@ -79,7 +79,9 @@ const placed = {
     <ol style="left: 800px; top: 800px; width: 400px; columns: 2"><li>a</li><li>b</li><li>c</li><li>d</li></ol>
     <div style="left: 1300px; top: 500px">
       <ol><li>e<ol><li>f</li><li>g</li></ol></li><li>h</li></ol><ol><li>i</li></ol></div>
-    <pre style="left: 1300px; top: 800px; font-family: monospace; tab-size: 90px">if x:\n\tgo()</pre></section>`,
+    <pre style="left: 1300px; top: 800px; font-family: monospace; tab-size: 90px">if x:\n\tgo()</pre>
+    <div style="left: 100px; top: 950px; width: 200px; height: 90px; background: #eef; isolation: isolate">Over
+      <img src="media/dot.png" alt="Behind" style="position: absolute; left: 0; z-index: -1; width: 90px"></div></section>`,
   "media/dot.png": dot,
 };
 const base64 = (files) =>
@@ -184,6 +186,9 @@ function checkPlaces(bytes) {
   );
   assert.ok(saying("i"), "A list after another is a text box of its own");
   assert.match(saying("if x:|\tgo()").xml, / defTabSz="571500"/);
+  // What's behind the words of a box isn't behind the box.
+  const [ground, behind, over] = ['val="EEEEFF"', 'descr="Behind"', ">Over<"].map((xml) => slide.indexOf(xml));
+  assert.ok(ground > 0 && ground < behind && behind < over, `${[ground, behind, over]}`);
 }
 
 export async function officeTest(browser) {
