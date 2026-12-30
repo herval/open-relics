@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { record } from "./data.js";
 import { jsonObject, natural, text } from "./files.js";
-import { contents, inner, isTag, parseHtml, project, Shadow, tags, type Tag } from "./html.js";
+import { contents, embedded, inner, isTag, parseHtml, project, Shadow, tags, type Tag } from "./html.js";
 import { Live } from "./blocks.js";
 import { defineReader, type Files, type Host } from "./registry.js";
+import { shapeCss, slideCss } from "./shadow-css.js";
 import { cssAsset } from "./style.js";
 import { Fit } from "./viewport.js";
 
@@ -66,7 +67,7 @@ function slide(id: string, files: Files) {
     path,
     section,
     groups: steps(section),
-    notes: tags(roots, (t) => t.name === "aside")
+    notes: tags(roots, (t) => t.name === "aside" && !embedded(t))
       .map(contents)
       .join("\n"),
   };
@@ -109,7 +110,9 @@ const icons = new Map([
   ["square", "□"],
 ]);
 const baseCss =
-  ".or-body{display:contents}section{position:relative;overflow:hidden;width:100%;height:100%;background:white} .or-connector{position:absolute;inset:0;border:0!important;overflow:visible;pointer-events:none}.or-shape{display:block;width:64px;height:32px;background:currentColor}.or-shape[data-kind=rounded]{border-radius:12px}.or-shape[data-kind=ellipse]{border-radius:50%}.or-shape[data-kind=diamond]{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.or-shape[data-kind=line]{height:4px}";
+  slideCss +
+  ".or-connector{position:absolute;inset:0;border:0!important;overflow:visible;pointer-events:none}" +
+  shapeCss(".or-shape", "data-kind");
 
 export function Slides({ model, files, host }: { model: Deck; files: Files; host?: Host }) {
   const ids = useMemo(() => slideOrder(model, files), [model, files]);

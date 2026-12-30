@@ -1,25 +1,36 @@
 import { useMemo, useState, type CSSProperties } from "react";
-import { field, record, uniqueIds } from "./data.js";
+import { field, record } from "./data.js";
 import { color, jsonObject, number, text, useRows } from "./files.js";
-import { Markdown } from "./markdown.js";
+import { Markdown, unmarked } from "./markdown.js";
 import { defineReader, type Files, type Host, type Rows } from "./registry.js";
-import { cellSource, cellText, letters, tabRows, unwrap, type Column, type Row, type Tab } from "./sheet-cells.js";
-import { ChartOfCells, chartsOf, type Book } from "./sheet-charts.js";
+import {
+  cellNumber,
+  cellSource,
+  cellText,
+  letters,
+  readShape,
+  tabRows,
+  unwrap,
+  type Column,
+  type Row,
+  type Tab,
+  type Workbook,
+} from "./sheet-cells.js";
+import { chartsOf, type Book } from "./sheet-chart-data.js";
+import { ChartOfCells } from "./sheet-charts.js";
 import { lookOf, mergedIn, rulesOf, todayIn } from "./sheet-looks.js";
 import { Picker, useSize, type Box } from "./viewport.js";
 
-type Workbook = { locale?: string; timeZone?: string; tabs: Tab[] };
+export const readSheet = (source: string) => readShape(jsonObject(source));
 
-function shape(raw: unknown) {
-  if (!record(raw) || !Array.isArray(raw.tabs) || !raw.tabs.length) throw Error("Missing tabs.");
-  uniqueIds(raw.tabs);
-  for (const tab of raw.tabs) {
-    if (typeof tab.name !== "string" || !Array.isArray(tab.columns) || !tab.columns.length) throw Error("Invalid tab.");
-    uniqueIds(tab.columns);
-  }
-  return raw as Workbook;
+// Conditional formats may ask for the same cell's words many times.
+const known = new Map<string, string>();
+function unmark(markdown: string) {
+  const words = known.get(markdown) ?? unmarked(markdown);
+  if (known.size > 5000) known.clear();
+  known.set(markdown, words);
+  return words;
 }
-export const readSheet = (source: string) => shape(jsonObject(source));
 
 function Cell({
   value,
@@ -39,7 +50,7 @@ function Cell({
     return <input type="checkbox" checked={actual} disabled aria-label={actual ? "Checked" : "Unchecked"} />;
   if (record(actual) && typeof actual.markdown === "string")
     return <Markdown source={actual.markdown} files={files} host={host} inline />;
-  const label = cellText(value, column?.format, locale);
+  const label = cellText(value, column?.format, locale, unmark);
   if (column?.type === "dropdown" && label) {
     const options = Array.isArray(column.options) ? column.options : [];
     const choices = Array.isArray(actual)
@@ -84,7 +95,7 @@ function Cells({
   const { locale } = book;
   const list = book.rowsOf(tab);
   const charts = useMemo(() => chartsOf(tab), [tab]);
-  const rules = useMemo(() => rulesOf(tab, list, today), [tab, list, today]);
+  const rules = useMemo(() => rulesOf(tab, list, today, unmark), [tab, list, today]);
   const { ref, w: room } = useSize();
   const [current, set] = useState(0);
   const [picked, select] = useState<{ row: number; col: number }>();
@@ -174,7 +185,7 @@ function Cells({
             <Tag
               key={column.id}
               data-selected={selected}
-              data-number={typeof unwrap(value) === "number"}
+              data-number={cellNumber(value) !== null}
               data-look={!!look?.background || undefined}
               data-last={last(r + down - 1, i + across - 1)}
               colSpan={across > 1 ? across : undefined}
@@ -294,7 +305,7 @@ function bookOf({ tabs, locale: said }: Workbook, rows: Rows): Book {
     lists.set(id, list);
     return list;
   };
-  return { tabs, rowsOf, locale };
+  return { tabs, rowsOf, locale, unmark };
 }
 
 export function Sheet({ model, files, host }: { model: Workbook; files: Files; host?: Host }) {
@@ -303,7 +314,7 @@ export function Sheet({ model, files, host }: { model: Workbook; files: Files; h
   const workbook = useMemo(() => {
     if (!rows || !Object.hasOwn(rows, "sheet/shape")) return model;
     try {
-      return shape(rows["sheet/shape"]);
+      return readShape(rows["sheet/shape"]);
     } catch {
       return null;
     }

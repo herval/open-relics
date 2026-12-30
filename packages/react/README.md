@@ -1,6 +1,6 @@
 # @open-relics/react
 
-Render Open Relics 1.0 packages in a React 19 app. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
+Render Open Relics 1.0 packages in a React 19 app, and let people edit sheets, whiteboards and slides. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
 
 ## Install
 
@@ -10,7 +10,7 @@ For a published version, run this command in your app.
 npm install @open-relics/react
 ```
 
-For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.2.0.tgz` with the generated file.
+For local testing before publication, run `npm ci` and `npm run test:package` in the Open Relics repository root. In the app, run `npm install /path/to/open-relics-react-0.2.0.tgz` with the generated file, and the same with `open-relics-formulas-0.1.0.tgz` to have [formulas](#formulas) calculated in the sheet editor.
 
 Import one stylesheet for the views you use.
 
@@ -32,7 +32,7 @@ npm run validate
 npm run demo
 ```
 
-Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
+Open [demo/index.html](demo/index.html) locally. Try the service filter on **Dashboard**, follow the link from Cart to Pay on **Canvas**, step through **Slides**, inspect the total in **Sheet** and vote on **Page**. **Edit** opens the editor of a sheet, a whiteboard or slides. [The demo host](demo/main.jsx) uses the repository's examples, synthetic error counts and memory-only progress. [Two small adapters](demo/frames.jsx) run the checked-in poll and signups examples. They have no credentials or access to app data. No server is required.
 
 Run `npm run test:browser --workspace @open-relics/react` to exercise all nine views offline. The tests use an installed Chrome. Set `CHROME_PATH` to select another Chromium executable.
 
@@ -54,7 +54,7 @@ The default registry follows the 1.0 marker order. Each named component is also 
 | `canvas.json` | `Canvas` | Both board encodings, pages, notes, pan, zoom, focus and local screen links |
 | `deck.json` | `Slides` | Explicit and natural file order, 16:9 or 4:3, isolated slide CSS, grouped fragments, builds and speaker notes |
 | `sheet.json` | `Sheet` | Tabs, typed cells, frozen panes, paged rows and saved formula results. Also the draft colors, merged cells, conditional formats and charts. No formula execution |
-| `board.json` | `Whiteboard` | Pages, ordered shapes, sticky notes, text, sections, connectors, tables, images, strokes and labeled unknown elements |
+| `board.json` | `Whiteboard` | Pages, ordered shapes, sticky notes, text, sections, connectors, tables, images, strokes and labeled unknown elements. Opens the first page, and draws a table's first 20,000 cells |
 | `dashboard.json` | `Dashboard` | Grid widgets, filters, saved answers and the host's HTML dashboard frame |
 | `doc.md` | `Doc` | CommonMark, GFM tables, tabs, callouts, toggles, chips, attachments, tasks, footnotes and draft prompts |
 | `index.html` | `Page` | A host frame for interactive pages or a static preview |
@@ -67,6 +67,91 @@ function openUpload(upload: Record<string, string | Uint8Array>, host: Host) {
   return <RelicView files={files} host={{ ...host, assetUrl }} />
 }
 ```
+
+## Let people edit it
+
+`RelicEditor` edits the package of a sheet, a whiteboard or slides, and shows any other type as `RelicView` does. `editorOf(files)` names the editor a package has, for a button that opens it.
+
+```tsx
+import { useState } from "react"
+import type { Files } from "@open-relics/react"
+import { RelicEditor } from "@open-relics/react/editor"
+import "@open-relics/react/styles.css"
+
+export function Board({ saved }: { saved: Files }) {
+  const [files, setFiles] = useState(saved)
+  return <RelicEditor files={files} onChange={setFiles} user="Ana" style={{ height: "80vh" }} />
+}
+```
+
+| Editor | What people can do |
+| --- | --- |
+| Sheet | Type words, numbers, dates and [formulas](#formulas), which are calculated as they're typed. Fill, copy, cut and paste cells, also from and to other spreadsheets. Filter by a column, or sort by it, which leaves headers and a total at the end where they are. Freeze and resize columns, and add, move and delete columns and rows. Set a column's type and format, and a dropdown's options. Find words, save a tab as CSV, and add, rename, reorder and delete tabs |
+| Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and go from page to page. An arrow stays on what it joins and goes round what's in its way |
+| Slides | Change words where they are, and speaker notes. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
+
+All undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, and fields and elements it doesn't know stay where they are. A sheet's charts, colors, merged cells and conditional formats show while it's edited, and what they cover stays right when rows and columns are added, moved, sorted or deleted. On a phone, make the editor as high as what the keyboard leaves (`visualViewport.height`), and a sheet keeps its bar, its letters and the cell that's typed in in view.
+
+What it can't change yet: those charts, colors, merged cells and conditional formats themselves, the pages of a whiteboard, a slide's layout and pictures, and the deck's own CSS. Of [the host's fields](#connect-an-app), it uses `rows`, `assetUrl` and `openLink`.
+
+The editor runs in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 25 to 71 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
+
+### Formulas
+
+A sheet's formulas are calculated in the browser by [Formualizer](https://github.com/PSU3D0/formualizer), in WebAssembly. It's 4.5 MB compressed, so it's in a package of its own, [`@open-relics/formulas`](../formulas/README.md), for an app in which people edit sheets.
+
+```sh
+npm install @open-relics/formulas
+```
+
+```tsx
+import { engineUrl } from "@open-relics/formulas"
+
+<RelicEditor files={files} onChange={setFiles} engineUrl={engineUrl} />
+```
+
+Vite 8 and webpack put the engine beside your app's scripts by themselves. With other bundlers, and with the dev server of Vite 7 and older, [import its address](../formulas/README.md#other-bundlers). Your page fetches it once somebody opens the editor on a sheet with a formula, or types the first one, so a `connect-src` in your policy has to allow that address.
+
+Without an `engineUrl`, formulas keep the values they have and nobody can add another, and the editor says so. It's the same where the engine can't be loaded, which the editor tries again as somebody goes on editing. A formula with a function that the calculator doesn't know, such as `IMPORTRANGE`, keeps its value too. So does one that it makes an error of where the file has a value, until something that the formula names changes. Undoing that brings the value back. `SPARKLINE` draws no line yet.
+
+### Save it
+
+`onChange(files, change)` gets the files you passed with each change as it's made, and what you pass back as `files` is what the editor takes as saved. If that's something else than it gave you, somebody else changed it: their change shows, and what's being typed stays.
+
+When saving takes a while, return a promise. The editor then hands you one change at a time, the next with all that was made meanwhile, and tries again if the promise is rejected, for as long as it's on the page. Refuse a save over a version that isn't the newest, and return what's saved instead: the editor puts the person's change on top of that and hands you both.
+
+```tsx
+const [relic, setRelic] = useState(loaded) // what's saved: { files, assetUrl, version }
+const newest = useRef(loaded)
+const version = useRef(loaded.version) // of what the editor has
+
+// Call it, too, when you hear that somebody else saved.
+function show(saved) {
+  if (saved.version > newest.current.version) setRelic(newest.current = saved)
+  return newest.current
+}
+
+<RelicEditor key={id} files={relic.files} host={{ assetUrl: relic.assetUrl }} onChange={async (files, change) => {
+  const written = encodeFiles(files, change.paths)
+  const answer = await server.save(id, version.current, change, written)
+  const saved = show(answer.saved
+    ? { ...newest.current, files, version: answer.version }
+    : await server.load(id))
+  version.current = saved.version
+  return saved
+}} />
+```
+
+- Give each package a `key` of its own, without its version. Under one key, the files of another package are somebody else's change to the first.
+- Set the version only as you return what's saved. One that's too old only gets the save refused, and the editor hands you both at once. One that's newer than what the editor has would write over somebody else's change. Keep it in a ref: what was typed last can come just after the editor is taken off the page, when your component doesn't render any more.
+- Never go back to an older version than you have shown. An answer can come after you've heard of something newer, and somebody's change would go away for a moment.
+- Write the files that `change.paths` names, and delete those of them that `files` doesn't have. `encodeFiles(files, change.paths)` gives the bytes to write. The rest of the package stays as it is: `decodeFiles` leaves pictures and fonts out of `files`. Pictures that people add are in there, as `_blob/<id>.<ext>`, each a `data:` URL.
+
+An app that keeps rows in a database and passes them as `host.rows` finds the changed ones in `change.rows`, by path. `mergeRow(row, change)` gives a row with its change in it, or undefined when it's gone: `null` deletes a row, `{ put }` is a whole one, and the fields in `{ set }` go into the one that's there. Objects in it merge into objects, all the way in, and `{ "__delete__": true }` takes a field out. In a sheet's row, `when` names the cells of `set` that nobody typed, each with the formula it had: one of those goes in only while that formula is still there, or, where it says `""`, while nobody has typed in that cell. `mergeRows(rows, changes)` does all that for all of them.
+
+Save rows and files together, in one transaction and over one version, and have the rows in what's saved: `rows: mergeRows(newest.current.rows, change.rows)` beside `files` above, and in what `server.load` gives. This matters most for a sheet, where a formula, a chart or a merged cell names the cells of other rows: a change that goes into other rows than it was made of may name the wrong ones, or rows that aren't there, or leave an old value beside a formula. A whiteboard's and slides' rows stand on their own, so an app may also put those into the rows as they are by then, whatever the version. What somebody typed in a sheet and what its formulas come to are one change, which comes up to a quarter of a second later. Where formulas take longer than that, as while what calculates them is loading, their values come as a second change. A page that's closed before then leaves the old ones in the file, and they're put right with the next change that somebody makes in the editor.
+
+The host decides who may edit: show `RelicView` to somebody who may not, and check it again on the server.
 
 ## Render a saved grid
 
@@ -264,7 +349,7 @@ function reports(artifactId: string, scope: string): Host {
 
 The server authenticates the viewer, checks access to the artifact and revision, resolves each requested dataset from the trusted definition, validates the filter rules and shapes results for each panel. Keep connector credentials and execution on the server. A missing panel result shows an unavailable state. A rejected batch offers a retry. Saved panels stay usable in both cases.
 
-The grid draws all twelve widget types. Tasks, approvals and option selections display saved state. The host shapes live results, including connector reductions and comparisons. Saved data supports `per` overrides and table `match`. Imported tool calls show the saved answer and timestamp. Unknown widgets stay in the model. Editing, syncing and archiving are host responsibilities.
+The grid draws all twelve widget types. Tasks, approvals and option selections display saved state. The host shapes live results, including connector reductions and comparisons. Saved data supports `per` overrides and table `match`. Imported tool calls show the saved answer and timestamp. Unknown widgets stay in the model. Editing a grid, syncing and archiving are host responsibilities.
 
 ## Opt into drafts
 

@@ -1,0 +1,327 @@
+/* Slides in their frame (main.ts), and presented (show.ts). The slides themselves are drawn in shadow trees of their own
+   (slide.ts), which none of this reaches. */
+@import "../ui.css";
+body {
+  background: var(--side);
+}
+.sl {
+  flex: none;
+  transform: scale(var(--z, 1));
+  transform-origin: 0 0;
+}
+#app {
+  display: grid;
+  grid-template: auto auto minmax(92px, 1fr) / 208px minmax(0, 1fr);
+  grid-template-areas: "strip bar" "strip main" "strip notes";
+  height: 100%;
+}
+#bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 6px 12px;
+}
+#at {
+  flex: 1;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#bar > span:not(#at) {
+  display: flex;
+  gap: 4px;
+}
+#bar .go {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  margin-left: 4px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 550;
+  cursor: pointer;
+}
+#bar .go:hover {
+  opacity: 0.88;
+}
+#bar .go:disabled {
+  opacity: 0.3;
+}
+:is(#bar, .th) button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+#strip {
+  grid-area: strip;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 24px 4px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+  overscroll-behavior: contain;
+}
+/* As wide as a slide is there. */
+.th-w {
+  flex: none;
+  height: 0;
+  margin: 0 0 -10px 28px;
+}
+.th {
+  display: grid;
+  flex: none;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+}
+.th-n {
+  padding: 2px 8px 0 0;
+  color: var(--soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.th-b {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  outline: 1px solid var(--line);
+  cursor: pointer;
+}
+.th-s {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--side);
+  pointer-events: none;
+}
+.th.is-on .th-b {
+  outline: 3px solid var(--blue);
+}
+.th.is-moving {
+  opacity: 0.6;
+}
+.th.is-moving .th-b {
+  cursor: grabbing;
+}
+
+#main {
+  grid-area: main;
+  display: grid;
+  place-items: start center;
+  min-height: 0;
+  padding: 4px 0 16px;
+  overflow: hidden;
+}
+#stage {
+  overflow: hidden;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 8px 30px #0000001c;
+}
+#notes {
+  grid-area: notes;
+  display: block;
+  height: calc(100% - 12px);
+  max-height: 260px;
+  margin: 0 16px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  resize: none;
+}
+#notes:focus {
+  border-color: var(--blue);
+  outline: 0;
+}
+#notes::placeholder {
+  color: var(--soft);
+}
+@media (max-width: 720px) {
+  #app {
+    grid-template: auto auto auto minmax(64px, 1fr) / minmax(0, 1fr);
+    grid-template-areas: "bar" "main" "strip" "notes";
+  }
+  #bar {
+    gap: 2px;
+    padding: 6px 8px;
+  }
+  #bar > span:not(#at) {
+    gap: 0;
+  }
+  #bar .go {
+    padding: 0 12px 0 8px;
+  }
+  #main {
+    padding: 0 0 12px;
+  }
+  #strip {
+    flex-direction: row;
+    padding: 4px 12px 14px;
+    overflow: auto hidden;
+    border: 0;
+    background: none;
+  }
+  .th-w {
+    width: 112px;
+    margin: 0 -122px 0 0;
+  }
+  .th {
+    display: block;
+    position: relative;
+    width: 112px;
+  }
+  .th-n {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    z-index: 1;
+    padding: 0 6px;
+    border-radius: 99px;
+    background: #000a;
+    color: #fff;
+    pointer-events: none;
+  }
+  #notes {
+    margin: 0 12px 12px;
+  }
+}
+@media (pointer: coarse) {
+  #bar :is(.ib, .go) {
+    height: 42px;
+    min-width: 42px;
+  }
+}
+
+/* Presented. */
+.show {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  background: #000;
+  cursor: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.show.is-awake {
+  cursor: default;
+}
+.show-s {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+}
+.show-s .sl {
+  position: absolute;
+  inset: 0;
+  transform: none;
+}
+.show-b {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #1c2128e0;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.show.is-awake .show-b,
+.show-b:focus-within {
+  opacity: 1;
+}
+.show-b button {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+.show-b button:hover {
+  background: #fff2;
+}
+.show-n {
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.show-t {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 38%;
+  margin: 0;
+  padding: 20px 24px 76px;
+  overflow: auto;
+  background: #1c2128f2;
+  color: #fff;
+  font-size: 20px;
+  white-space: pre-wrap;
+}
+
+/* Printed: a slide on each page. Out of sight until then, but laid out, as lines between things are drawn by their size. */
+#pages {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  visibility: hidden;
+}
+#pages .sl {
+  transform: none;
+}
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: none;
+  }
+  #app,
+  .show,
+  .pop,
+  #say {
+    display: none !important;
+  }
+  #pages {
+    position: static;
+    overflow: visible;
+    visibility: visible;
+  }
+  #pages .sl {
+    break-after: page;
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  #pages .sl:last-child {
+    break-after: auto;
+  }
+}

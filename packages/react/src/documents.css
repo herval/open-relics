@@ -177,10 +177,15 @@
   background: color-mix(in srgb, var(--accent) 6%, var(--paper));
 }
 .or-sheet-scroll tbody th {
-  text-align: left;
+  text-align: start;
 }
 .or-sheet-scroll td[data-number="true"] {
   text-align: end;
+}
+/* A number stays at the end of its column, whatever is written after it. */
+.or-sheet-scroll td[data-number="true"] > .or-cell {
+  text-align: right;
+  text-align: match-parent;
 }
 .or-sheet-scroll th[colspan] {
   text-align: center;
@@ -193,6 +198,7 @@
   outline-offset: -2px;
 }
 .or-cell {
+  unicode-bidi: plaintext;
   height: 35px;
   line-height: 35px;
   min-width: 0;

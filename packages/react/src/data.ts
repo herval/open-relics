@@ -4,6 +4,9 @@ export const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 export const scalar = (v: unknown): v is string | number =>
   typeof v === "string" || (typeof v === "number" && Number.isFinite(v));
+export const text = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
+export const number = (value: unknown, fallback = 0) =>
+  typeof value === "number" && Number.isFinite(value) ? value : fallback;
 export const field = (v: unknown, key: string) => (record(v) && Object.hasOwn(v, key) ? v[key] : undefined);
 
 export function uniqueIds(items: unknown[]) {

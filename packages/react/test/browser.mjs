@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { build } from "esbuild";
+import { editorTest } from "./editor-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
+import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
 
 const chrome = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
 const browser = await chromium.launch(chrome);
@@ -106,12 +108,33 @@ try {
       await click("Busy hours");
       await button("12 pm, Saturday 63, All days 46").waitFor();
       await check("sheet-hours");
+      await click("Edit");
+      const sheet = page.frameLocator("iframe[title=Sheet]");
+      const cell = (row, column) => sheet.locator(`[aria-rowindex="${row}"] > [aria-colindex="${column}"]`);
+      await cell(3, 2).click();
+      await page.keyboard.type("5200");
+      await page.keyboard.press("Enter");
+      await cell(9, 2).getByText("$28,600").waitFor();
+      await check("sheet-editor");
+      // Another sheet has an editor of its own.
+      await click("Sheet");
+      await cell(4, 5).getByText("$4,320.00").waitFor();
+      await click("Sheet with charts");
+      await click("Done");
+      await button("Jan, Planned $5,200, Actual $3,980").waitFor();
 
       await click("Whiteboard");
       await see("continue");
       await see("Cart");
-      assert.equal(await page.locator(".or-ink path[marker-end]").count(), 1);
+      // An arrow is its line and its head.
+      assert.equal(await page.locator(".or-ink path").count(), 2);
       await check("whiteboard");
+      await click("Edit");
+      await page.frameLocator("iframe[title=Whiteboard]").getByText("Pay?").click();
+      await check("whiteboard-editor");
+      await page.keyboard.press("Delete");
+      await click("Done");
+      await page.getByText("Pay?").waitFor({ state: "detached" });
 
       await click("Doc");
       await page.locator(".or-toggle summary").click();
@@ -146,6 +169,8 @@ try {
   await sheetTest(browser);
   await hostTest(browser);
   await officeTest(browser);
+  await editorTest(browser);
+  await sheetEditorTest(browser);
   await drawTest(browser);
   await chartTest(browser);
 } finally {
