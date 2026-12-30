@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applied } from "../dist/editor/rows.js";
-import { sortedBy } from "../dist/editor/workbook/edits.js";
+import { sortable, sortedBy } from "../dist/editor/workbook/edits.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
 import { hands, open } from "./workbook-random.mjs";
@@ -104,8 +104,8 @@ test("formulas, charts, conditional formats and merged cells go with their cells
   assert.deepEqual(after(budget("moveRows", { rows: ["r9"], after: "r2" })).charts, [
     ["A4:A9", "B4:B9", "C4:C9", "F1:I9"],
   ]);
-  // Sorted, each formula is about its own row still.
-  const rows = open(charts).book().rows.get("budget").slice(2, 8);
+  // Sorted, each formula is about its own row still, and the total is under them.
+  const rows = sortable(open(charts).book(), "budget");
   const sorted = after(budget("orderRows", { rows: sortedBy(rows, "actual", true, "en-US") }));
   assert.deepEqual(sorted.formulas, [...left(["Apr", "May", "Feb", "Mar", "Jan", "Jun"]), ...totals(3, 8)]);
   assert.deepEqual(sorted.charts, start.charts);
@@ -122,6 +122,56 @@ test("formulas, charts, conditional formats and merged cells go with their cells
   assert.equal(fewer.formulas[0], "Jan left =#REF!-B3");
   // The title goes on when its first column goes.
   assert.deepEqual(after(budget("deleteColumns", { columns: ["month"] })).merged, [[1, "planned", { columns: 4 }]]);
+});
+
+test("a sort leaves headers where they are, and what sums up the rest at the end", () => {
+  // Rows of words, a number and a formula. -> the words of those that a sort puts in order.
+  const sorted = (rows, frozen) => {
+    const cells = ([who, n, x]) => ({
+      ...(who && { who }),
+      ...(n != null && { n: typeof n === "string" ? { formula: n, value: 1 } : n }),
+      ...(x && { x: { formula: x, value: 1 } }),
+    });
+    const columns = [{ id: "who" }, { id: "n" }, { id: "x" }];
+    const files = {
+      "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "A tab", columns, ...(frozen && { frozen }) }] }),
+      "rows.json": JSON.stringify({
+        t: rows.map((r) => ({ cells: cells(r), ...(r[0] === "Name" && { head: true }) })),
+      }),
+    };
+    validate(files);
+    return sortable(open(files).book(), "t").map((r) => r.cells.who ?? "");
+  };
+  const ann = ["Ann", 1];
+  const bob = ["Bob", 2];
+  const cy = ["Cy", 3];
+  assert.deepEqual(sorted([["Name"], ann, bob, cy]), ["Ann", "Bob", "Cy"]);
+  assert.deepEqual(sorted([ann, bob, cy], { rows: 1 }), ["Bob", "Cy"], "Frozen");
+  // Some of them, with blank rows before, among and after.
+  const totals = [
+    ["Total", "=SUM(B2:B4)"],
+    ["Average", "=ROUND(AVERAGE('A tab'!B$2:B$4),1)"],
+    [],
+    ["Rest", "=9-SUM(A2:C4)"],
+    [],
+  ];
+  assert.deepEqual(sorted([["Name"], ann, bob, cy, ...totals]), ["Ann", "Bob", "Cy"], "Totals");
+  assert.deepEqual(sorted([["Name"], ann, bob, cy, [], totals[0]]), ["Ann", "Bob", "Cy"], "After a blank row");
+  // One that isn't at the end is a row as any other.
+  assert.deepEqual(
+    sorted([["Name"], ann, bob, cy, totals[0], ["Di", 4]]),
+    ["Ann", "Bob", "Cy", "Total", "Di"],
+    "Among them",
+  );
+  // A sum so far, a share of the whole and what's looked up are in each row.
+  const each = (formula) => [ann, bob, cy].map((r, i) => [...r, formula(i + 2)]);
+  for (const formula of [
+    (y) => `=SUM(B$2:B${y})`,
+    (y) => `=B${y}/SUM(B$2:B$4)`,
+    (y) => `=AVERAGE(B1:B${y - 1})`,
+    () => "=MAX(B2:B4)",
+  ])
+    assert.deepEqual(sorted([["Name"], ...each(formula)]), ["Ann", "Bob", "Cy"], formula(4));
 });
 
 test("a chart goes with its cells, and out of the way of what's typed", () => {

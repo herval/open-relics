@@ -419,10 +419,11 @@ export async function sheetTest(browser) {
     await until((now) => {
       assert.deepEqual(
         budget(now).map((r) => r.cells.month),
-        ["Harbor Coffee, first half of 2027", "Month", "Total", "Apr", "May", "Feb", "Mar", "Jan", "Jun"],
+        ["Harbor Coffee, first half of 2027", "Month", "Apr", "May", "Feb", "Mar", "Jan", "Jun", "Total"],
       );
+      assert.deepEqual(budget(now)[8].cells.actual, { formula: "=SUM(C3:C8)", value: 25970 });
       validate(now);
-    }, "Sorted, with the header where it was");
+    }, "Sorted, with the headers and the total where they were");
     await same(on, 1);
 
     // A filter is only this person's: it isn't in the files.

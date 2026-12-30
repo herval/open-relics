@@ -17,7 +17,7 @@ import {
   valueOf,
 } from "../../workbook/cells.js";
 import type { Area, Cell, Column, Formula, NewColumn, SheetRow, Tab, Value } from "../../workbook/cells.js";
-import { sortedBy } from "../../workbook/edits.js";
+import { sortable, sortedBy } from "../../workbook/edits.js";
 import type { CellAt, Edit } from "../../workbook/edits.js";
 import { addressed, kept, shifted } from "../../workbook/refs.js";
 import { Typed } from "../../workbook/typed.js";
@@ -308,7 +308,7 @@ export class Change {
   }
   sort(x: number, down: boolean): void {
     const t = this.#tab();
-    const rows = this.#rows.filter((r, y) => !isHead(r) && y >= frozenOf(t).rows);
+    const rows = sortable(this.#store.book, t.id);
     const order = sortedBy(rows, t.columns[x].id, down, this.#store.book.locale);
     if (order.some((id, i) => rows[i].id !== id)) this.#store.make([{ kind: "orderRows", tab: t.id, rows: order }]);
   }

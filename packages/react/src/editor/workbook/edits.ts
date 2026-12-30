@@ -41,6 +41,7 @@ import {
   placed,
   rangeAt,
   rangeKept,
+  refsIn,
   shifted,
 } from "./refs.js";
 import type { Moved } from "./refs.js";
@@ -571,6 +572,36 @@ export function runsOf(places: Iterable<number>): [number, number][] {
 }
 
 /* ---------- sorting ---------- */
+
+/**
+ * A tab's rows that a sort puts in order. It leaves headers and frozen rows where they are, and at the end the ones that sum
+ * up the rest: sorted in among them, a total would no longer be of them.
+ */
+export function sortable(book: Book, tab: string): SheetRow[] {
+  const t = tabIn(book, tab);
+  if (!t) return [];
+  const held = frozenOf(t).rows;
+  const at = indexOf(t.columns);
+  const rows = rowsIn(book, tab).flatMap((r, y) => (isHead(r) || y < held ? [] : [{ r, y }]));
+  const blank = ({ r }: { r: SheetRow }) => Object.values(r.cells).every((c) => !isFormula(c) && valueOf(c) == null);
+  // A total is over cells above it in its own column. A running sum, which every row may have, is over another column's.
+  const sums = ({ r, y }: { r: SheetRow; y: number }) =>
+    Object.entries(r.cells).some(([id, c]) => {
+      const x = at.get(id);
+      if (x == null || !isFormula(c)) return false;
+      return refsIn(addressed(c.formula, tab, book)).some(
+        ({ tab: on, area }) =>
+          (on == null || on === t.name) &&
+          area.left <= x &&
+          x <= area.right &&
+          area.bottom < y &&
+          area.bottom > Math.max(area.top, rows[0].y),
+      );
+    });
+  let n = rows.length;
+  while (n && (blank(rows[n - 1]) || sums(rows[n - 1]))) n--;
+  return rows.slice(0, n).map(({ r }) => r);
+}
 
 const isMoment = (v: unknown): boolean => isObj(v) && ("date" in v || "time" in v || "dateTime" in v);
 const rank = (v: Value | null): number => {

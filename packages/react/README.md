@@ -86,7 +86,7 @@ export function Board({ saved }: { saved: Files }) {
 
 | Editor | What people can do |
 | --- | --- |
-| Sheet | Type words, numbers, dates and [formulas](#formulas), which are calculated as they're typed. Fill, copy, cut and paste cells, also from and to other spreadsheets. Sort and filter by a column, freeze and resize columns, and add, move and delete columns and rows. Set a column's type and format, and a dropdown's options. Find words, save a tab as CSV, and add, rename, reorder and delete tabs |
+| Sheet | Type words, numbers, dates and [formulas](#formulas), which are calculated as they're typed. Fill, copy, cut and paste cells, also from and to other spreadsheets. Filter by a column, or sort by it, which leaves headers and a total at the end where they are. Freeze and resize columns, and add, move and delete columns and rows. Set a column's type and format, and a dropdown's options. Find words, save a tab as CSV, and add, rename, reorder and delete tabs |
 | Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and go from page to page. An arrow stays on what it joins and goes round what's in its way |
 | Slides | Change words where they are, and speaker notes. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
 
