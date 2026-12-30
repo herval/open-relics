@@ -12,6 +12,8 @@ interface Hunk {
 const PIECES = /<[^<>]*>|[\p{L}\p{M}\p{N}_]+|\s+|[^]/gu;
 // With more than this many of them changed it's another text, and one change.
 const MOST = 1000;
+// Elements are looked for among all others as long as that's no more than so many letters to compare.
+const MUCH = 20_000;
 // What stands for an element while the text round it is looked at: no file has one of these.
 const signOf = (n: number): string => `<\0${n}>`;
 const SIGNS = /<\0(\d+)>/g;
@@ -125,8 +127,9 @@ function pairs(was: readonly Part[], now: readonly Part[]): Pairs {
   }
   const sure = [...out];
   const [a, b] = left();
-  // Where nearly all of a large slide is another one, each is looked for in its own place alone.
-  const isLarge = a.length * b.length > 64;
+  // Where nearly all of a large slide is another one, each is looked for in its own place alone: a page can't wait for more.
+  const [m, n] = [a, b].map((all) => all.reduce((sum, { inside }) => sum + inside.length, 0));
+  const isLarge = a.length * b.length > 64 || a.length * n + b.length * m > MUCH;
   const all = a.flatMap((p, i) =>
     b.flatMap((q, j) => {
       if (p.name !== q.name || (isLarge && i !== j)) return [];

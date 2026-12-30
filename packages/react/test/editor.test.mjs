@@ -98,6 +98,13 @@ test("a part that one moves while the other types in it is there once, with the 
   const large = (what, more) =>
     slide(...Array.from({ length: 300 }, (_, i) => `<p>${i} ${what} at the pier${i === 7 ? more : ""}</p>`));
   each(large("boats", ""), large("ferries", ", or eight"), large("boats", ", or eight"), large("ferries", ""));
+  // So with boxes in boxes, each of which could be any of the others.
+  const boxes = (what, more, at = "") =>
+    at.length === 3
+      ? `<p>${at} ${what} at the pier${at === "425" ? more : ""}</p>`
+      : `<div>${Array.from({ length: 8 }, (_, i) => boxes(what, more, at + i)).join("")}</div>`;
+  const [boats, ferries] = ["boats", "ferries"].map((what) => (more) => slide(boxes(what, more)));
+  each(boats(""), ferries(", or eight"), boats(", or eight"), ferries(""));
   // One of two that are the same is taken out, and the other isn't moved by that.
   const [blank, filled] = ["<p></p>", "<p>New</p>"];
   assert.equal(woven(slide(blank, a, blank), slide(a, blank), slide(filled, a, blank)), slide(filled, a, blank));
