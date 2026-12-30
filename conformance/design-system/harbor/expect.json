@@ -1,0 +1,14 @@
+{
+  "rule": "A reader shows the README, the values, each component with its words, and the pictures, from these parts and not from index.html.",
+  "package": "examples/design-system",
+  "title": "Harbor",
+  "themes": ["light", "dark"],
+  "components": [
+    { "name": "Button", "group": "Actions", "height": 76 },
+    { "name": "Sailing", "group": "Board", "height": 162 }
+  ],
+  "pictures": [{ "id": "Logo", "name": "Logo", "files": ["mark.svg", "wordmark.svg"] }],
+  "problems": [],
+  "words": ["Say when and where first", "One title a screen", "Name what happens", "A late one keeps its first time"],
+  "names": ["on-buoy", "ink-quiet", "heading", "afloat", "font.board", "Button", "Sailing", "wordmark"]
+}

@@ -1,0 +1,13 @@
+{
+  "type": "canvas",
+  "rule": "A canvas's screens link the tokens.css of its copy.",
+  "looks": {
+    "light": {
+      "ink": "color: #1c2321",
+      "own-link": "color: #ff7a45",
+      "title": "font-family: Georgia; font-size: 40px; font-weight: 700; letter-spacing: -1px; line-height: 1.1",
+      "font": "width: 80px",
+      "dark-part": "color: #e6f0ec"
+    }
+  }
+}

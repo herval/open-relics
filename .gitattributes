@@ -1,0 +1,2 @@
+# A conformance case is compared by its bytes.
+conformance/*/*/package/** -text

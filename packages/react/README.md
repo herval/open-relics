@@ -407,6 +407,8 @@ A script in `frame.html` can't import another file of the package by its path or
 
 `designData(readDesignSystem(files["design-system.json"]), files, host)` gives the same facts as plain values, for a page of your own.
 
+The reader passes [the conformance test](https://github.com/herval/open-relics/tree/main/conformance) for design systems, in frames and without. Its two misses are the script in `frame.html` that imports or fetches a file by its path.
+
 ## Add another type
 
 1. Choose a marker and add a schema, a small example and a page fallback for older readers. For a draft, keep the 1.0 marker order unchanged.

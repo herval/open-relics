@@ -1,0 +1,18 @@
+<!-- @dsCard group="Checks" height=188 -->
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111 }
+  p { display: flex; align-items: center; gap: 12px; height: 24px; margin: 0 0 8px; font: 14px/1.4 sans-serif }
+  i { flex: none; box-sizing: border-box; min-width: 48px; height: 20px; font-style: normal }
+  .bar i { min-width: 0; background: #111 }
+  .s0 { background-color: #0b6e75 }
+  [data-theme="dark"] .s0 { background-color: #ff7a45 }
+  .s1 { background-color: #0b6e75 }
+  [data-theme="dark"] .s1 { background-color: #ff7a45 }
+  .s2 { background-color: #1c2321 }
+  [data-theme="dark"] .s2 { background-color: #e6f0ec }
+</style>
+<p>In each line the two samples look the same.</p>
+<p><i class="check --color-accent" style="background-color: var(--color-accent)"></i><i class="s0"></i>--color-accent</p>
+<p><i class="check --color-link" style="background-color: var(--color-link)"></i><i class="s1"></i>--color-link</p>
+<p><i class="check --color-ink" style="background-color: var(--color-ink)"></i><i class="s2"></i>--color-ink</p>
+<p class="bar"><i class="check --space-m" style="width: var(--space-m)"></i><i style="width: 16px"></i>--space-m</p>

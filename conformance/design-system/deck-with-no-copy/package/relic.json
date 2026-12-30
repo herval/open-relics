@@ -1,0 +1,5 @@
+{
+  "spec": "1.0",
+  "title": "A deck with no copy",
+  "design": { "files": "../harbor", "title": "Harbor", "url": "https://example.com/harbor", "version": "3" }
+}

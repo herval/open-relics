@@ -137,7 +137,7 @@ function validate(dir, kept) {
     const before = problems.length, tokens = json(from("design.tokens.json")), resolver = has(from("design.resolver.json")) ? json(from("design.resolver.json")) : null;
     if (problems.length > before) return;
     const made = tokensCss({ tokens, resolver, read: (p) => (has(from(p)) ? json(from(p)) : undefined), fonts: marker?.fonts });
-    for (const w of made.problems) problems.push(`${at}${w}`);
+    for (const w of [...made.problems, ...made.hints]) problems.push(`${at}${w}`);
     if (made.problems.length) return;
     if (!has(css)) return problems.push(`${from("design.tokens.json")} has no tokens.css beside it: node scripts/tokens-css.mjs writes one`);
     const said = cssSays(text(css)), due = cssSays(made.css);

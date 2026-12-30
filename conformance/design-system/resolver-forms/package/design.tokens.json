@@ -1,0 +1,8 @@
+{
+  "color": {
+    "$type": "color",
+    "ink": { "$value": { "colorSpace": "srgb", "components": [0.1098, 0.1373, 0.1294], "hex": "#1c2321" } }
+  },
+  "loud": { "ground": { "$value": "{color.ink}" } },
+  "quiet": { "$extends": "#/loud" }
+}

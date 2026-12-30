@@ -1,0 +1,16 @@
+{
+  "title": "Parts",
+  "components": ["Zebra", "Button"],
+  "groups": ["Photos", "Logo"],
+  "assetGroups": {
+    "Logo": { "name": "Logo", "tile": "l", "order": ["b.svg"] },
+    "Photos": {
+      "name": "Photos of the harbor",
+      "order": ["quay.png"],
+      "files": {
+        "boats/ferry.png": { "name": "boats/ferry.png", "blob": "u2", "size": 93, "type": "image/png" },
+        "quay.png": { "name": "quay.png", "blob": "u1", "size": 93, "type": "image/png" }
+      }
+    }
+  }
+}

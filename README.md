@@ -106,6 +106,13 @@ An installed skill stands by itself, so it carries copies of its schemas. `npm r
 
 A host may implement some types and not others; it says which.
 
+[`conformance/`](conformance) has the tests: packages, what each has to come to, and a command that holds a host against them, written in JavaScript or not. There's one type's so far, the draft design system's, with the decks, pages and canvases that follow one:
+
+```sh
+npm ci && npm run build
+node conformance/run.mjs conformance/hosts/react.mjs
+```
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

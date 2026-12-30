@@ -1,0 +1,13 @@
+/* Previews that run — generated from design.tokens.json */
+:root {
+  --font-box: "Check Box", monospace;
+}
+:root, [data-theme="light"] {
+  --color-accent: #0b6e75;
+  --ratio-theme: 1;
+}
+[data-theme="dark"] {
+  --color-accent: #ff7a45;
+  --ratio-theme: 2;
+}
+@font-face { font-family: "Check Box"; src: url("fonts/box.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }

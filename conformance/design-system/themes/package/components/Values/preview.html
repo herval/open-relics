@@ -1,0 +1,34 @@
+<!-- @dsCard group="Checks" height=284 -->
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111 }
+  p { display: flex; align-items: center; gap: 12px; height: 24px; margin: 0 0 8px; font: 14px/1.4 sans-serif }
+  i { flex: none; box-sizing: border-box; min-width: 48px; height: 20px; font-style: normal }
+  .bar i { min-width: 0; background: #111 }
+  .s0 { background-color: #1c2321 }
+  [data-theme="dark"] .s0 { background-color: #e6f0ec }
+  [data-theme="contrast"] .s0 { background-color: #000000 }
+  .s1 { background-color: #1c2321 }
+  [data-theme="dark"] .s1 { background-color: #e6f0ec }
+  [data-theme="contrast"] .s1 { background-color: #000000 }
+  .s2 { background-color: #1c2321 }
+  [data-theme="dark"] .s2 { background-color: #e6f0ec }
+  [data-theme="contrast"] .s2 { background-color: #000000 }
+  .s3 { box-shadow: 0 4px 12px 0 #c9d3cf }
+  [data-theme="dark"] .s3 { box-shadow: 0 4px 12px 0 #33413d }
+  [data-theme="contrast"] .s3 { box-shadow: 0 4px 12px 0 #000000 }
+  .s6 { font-family: Georgia, serif; font-size: 20px; font-weight: 700; letter-spacing: 0px; line-height: 1 }
+  [data-theme="contrast"] .s6 { font-family: Georgia, serif; font-size: 24px; font-weight: 700; letter-spacing: 0px; line-height: 1 }
+</style>
+<p>In each line the two samples look the same.</p>
+<p><i class="check --color-ink" style="background-color: var(--color-ink)"></i><i class="s0"></i>--color-ink</p>
+<p><i class="check --color-text" style="background-color: var(--color-text)"></i><i class="s1"></i>--color-text</p>
+<p><i class="check --color-link" style="background-color: var(--color-link)"></i><i class="s2"></i>--color-link</p>
+<p><i class="check --shadow-card" style="box-shadow: var(--shadow-card)"></i><i class="s3"></i>--shadow-card</p>
+<p class="bar"><i class="check --space-m" style="width: var(--space-m)"></i><i style="width: 18px"></i>--space-m</p>
+<p><i class="check --radius-card" style="border-radius: var(--radius-card)"></i><i style="border-radius: 12px"></i>--radius-card</p>
+<p><i class="check type-title">Aa Bb</i><i class="s6">Aa Bb</i>type-title</p>
+<p data-theme="dark"><i class="check link-in-a-dark-part" style="background-color: var(--color-link)"></i><i style="background-color: #e6f0ec"></i>link-in-a-dark-part</p>
+<p data-theme="light"><i class="check link-in-a-light-part" style="background-color: var(--color-link)"></i><i style="background-color: #1c2321"></i>link-in-a-light-part</p>
+<p data-theme="contrast"><i class="check title-in-a-contrast-part type-title">Aa Bb</i><i style="font-family: Georgia, serif; font-size: 24px; font-weight: 700; letter-spacing: 0px; line-height: 1">Aa Bb</i>title-in-a-contrast-part</p>
+<p data-theme="light"><i class="check title-in-a-light-part type-title">Aa Bb</i><i style="font-family: Georgia, serif; font-size: 20px; font-weight: 700; letter-spacing: 0px; line-height: 1">Aa Bb</i>title-in-a-light-part</p>
+<p><i class="check title-in-contrast-itself type-title" data-theme="contrast">Aa Bb</i><i style="font-family: Georgia, serif; font-size: 24px; font-weight: 700; letter-spacing: 0px; line-height: 1">Aa Bb</i>title-in-contrast-itself</p>

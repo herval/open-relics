@@ -1,0 +1,35 @@
+{
+  "rule": "Each context of the modifier theme is a theme, the default first. Another modifier is at its default. What a token names follows the theme, in a part of a page too.",
+  "title": "Themes",
+  "themes": ["light", "dark", "contrast"],
+  "problems": [],
+  "looks": {
+    "light": {
+      "--color-ink": "background-color: #1c2321",
+      "--color-text": "background-color: #1c2321",
+      "--color-link": "background-color: #1c2321",
+      "--shadow-card": "box-shadow: 0 4px 12px 0 #c9d3cf",
+      "--space-m": "width: 18px",
+      "--radius-card": "border-radius: 12px",
+      "type-title": "font-family: Georgia, serif; font-size: 20px; font-weight: 700; letter-spacing: 0px; line-height: 1",
+      "link-in-a-dark-part": "background-color: #e6f0ec",
+      "link-in-a-light-part": "background-color: #1c2321",
+      "title-in-a-contrast-part": "font-family: Georgia, serif; font-size: 24px; font-weight: 700; letter-spacing: 0px; line-height: 1",
+      "title-in-a-light-part": "font-family: Georgia, serif; font-size: 20px; font-weight: 700; letter-spacing: 0px; line-height: 1",
+      "title-in-contrast-itself": "font-family: Georgia, serif; font-size: 24px; font-weight: 700; letter-spacing: 0px; line-height: 1"
+    },
+    "dark": {
+      "--color-ink": "background-color: #e6f0ec",
+      "--color-text": "background-color: #e6f0ec",
+      "--color-link": "background-color: #e6f0ec",
+      "--shadow-card": "box-shadow: 0 4px 12px 0 #33413d"
+    },
+    "contrast": {
+      "--color-ink": "background-color: #000000",
+      "--color-text": "background-color: #000000",
+      "--color-link": "background-color: #000000",
+      "--shadow-card": "box-shadow: 0 4px 12px 0 #000000",
+      "type-title": "font-family: Georgia, serif; font-size: 24px; font-weight: 700; letter-spacing: 0px; line-height: 1"
+    }
+  }
+}
