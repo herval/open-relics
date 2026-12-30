@@ -18,6 +18,7 @@ import {
   handlesOf,
   isFree,
   isPicture,
+  isShown,
   isWords,
   keepsShape,
   nameOf,
@@ -251,9 +252,12 @@ export class Hands {
   #set(slide: Shown | null, path: number[] | null): void {
     const section = slide && path && sectionOf(slide.html);
     const file = section && placed(section, path);
-    this.#path = file ? path : null;
-    this.#was = file;
-    this.#el = file ? (placed(slide!.drawn.section, path!) as Part) : null;
+    const el = file && placed(slide!.drawn.section, path!);
+    // What the notes are in now, where words were that nothing was typed in, isn't to be picked.
+    const isThere = !!el && isShown(el);
+    this.#path = isThere ? path : null;
+    this.#was = isThere ? file : null;
+    this.#el = isThere ? el : null;
   }
   // What's picked in the slide's file as it is now, wherever somebody else has put it.
   #found(section: HTMLElement): Element | null {
