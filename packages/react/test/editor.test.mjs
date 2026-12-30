@@ -362,6 +362,19 @@ test("a save gives the newest files when somebody else was first, and the editor
   assert.equal(calls.length, 4);
 });
 
+test("what somebody else puts in and takes out again stays out, though a change of ours from before that is on its way", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const line = "<p>A long line that they put there, and take out again a moment later.</p>\n";
+  const start = { "m.json": "{}", "t/a": "<p>one</p>\n<p>two</p>\n" };
+  const { session, type } = saved(start);
+  type("t/a", "<p>one!</p>\n<p>two</p>\n", start["t/a"]);
+  // They haven't seen that. Without their line it's more like ours than like what the app showed last.
+  session.given({ ...start, "t/a": `<p>one</p>\n${line}<p>two more</p>\n` }, undefined);
+  assert.equal(session.files["t/a"], `<p>one!</p>\n${line}<p>two more</p>\n`);
+  session.given({ ...start, "t/a": "<p>one</p>\n<p>two less</p>\n" }, undefined);
+  assert.equal(session.files["t/a"], "<p>one!</p>\n<p>two less</p>\n");
+});
+
 test("an app that keeps rows says what's saved too, and gets what isn't in that at once", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const files = { "m.json": "{}" };

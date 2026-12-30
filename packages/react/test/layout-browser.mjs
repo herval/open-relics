@@ -1182,8 +1182,10 @@ section > .card { padding: 40px; background: #eef url("media/dot.png") 20px 30px
     validate(...made.map((html) => ({ ...alone, "slides/s.html": html })));
     // Each layout of each slide, there and back.
     validate(...(await page.evaluate((files) => window.slides.laid(files), deck)));
+    // The last two are ones where typed words got lost, with a layout and without.
     const both = [];
-    for (let seed = 1; seed <= 60; seed++) both.push(await page.evaluate((n) => window.slides.two(n), seed));
+    for (const seed of [...Array(60).keys(), 138, 820])
+      both.push(await page.evaluate((n) => window.slides.two(n), seed));
     validate(...both);
     await page.close();
   }

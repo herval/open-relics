@@ -309,12 +309,10 @@ export async function two(seed) {
   for (const part of [1, 2, 3, 4, 5, 6]) {
     const els = section.querySelectorAll(`[data-n='${part}']`);
     check(els.length === 1, say(`${els.length} of part ${part}`));
-    // The session may weave what others did into the wrong one of its own versions (session.ts, `#text`): mostly with a change
-    // as large as a layout is.
-    if (layouts) continue;
     const words = last.get(`${part} true`);
     check(!words || els[0].textContent === words, say(`Part ${part} doesn't say “${words}”`));
-    const left = last.get(`${part} false`);
+    // A layout sets that aside.
+    const left = layouts ? "" : last.get(`${part} false`);
     check(!left || els[0].style.left === left, say(`Part ${part} isn't at ${left}`));
   }
   return on.kept;

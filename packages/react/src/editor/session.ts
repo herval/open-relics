@@ -78,6 +78,7 @@ const VALUES = 250;
 
 interface Handed extends State {
   n: number;
+  of: State; // what the app showed then, without ours
   paths: readonly string[]; // the files that are other ones in it
   letters: number;
   // The app is done with it, and showed something else: from then on it's only this one when all of it comes back.
@@ -297,7 +298,7 @@ export class Session {
     this.#went = this.#n;
     this.#gave = Date.now();
     const letters = paths.reduce((sum, path) => sum + (to.files[path]?.length ?? 0), 0);
-    const one: Handed = { n: this.#n, ...to, paths, letters };
+    const one: Handed = { n: this.#n, of: this.#seen, ...to, paths, letters };
     this.#sent.push(one);
     if (this.#form.meant && !isNone(rows)) {
       const more = isMore(patch, this.#follows);
@@ -735,12 +736,21 @@ export class Session {
     const waiting = this.#waiting.of(path);
     if (waiting.some(({ value }) => value === theirs)) return this.#waiting.heard(path, theirs) ? theirs : undefined;
     // They changed one that they were shown: what the app had, or as much of ours as went to it since. That's the one that's
-    // most like theirs.
+    // most like theirs, but not where nothing of ours is in theirs: the app never took that one, and others changed what it
+    // was made of.
+    const isIn = (of: string, ours: string) => apart(theirs, woven(of, ours, theirs)) < apart(of, ours);
+    const had = this.#seen.rows.get(path);
     const bases = [
-      { n: 0, value: this.#seen.rows.get(path) },
-      ...this.#sent.flatMap(({ n, rows, over }) => (over ? [] : [{ n, value: rows.get(path) }])),
-      ...waiting.filter(({ n }) => n <= this.#went),
-    ].flatMap(({ n, value }) => (typeof value === "string" ? [{ n, text: value, far: apart(value, theirs) }] : []));
+      { n: 0, value: had, of: undefined },
+      ...this.#sent.flatMap(({ n, rows, over, of }) =>
+        over ? [] : [{ n, value: rows.get(path), of: of.rows.get(path) }],
+      ),
+      ...waiting.filter(({ n }) => n <= this.#went).map(({ n, value }) => ({ n, value, of: had })),
+    ].flatMap(({ n, value, of }) =>
+      typeof value !== "string" || (typeof of === "string" && !isIn(of, value))
+        ? []
+        : [{ n, text: value, far: apart(value, theirs) }],
+    );
     if (!bases.length) return theirs;
     // One that's gone here stays gone.
     if (typeof mine !== "string") return undefined;
