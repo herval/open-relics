@@ -99,7 +99,7 @@ export function pair(t, files, app = "files") {
     },
     settle() {
       for (let turn = 0; turn < 60; turn++) {
-        if (!queue.length) t.mock.timers.tick(4000);
+        for (let seconds = 0; seconds < 12 && !queue.length; seconds++) t.mock.timers.tick(1000);
         if (!queue.length) return;
         queue.shift()();
       }

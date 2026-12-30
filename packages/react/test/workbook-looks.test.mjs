@@ -898,11 +898,12 @@ test("a tab has up to twenty charts, and a chart up to a thousand cells of a col
 
 test("whatever somebody does with colors, merged cells and charts, its files are valid, and undone it's as it was", () => {
   const all = [];
-  for (const [files, first] of [
-    [charts, 1],
-    [example("sheet", "sheet.json", "rows.json"), 101],
+  // The later ones are where a chart's line had another name once it was all done again.
+  for (const [files, first, ...more] of [
+    [charts, 1, 20103, 20359, 20709],
+    [example("sheet", "sheet.json", "rows.json"), 101, 20020, 20196, 20472],
   ])
-    for (let seed = first; seed < first + 12; seed++) {
+    for (const seed of [...Array.from({ length: 12 }, (_, i) => first + i), ...more]) {
       const { sheet, states, wrong } = hands(files, seed, 40, { looks: 0.7 });
       assert.deepEqual(wrong, [], `Seed ${seed}`);
       all.push(...states.map(({ files }) => files));

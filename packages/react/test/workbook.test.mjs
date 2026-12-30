@@ -108,7 +108,7 @@ test("formulas, charts, conditional formats and merged cells go with their cells
   assert.deepEqual(moved.formulas, [...left(["Feb", "Mar", "Jan", "Apr", "May", "Jun"]), ...totals(3, 8)]);
   // Moved away from them, it's no more one of them.
   assert.deepEqual(after(budget("moveRows", { rows: ["r8"], after: "r9" })).charts, [
-    ["A3:A7", "B3:B7", "C3:C7", "F1:I8"],
+    ["A3:A7", "B3:B7", "C3:C7", "F1:I9"],
   ]);
   // Sorted, each formula is about its own row still, and the total is under them.
   const rows = sortable(open(charts).book(), "budget");
@@ -128,6 +128,80 @@ test("formulas, charts, conditional formats and merged cells go with their cells
   assert.equal(fewer.formulas[0], "Jan left =#REF!-B3");
   // The title goes on when its first column goes.
   assert.deepEqual(after(budget("deleteColumns", { columns: ["month"] })).merged, [[1, "planned", { columns: 4 }]]);
+});
+
+test("rows and columns that are put in another order stay in what names all of them", () => {
+  const sum = (range, value) => ({ formula: `=SUM(${range})`, value });
+  const rows = [
+    ["Month", "Rent", "Food", "Fun", "All"],
+    ["Jan", 1, 2, 3, sum("B2:D2", 6)],
+    ["Feb", 2, 3, 4, sum("B3:D3", 9)],
+    ["Mar", 3, 4, 5, sum("B4:D4", 12)],
+    ["Sum", sum("B2:B4", 6)],
+    ["Share", { formula: "=B2/SUM(B2:B4)", value: 1 / 6 }],
+  ];
+  const conditionalFormats = [{ range: "B2:B4", when: { ">": 2 }, style: { bold: true } }];
+  const plots = [{ id: "c", x: "A2:A4", series: [{ values: "B2:B4" }], at: "G1:J9" }];
+  const columns = ["a", "b", "c", "d", "e"].map((id) => ({ id }));
+  const files = {
+    "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "T", columns, conditionalFormats, charts: plots }] }),
+    "rows.json": JSON.stringify({
+      t: rows.map((row, y) => ({ id: `r${y + 1}`, cells: Object.fromEntries(row.map((c, x) => ["abcde"[x], c])) })),
+    }),
+  };
+  const after = (...edits) => {
+    const sheet = open(files);
+    for (const [kind, what, below] of edits)
+      sheet.edit({ kind, tab: "t", [kind.slice(4).toLowerCase()]: what, after: below });
+    const now = sheet.files();
+    validate(now);
+    while (sheet.live.undoes) sheet.undo();
+    assert.deepEqual(sheet.files(), files, "Undone");
+    const [{ tabs }, { t }] = [shapeOf(now), rowsOf(now)];
+    const formula = (row, column) => t.find(({ cells }) => cells.a === row).cells[column].formula.slice(1);
+    const [{ conditionalFormats: formats, charts }] = tabs;
+    return {
+      order: t.map(({ cells }) => cells.a).join(" "),
+      formulas: [formula("Sum", "b"), formula("Share", "b"), formula("Jan", "e")],
+      ranges: [formats[0].range, charts[0].x, charts[0].series[0].values],
+    };
+  };
+  const whole = ["B2:B4", "A2:A4", "B2:B4"];
+  // The first below the last, the last above the first, one in between over either end, and two at once.
+  for (const [moved, below, order, jan] of [
+    [["r2"], "r4", "Feb Mar Jan", 4],
+    [["r4"], "r1", "Mar Jan Feb", 3],
+    [["r3"], "r1", "Feb Jan Mar", 3],
+    [["r3"], "r4", "Jan Mar Feb", 2],
+    [["r2", "r3"], "r4", "Mar Jan Feb", 3],
+    [["r3", "r4"], "r1", "Feb Mar Jan", 4],
+    [["r2", "r4"], "r3", "Feb Jan Mar", 3],
+  ])
+    assert.deepEqual(after(["moveRows", moved, below]), {
+      order: `Month ${order} Sum Share`,
+      formulas: ["SUM(B2:B4)", `B${jan}/SUM(B2:B4)`, `SUM(B${jan}:D${jan})`],
+      ranges: whole,
+    });
+  for (const [moved, below] of [
+    [["b"], "d"],
+    [["d"], "a"],
+    [["c"], "a"],
+    [["b", "c"], "d"],
+  ])
+    assert.equal(after(["moveColumns", moved, below]).formulas[2], "SUM(B2:D2)");
+  // On the other side of something else they're out of it.
+  assert.deepEqual(after(["moveRows", ["r2"], "r5"]), {
+    order: "Month Feb Mar Sum Jan Share",
+    formulas: ["SUM(B2:B3)", "B5/SUM(B2:B3)", "SUM(B5:D5)"],
+    ranges: ["B2:B3", "A2:A3", "B2:B3"],
+  });
+  assert.equal(after(["moveColumns", ["b"], "e"]).formulas[2], "SUM(B2:C2)");
+  // A sum that got among its own cells is out of them again where it's moved right beside them.
+  const among = ["moveRows", ["r5"], "r3"];
+  assert.equal(after(among).formulas[0], "SUM(B2:B5)");
+  assert.equal(after(among, ["moveRows", ["r5"], "r4"]).formulas[0], "SUM(B2:B4)");
+  assert.equal(after(among, ["moveRows", ["r5"], "r1"]).formulas[0], "SUM(B3:B5)");
+  assert.equal(after(["moveColumns", ["e"], "b"], ["moveColumns", ["e"], "d"]).formulas[2], "SUM(B2:D2)");
 });
 
 test("cells that are cut and pasted take along what names them", () => {

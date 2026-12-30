@@ -6,6 +6,10 @@
 
 - **Sheets.** People can color cells and their words, merge cells, and make charts, with buttons in the bar and in the menus. A chart is dragged and resized on the sheet, and a pane beside it changes its kind, title, series and colors. The README has [what people can do in each editor](README.md#let-people-edit-it).
 
+### Fixed
+
+- **Rows and columns dragged inside a table** stay in the sums, charts and conditional formats that have all of them. Dragging January below March made `SUM(B2:B4)` into `SUM(B2:B3)`, which left January out.
+
 ## 0.3.0
 
 People can edit sheets, whiteboards and slides, and save slides as PowerPoint files and docs as Word files.

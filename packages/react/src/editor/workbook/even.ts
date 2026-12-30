@@ -100,7 +100,7 @@ function uneven(
       const lacks = (n: number) =>
         [...long(n)].reduce((sum, [tab, rows]) => sum + Math.max(0, rows - rowsIn(now, tab).length), 0);
       while (n > least && lacks(n) > left) n--;
-      const isOver = (line: Line) => !crossed && line.open && sizeOf(line) > n && needs(line) <= n;
+      const isOver = (line: Line) => line.open && sizeOf(line) > n && needs(line) <= n;
       const ends = new Set(down.filter(isOver).map(({ tab }) => tab));
       const rows = [...long(n)].filter(([tab, many]) => many > rowsIn(now, tab).length || ends.has(tab));
       if (n > least || rows.length) return { tab: id, name, n, rows: new Map(rows) };

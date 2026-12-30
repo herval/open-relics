@@ -472,6 +472,21 @@ export async function sheetLooksTest(browser) {
       assert.equal(first(now).series[1].values, "C3:C8");
       validate(now);
     }, "Dragged over");
+    // With the header over them it's the same cells, called what that says.
+    await cells.click();
+    await cell("D2").hover();
+    await page.mouse.down();
+    await cell("D8").hover();
+    await page.mouse.up();
+    await until((now) => {
+      assert.deepEqual(first(now).series[1], { values: "D3:D8", color: "orange" });
+      validate(now);
+    }, "Dragged over with its header");
+    assert.equal(await cells.inputValue(), "D3:D8");
+    await cells.fill("C2:C8");
+    await keyboard.press("Enter");
+    await until((now) => assert.equal(first(now).series[1].values, "C3:C8"), "Typed with its header");
+    assert.equal(await cells.inputValue(), "C3:C8");
     await on.at("A1");
     await letter("D").click();
     await until((now) => assert.equal(first(now).series[1].values, "D3:D8"), "A column by its letter");
