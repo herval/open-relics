@@ -1,8 +1,19 @@
-// The draft fields of a sheet that say how its cells look: merged cells, colors, and conditional formats.
+// The draft fields of a sheet that say how its cells look: merged cells, colors, and conditional formats. The reader and the
+// editor both draw by this, so there's no React here.
 import type { CSSProperties } from "react";
-import { field, record } from "./data.js";
-import { color as fillOf, text } from "./files.js";
-import { areaOf, cellNumber, cellText, unwrap, type Area, type Column, type Row, type Tab } from "./sheet-cells.js";
+import { color as fillOf, contrast, mix } from "./colors.js";
+import { field, record, text } from "./data.js";
+import {
+  areaOf,
+  cellNumber,
+  cellText,
+  unwrap,
+  type Area,
+  type Column,
+  type Row,
+  type Tab,
+  type Unmark,
+} from "./sheet-cells.js";
 
 /* ---------- colors ---------- */
 
@@ -23,21 +34,6 @@ const hue = (v: unknown) => (typeof v === "string" && Object.hasOwn(hues, v) ? h
 /** A color of the file's for a chart's line or bar. */
 export const markOf = (v: unknown) => (hex(v) ? v : hue(v)?.[1]);
 
-const channels = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-function mix(from: string, to: string, share: number) {
-  const other = channels(to);
-  const mixed = channels(from).map((c, i) => Math.round(c + (other[i] - c) * share));
-  return "#" + mixed.map((c) => c.toString(16).padStart(2, "0")).join("");
-}
-function contrast(a: string, b: string) {
-  const [low, high] = [a, b]
-    .map((color) => {
-      const [r, g, b] = channels(color).map((c) => (c <= 10 ? c / 3294.6 : ((c / 255 + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
-    })
-    .sort((x, y) => x - y);
-  return high / low;
-}
 // One of the three always reads (4.5:1), whatever the fill.
 const readable = (fill: string) => ["#1f302e", "#ffffff"].find((ink) => contrast(ink, fill) >= 4.5) ?? "#000000";
 
@@ -75,7 +71,7 @@ export type Merged = { row: number; col: number; top: number; rows: number; colu
  * The merged cells among rows `from` up to `to`, by each place they take up. One that starts above
  * those rows is drawn from the first of them, so what it says is there on every page it reaches.
  */
-export function mergedIn(list: Row[], columns: Column[], from: number, to: number) {
+export function mergedIn(list: readonly Row[], columns: readonly Column[], from: number, to: number) {
   const places = new Map<string, Merged>();
   const order = new Map(columns.map(({ id }, i) => [id, i]));
   const span = (size: unknown, key: string) => Math.max(1, Math.floor(Number(field(size, key))) || 1);
@@ -107,7 +103,7 @@ export function mergedIn(list: Row[], columns: Column[], from: number, to: numbe
 
 type Measured = [kind: "number" | "date" | "time" | "words" | "boolean", value: number | string];
 // What a value is compared by, or nothing for an empty cell. Dates sort as text.
-function measure(value: unknown): Measured | undefined {
+function measure(value: unknown, unmark?: Unmark): Measured | undefined {
   if (value === undefined || value === null || value === "") return;
   const n = cellNumber(value);
   if (n !== null) return ["number", n];
@@ -117,7 +113,7 @@ function measure(value: unknown): Measured | undefined {
     if (typeof value.dateTime === "string") return ["date", (value.dateTime + ":00").slice(0, 19)];
     if (typeof value.time === "string") return ["time", (value.time + ":00").slice(0, 8)];
   }
-  return ["words", cellText(value).toLowerCase()];
+  return ["words", cellText(value, "", "en-US", unmark).toLowerCase()];
 }
 // A date and one with a time are compared by their days.
 function to(precision: Measured, [kind, value]: Measured): Measured {
@@ -160,9 +156,9 @@ export function todayIn(timeZone?: string) {
   return `${part.year}-${part.month}-${part.day}`;
 }
 
-type Rule = { area: Area; look: (row: Row, column: Column) => Style | undefined };
+export type Rule = { area: Area; look: (row: Row, column: Column) => Style | undefined };
 /** The tab's conditional formats that can be read, each with the look it gives a cell. */
-export function rulesOf(tab: Tab, list: Row[], today: string): Rule[] {
+export function rulesOf(tab: Tab, list: readonly Row[], today: string, unmark?: Unmark): Rule[] {
   if (!Array.isArray(tab.conditionalFormats)) return [];
   const columns = new Map(tab.columns.map((column) => [column.id, column]));
   const known = (id: unknown) => id === undefined || columns.has(text(id));
@@ -171,7 +167,7 @@ export function rulesOf(tab: Tab, list: Row[], today: string): Rule[] {
 
   function passes(test: Row, row: Row, column: Column) {
     const tested = columns.get(text(test.column)) ?? column;
-    const cell = measure(unwrap(field(row.cells, tested.id)));
+    const cell = measure(unwrap(field(row.cells, tested.id)), unmark);
     return Object.entries(test).every(([key, wanted]) => {
       if (key === "column") return true;
       if (key === "empty") return wanted === !cell;
@@ -186,6 +182,7 @@ export function rulesOf(tab: Tab, list: Row[], today: string): Rule[] {
             : "today" in wanted
               ? dayAfter(wanted.today, today)
               : wanted,
+        unmark,
       );
       return !!other && compare[key](to(other, cell), to(cell, other));
     });
@@ -254,7 +251,7 @@ export function rulesOf(tab: Tab, list: Row[], today: string): Rule[] {
 }
 
 /** A cell's look: its style, under what the first conditional format to say so gives it. */
-export function lookOf(rules: Rule[], row: Row, column: Column, r: number, c: number) {
+export function lookOf(rules: readonly Rule[], row: Row, column: Column, r: number, c: number) {
   const looks = rules
     .filter(({ area }) => r >= area.top && r <= area.bottom && c >= area.left && c <= area.right)
     .map(({ look }) => look(row, column))

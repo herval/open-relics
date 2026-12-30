@@ -5,6 +5,7 @@ import { DomUtils, parseDocument } from "htmlparser2";
 import { faceNames, loadFaces, withFaces, type Face } from "./faces.js";
 import { asset, Link, resolvePath } from "./files.js";
 import type { Files, Host } from "./registry.js";
+import { rootCss } from "./shadow-css.js";
 import { safeCss } from "./style.js";
 
 export type Node = ReturnType<typeof parseDocument>["children"][number];
@@ -15,6 +16,12 @@ export const contents = (tag: Node | Node[]) => DomUtils.textContent(tag);
 export const inner = (tag: Tag) => DomUtils.getInnerHTML(tag);
 export function tags(nodes: Node[], match: (tag: Tag) => boolean) {
   return DomUtils.findAll(match, nodes);
+}
+/** Whether it's part of an `<x-embed>`, whose styles and words are for a frame of its own. */
+export function embedded(tag: Tag) {
+  let at = tag.parent;
+  while (at && !(isTag(at) && at.name === "x-embed")) at = at.parent;
+  return !!at;
 }
 
 const common = new Set(
@@ -71,7 +78,7 @@ export function project(nodes: Node[], options: HtmlOptions) {
   let page: PageRoot | undefined;
   if (!markdown) {
     styles = safeCss(options.css ?? "", options);
-    for (const tag of tags(nodes, (t) => t.name === "style" || t.name === "link")) {
+    for (const tag of tags(nodes, (t) => (t.name === "style" || t.name === "link") && !embedded(t))) {
       if (tag.name === "style") styles += safeCss(contents(tag), options);
       else if (tag.attribs.rel === "stylesheet") {
         const path = resolvePath(tag.attribs.href ?? "", from);
@@ -185,10 +192,7 @@ export function Shadow({ children, css: own, faces = [], page }: ShadowProps) {
       {root ? (
         createPortal(
           <>
-            <style>
-              {":host{display:block;contain:layout paint} .or-root{display:contents} img,video{max-width:100%} *{box-sizing:border-box}" +
-                css}
-            </style>
+            <style>{":host{display:block;contain:layout paint} " + rootCss + css}</style>
             <div {...page} className={page?.className ? "or-root " + page.className : "or-root"}>
               {children}
             </div>

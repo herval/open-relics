@@ -5,6 +5,7 @@ import walk from "css-tree/walker";
 import type { Face } from "./faces.js";
 import { asset, resolvePath } from "./files.js";
 import type { Files, Host } from "./registry.js";
+import { inShadow } from "./shadow-css.js";
 
 /**
  * `counters` lets page numbers through, for one who keeps them going from slide to slide. `faces` takes the fonts.
@@ -54,13 +55,6 @@ function declarations(list: Iterable<CssNode>, opts: Options) {
   }
   return output;
 }
-
-// A shadow tree has no <html> or <body>. Shadow and project draw an element for each.
-const inShadow = (selector: string) =>
-  selector
-    .replace(/:root\b/g, ".or-root")
-    .replace(/(^|[\s,>+~])html\b/g, "$1.or-root")
-    .replace(/(^|[\s,>+~])body\b/g, "$1.or-body");
 
 export function safeCss(css: string, opts: Options, inline = false) {
   try {

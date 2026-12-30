@@ -9,9 +9,9 @@
   "bin": {
     "open-relics": "scripts/validate.mjs"
   },
-  "workspaces": ["packages/react"],
+  "workspaces": ["packages/formulas", "packages/react"],
   "scripts": {
-    "build": "npm run build --workspace @open-relics/react",
+    "build": "npm run build --workspace @open-relics/formulas --workspace @open-relics/react",
     "demo": "npm run demo --workspace @open-relics/react",
     "export": "npm run --silent build && node packages/react/dist/office/command.js",
     "validate": "node scripts/validate.mjs",

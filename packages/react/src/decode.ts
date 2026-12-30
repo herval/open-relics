@@ -30,6 +30,21 @@ function toBase64(bytes: Uint8Array) {
   return btoa(raw);
 }
 
+/**
+ * The files' bytes, to write or to zip: what decodeFiles took, with the pictures that an editor added, which are in `files`
+ * as `data:` URLs. `paths`: only these, such as the ones that a change names.
+ */
+export function encodeFiles(files: Files, paths: readonly string[] = Object.keys(files)): Record<string, Uint8Array> {
+  const encoder = new TextEncoder();
+  const out: Record<string, Uint8Array> = Object.create(null);
+  for (const path of paths) {
+    if (!Object.hasOwn(files, path)) continue;
+    const data = media.has(path.split(".").at(-1)!.toLowerCase()) && /^data:[^;,]+;base64,/.exec(files[path]);
+    out[path] = data ? toBytes(files[path].slice(data[0].length)) : encoder.encode(files[path]);
+  }
+  return out;
+}
+
 type Decoded = { files: Files; assetUrl: (path: string) => string | undefined };
 /** Convert an already authorized and size-checked directory. Strings are always base64. */
 export function decodeFiles(input: Readonly<Record<string, string | Uint8Array>>): Decoded & { paths: string[] } {
