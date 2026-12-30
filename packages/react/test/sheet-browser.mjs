@@ -89,11 +89,11 @@ export async function sheetTest(browser) {
     await frame.locator(".chart").getByText("Extra").waitFor();
     assert.equal(await cell("C5").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(255, 213, 206)");
 
-    // Out from among them: the row's numbers go, and the ranges end at what's left.
+    // Out from among them: the row's numbers go, and the ranges end at what's left. The chart lies over the same rows as before.
     await number(5).click();
     await drag(page, number(5), [0, 36 * 7]);
     await until((now) => {
-      assert.equal(budget(now), "A3:A8 B3:B8 C3:C8 F1:I9 C3:C8 D3:D8 A3:E8");
+      assert.equal(budget(now), "A3:A8 B3:B8 C3:C8 F1:I10 C3:C8 D3:D8 A3:E8");
       assert.equal(rowsOf(now).budget[8].cells.planned.formula, "=SUM(B3:B8)");
     }, "Moved below them");
     await on.undo();
