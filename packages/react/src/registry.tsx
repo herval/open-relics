@@ -1,4 +1,5 @@
 import { Fragment, useState, type ComponentType, type ReactNode } from "react";
+import { Guard } from "./guard.js";
 
 // A host supplies validated text files. Byte limits, archive handling, access and
 // any executable page belong to the host, outside the React tree.
@@ -82,8 +83,13 @@ export function defineReader<T>({
       setParsed(parse(text, parsed.revision + 1));
       return null;
     }
-    if (!parsed.valid) return <p role="alert">Cannot open {marker}.</p>;
-    return <View key={parsed.revision} model={parsed.model} files={files} host={host} />;
+    const closed = <p role="alert">Cannot open {marker}.</p>;
+    if (!parsed.valid) return closed;
+    return (
+      <Guard of={files} instead={closed}>
+        <View key={parsed.revision} model={parsed.model} files={files} host={host} />
+      </Guard>
+    );
   }
   return { marker, Component };
 }

@@ -12,7 +12,16 @@ export type Node = ReturnType<typeof parseDocument>["children"][number];
 export type Tag = Extract<Node, { attribs: Record<string, string> }>;
 export const isTag = (node: Node): node is Tag => "attribs" in node;
 export const parseHtml = (html: string) => parseDocument(html).children;
-export const contents = (tag: Node | Node[]) => DomUtils.textContent(tag);
+/** The words in it, however deep they are: one that calls itself for each tag stops at some thousands. */
+export function contents(tag: Node | Node[]) {
+  let words = "";
+  const left = [tag].flat().reverse();
+  for (let node = left.pop(); node; node = left.pop()) {
+    if (node.type === "text") words += node.data;
+    else if ("children" in node) for (let i = node.children.length; i--; ) left.push(node.children[i]);
+  }
+  return words;
+}
 export const inner = (tag: Tag) => DomUtils.getInnerHTML(tag);
 export function tags(nodes: Node[], match: (tag: Tag) => boolean) {
   return DomUtils.findAll(match, nodes);
@@ -61,6 +70,7 @@ type HtmlOptions = {
   markdown?: boolean;
   css?: string;
   counters?: boolean;
+  still?: boolean;
   faces?: Face[];
   transform?: (tag: Tag, children: ReactNode, props: Record<string, unknown>) => ReactNode | undefined;
 };
@@ -79,6 +89,7 @@ export function project(nodes: Node[], options: HtmlOptions) {
   if (!markdown) {
     styles = safeCss(options.css ?? "", options);
     for (const tag of tags(nodes, (t) => (t.name === "style" || t.name === "link") && !embedded(t))) {
+      if (/^\s*print\s*$/i.test(tag.attribs.media ?? "")) continue;
       if (tag.name === "style") styles += safeCss(contents(tag), options);
       else if (tag.attribs.rel === "stylesheet") {
         const path = resolvePath(tag.attribs.href ?? "", from);
@@ -137,7 +148,7 @@ export function project(nodes: Node[], options: HtmlOptions) {
         if (svgProps.has(key) && /^[A-Za-z0-9 #.,%+\-()]+$/.test(value) && !/url\s*\(/i.test(value)) props[key] = value;
       }
       if (a.viewbox) props.viewBox = a.viewbox;
-      if (a["stroke-width"]) props.strokeWidth = Number(a["stroke-width"]) || 1;
+      if (/^\s*[\d.]+(?:px)?\s*$/.test(a["stroke-width"] ?? "")) props.strokeWidth = parseFloat(a["stroke-width"]) || 0;
       return createElement(name, props, children);
     }
     if (name === "img") {
@@ -167,9 +178,9 @@ export function project(nodes: Node[], options: HtmlOptions) {
 }
 
 const subscribe = () => () => {};
-type ShadowProps = { children: ReactNode; css: string; faces?: readonly Face[]; page?: PageRoot };
-/** `css` calls its fonts by the names in `faces`, which the document loads. */
-export function Shadow({ children, css: own, faces = [], page }: ShadowProps) {
+type ShadowProps = { children: ReactNode; css: string; base?: string; faces?: readonly Face[]; page?: PageRoot };
+/** `css` calls its fonts by the names in `faces`, which the document loads. `base` is what its styles are on top of. */
+export function Shadow({ children, css: own, base = rootCss, faces = [], page }: ShadowProps) {
   // Keep SSR markup available for indexing, but mount interactive children only
   // once in the browser, after the shadow root exists.
   const server = useSyncExternalStore(
@@ -192,7 +203,7 @@ export function Shadow({ children, css: own, faces = [], page }: ShadowProps) {
       {root ? (
         createPortal(
           <>
-            <style>{":host{display:block;contain:layout paint} " + rootCss + css}</style>
+            <style>{":host{display:block;contain:layout paint} " + base + css}</style>
             <div {...page} className={page?.className ? "or-root " + page.className : "or-root"}>
               {children}
             </div>

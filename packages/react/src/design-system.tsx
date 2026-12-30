@@ -22,35 +22,46 @@ import {
 } from "./design-data.js";
 import type { Face } from "./faces.js";
 import { asset } from "./files.js";
+import { Guard } from "./guard.js";
 import { Shadow } from "./html.js";
 import { Markdown } from "./markdown.js";
 import { defineReader, type Files, type Host } from "./registry.js";
-import { filesInBox, type Look } from "./still.js";
+import { unset, type Look } from "./still.js";
 import { safeCss } from "./style.js";
 import { Picker } from "./viewport.js";
 
-function lookOf(path: string, files: Files, host?: Host): Look {
+function lookOf(path: string, files: Files, host?: Host, still = false): Look {
   const faces: Face[] = [];
-  return { css: safeCss(files[path] ?? "", { files, host, from: path, faces }), faces };
+  return { css: safeCss(files[path] ?? "", { files, host, from: path, faces, still }), faces };
 }
 
-// What each name comes to in a theme, by tokens.css, or by the tokens until that has been read.
+// What each name comes to in a theme, by tokens.css, or by the tokens until that has been read. The app may have a name of
+// the system's for something of its own, which isn't an answer.
 function useValues(css: string, theme: string, tokens: readonly DesignToken[], at: number) {
   const [values, setValues] = useState<ReadonlyMap<string, string>>();
   useLayoutEffect(() => {
     const el = document.createElement("div");
     el.hidden = true;
     const style = document.createElement("style");
-    style.textContent = css;
+    style.textContent = `:host{${tokens.map(({ name }) => `--${CSS.escape(name)}:initial;`).join("")}}` + css;
     const root = document.createElement("div");
     root.className = "or-root";
     root.dataset.theme = theme;
     el.attachShadow({ mode: "open" }).append(style, root);
     document.body.append(el);
     const now = getComputedStyle(root);
-    // It's read by people too, and safeCss takes the spaces out.
-    const read = (name: string) => now.getPropertyValue("--" + name).trim().replace(/url\([^)]*\)|,(?!\s)/g, (all) => (all === "," ? ", " : all));
-    setValues(new Map(tokens.map(({ name }) => [name, read(name)])));
+    function read({ name, type }: DesignToken) {
+      // It's read by people too, and safeCss takes the spaces out.
+      if (type !== "typography")
+        return now.getPropertyValue("--" + name).trim().replace(/url\([^)]*\)|,(?!\s)/g, (all) => (all === "," ? ", " : all));
+      const words = document.createElement("div");
+      words.className = name;
+      root.append(words);
+      const { fontFamily, fontSize, fontWeight, lineHeight } = getComputedStyle(words);
+      const lines = parseFloat(lineHeight) / parseFloat(fontSize) || "normal";
+      return `font-family: ${fontFamily}; font-size: ${fontSize}; font-weight: ${fontWeight}; line-height: ${lines}`;
+    }
+    setValues(new Map(tokens.map((token) => [token.name, read(token)])));
     el.remove();
   }, [css, theme, tokens]);
   return (token: DesignToken) => values?.get(token.name) || token.is[at] || "";
@@ -73,10 +84,13 @@ type Of = { tokens: readonly DesignToken[]; is: Is };
 const inPath = (path: readonly string[]) => inWords(path.filter((key) => key !== "$root").join(" "));
 const short = ({ path, name }: DesignToken) => inPath(path.slice(path.length > 1 ? 1 : 0)) || name;
 const Name = ({ token, children = short(token) }: { token: DesignToken; children?: string }) => (
-  <span className="or-ds-name" data-old={token.old} title={token.about || undefined}>
+  <span className="or-ds-name" data-old={token.old !== undefined || undefined}>
     {children}
   </span>
 );
+/** What it's for, and why it's no longer to be used. */
+const About = ({ token: { about, old } }: { token: DesignToken }) =>
+  about || old ? <small className="or-ds-about">{[old, about].filter(Boolean).join(" ")}</small> : null;
 
 const Colors = ({ tokens, is }: Of) => {
   const groups = grouped(tokens, (token) => inPath(token.path.slice(1, -1)));
@@ -89,6 +103,7 @@ const Colors = ({ tokens, is }: Of) => {
             <i style={{ background: is(token) }} />
             <Name token={token}>{name && groups.length > 1 ? inPath(token.path.slice(-1)) || name : undefined}</Name>
             <code>{is(token)}</code>
+            <About token={token} />
           </li>
         ))}
       </ul>
@@ -96,11 +111,12 @@ const Colors = ({ tokens, is }: Of) => {
   ));
 };
 
-const Type = ({ tokens, look, theme, at }: Omit<Of, "is"> & { look: Look; theme: string; at: number }) => (
+const Type = ({ tokens, look, theme, is }: Of & { look: Look; theme: string }) => (
   <ul className="or-ds-type">
     {tokens.map((token) => {
-      const says = (key: string) => new RegExp(`(?:^|; )${key}: ([^;]+)`).exec(token.is[at] ?? "")?.[1] ?? "";
-      const size = says("font-size") && `${says("font-size")} / ${Number(Number(says("line-height")).toFixed(2))}`;
+      const says = (key: string) => new RegExp(`(?:^|; )${key}: ([^;]+)`).exec(is(token))?.[1] ?? "";
+      const lines = Number(says("line-height"));
+      const size = says("font-size") && says("font-size") + (lines ? ` / ${Number(lines.toFixed(2))}` : "");
       const family = says("font-family").split(",")[0].replace(/"/g, "");
       return (
         <li key={token.id}>
@@ -110,6 +126,7 @@ const Type = ({ tokens, look, theme, at }: Omit<Of, "is"> & { look: Look; theme:
           <div className="or-ds-row">
             <Name token={token} />
             <code>{[family, says("font-weight"), size].filter(Boolean).join(" · ")}</code>
+            <About token={token} />
           </div>
         </li>
       );
@@ -124,6 +141,7 @@ const Sizes = ({ tokens, is }: Of) => (
         <Name token={token} />
         <code>{is(token)}</code>
         <i style={{ width: is(token) }} />
+        <About token={token} />
       </li>
     ))}
   </ul>
@@ -136,6 +154,7 @@ const Shapes = ({ corners, shadows, ground, is }: { corners: DesignToken[]; shad
         <i data-shape="corner" style={{ borderTopLeftRadius: is(token) }} />
         <Name token={token} />
         <code>{is(token)}</code>
+        <About token={token} />
       </li>
     ))}
     {shadows.map((token) => (
@@ -144,6 +163,7 @@ const Shapes = ({ corners, shadows, ground, is }: { corners: DesignToken[]; shad
           <b style={{ background: `color-mix(in srgb, ${ground} 86%, #fff)`, boxShadow: is(token) }} />
         </i>
         <Name token={token} />
+        <About token={token} />
       </li>
     ))}
   </ul>
@@ -161,6 +181,7 @@ const Others = ({ tokens, look, theme, is }: Of & { look: Look; theme: string })
           </Sample>
         )}
         <code>{is(token)}</code>
+        <About token={token} />
       </li>
     ))}
   </ul>
@@ -187,13 +208,18 @@ function isPale(img: HTMLImageElement) {
     return false;
   }
 }
-function Picture({ name, src }: { name: string; src?: string }) {
+function Picture({ name, path, src }: { name: string; path: string; src?: string }) {
   const [pale, setPale] = useState(false);
+  const ref = useRef<HTMLImageElement>(null);
+  // On a page that came from a server it may have loaded before anybody listened.
+  useLayoutEffect(() => {
+    if (ref.current?.complete) setPale(isPale(ref.current));
+  }, [src]);
   return (
     <figure>
       <div className="or-ds-picture" data-pale={pale || undefined}>
-        {src && drawn.test(name) ? (
-          <img loading="lazy" src={src} alt={name} onLoad={(e) => setPale(isPale(e.currentTarget))} />
+        {src && (drawn.test(name) || drawn.test(path)) ? (
+          <img ref={ref} loading="lazy" src={src} alt={name} onLoad={(e) => setPale(isPale(e.currentTarget))} />
         ) : (
           <code>{name.split(".").at(-1)}</code>
         )}
@@ -214,23 +240,26 @@ export function DesignSystem({ model, files: own, host }: DesignSystemProps) {
   const root = useRef<HTMLElement>(null);
   const data = useMemo(() => designData(model, own, host), [model, own, host?.paths, host?.assetUrl]);
   const files = useMemo(() => (own["tokens.css"] ? own : { ...own, "tokens.css": data.css }), [own, data.css]);
-  const look = useMemo(() => lookOf("tokens.css", files, host), [files, host?.assetUrl]);
-  const kit = useMemo((): Kit => {
-    const stills = filesInBox(files);
-    return {
+  const said = useMemo(() => lookOf("tokens.css", files, host).css, [files, host?.assetUrl]);
+  const kit = useMemo(
+    (): Kit => ({
       files,
-      stills,
       host,
-      tokens: lookOf("tokens.css", stills, host),
-      bundle: lookOf("components/bundle.css", stills, host),
+      tokens: lookOf("tokens.css", files, host, true),
+      bundle: lookOf("components/bundle.css", files, host, true),
       libraries: model.libraries.map((lib) => lib.file).filter(Boolean),
       kept: new Map(),
-    };
-  }, [model, files, host?.assetUrl, host?.renderFrame]);
+    }),
+    [model, files, host?.assetUrl, host?.renderFrame],
+  );
+  const look = useMemo((): Look => {
+    const { css, faces } = kit.tokens;
+    return { css: `:host{${unset(css)}--or-rem:16px}` + css, faces };
+  }, [kit]);
   const [picked, pick] = useState("");
   const theme = shownTheme(data.themes, picked, useAppTheme(root, host));
   const at = data.themes.indexOf(theme);
-  const is = useValues(look.css, theme, data.tokens, at);
+  const is = useValues(said, theme, data.tokens, at);
   const ground = groundOf(data.tokens, is, theme);
 
   function go(id: string) {
@@ -250,6 +279,11 @@ export function DesignSystem({ model, files: own, host }: DesignSystemProps) {
       <Markdown source={source} files={files} host={host} from={from} level={level} open={open} />
     </div>
   );
+  const preview = (part: DesignPart) => (
+    <Guard of={kit} instead={<p role="status">This can’t be drawn.</p>}>
+      <Preview part={part} theme={theme} ground={ground} kit={kit} />
+    </Guard>
+  );
   function component(part: DesignPart) {
     const [line, more] = firstWords(part.readme);
     const about = part.about || line;
@@ -258,7 +292,7 @@ export function DesignSystem({ model, files: own, host }: DesignSystemProps) {
       <article key={part.name} className="or-ds-part" data-span={span(part)} {...place(partId(part.name))}>
         <h3>{inWords(part.name)}</h3>
         {about && <p>{about}</p>}
-        {part.preview && <Preview part={part} theme={theme} ground={ground} kit={kit} />}
+        {part.preview && preview(part)}
         {usage && (
           <details>
             <summary>Usage</summary>
@@ -272,9 +306,9 @@ export function DesignSystem({ model, files: own, host }: DesignSystemProps) {
     <div key={group.id}>
       <h3>{inWords(group.name)}</h3>
       {group.readme.trim() && words(group.readme.replace(/^\s*#[^\n]*\n+/, ""), `assets/${group.id}/README.md`, 4)}
-      <div className="or-ds-pictures" style={{ "--tile": `${tiles[group.tile] ?? tiles.m}px` } as CSSProperties}>
+      <div className="or-ds-pictures" style={{ "--tile": tiles[Object.hasOwn(tiles, group.tile) ? group.tile : "m"] + "px" } as CSSProperties}>
         {group.files.map(({ name, path }) => (
-          <Picture key={path} name={name} src={asset(address(path), files, host)} />
+          <Picture key={path} name={name} path={path} src={asset(address(path), files, host)} />
         ))}
       </div>
     </div>
@@ -292,7 +326,7 @@ export function DesignSystem({ model, files: own, host }: DesignSystemProps) {
   );
   const sections: Section[] = [
     { id: "color", name: "Color", body: colors.length > 0 && <Colors tokens={colors} is={is} /> },
-    { id: "type", name: "Type", body: styles.length > 0 && <Type tokens={styles} look={look} theme={theme} at={at} /> },
+    { id: "type", name: "Type", body: styles.length > 0 && <Type tokens={styles} look={look} theme={theme} is={is} /> },
     ...grouped(
       lengths.filter((token) => !isCorner(token)),
       (token) => token.path[0],
@@ -359,7 +393,7 @@ export function DesignSystem({ model, files: own, host }: DesignSystemProps) {
           )}
           {cover && (
             <div className="or-ds-cover" {...place(partId(cover.name))}>
-              <Preview part={cover} theme={theme} ground={ground} kit={kit} />
+              {preview(cover)}
             </div>
           )}
           {sections.map(({ id, name, body }) => (

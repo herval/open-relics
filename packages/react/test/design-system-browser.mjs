@@ -6,7 +6,7 @@ import { tokensCss } from "../dist/tokens-css.js";
 import { boxFont } from "./font.mjs";
 
 const srgb = (...components) => ({ $value: { colorSpace: "srgb", components: components.map((n) => n / 255) } });
-const card = (says, html) => `<!-- @dsCard ${says} -->\n<!doctype html>${html}`;
+export const card = (says, html) => `<!-- @dsCard ${says} -->\n<!doctype html>${html}`;
 const mark = (fill, size) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="${size}" height="${size}" fill="${fill}"/></svg>`;
 const marker = {
@@ -100,7 +100,22 @@ const hostile = {
   ),
 };
 
-export async function designSystemTest(browser) {
+// What the README asks of an app's own policy, and no more.
+const policy = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' data:",
+  "style-src 'unsafe-inline' data:",
+  "font-src data: blob:",
+  "img-src data: blob: http://store.test",
+  "connect-src data: blob: http://store.test",
+  "frame-src 'none'",
+].join("; ");
+
+/**
+ * An app that draws a package with the reader, in a page that nothing leaves. `asked` has what was, and `wrong` the errors.
+ * `serve` may answer for an address.
+ */
+export async function openApp(browser, viewport, serve = () => undefined) {
   const bundle = await build({
     stdin: {
       resolveDir: process.cwd(),
@@ -116,7 +131,7 @@ export async function designSystemTest(browser) {
           kind === "component" ? <iframe title={title} sandbox="allow-scripts" srcDoc={html} /> : null;
         window.heard = [];
         addEventListener("message", (e) => heard.push(e.data?.said ?? e.data));
-        window.draw = (all, { frames, theme } = {}) => {
+        window.draw = (all, { frames, theme, store, data } = {}) => {
           const { files, assetUrl, paths } = decodeFiles(all ?? {});
           const urls = new Map();
           // As an app has them: by addresses of its own.
@@ -128,7 +143,8 @@ export async function designSystemTest(browser) {
             if (!urls.has(path)) urls.set(path, URL.createObjectURL(new Blob([bytes], { type })));
             return urls.get(path);
           };
-          const host = { assetUrl: blob, paths, theme, renderFrame: frames ? frame : undefined };
+          const stored = (path) => (paths.includes(path) ? store + path : undefined);
+          const host = { assetUrl: store ? stored : data ? assetUrl : blob, paths, theme, renderFrame: frames ? frame : undefined };
           flushSync(() => root.render(all && <RelicView files={files} host={host} readers={readers} />));
         };
       `,
@@ -138,7 +154,7 @@ export async function designSystemTest(browser) {
     outdir: "out",
     jsx: "automatic",
   });
-  const context = await browser.newContext({ viewport: { width: 1000, height: 2600 } });
+  const context = await browser.newContext({ viewport });
   const tab = await context.newPage();
   const [asked, wrong] = [[], []];
   tab.on("pageerror", (e) => wrong.push(e.message));
@@ -146,8 +162,15 @@ export async function designSystemTest(browser) {
   // The app has an address, since a sandboxed frame is for a page that has one.
   await context.route("**", (route) => {
     const url = route.request().url();
-    if (url === "http://app.test/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>App</title><p>The app</p><main></main>" });
+    if (url === "http://app.test/")
+      return route.fulfill({
+        contentType: "text/html",
+        headers: { "content-security-policy": policy },
+        body: "<!doctype html><title>App</title><p>The app</p><main></main>",
+      });
     if (/^(?:data|blob):/.test(url)) return route.continue();
+    const answer = serve(url);
+    if (answer) return route.fulfill(answer);
     asked.push(url);
     return route.abort();
   });
@@ -162,6 +185,11 @@ export async function designSystemTest(browser) {
   const bytes = (files) =>
     Object.fromEntries(Object.entries(files).map(([path, value]) => [path, Buffer.from(value).toString("base64")]));
   const draw = (files, options) => tab.evaluate(([files, options]) => window.draw(files, options), [files && bytes(files), options]);
+  return { context, tab, asked, wrong, draw };
+}
+
+export async function designSystemTest(browser) {
+  const { context, tab, asked, wrong, draw } = await openApp(browser, { width: 1000, height: 2600 });
   const style = (at, name) => tab.locator(at).first().evaluate((el, name) => getComputedStyle(el)[name], name);
   const theme = () => tab.getByRole("button", { pressed: true }).innerText();
   const part = (name) => tab.locator(`[data-at="component ${name}"]`);

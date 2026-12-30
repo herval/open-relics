@@ -4,24 +4,27 @@
 
 import { createElement, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { loaded } from "./component-page.js";
+import { address } from "./design-data.js";
 import type { Face } from "./faces.js";
-import { resolvePath } from "./files.js";
-import { contents, isTag, parseHtml, project, Shadow, tags, type Node, type Tag } from "./html.js";
+import { asset, resolvePath } from "./files.js";
+import { contents, isTag, project, Shadow, tags, type Node, type Tag } from "./html.js";
+import { drawingIn, iconFiles, parsePreview, takeIcons } from "./preview-html.js";
+import type { Asked } from "./preview-size.js";
 import type { Files, Host } from "./registry.js";
 
 export type Look = { css: string; faces: readonly Face[] };
-/** How large it came out. `wide` only where it doesn't fit, and `ground` is what its body has behind it. */
-export type Said = { height: number; wide: number; ground?: string };
+/** How large it came out, what its body has behind it, and whether a script would draw more of it. */
+export type Said = Asked & { ground?: string; partly?: boolean };
 
 const fields = /^(?:form|select|textarea)$/;
-const boxes = /^(?:form|label|fieldset|legend|optgroup|output|menu|search|hgroup)$/;
+const boxes = /^(?:form|label|fieldset|legend|optgroup|output|menu|search|hgroup|ins|var|data|dfn|picture|ruby|rt|rp)$/;
 const inputs =
   /^(?:search|email|url|tel|password|number|date|time|month|week|datetime-local|checkbox|radio|range|color|file|button|submit|reset)$/;
 const marks = /^(?:(?:data|aria)-[\w.-]+|role|lang)$/;
 const shapes = /^(?:svg|g|path|circle|ellipse|rect|line|polyline|polygon|text|tspan)$/;
-const paints = /^(?:lineargradient|radialgradient|stop|defs|clippath|mask|symbol|use)$/;
+const paints = /^(?:lineargradient|radialgradient|stop|defs|clippath|mask|symbol|use|pattern|marker)$/;
 const painted =
-  /^(?:x|y|x1|y1|x2|y2|r|cx|cy|fx|fy|width|height|viewbox|offset|fill|stroke|mask|opacity|transform|stop-(?:color|opacity)|stroke-(?:width|linecap|linejoin|miterlimit|dasharray|dashoffset|opacity)|fill-(?:opacity|rule)|clip-(?:path|rule)|text-anchor|dominant-baseline|font-(?:size|weight|family)|letter-spacing|(?:clippath|gradient|mask)units|gradienttransform|spreadmethod|preserveaspectratio)$/;
+  /^(?:x|y|dx|dy|x1|y1|x2|y2|r|cx|cy|fx|fy|width|height|viewbox|offset|fill|stroke|mask|opacity|transform|stop-(?:color|opacity)|stroke-(?:width|linecap|linejoin|miterlimit|dasharray|dashoffset|opacity)|fill-(?:opacity|rule)|clip-(?:path|rule)|text-anchor|dominant-baseline|font-(?:size|weight|family)|letter-spacing|(?:clippath|gradient|mask|pattern|patterncontent|marker)units|(?:gradient|pattern)transform|spreadmethod|preserveaspectratio|marker-(?:start|mid|end)|marker(?:width|height)|ref[xy]|orient)$/;
 // HTML's parser gives a drawing's names in small letters.
 const capitals: Record<string, string> = {
   viewbox: "viewBox",
@@ -32,6 +35,14 @@ const capitals: Record<string, string> = {
   radialgradient: "radialGradient",
   gradientunits: "gradientUnits",
   gradienttransform: "gradientTransform",
+  patternunits: "patternUnits",
+  patterncontentunits: "patternContentUnits",
+  patterntransform: "patternTransform",
+  markerunits: "markerUnits",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  refx: "refX",
+  refy: "refY",
   spreadmethod: "spreadMethod",
   preserveaspectratio: "preserveAspectRatio",
 };
@@ -75,51 +86,54 @@ function asItLooks(tag: Tag, children: ReactNode, props: Record<string, unknown>
   return boxes.test(name) ? createElement(name, props, children) : undefined;
 }
 
-// A window's measures are the box's own: it's a container for its size.
-const inBox = (css: string) =>
-  css.replace(/url\([^)]*\)|"[^"]*"|'[^']*'|(\d)[sld]?v(w|h|i|b|min|max)\b/gi, (all, digit?: string, side?: string) =>
-    digit ? `${digit}cq${side}` : all,
-  );
-export const filesInBox = (files: Files): Files =>
-  Object.fromEntries(Object.entries(files).map(([path, source]) => [path, /\.css$/i.test(path) ? inBox(source) : source]));
-
 const unseen = /^(?:head|title|script|style|template|noscript|link|meta)$/;
 const seen = /^(?:img|svg|hr|input|button|progress|meter|or-select|or-textarea)$/;
-const shows = (nodes: Node[]): boolean =>
-  nodes.some((node) => {
-    if (node.type === "text") return !!node.data.trim();
-    return isTag(node) && !unseen.test(node.name) && (seen.test(node.name) || shows(node.children));
-  });
+function shows(nodes: Node[]) {
+  const left = [...nodes];
+  for (let node = left.pop(); node; node = left.pop()) {
+    if (node.type === "text" ? node.data.trim() : isTag(node) && seen.test(node.name)) return true;
+    if (isTag(node) && !unseen.test(node.name)) for (const child of node.children) left.push(child);
+  }
+  return false;
+}
 
 type StillOptions = { files: Files; host?: Host; tokens: Look; bundle: Look };
 
 /** A preview, read. Nothing where only a script could draw it. */
 function readStill(path: string, { files, host, tokens, bundle }: StillOptions) {
-  const nodes = parseHtml(files[path]);
+  const nodes = parsePreview(files[path]);
+  // An app that has its files at addresses of its own has none of their words here.
+  const icons = iconFiles(nodes, path).map((file) => [file, files[file] ?? drawingIn(asset(address(file), files, host))] as const);
+  takeIcons(nodes, path, new Map(icons));
   const all = tags(nodes, () => true);
-  for (const tag of all) {
-    if (fields.test(tag.name)) tag.name = "or-" + tag.name;
-    if (tag.attribs.style) tag.attribs.style = inBox(tag.attribs.style);
-    if (tag.name === "style") for (const child of tag.children) if (child.type === "text") child.data = inBox(child.data);
-  }
   // The bundle may draw an element of its own, which has a dash in its name.
-  const own = Object.hasOwn(files, "components/bundle.js") ? /^script$|^(?!or-).+-/ : /^script$/;
-  if (!shows(nodes) && all.some((tag) => own.test(tag.name))) return;
+  const partly = Object.hasOwn(files, "components/bundle.js") && all.some((tag) => tag.name.includes("-"));
+  if (!shows(nodes) && (partly || all.some((tag) => tag.name === "script"))) return;
+  for (const tag of all) if (fields.test(tag.name)) tag.name = "or-" + tag.name;
   const loads = new Set(all.map((tag) => resolvePath(loaded(tag) ?? "", path)));
   const under = [...(loads.has("tokens.css") ? [] : [tokens]), ...(loads.has("components/bundle.css") ? [] : [bundle])];
-  const { body, page, styles, faces } = project(nodes, { files, host, from: path, transform: asItLooks });
+  const { body, page, styles, faces } = project(nodes, { files, host, from: path, transform: asItLooks, still: true });
   return {
     body: all.some((tag) => tag.name === "body") ? body : <div className="or-body">{body}</div>,
     page,
     css: under.map((look) => look.css).join("") + styles,
     faces: [...under.flatMap((look) => look.faces), ...faces],
+    partly,
   };
 }
 
-// As a browser has a page before anyone styles it, not as Shadow or the app has things.
+/** The names that styles use and may not set. Without a word on them, one is what the app has by the same name. */
+export const unset = (css: string) =>
+  [...new Set(css.match(/--(?:[\w-]|\\.)+/g))].map((name) => name + ":initial;").join("");
+
+// As a browser has a page before anyone styles it, not as the app has things. Its box is as wide as its window, and a rem of it
+// is the size of its own <html>. It's a picture, so what moves is at its end, and stays where it is. The first layer gives way
+// to all that the page says, in a layer or not, but for what's important in it, which nothing gets past.
 const base =
-  "*{box-sizing:revert}img,video{max-width:revert}" +
-  ".or-body{margin:8px;font:16px/normal serif;color:#000;text-align:start;transition:none!important}";
+  ":host{font-size:medium;min-height:100%;container:or-window/inline-size}@layer or-base{" +
+  ".or-root{all:initial;visibility:inherit;display:flow-root;--or-rem:16px}.or-root:not([dir]){direction:ltr}.or-body{margin:8px}" +
+  "*,::before,::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;" +
+  "transition:none!important;view-transition-name:none!important}}";
 
 type StillProps = StillOptions & { path: string; theme: string; sized: boolean; tell: (said: Said) => void };
 
@@ -132,24 +146,42 @@ export function Still({ path, theme, sized, tell, files, host, tokens, bundle }:
   const [root, setRoot] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!root) return;
-    const body = root.querySelector(".or-body")!;
-    const { host: box } = root.getRootNode() as ShadowRoot;
+    const body = root.querySelector<HTMLElement>(".or-body") ?? root;
+    const box = (root.getRootNode() as ShadowRoot).host as HTMLElement;
+    // As a frame's page does it: what's out of the flow is only seen where it goes past the box, and is kept in mind.
+    let [past, across] = [0, 0];
     function measure() {
       const looks = [root!, body].map((one) => getComputedStyle(one));
+      root!.style.setProperty("--or-rem", looks[0].fontSize);
       const clear = /^(?:transparent|rgba\(.*, 0\))$/;
       const ground = looks.find((look) => look.backgroundImage !== "none" || !clear.test(look.backgroundColor));
-      const { scrollHeight: height, scrollWidth, clientWidth } = box;
-      tell({ height, wide: scrollWidth > clientWidth + 1 ? scrollWidth : 0, ground: ground?.background });
+      const { scrollHeight, clientHeight, scrollWidth, clientWidth } = box;
+      if (across !== clientWidth) [past, across] = [0, clientWidth];
+      const scale = box.getBoundingClientRect().width / box.offsetWidth || 1;
+      const flow = root!.getBoundingClientRect().height / scale;
+      if (scrollHeight > Math.max(clientHeight, flow + 1)) past = scrollHeight;
+      tell({
+        height: body.offsetHeight || past ? Math.ceil(Math.max(flow, past)) : 0,
+        wide: scrollWidth > clientWidth + 1 ? scrollWidth : 0,
+        window: clientHeight,
+        ground: ground?.background,
+        partly: still!.partly,
+      });
     }
     const watch = new ResizeObserver(measure);
-    watch.observe(body);
+    for (const el of [body, box]) watch.observe(el);
     measure();
     return () => watch.disconnect();
   }, [root, still, theme, tell]);
   if (!still) return <p role="status">Drawn by a script, which doesn’t run here.</p>;
   return (
     <div className="or-ds-still" data-sized={sized || undefined} inert>
-      <Shadow css={base + still.css} faces={still.faces} page={{ ...still.page, "data-theme": theme, ref: setRoot }}>
+      <Shadow
+        base={`:host{${unset(still.css)}}` + base}
+        css={still.css}
+        faces={still.faces}
+        page={{ ...still.page, "data-theme": theme, ref: setRoot }}
+      >
         {still.body}
       </Shadow>
     </div>
