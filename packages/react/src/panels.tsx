@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Filter } from "./layout.js";
+import { DateRange } from "./range.js";
 import { scalar, type Panel } from "./data.js";
 import { Metric } from "./metric.js";
 import type { PanelData, Files, Host } from "./registry.js";
@@ -35,7 +36,7 @@ export function PanelBody({ panel, data = panel.data ?? {}, files = {}, host }: 
     case "chart":
       return <Chart data={data} panel={panel} />;
     case "table":
-      return <Table data={data} />;
+      return <Table data={data} pageSize={Number(data.pageSize ?? panel.shape?.pageSize)} />;
   }
   return <Widget panel={panel} data={data} files={files} host={host} />;
 }
@@ -58,14 +59,17 @@ export function MetricPanel({ data, panel }: { data: PanelData; panel?: Panel })
 function FilterPanel({ panel, data, host }: { panel: Panel; data: PanelData; host?: Host }) {
   const [choice, pick] = useState<string | null>(null);
   const value = host?.params && Object.hasOwn(host.params, panel.id) ? host.params[panel.id] : choice;
+  const change = (next: string | null) => {
+    pick(next);
+    host?.onParamsChange?.({ ...host.params, [panel.id]: next });
+  };
+  const custom = data.kind === "time" && data.custom === true &&
+    <DateRange value={typeof value === "string" ? value : null} onChange={change} />;
   return <Filter
     label={panel.title || panel.id}
     value={typeof value === "string" ? value : null}
     all={data.kind === "time" ? undefined : scalar(data.all) ? data.all : "All"}
     values={Array.isArray(data.values) ? data.values.filter((v): v is string => typeof v === "string") : []}
-    onChange={(next) => {
-      pick(next);
-      host?.onParamsChange?.({ ...host.params, [panel.id]: next });
-    }}
-  />;
+    onChange={change}
+  >{custom}</Filter>;
 }

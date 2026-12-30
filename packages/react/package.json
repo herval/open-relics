@@ -32,7 +32,6 @@
       "types": "./dist/editor/index.d.ts",
       "import": "./dist/editor/index.js"
     },
-    "./editor/engine.wasm": "./dist/editor/engine.wasm",
     "./editor/sheet": {
       "types": "./dist/editor/sheet.d.ts",
       "import": "./dist/editor/sheet.js"
@@ -90,8 +89,14 @@
     "**/*.css"
   ],
   "peerDependencies": {
+    "@open-relics/formulas": "^0.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@open-relics/formulas": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/css-tree": "^2.3.11",
@@ -111,7 +116,7 @@
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('../../LICENSE','dist/LICENSE')\" && node build-model.mjs && node build-office.mjs && node build-editor.mjs",
     "prepack": "npm run build",
-    "demo": "npm run build && node demo/build.mjs",
+    "demo": "npm run build && node ../formulas/build.mjs && node demo/build.mjs",
     "test:browser": "npm run demo && node test/browser.mjs",
     "test": "npm run build && node --test test/*.test.mjs"
   },

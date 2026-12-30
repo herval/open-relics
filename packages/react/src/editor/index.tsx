@@ -41,8 +41,8 @@ export interface RelicEditorProps {
    */
   frameUrl?: (editor: EditorName) => string;
   /**
-   * Where what calculates a sheet's formulas is, for an app whose bundler doesn't put it beside its scripts: the address of
-   * `@open-relics/react/editor/engine.wasm`. It's loaded once a sheet has a formula.
+   * Where what calculates a sheet's formulas is: `engineUrl` of `@open-relics/formulas`, a package of its own. It's loaded
+   * once a sheet has a formula. Without it, formulas keep the values they have, and nobody can add one.
    */
   engineUrl?: string;
   className?: string;
@@ -69,19 +69,22 @@ export function RelicEditor(props: RelicEditorProps) {
   return <Frame key={editor.name} editor={editor} {...props} />;
 }
 
-async function engineFrom(at?: string): Promise<Engine> {
+async function engineFrom(at: string): Promise<Engine> {
   try {
-    // As bundlers look for it, to put it beside an app's scripts.
-    at ??= new URL("./engine.wasm", import.meta.url).href;
-    const [{ default: script }, got] = await Promise.all([import("./calculator.js"), fetch(at)]);
+    const [{ default: script, engineSize }, got] = await Promise.all([import("./calculator.js"), fetch(at)]);
     const wasm = await got.arrayBuffer();
     // Some servers have a page for what isn't there.
     if (!got.ok || new TextDecoder().decode(wasm.slice(0, 4)) !== "\0asm")
       throw new Error(`${got.status} ${got.headers.get("content-type")}`);
+    if (wasm.byteLength !== engineSize)
+      throw new Error("It isn't of the version that @open-relics/react has in its peerDependencies.");
     return { script, wasm };
   } catch (e) {
     // The editor says so to whoever is editing; this is for whoever can do something about it.
-    console.error(`RelicEditor can't calculate formulas: engine.wasm isn't at ${at}. Say where it is in engineUrl.`, e);
+    console.error(
+      `RelicEditor can't calculate formulas: its engineUrl, ${at}, isn't that of @open-relics/formulas.`,
+      e,
+    );
     throw e;
   }
 }
@@ -120,7 +123,7 @@ function Frame({
         url: (ref, all) => asset(ref, all, now.current.host),
         full: setFull,
         save: keepFile,
-        engine: () => engineFrom(now.current.engineUrl),
+        engine: () => engineFrom(now.current.engineUrl ?? ""),
         there: () => !!opened.current?.isConnected,
         ready: () => clearInterval(silent.current),
       }),
@@ -137,7 +140,8 @@ function Frame({
     session.given(files, host?.rows);
     setBroken(session.broken);
   }, [session, files, host?.rows]);
-  useEffect(() => session.look({ theme, user }), [session, theme, user]);
+  const formulas = !!engineUrl;
+  useEffect(() => session.look({ theme, user, formulas }), [session, theme, user, formulas]);
   // Not before it's on a page: a frame that a server wrote may have loaded by the time somebody listens for that.
   useEffect(() => {
     if (url !== undefined) return setPage({ src: url });
@@ -167,7 +171,7 @@ function Frame({
     if (opened.current === frame.current) return again(nth + 1);
     opened.current = frame.current;
     const { port1, port2 } = new MessageChannel();
-    to.postMessage(session.open(port1, { theme, user }), "*", [port2]);
+    to.postMessage(session.open(port1, { theme, user, formulas }), "*", [port2]);
     let left = SILENT;
     clearInterval(silent.current);
     silent.current = setInterval(() => {

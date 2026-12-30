@@ -67,6 +67,51 @@
   color: var(--or-on-action, white);
   border-color: transparent;
 }
+.or-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 0.87em;
+}
+.or-range input {
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  padding: 6px 9px;
+  min-height: 38px;
+}
+.or-filter .or-range button { font-size: 1em; }
+.or-filter button:disabled,
+.or-pages button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.or-pages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 10px;
+  color: var(--or-muted, #596764);
+  font-size: 0.87em;
+  font-variant-numeric: tabular-nums;
+}
+.or-pages button {
+  font: inherit;
+  font-size: 1.3em;
+  line-height: 1;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  min-width: 38px;
+  min-height: 38px;
+}
+.or-pages button:not(:disabled):hover { background: color-mix(in srgb, currentColor 9%, transparent); }
 .or-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));

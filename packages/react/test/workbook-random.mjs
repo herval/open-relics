@@ -16,9 +16,10 @@ class Said extends Error {}
 const ENGINE = { script: "", wasm: new ArrayBuffer(0) };
 /**
  * A sheet that's open: `edit` makes edits, and `files` is the package after them. `app`: the rows, of one that keeps those
- * itself, and `saves` what it says to a change. `calculator`: calculator.mjs's `hear`, and `engine` loads it.
+ * itself, and `saves` what it says to a change. `calculator`: calculator.mjs's `hear`, and `engine` loads it. `none`: the
+ * app has no such thing.
  */
-export function open(files, { app, saves, calculator, engine = async () => ENGINE } = {}) {
+export function open(files, { app, saves, calculator, engine = async () => ENGINE, none = false } = {}) {
   let now = { files, rows: app };
   const session = new Session(kind, files, app, {
     change(files, change) {
@@ -67,6 +68,7 @@ export function open(files, { app, saves, calculator, engine = async () => ENGIN
   const asked = [];
   /** It has started, where there are formulas. */
   const ready = () => new Promise(setImmediate);
+  live.none = none;
   live.start(new Map(structuredClone(session.open(port, { theme: "light", user: "" }).rows)));
   const book = () => live.book;
   const answer = () => {

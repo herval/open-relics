@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import script from "../dist/editor/calculator.js";
 
-const wasm = readFileSync(new URL("../dist/editor/engine.wasm", import.meta.url));
+const wasm = readFileSync(new URL(import.meta.resolve("formualizer/pkg/formualizer_wasm_bg.wasm")));
 /** A calculator of its own: it hears `{ n, rows }` first, and `{ n, patches }` after. `now`: the time, as it's told it. */
 export function calculator({ now = () => performance.now() } = {}) {
   let answer;

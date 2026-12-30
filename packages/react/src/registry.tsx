@@ -12,6 +12,8 @@ export type Frame = { files: Files; title: string } & (
   | { kind: "canvas"; path: string; navigate: (path: string) => void }
   | { kind: "embed"; html: string; path: string }
   | { kind: "live"; path: string; html: string; css?: string; js?: string; data?: unknown; height?: number }
+  /** A design system's component. `html` is a whole page, for a sandboxed frame. The reader gives the frame its size. */
+  | { kind: "component"; path: string; html: string; theme: string; width?: number; height?: number }
 );
 
 export interface QueryRequest {
@@ -36,6 +38,10 @@ export interface Host {
   rows?: Rows;
   /** A URL for one authorized package asset, typically a blob URL. */
   assetUrl?: (path: string) => string | undefined;
+  /** Every file of the package by its path, with those that aren't text. A design system's pictures are found by it. */
+  paths?: readonly string[];
+  /** Whether the app is in "light" or "dark". Without it, a reader goes by --or-text, which is light in a dark app. */
+  theme?: "light" | "dark";
   /** Return undefined for the static fallback, or null to suppress a frame. */
   renderFrame?: (frame: Frame) => ReactNode;
   /** Opening a link or drafting a question always requires a user gesture. */

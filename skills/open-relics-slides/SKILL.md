@@ -41,6 +41,24 @@ There's no `index.html` to write: hosts have a viewer of their own.
 - **How it comes in.** `data-transition="fade"` on the section, or `push`. `magic` moves whatever has the same `id` on both slides to its new place.
 - **Left out** when a slide is drawn: `iframe`, `form`, `select`, `textarea`, `audio`, `video` and `template`.
 
+## In a brand's design system
+
+When whoever asks has a design system, an Open Relics package with a `design-system.json`, the deck carries a copy of what it uses and names it in `relic.json`:
+
+```json
+{
+  "spec": "1.0",
+  "title": "A later boat home",
+  "design": { "files": "ds/harbor", "title": "Harbor", "version": "3", "at": "2026-12-21T12:00:00Z" }
+}
+```
+
+- `ds/harbor/` has the system's `tokens.css`, the fonts it names, its `README.md`, which you read first, and the logos you use. Nothing in it changes: a newer version replaces the whole folder.
+- The host puts that `tokens.css` under `deck.css` because `relic.json` names it. Don't import or copy it.
+- In `deck.css` and on the slides use its names, never the values: `var(--color-ink)`, `class="type-title"`.
+- Its type is sized for a screen at arm's length. Give each style its size for a slide in `deck.css`, and keep the font and the weight: `section .type-title { font-size: 128px }`.
+- A slide is in the system's first theme. `data-theme="dark"` on its `<section>` picks another, and on a part of the slide, for that part.
+
 ## Charts and drawings
 
 Draw them as inline `<svg>` with a `viewBox`, from `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text` and `tspan`. Readers know no `defs`, gradients, markers or `use`, so an arrowhead is a small `polygon`. Put `stroke-width`, `stroke-linecap`, `font-size` and `text-anchor` in a `style` attribute, where every reader keeps them. `<x-shape>`, `<x-icon>` and `<x-connector>`, which a deck you change may have, look different from host to host: leave them, and don't add any.

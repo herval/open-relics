@@ -56,9 +56,11 @@ export type FilterProps = {
   all?: ReactNode;
   onChange: (value: string | null) => void;
   format?: (value: string) => ReactNode;
+  /** More controls in the same group, such as a DateRange. */
+  children?: ReactNode;
 };
 
-export function Filter({ label, values, value, all, onChange, format }: FilterProps) {
+export function Filter({ label, values, value, all, onChange, format, children }: FilterProps) {
   const choices = all == null ? values : [null, ...values];
   return (
     <div className="or-filter" role="group" aria-label={label}>
@@ -67,6 +69,7 @@ export function Filter({ label, values, value, all, onChange, format }: FilterPr
           {v === null ? all : format?.(v) ?? v}
         </button>
       ))}
+      {children}
     </div>
   );
 }

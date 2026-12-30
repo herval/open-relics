@@ -1,0 +1,39 @@
+{
+  "name": "@open-relics/formulas",
+  "version": "0.1.0",
+  "description": "The formula engine of the Open Relics sheet editor. Add it to an app that lets people edit sheets with @open-relics/react.",
+  "author": "Herval Freire",
+  "keywords": ["open-relics", "spreadsheet", "formulas", "webassembly"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/herval/open-relics.git",
+    "directory": "packages/formulas"
+  },
+  "type": "module",
+  "types": "./index.d.ts",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "index.js",
+    "index.d.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./engine.wasm": "./dist/engine.wasm"
+  },
+  "sideEffects": false,
+  "devDependencies": {
+    "formualizer": "0.17.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "npm run build"
+  }
+}

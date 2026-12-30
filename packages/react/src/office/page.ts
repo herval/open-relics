@@ -1,10 +1,11 @@
 import { createElement, Fragment, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { faceCss, type Face } from "../faces.js";
 import { asset } from "../files.js";
 import { inner, project, tags, type Tag } from "../html.js";
 import type { Files, Host } from "../registry.js";
-import { baseCss, fontStyles, icons, openSlide, type readDeck } from "../slides.js";
+import { baseCss, icons, openSlide, type readDeck } from "../slides.js";
 import type { Fonts } from "./fonts.js";
 import type { Lost } from "./output.js";
 
@@ -18,11 +19,16 @@ const vectorProps =
   );
 const camel = (name: string) => name.replace(/-(.)/g, (_, c: string) => c.toUpperCase());
 
-/** A place in the page, out of sight, where slides are drawn one after another so that they can be measured. */
+/**
+ * A place in the page, out of sight, where slides are drawn one after another so that they can be measured. `under` is
+ * the CSS that goes before the deck's own, of the design system it follows.
+ */
 export function createPage(
   deck: ReturnType<typeof readDeck>,
   files: Files,
   host: Host,
+  faces: Face[],
+  under: string,
   fonts: Fonts,
   lose: (kind: Lost["kind"], name: string) => void,
 ) {
@@ -31,9 +37,9 @@ export function createPage(
   box.inert = true;
   box.style.cssText = `all:initial;position:fixed;left:0;top:0;width:${deck.width}px;height:1080px;font:16px/1.45 Arial;opacity:0;pointer-events:none;z-index:-1;contain:strict`;
   // A shadow tree can't bring fonts of its own.
-  const faces = document.createElement("style");
-  faces.textContent = fontStyles(deck, files, host);
-  document.head.append(faces);
+  const loaded = document.createElement("style");
+  loaded.textContent = faceCss(faces);
+  document.head.append(loaded);
   document.body.append(box);
   const shadow = box.attachShadow({ mode: "open" });
   const root = createRoot(shadow);
@@ -50,7 +56,7 @@ export function createPage(
     const embeds: Embed[] = [];
     const blends = new Map(tags([section], (t) => /gradient$/.test(t.name)).map((t) => [t.attribs.id, blend(t)]));
     const vectors = new Set(tags([section], (t) => t.name === "svg").flatMap((svg) => tags([svg], () => true)));
-    const { body, styles } = project([section], {
+    const slide = project([section], {
       files,
       host,
       css: files["deck.css"],
@@ -74,6 +80,10 @@ export function createPage(
         return replace(tag, children, props);
       },
     });
+    const styles = under + slide.styles;
+    // The fonts that deck.css or the slide itself declares.
+    const news = faceCss(slide.faces);
+    if (!loaded.textContent!.includes(news)) loaded.append(news);
     const counterReset = [...raised].map(([name, n]) => `${name} ${n}`).join(" ") || "none";
     flushSync(() =>
       root.render(
@@ -88,7 +98,7 @@ export function createPage(
           createElement(
             "div",
             { key: place, style: { height: "100%", counterReset } },
-            createElement("div", { className: "or-root" }, createElement("div", { className: "or-body" }, body)),
+            createElement("div", { className: "or-root" }, createElement("div", { className: "or-body" }, slide.body)),
           ),
         ),
       ),
@@ -104,7 +114,7 @@ export function createPage(
   function close() {
     root.unmount();
     box.remove();
-    faces.remove();
+    loaded.remove();
   }
   return { draw, close };
 }

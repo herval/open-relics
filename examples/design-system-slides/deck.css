@@ -1,0 +1,16 @@
+/* The names are Harbor's, from ds/harbor/tokens.css: relic.json names that copy, and a host puts it under this file. */
+section { box-sizing: border-box; width: 1920px; height: 1080px; padding: 120px 140px; background: var(--color-deck); color: var(--color-ink); }
+h1, h2, p { margin: 0; }
+/* Harbor's sizes are for a phone in one hand. The same styles, for a wall. */
+section .type-title { font-size: 136px; line-height: 1.05; letter-spacing: -2px; }
+section .type-heading { font-size: 76px; line-height: 1.15; }
+section .type-body { font-size: 46px; }
+section .type-label { font-size: 38px; }
+section .type-time { font-size: 84px; line-height: 1.1; }
+.quiet { color: var(--color-ink-quiet); }
+.late { color: var(--color-late); }
+.board { margin-top: 64px; background: var(--color-panel); border-radius: calc(2 * var(--radius-panel)); }
+.row { display: flex; align-items: center; gap: 64px; padding: 44px 56px; }
+.row + .row { border-top: 3px solid var(--color-rope); }
+.row .to { flex: 1; }
+.main { display: inline-block; margin-top: 72px; padding: 36px 56px; background: var(--color-buoy); color: var(--color-on-buoy); border-radius: calc(2 * var(--radius-control)); }

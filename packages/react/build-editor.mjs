@@ -1,9 +1,9 @@
 // Puts the editors' pages in dist/editor, once tsc has made the rest. An editor runs in a frame that has no origin and loads
 // nothing, so its page is one HTML file with its script and its styles in it, and that's a string which a module exports.
-// The sheet editor's calculator is another, with the engine it needs beside it: a page asks for them for a sheet that has
-// formulas.
+// The sheet editor's calculator is a script of its own, which a page asks for when a sheet has formulas. The engine that it
+// needs is in @open-relics/formulas: an app has that only if people edit sheets in it.
 import { createHash } from "node:crypto";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -35,9 +35,8 @@ const patterns = dirname(dirname(fileURLToPath(import.meta.resolve("re2js"))));
   });
   writeFileSync(
     join(here, "dist/editor/calculator.js"),
-    `// The sheet editor's calculator, made by build-editor.mjs from src/editor/calc.\nexport default ${JSON.stringify(outputFiles[0].text)};\n`,
+    `// The sheet editor's calculator, made by build-editor.mjs from src/editor/calc. And how long its engine is.\nexport default ${JSON.stringify(outputFiles[0].text)};\nexport const engineSize = ${statSync(join(engine, "pkg/formualizer_wasm_bg.wasm")).size};\n`,
   );
-  cpSync(join(engine, "pkg/formualizer_wasm_bg.wasm"), join(here, "dist/editor/engine.wasm"));
   const licenses = [
     [engine, "LICENSE-MIT"],
     [patterns, "LICENSE"],
@@ -45,7 +44,7 @@ const patterns = dirname(dirname(fileURLToPath(import.meta.resolve("re2js"))));
     const { name, version, license } = JSON.parse(readFileSync(join(at, "package.json"), "utf8"));
     return `${name} ${version} (${license})\n\n${readFileSync(join(at, file), "utf8").trim()}\n`;
   });
-  writeFileSync(join(here, "dist/editor/engine.LICENSE"), licenses.join(`\n${"-".repeat(80)}\n\n`));
+  writeFileSync(join(here, "dist/editor/calculator.LICENSE"), licenses.join(`\n${"-".repeat(80)}\n\n`));
 }
 
 // What a reader and an editor both draw is JSX, and a frame has no React: there it makes the drawing itself.

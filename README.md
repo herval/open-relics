@@ -13,7 +13,7 @@ Spec 1.0 · MIT licensed. [agentbook](https://useagentbook.com) is the reference
 - **Schemas:** [`schemas/`](schemas), JSON Schema 2020-12, one per file the spec defines.
 - **Examples:** [`examples/`](examples), one small valid package per type.
 - **React readers** for the seven 1.0 types live in [`packages/react`](packages/react). Run `npm ci` and `npm run demo`, then open [the local demo](packages/react/demo/index.html) for every type, both dashboard layouts and an opt-in draft quiz.
-- **Editors** for sheets, whiteboards and slides come in the same package. An app shows [`RelicEditor`](packages/react/README.md#let-people-edit-it) in place of the reader and saves the files it hands back.
+- **Editors** for sheets, whiteboards and slides come in the same package. An app shows [`RelicEditor`](packages/react/README.md#let-people-edit-it) in place of the reader and saves the files it hands back. What calculates a sheet's formulas is large, so it's in a package of its own, [`@open-relics/formulas`](packages/formulas/README.md).
 - **Word and PowerPoint:** `npm run export -- path/to/package` turns a doc into a `.docx` and slides into a `.pptx`, both to be edited there. An app can [call the same code](packages/react/README.md#save-as-word-or-powerpoint).
 - **npm package** [`@open-relics/react`](packages/react/README.md#install) works with React 19. Run `npm run test:package` after `npm ci` to build and verify a local tarball. See [the release guide](RELEASING.md) for the public npm release steps.
 - **Validator:** `npm install`, then `npm run validate` for every example, or `node scripts/validate.mjs [package …]` for your own. `npx --yes github:herval/open-relics path/to/package` does the same from anywhere, with nothing to clone. Checks packages against the schemas and the rules a schema can't say. What 1.0 doesn't know, like a widget of a new type, is named and not refused. `npm test` checks the validator and React readers.
@@ -46,7 +46,7 @@ A package's type is its first marker file, in this order.
 
 ### Drafts
 
-These four types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also offers a draft quiz reader that a host can register explicitly.
+These four types are outside 1.0 and their fields can change in any release. A 1.0 reader opens their `index.html` as a page. The React library also has readers for the quiz and the design system, which a host registers explicitly, as [the demo](packages/react/demo/main.jsx) does.
 
 | Type | Marker | What it holds |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ These four types are outside 1.0 and their fields can change in any release. A 1
 | Design system | `design-system.json` | A brand's colors, type, spacing and radius in the [W3C community group's token format](https://www.designtokens.org/tr/2025.10/format/) (`design.tokens.json`, `design.resolver.json` for a second theme, and the same as `tokens.css`), how it's used (`README.md`), components with previews, fonts and logos |
 | 3D model | `model.json` | Something to make: parts, each an STL file with the recipe it was made by; where they go, what turns, what changes size, stress tests and build steps. Something to look at: a scene in a glTF 2.0 file (`.glb`) with its textures, materials, cameras and animations, and beside it the light glTF has no field for: surroundings, area lights, soft shadows, exposure, tone, fog, day and evening. Or both |
 
-A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
+A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page) and [`examples/design-system-slides/`](examples/design-system-slides). A page links the copy's `tokens.css`; a deck has it under its `deck.css` because `relic.json` names it. `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
 
 Codex and other coding agents read an [`AGENTS.md`](https://agents.md) by themselves, so a system carries one that points at its rules, values and components, and a relic that follows a system has one that points at its copy. `node scripts/agents-md.mjs path/to/package` writes either.
 

@@ -12,7 +12,7 @@ function readFiles(dir, prefix = "") {
   }
   return files;
 }
-const examples = ["dashboard-grid", "dashboard-html", "doc", "page", "canvas", "slides", "sheet", "sheet-charts", "whiteboard", "quiz"];
+const examples = ["dashboard-grid", "dashboard-html", "doc", "page", "canvas", "slides", "design-system-slides", "sheet", "sheet-charts", "whiteboard", "quiz", "design-system"];
 const files = Object.fromEntries(examples.map((name) => [name, readFiles("../../examples/" + name)]));
 await build({
   entryPoints: ["demo/main.jsx"],
@@ -21,10 +21,8 @@ await build({
   jsx: "automatic",
   outdir: "demo/build",
   define: { EXAMPLES: JSON.stringify(files) },
-  // It says where the sheet editor's engine is itself.
-  logOverride: { "empty-import-meta": "silent" },
 });
 // A page at file:// can't fetch a file, but it can run one: what calculates a sheet's formulas is in a script of its own,
 // which the page asks for when a sheet is edited.
-const engine = readFileSync(fileURLToPath(import.meta.resolve("@open-relics/react/editor/engine.wasm")));
+const engine = readFileSync(fileURLToPath(import.meta.resolve("@open-relics/formulas/engine.wasm")));
 writeFileSync("demo/build/engine.js", `window.ENGINE = "data:application/wasm;base64,${engine.toString("base64")}";\n`);

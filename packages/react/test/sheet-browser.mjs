@@ -953,7 +953,7 @@ export async function sheetTest(browser) {
 
   // On a page that says nothing of its charset, what's kept of a formula is read all the same.
   async function plain() {
-    const on = await open("sheet-plain", charts, { engineUrl: "/engine.wasm" }, { plain: true });
+    const on = await open("sheet-plain", charts, {}, { plain: true });
     assert.equal(await on.page.evaluate(() => document.characterSet), "windows-1252");
     await on.menu(on.cell("B5"), "Insert row above");
     await on.cell("B5").dblclick();
@@ -1553,7 +1553,8 @@ export async function sheetTest(browser) {
     await on.done();
   }
 
-  // An app whose own policy lets nothing run but its script and the engine; and one where the engine isn't there.
+  // An app whose own policy lets nothing run but its script and the engine; one where the engine isn't there, or is another
+  // version's; and one that has none, until it does.
   async function around() {
     const policy = [
       ...["default-src 'none'", `script-src ${APP}app.js`, "style-src 'unsafe-inline'", "img-src data:"],
@@ -1567,14 +1568,38 @@ export async function sheetTest(browser) {
     );
     await strict.done();
 
-    const none = await open("sheet-alone", charts, {}, { without: "/engine.wasm", allowed: /404|engineUrl/ });
+    const kept = (on, value) =>
+      on.until((now) => {
+        const { actual, left } = rowsOf(now).budget[3].cells;
+        assert.deepEqual([actual, left], [4000, { formula: "=B4-C4", value }]);
+        validate(now);
+      }, "With the values that there are");
+    const other = Buffer.from("\0asm\x01\0\0\0");
+    for (const [name, page, why] of [
+      ["sheet-lost", { without: "/engine.wasm" }, /404/],
+      ["sheet-other", { other }, /isn't of the version that @open-relics\/react has/],
+    ]) {
+      const lost = await open(name, charts, {}, { ...page, allowed: /404|engineUrl/ });
+      await lost.type("C4", "4000");
+      await lost.frame.getByText("What calculates formulas couldn't be loaded").waitFor();
+      const said = lost.said.join("\n");
+      assert.match(said, /engineUrl, \/engine\.wasm, isn't that of @open-relics\/formulas/);
+      // Firefox has the error itself in its console, and tells Playwright no more than that it's one.
+      if (browser.browserType().name() !== "firefox") assert.match(said, why);
+      await kept(lost, -310);
+      await lost.done();
+    }
+
+    const none = await open("sheet-alone", charts, { engineUrl: undefined });
+    await none.frame.getByText("Formulas can't be calculated here, so they keep the values they have.").waitFor();
     await none.type("C4", "4000");
-    await none.frame.getByText("What calculates formulas couldn't be loaded").waitFor();
-    assert.match(none.said.join("\n"), /engine\.wasm isn't at http.* engineUrl/);
-    await none.until((now) => {
-      const { actual, left } = rowsOf(now).budget[3].cells;
-      assert.deepEqual([actual, left], [4000, { formula: "=B4-C4", value: -310 }]);
-    }, "With the values that there are");
+    await kept(none, -310);
+    await none.type("B12", "=1+1");
+    await none.frame.getByText("Formulas can't be calculated here, so there can't be new ones.").waitFor();
+    await none.page.keyboard.press("Escape");
+    await none.page.evaluate(() => window.app.setEngine("/engine.wasm"));
+    await kept(none, 200);
+    await none.frame.getByText("Formulas can't be calculated here, so they").waitFor({ state: "hidden" });
     await none.done();
   }
 

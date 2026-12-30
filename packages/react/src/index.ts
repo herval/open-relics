@@ -20,10 +20,14 @@ export { StatusBadge } from "./status.js";
 export { Diagram, type DiagramProps, type DiagramLayout } from "./diagram.js";
 export { MetricPanel, PanelBody as DashboardPanel, type DashboardPanelProps } from "./panels.js";
 export { DashboardGrid, Filter, groupPanels, type DashboardGridProps, type FilterProps } from "./layout.js";
+export { DateRange, readRange, type DateRangeProps } from "./range.js";
 export { TextBlock, HtmlPanel, type TextBlockProps, type HtmlPanelProps } from "./blocks.js";
 export { LinkCard, List, Options, Tasks, TaskList, type ListProps, type OptionsProps,
   type TaskListProps, type WidgetAction } from "./items.js";
 export { dashboard, Dashboard } from "./dashboard.js";
 export { quiz, Quiz } from "./quiz.js";
+export { designSystem, DesignSystem } from "./design-system.js";
+export { designData, readDesignSystem } from "./design-data.js";
+export type { DesignData, DesignPart, DesignPictures, DesignSystemFile, DesignToken } from "./design-data.js";
 export { grade, isRight, questions, readQuiz } from "./study.js";
 export type { Card, Given, Question, Progress, Study } from "./study.js";

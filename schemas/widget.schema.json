@@ -100,7 +100,8 @@
       "properties": {
         "columns": { "type": "array", "items": { "$ref": "#/$defs/text" } },
         "rows": { "description": "Lists in column order, or objects by column name.", "type": "array", "maxItems": 500, "items": { "anyOf": [{ "type": "array", "items": { "$ref": "#/$defs/cell" } }, { "type": "object", "additionalProperties": { "$ref": "#/$defs/cell" } }] } },
-        "sort": { "description": "The column shown sorted by: 'Cost' smallest first, '-Cost' largest first.", "type": "string", "maxLength": 81 }
+        "sort": { "description": "The column shown sorted by: 'Cost' smallest first, '-Cost' largest first.", "type": "string", "maxLength": 81 },
+        "pageSize": { "description": "Rows to show at once, with controls for the rest. None: every row.", "type": "integer", "minimum": 1, "maximum": 500 }
       }
     },
     "item": {
@@ -208,7 +209,8 @@
       "properties": {
         "values": { "type": "array", "maxItems": 60, "items": { "type": "string", "maxLength": 80 } },
         "all": { "description": "'All services'", "type": "string", "maxLength": 60 },
-        "kind": { "description": "time: values are periods (24h, 7d, 30d, 90d).", "const": "time" }
+        "kind": { "description": "time: values are periods (24h, 7d, 30d, 90d).", "const": "time" },
+        "custom": { "description": "With kind time: the viewer may also pick two days, which set the filter to two ISO dates with / between, both days included.", "type": "boolean" }
       }
     },
     "query": {
@@ -245,6 +247,7 @@
         "columns": { "type": "object", "additionalProperties": { "type": "string" } },
         "sort": { "type": "string" },
         "limit": { "type": "integer", "minimum": 1 },
+        "pageSize": { "description": "A table's rows to show at once.", "type": "integer", "minimum": 1, "maximum": 500 },
         "units": { "type": "object", "additionalProperties": { "type": "string" } },
         "text": { "type": "string" },
         "sub": { "type": "string" },

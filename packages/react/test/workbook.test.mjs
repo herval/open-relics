@@ -814,6 +814,37 @@ test("what's changed before formulas can be calculated is worked out once they c
   assert.deepEqual(all(sheet)[0], [1, 10, 2]);
 });
 
+test("an app with nothing to calculate formulas with keeps their values, and has no new ones until it has that", async () => {
+  let asked = 0;
+  const engine = async () => (asked++, { script: "", wasm: new ArrayBuffer(0) });
+  const sheet = open(held, { calculator: hear, engine, none: true });
+  const another = (on) => typeIn(on, "r2", "b", { formula: "=A2*2", value: null });
+  const not = /^Error: Formulas can't be calculated here, so there can't be new ones\.$/;
+  await sheet.ready();
+  assert.deepEqual([sheet.live.stuck, asked], [true, 0]);
+  // Nothing waits for what comes of a change.
+  typeIn(sheet, "r1", "a", 5);
+  assert.deepEqual([sheet.sent.length, valuesIn(sheet.files(), "t", 0)], [1, { a: 5, b: 10, c: 2 }]);
+  assert.throws(() => another(sheet), not);
+  // Once it has that, what was changed meanwhile is saved with what comes of it. What's started goes on.
+  sheet.live.none = false;
+  await sheet.ready();
+  sheet.calculate();
+  assert.deepEqual([sheet.live.stuck, asked, valuesIn(sheet.files(), "t", 0)], [false, 1, { a: 5, b: no, c: 10 }]);
+  sheet.live.none = true;
+  another(sheet);
+  sheet.calculate();
+  assert.deepEqual([sheet.live.stuck, all(sheet)[1]], [false, [2, 4, 4]]);
+
+  // Without a formula there's nothing to say, until somebody else puts one in.
+  const rows = (b) => ({ ...held, "rows.json": JSON.stringify({ t: [{ cells: { a: 1 } }, { cells: { a: 2, b } }] }) });
+  const plain = open(rows(), { calculator: hear, engine, none: true });
+  assert.throws(() => another(plain), not);
+  assert.equal(plain.live.stuck, false);
+  plain.given(rows({ formula: "=A2*2", value: 4 }));
+  assert.deepEqual([plain.live.stuck, all(plain)[1], asked], [true, [2, 4, null], 1]);
+});
+
 test("what calculates formulas is loaded again after it couldn't be, and after it got stuck", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_800_000_000_000 });
   let [asked, there] = [0, false];

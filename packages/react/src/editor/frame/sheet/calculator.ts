@@ -38,6 +38,7 @@ const MINUTE = 60_000;
 export class Calculator {
   #of: Of;
   #port: Port | null = null;
+  #none = false; // the app has nothing to calculate with
   #on = false; // there's a formula, or was
   #loads = false;
   #fails = 0; // how often it has, one after another
@@ -55,7 +56,18 @@ export class Calculator {
     this.#of = of;
   }
   get failed(): boolean {
-    return this.#fails > 0;
+    return this.#fails > 0 || (this.#none && this.#on);
+  }
+  get none(): boolean {
+    return this.#none;
+  }
+  /** The app has nothing to calculate with, or has it now. What was started already goes on. */
+  set none(none: boolean) {
+    if (none === this.#none || this.#port) return;
+    this.#none = none;
+    if (!this.#on) return;
+    this.#of.turned();
+    this.#next();
   }
   /** A sheet, from the start. `on`: it has formulas. */
   start(rows: Rows, on: boolean): void {
@@ -66,13 +78,16 @@ export class Calculator {
     this.#from = this.#n + 1;
     this.#on = on || !!this.#port;
     if (this.#on) this.#next();
+    if (this.#on && this.#none) this.#of.turned();
   }
   /** It's changed, in one go. `formula`: there's one in it. -> whether it's going to say what comes of it. */
   hear(changes: readonly Change[], formula: boolean): boolean {
+    const first = formula && !this.#on;
     this.#on ||= formula;
     if (!this.#on) return false;
     if (this.#told) this.#changes.push(...changes);
     this.#next();
+    if (first && this.#none) this.#of.turned();
     return !this.failed;
   }
   #next(): void {
@@ -94,7 +109,7 @@ export class Calculator {
     this.#port!.postMessage(m);
   }
   #load(): void {
-    if (this.#loads || Date.now() < this.#later) return;
+    if (this.#none || this.#loads || Date.now() < this.#later) return;
     this.#loads = true;
     this.#of
       .engine()

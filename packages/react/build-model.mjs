@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "../../scripts/model-build.mjs";
+import "./build-tokens.mjs"; // Here, so that the build stays one command.
 
 const here = dirname(fileURLToPath(import.meta.url)), to = join(here, "dist/model");
 const viewer = join(here, "../../scripts/model-viewer"), kernel = dirname(fileURLToPath(import.meta.resolve("manifold-3d")));

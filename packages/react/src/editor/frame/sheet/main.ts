@@ -50,7 +50,7 @@ document.body.insertAdjacentHTML(
   "beforeend",
   `<div id="app">
   <header id="bar"><span id="name"></span><div id="holds" tabindex="-1"></div><textarea id="type" rows="1" spellcheck="false" aria-label="Cell" hidden></textarea></header>
-  <p id="stuck" role="status" hidden>What calculates formulas couldn't be loaded, so they keep the values they have.</p>
+  <p id="stuck" role="status" hidden></p>
   <main id="sheet"><div id="grid" aria-label="Cells" aria-describedby="way"></div><div id="over"></div></main>
   <p id="way" hidden>Escape, then Tab, leaves the cells.</p>
   <footer id="foot"><nav id="tabs" role="tablist" aria-label="Tabs"></nav><span id="sum" role="status"></span></footer>
@@ -228,7 +228,17 @@ function drawAll(): void {
   drawTabs();
   undo.disabled = !store.undoes;
   redo.disabled = !store.redoes;
+  drawStuck();
+}
+// That formulas keep the values they have, and to whoever makes the app, what it takes.
+let hinted = false;
+function drawStuck(): void {
+  const why = store.none ? "Formulas can't be calculated here" : "What calculates formulas couldn't be loaded";
   $("stuck").hidden = !store.stuck;
+  $("stuck").textContent = store.stuck ? `${why}, so they keep the values they have.` : "";
+  if (hinted || !store.stuck || !store.none) return;
+  hinted = true;
+  console.info("RelicEditor calculates formulas with an engineUrl, which is in @open-relics/formulas.");
 }
 // The charts, and the lines each lies over: as many as it's over in the sheet, from where the first of them shows.
 const laid = () => {
@@ -736,5 +746,5 @@ listen({
   take: (patch, n, both, off) => store.take(patch, n, both, off),
   has: (n) => store.has(n),
   files() {},
-  look() {},
+  look: ({ formulas }) => void (store.none = !formulas),
 });

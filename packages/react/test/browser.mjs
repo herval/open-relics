@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { designTest } from "./design-browser.mjs";
+import { designSystemTest } from "./design-system-browser.mjs";
 import { build } from "esbuild";
 import { editorTest } from "./editor-browser.mjs";
 import { layoutTest } from "./layout-browser.mjs";
@@ -97,6 +99,20 @@ try {
       assert.equal(await button("Next step").isDisabled(), true);
       await check("steps");
 
+      await click("Slides with a brand");
+      // Its logo is a file of the design system's copy.
+      await page.getByRole("img", { name: "Harbor" }).evaluate((img) => img.decode());
+      await check("branded");
+
+      await click("Design system");
+      await click("Pictures");
+      await page.getByRole("img", { name: "wordmark.svg" }).evaluate((img) => img.decode());
+      await click("Actions");
+      await see("Buy ticket");
+      await check("design-system");
+      await click("Dark");
+      await see("#0c1a1c");
+
       await click("Sheet");
       await click("Show formula E4");
       assert.equal(await page.locator(".or-formula").textContent(), "E4 =SUM(E2:E3)");
@@ -174,7 +190,10 @@ try {
   await layoutTest(browser);
   await sheetEditorTest(browser);
   await drawTest(browser);
+  await designTest(browser);
+  await designSystemTest(browser);
   await chartTest(browser);
+  await rangeTest(browser);
 } finally {
   await browser.close();
 }
@@ -569,4 +588,67 @@ async function chartTest(browser) {
   assert.deepEqual(await page.evaluate(() => window.selection), [0, 2000]);
   await page.close();
   console.log("Chart hover, keyboard navigation and reverse drag to zoom passed");
+}
+
+async function rangeTest(browser) {
+  const bundle = await build({ entryPoints: ["test/host.jsx"], bundle: true, write: false, jsx: "automatic" });
+  const page = await browser.newPage({ offline: true, timezoneId: "America/Sao_Paulo", locale: "en-US" });
+  page.setDefaultTimeout(4000);
+  await page.setContent("<main></main>");
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  const click = (name) => page.getByRole("button", { name, exact: true }).click();
+  const answer = async (index, count) => {
+    await page.waitForFunction((n) => window.requests.length === n, index + 1);
+    const rows = Array.from({ length: count }, (_, i) => ["Row " + i, i]);
+    await page.evaluate(([i, rows]) => window.requests[i].resolve({ list: { columns: ["Name", "Count"], rows } }), [index, rows]);
+  };
+  const first = () => page.locator("tbody tr").first().innerText();
+  const status = (text) => page.getByText(text, { exact: true }).waitFor();
+  const open = (rules, scope) => page.evaluate(([rules, scope]) => window.openFiles({
+    "dashboard.json": JSON.stringify({
+      params: { range: "7d" },
+      datasets: { a: { source: { kind: "query", rules: { range: rules } } } },
+      panels: [
+        { id: "range", type: "filter", data: { kind: "time", values: ["7d", "30d"], custom: true } },
+        { id: "list", type: "table", dataset: "a", shape: { pageSize: 10 } },
+      ],
+    }),
+  }, scope), [rules, scope]);
+  await open({ pattern: ".+" }, "a");
+  await answer(0, 25);
+  await status("1–10 of 25");
+  await click("Next page");
+  await click("Next page");
+  await status("21–25 of 25");
+  assert.equal(await page.getByRole("button", { name: "Next page" }).isDisabled(), true);
+  await click("Count");
+  await status("1–10 of 25");
+  await click("Count");
+  assert.match(await first(), /Row 24/);
+  await click("Next page");
+  assert.match(await first(), /Row 14/);
+
+  await click("Custom");
+  await page.getByLabel("From").fill("2026-12-10");
+  await page.getByLabel("To").fill("2026-12-01");
+  assert.equal(await page.getByRole("button", { name: "Apply" }).isDisabled(), true);
+  await page.getByLabel("To").fill("2026-12-15");
+  assert.equal(await page.evaluate(() => window.requests.length), 1);
+  await click("Apply");
+  await answer(1, 12);
+  assert.equal(await page.evaluate(() => window.requests[1].request.params.range), "2026-12-10/2026-12-15");
+  await status("1–10 of 12");
+  // The label keeps the picked days west of UTC.
+  await page.getByRole("button", { name: "Dec 10, 2026 – Dec 15, 2026", pressed: true }).waitFor();
+  await click("30d");
+  await answer(2, 3);
+  await page.getByRole("button", { name: "Custom", pressed: false }).waitFor();
+  await page.getByText("Row 2").waitFor();
+  assert.equal(await page.locator(".or-pages").count(), 0);
+
+  await open({ enum: ["7d", "30d"] }, "b");
+  await page.waitForFunction(() => window.requests.length === 4);
+  assert.equal(await page.getByRole("button", { name: "Custom" }).count(), 0);
+  await page.close();
+  console.log("Table pages, custom period and its rules passed");
 }
