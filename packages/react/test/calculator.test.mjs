@@ -549,6 +549,34 @@ test("a cell that another formula filled goes when that one does, whatever comes
   assert.deepEqual([s.at("C1").value, s.at("C2"), s.at("C3")], [6, undefined, undefined]);
 });
 
+test("the cells that a list filled are in no total once it's a shorter one, or somebody took them out", () => {
+  const s = sheet({ Data: [["=SORT(B1:B3)", 30, "=SUM(A1:A9)"], [null, 10], [null, 20], ["Last"]] });
+  const path = (y) => `t0/${rowsIn(s.book(), "t0")[y].id}`;
+  assert.deepEqual([...s.area("A1", 3).flat(), s.is("C1")], [10, 20, 30, 60]);
+  // Somebody else took two rows from it, and what it filled before is here still.
+  const last = { formula: kept("=SORT(B3:B3)", "t0", s.book()), value: 20 };
+  s.hear({ [path(0)]: { set: { cells: { c0: last } } } });
+  assert.deepEqual([...s.area("A1", 3).flat(), s.is("C1")], [20, null, null, 20]);
+  // One that nothing here comes to has the cells that the sheet has for it.
+  const list = '=SORT(VALUE({"b";"a"}))';
+  const came = opened([
+    [
+      { formula: list, value: 1 },
+      { formula: "=SUM(A1:A3)", value: 3 },
+    ],
+    [{ spill: "A1", value: 2 }],
+    [],
+  ]);
+  assert.deepEqual([...came.area("A1", 3).flat(), came.is("B1")], [1, 2, null, 3]);
+  const at = (y) => `t/${rowsIn(came.book(), "t")[y].id}`;
+  came.hear({ [at(1)]: { set: { cells: { c0: { __delete__: true } } } } });
+  assert.deepEqual([...came.area("A1", 3).flat(), came.is("B1")], [1, null, null, 1]);
+  const { id, columns } = came.book().shape.tabs[0];
+  const spill = kept("=A1", id, came.book()).slice(1);
+  came.hear({ [at(2)]: { set: { cells: { [columns[0].id]: { spill, value: 4 } } } } });
+  assert.deepEqual([...came.area("A1", 3).flat(), came.is("B1")], [1, null, 4, 5]);
+});
+
 test("one that kept its value for want of room fills what it does once there is", () => {
   const came = (cell) => [
     ["b", { formula: "=SORT(A1:A3)", value: "a" }, null],
@@ -636,6 +664,7 @@ test("a date is one wherever it goes, and a number isn't", () => {
 });
 
 test("a value that a sheet came with stays where nothing here comes to one, until something that it names changes", () => {
+  const no = { error: "#VALUE!" };
   const spilled = (value) => ({ spill: "A3", value });
   const file = () =>
     opened([
@@ -664,11 +693,16 @@ test("a value that a sheet came with stays where nothing here comes to one, unti
   assert.deepEqual([s.is("B3"), s.is("A4")], [11, 1]);
   // And then what one of them names.
   s.type({ A2: 2 });
-  assert.deepEqual([s.is("B3"), s.is("B4"), s.is("A4")], [{ error: "#VALUE!" }, { error: "#VALUE!" }, 1]);
+  assert.deepEqual([s.is("B3"), s.is("B4"), s.is("A4")], [no, no, 1]);
   // One is typed over where it fills.
   const over = file();
   over.type({ A4: "Mine" });
   assert.deepEqual([over.is("A3"), over.is("A4"), over.is("B2")], [{ error: "#SPILL!" }, "Mine", 11]);
+  // One that names a cell by a text may name any.
+  const text = opened([[{ formula: '=VALUE("one")', value: no }, { formula: '=INDIRECT("A"&1)', value: 2 }, 3]]);
+  assert.equal(text.is("B1"), 2);
+  text.type({ A1: 7 });
+  assert.equal(text.is("B1"), 7);
 });
 
 test("a value goes along with its formula, and stays with one that names what has moved", () => {
