@@ -102,24 +102,26 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[]): L
     base: readonly SheetRow[];
     to: readonly number[];
     hits: number;
+    said: number;
     stay?: number;
   }
   let best: Found | undefined;
-  // Of two that have the same rows, it's made of the one that has them in this order.
+  // Of two that have the same rows, it's made of the one that has them in this order. Blank ones say little of that.
   const stay = (one: Found) => (one.stay ??= staying(one.to.map((i) => one.base[i]?.at)));
+  const isLikelier = (a: Found, b: Found) => a.said - b.said || a.hits - b.hits || stay(a) - stay(b);
   const known = [...new Set(bases)].map((base) => ({ base, ids: undefined as Set<string> | undefined }));
   const isOut = (id: string) => known.some((one) => !(one.ids ??= new Set(one.base.map((r) => r.id))).has(id));
   if (own.includes(undefined))
     for (const { base } of known) {
       const was = base.map((r) => keyOf(r.cells));
-      const { to, hits } = aligned(was, now, {
+      const { to, hits, said } = aligned(was, now, {
         like: (i, j) => likeness(base[i].cells, list[j].cells),
         out: (i) => isOut(base[i].id),
         was: (i) => partsOf(base[i].cells),
         now: (j) => partsOf(list[j].cells),
       });
-      const found: Found = { base, to, hits };
-      if (!best || hits > best.hits || (hits === best.hits && stay(found) > stay(best))) best = found;
+      const found: Found = { base, to, hits, said };
+      if (!best || isLikelier(found, best) > 0) best = found;
       if (hits === now.length && now.length === was.length && stay(found) === hits) break;
     }
   let n = 0;

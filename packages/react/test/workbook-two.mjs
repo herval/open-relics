@@ -107,10 +107,14 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
   const gone = new Set(); // names that a row had, and that none had after
   // A formula that a sort moves names the cells beside where it is then, as in any spreadsheet.
   const sorts = seed % 3 === 0;
+  // Somebody cuts cells and pastes them elsewhere. A formula that the other writes in the meantime names where they were.
+  const cuts = seed % 5 === 0;
+  const moved = new Set();
   const same = (left, is) => {
     if (!equal(Object.keys(left).sort(), Object.keys(is).sort())) return false;
     // Whether each row is there, and names whom it did: not where the row with that name was taken out.
-    const names = (who, of) => !formulas || of === is[who].of || of === LOST || gone.has(of) || sorts;
+    const names = (who, of) =>
+      !formulas || of === is[who].of || of === LOST || gone.has(of) || sorts || moved.has(of) || moved.has(is[who].of);
     return Object.entries(left).every(([who, { n, of }]) => n === is[who].n && names(who, of));
   };
 
@@ -275,6 +279,15 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
           return make("insertRows", { after: after(), rows: [{ id: `${name}new${++turn}` }] });
         }
         if (what < 0.68 && own.length > 1) return make("deleteRows", { rows: [pick(own).id] });
+        if (what < 0.76 && own.length && cuts) {
+          const from = pick(own);
+          const [block, to] = [{ tab: "t", columns: columns.map((c) => c.id) }, `${name}to${++turn}`];
+          moved.add(nameOf(from));
+          return store.make([
+            { kind: "insertRows", tab: "t", after: after(), rows: [{ id: to }] },
+            { kind: "moveCells", from: { ...block, rows: [from.id] }, to: { ...block, rows: [to] } },
+          ]);
+        }
         if (what < 0.76 && own.length) return make("moveRows", { rows: [pick(own).id], after: after() });
         if (what < 0.78)
           return make("insertColumns", { after: pick(columns).id, columns: [{ id: `${name}c${++turn}` }] });

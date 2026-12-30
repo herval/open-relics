@@ -25,14 +25,14 @@ const PAIRS = 40_000; // that are looked at one by one
 const COMMON = 8; // what more than these say doesn't tell them apart
 
 /**
- * Two lists of what things say, the one before and the one now. -> for each of those now, which one it was (-1: none), and
- * how many say the same still. One that says nothing ("") is only told by where it is.
+ * Two lists of what things say, the one before and the one now. -> for each of those now, which one it was (-1: none), how
+ * many say the same still, and how many of those say something. One that says nothing ("") is only told by where it is.
  */
 export function aligned(
   was: readonly string[],
   now: readonly string[],
   likeness: Likeness,
-): { to: number[]; hits: number } {
+): { to: number[]; hits: number; said: number } {
   const to: number[] = new Array(now.length).fill(-1);
   const taken = new Set<number>();
   const pair = (i: number, j: number) => {
@@ -48,7 +48,8 @@ export function aligned(
     pair(was.length - tail, now.length - tail);
   }
   const ends = [was.length - tail, now.length - tail];
-  if (head === ends[0] || head === ends[1]) return { to, hits: taken.size };
+  const found = () => ({ hits: taken.size, said: [...taken].filter((i) => was[i]).length });
+  if (head === ends[0] || head === ends[1]) return { to, ...found() };
   // Those that are there once, wherever they went.
   const once = (list: readonly string[], end: number) => {
     const at = new Map<string, number>();
@@ -70,7 +71,7 @@ export function aligned(
     const i = to[j] < 0 ? left.get(now[j])?.pop() : undefined;
     if (i !== undefined) pair(i, j);
   }
-  const hits = taken.size;
+  const same = found();
   // Those that something changed in: the likest first, and of some that are as like, the one that's where it was.
   const free: number[] = [];
   for (let i = head; i < ends[0]; i++) if (!taken.has(i)) free.push(i);
@@ -92,7 +93,7 @@ export function aligned(
   for (let j = head; j < ends[1]; j++)
     for (const i of [j, j + was.length - now.length])
       if (to[j] < 0 && !now[j] && was[i] === "" && !taken.has(i)) pair(i, j);
-  return { to, hits };
+  return { to, ...same };
 }
 // Each run of those that were nowhere before, with the two that it's between: `first` is after the one, and `last` is the
 // other.
