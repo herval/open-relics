@@ -58,6 +58,10 @@ const DRAWN: Record<string, string> = {
   open: "M14 5h5v5M19 5l-8 8M17 13.5V19H5V7h5.5",
   pen: "M5 19l1-4L16.5 4.5l3 3L9 18z",
   tab: "M20 12v7H4V7h7l1.5 3H14M17 3.5v6M14 6.5h6",
+  figure: "M9.5 5 8 19M16 5l-1.5 14M5 9.5h14M4.5 14.5h14",
+  chart: "M5 19v-8M12 19V5M19 19v-6",
+  doc: "M7 4h7l4 4v12H7zM14 4v4h4M10 12h5M10 15.5h5",
+  filter: "M5 6.5h14M8 12h8M10.5 17.5h3",
 };
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   if (name === "grip")
@@ -313,6 +317,13 @@ export function Menu({ items, close, ...rest }: Omit<PopupProps, "children"> & {
   );
 }
 
+/** A file of whoever edits. `accept`: which, as a file field has it. */
+export function pickFile(accept: string, then: (file: File) => void): void {
+  const field = document.createElement("input");
+  Object.assign(field, { type: "file", accept });
+  field.onchange = () => field.files?.[0] && then(field.files[0]);
+  field.click();
+}
 /** A field and its button, in a panel. */
 export function Field({ label, value, done, button = "Done", type = "text", hint, children }: {
   label: string;

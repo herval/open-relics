@@ -2,11 +2,12 @@
 
 ## Next
 
-People can edit docs too.
+People can edit docs and dashboards too.
 
 ### New
 
 - **Docs.** `RelicEditor` edits a doc where its reader would show it, with its tabs, its look and its Markdown, in the design system that it follows. The README has [what people can do in it](README.md#let-people-edit-it).
+- **Dashboards.** `RelicEditor` edits a dashboard's grid: what its panels say, where they are, its filters and its queries.
 - **Sheets.** People can color cells and their words, merge cells, and make charts, with buttons in the bar and in the menus. A chart is dragged and resized on the sheet, and a pane beside it changes its kind, title, series and colors. The README has [what people can do in each editor](README.md#let-people-edit-it).
 - **Whiteboards.** People can add, name, duplicate, reorder and delete pages, and move what's picked to another one.
 - **Slides.** People can pick, move and resize everything on a slide, add and replace pictures, and lay a slide out in another way after seeing it in each. New slides come in eight layouts.
@@ -18,6 +19,7 @@ People can edit docs too.
 ### What looks different from 0.3.0
 
 - **Markdown** says a few things in docs that it didn't. `\$` and `\@` are plain signs, `$5 and $6` are two prices, `<br>` starts a new line, an empty `- [ ]` is a to-do, and `@ana.` is a person and a period. A to-do's box is where another item has its dot.
+- **A dashboard's lists** show a line that's only words. What's to do has its note, and who it's for.
 
 ## 0.3.0
 

@@ -272,3 +272,21 @@ export function orderMended(
   const out = withNames(kept, had, (name) => mine.get(name) === true && there(name));
   return same(out, now) ? null : out;
 }
+/** The order that the row at `at` says. */
+export const orderIn = (rows: Rows, at: string): string[] => {
+  const row = rows.get(at);
+  return isObj(row) ? names(row.order) : [];
+};
+/**
+ * The order at `at` names each thing there is, and no other: one that somebody else added goes where they put it. `had`: the
+ * rows before, each one's. `things`: those there are.
+ */
+export function ordered(rows: Rows, had: readonly Rows[], at: string, things: readonly string[]): Rows {
+  const all = new Set(things);
+  const there = (name: string) => all.has(name);
+  const was = orderIn(rows, at);
+  let order = was;
+  for (const from of [...had.map((rows) => orderIn(rows, at)), [...order, ...things]])
+    order = orderMended(order, from, new Map([...order, ...from].map((name) => [name, there(name)])), there) ?? order;
+  return order === was ? rows : new Map(rows).set(at, { order });
+}

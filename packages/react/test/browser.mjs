@@ -5,6 +5,7 @@ import { chromium } from "playwright-core";
 import { designTest } from "./design-browser.mjs";
 import { designSystemTest } from "./design-system-browser.mjs";
 import { build } from "esbuild";
+import { dashboardTest } from "./dashboard-browser.mjs";
 import { docTest } from "./doc-browser.mjs";
 import { LINE_END } from "./editor-app.mjs";
 import { editorTest } from "./editor-browser.mjs";
@@ -76,6 +77,19 @@ try {
       await button("09h, web 8").waitFor();
       await click("p95 (ms)");
       assert.match(await page.locator("tbody tr").first().innerText(), /220/);
+      await click("Edit");
+      await page.getByRole("button", { name: "Edit Uptime" }).click();
+      await page.getByRole("textbox", { name: "The number" }).fill("99.97");
+      await check("grid-editor");
+      await page.keyboard.press("Escape");
+      await page.locator(".or-figure").getByText("99.97").waitFor();
+      // What's asked of the host is, in its editor too.
+      await click("api");
+      await button("09h, api 19").waitFor();
+      await page.getByRole("button", { name: "Edit Slowest endpoints" }).click();
+      await check("grid-editor-table");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+      await page.locator(".or-figure").getByText("99.97").waitFor();
 
       await click("HTML dashboard");
       const dashboard = page.frameLocator("iframe[title=Dashboard]");
@@ -219,8 +233,8 @@ try {
   }
   const parts = {
     sheet: sheetTest, host: hostTest, office: officeTest, editor: editorTest, layout: layoutTest,
-    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, draw: drawTest, design: designTest,
-    "design-system": designSystemTest, chart: chartTest, preview: previewTest, range: rangeTest,
+    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, dashboard: dashboardTest, draw: drawTest,
+    design: designTest, "design-system": designSystemTest, chart: chartTest, preview: previewTest, range: rangeTest,
   };
   for (const [name, part] of Object.entries(parts)) if (runs(name)) await part(browser).catch((error) => fails(name, error));
   if (failed.length) throw new Error(`Failed: ${failed.join(", ")}`);

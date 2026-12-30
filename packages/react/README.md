@@ -1,6 +1,6 @@
 # @open-relics/react
 
-Render Open Relics 1.0 packages in a React 19 app, and let people edit docs, sheets, whiteboards and slides. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
+Render Open Relics 1.0 packages in a React 19 app, and let people edit docs, dashboards, sheets, whiteboards and slides. The library ships ES modules, TypeScript declarations and CSS. The app provides React 19 and React DOM 19 as peer dependencies.
 
 ## Install
 
@@ -78,7 +78,7 @@ function openUpload(upload: Record<string, string | Uint8Array>, host: Host) {
 
 ## Let people edit it
 
-`RelicEditor` edits the package of a doc, a sheet, a whiteboard or slides, and shows any other type as `RelicView` does. `editorOf(files)` names the editor a package has, for a button that opens it.
+`RelicEditor` edits the package of a doc, a dashboard, a sheet, a whiteboard or slides, and shows any other as `RelicView` does. `editorOf(files)` names the editor a package has, for a button that opens it.
 
 ```tsx
 import { useState } from "react"
@@ -95,17 +95,18 @@ export function Board({ saved }: { saved: Files }) {
 | Editor | What people can do |
 | --- | --- |
 | Doc | Write in it as it reads: headings, lists, to-dos, toggles, callouts, tables, code, formulas, diagrams, pictures, files, links, footnotes and chips. Type `/` or Markdown for any of them, drag a block or a table's column by its handle, and paste from Word, Google Docs or a page. Add tabs, choose the letters and the width, say what agents should know, and see the Markdown itself |
+| Dashboard | Press a panel and type in it: numbers, charts, tables, lists, to-dos, notes, options, links, and boxes and arrows, each where its reader shows it. Drag panels to move or stack them, and their edge to make them wider. Add, duplicate and delete panels and filters, and say what a panel shows for a filter's value. A panel that a query fills keeps its query, and its kind of chart, unit and limits can be changed. Any panel can be edited as JSON, which is where a table's `pageSize` and a time filter's `custom` are set |
 | Sheet | Type words, numbers, dates and [formulas](#formulas), which are calculated as they're typed. Fill, copy, cut and paste cells, also from and to other spreadsheets. Filter by a column, or sort by it, which leaves headers and a total at the end where they are. Freeze and resize columns, and add, move and delete columns and rows. Set a column's type and format, and a dropdown's options. Color cells and their words, and merge cells or split them again. Make a chart of some cells, drag and resize it, and change its kind, title, series and colors. Find words, save a tab as CSV, and add, rename, reorder and delete tabs |
 | Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and move them to another page. Go from page to page, and add, name, duplicate, reorder and delete pages. An arrow stays on what it joins and goes round what's in its way |
 | Slides | Change words where they are, and speaker notes. Add text and pictures. Move, resize, align with guides, reorder, stack, duplicate, copy, paste and delete what's on a slide. Lay a slide out in two columns, beside a picture or over one, after seeing it in each. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
 
 All undo and redo, work with a mouse or a finger, have keyboard shortcuts, and take `theme="dark"`. An editor writes what somebody changed and leaves the rest of the package as it was: other slides keep their bytes, the lines of a doc that nobody changed stay as they were written, and fields and elements it doesn't know stay where they are. A layout changes only the slide's own HTML, in styles and boxes marked with attributes that start with `data-or-`, and taking it off again gives the slide as it was written. What a sheet's charts, merged cells and conditional formats cover stays right when rows and columns are added, moved, sorted or deleted. On a phone, make the editor as high as what the keyboard leaves (`visualViewport.height`), and a sheet keeps its bar, its letters and the cell that's typed in in view.
 
-What they can't change yet: a sheet's conditional formats, and the deck's own CSS. Of [the host's fields](#connect-an-app), those of a sheet, a whiteboard and slides use `rows`, `assetUrl` and `openLink`, and a doc's uses all that its reader does.
+What they can't change yet: a sheet's conditional formats, the deck's own CSS, and a dashboard that draws itself. Of [the host's fields](#connect-an-app), those of a sheet, a whiteboard and slides use `rows`, `assetUrl` and `openLink`, and a doc's and a dashboard's use all that their readers do.
 
-A doc is edited in your own page, because your app draws its live blocks, formulas and diagrams. One that follows a design system looks as it does in the reader, in that system's light or dark by `theme`, under a bar in your app's colors. As in the reader, a package's HTML is never put in the page: elements are made from a list of tags. The editor's bar stays at the top of what it scrolls in. Set `--or-editor-top` to the height of a bar of your own above it.
+A doc and a dashboard are edited in your own page, because your app draws their live blocks, formulas and diagrams, and asks for a dashboard's data. One that follows a design system looks as it does in the reader, in that system's light or dark by `theme`, under a bar in your app's colors. As in the reader, a package's HTML is never put in the page: elements are made from a list of tags. The editor's bar stays at the top of what it scrolls in. Set `--or-editor-top` to the height of a bar of your own above it.
 
-A sheet, a whiteboard and slides are edited in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 47 to 96 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
+A sheet, a whiteboard and slides are edited in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 48 to 97 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
 
 ### Formulas
 
@@ -363,7 +364,7 @@ function reports(artifactId: string, scope: string): Host {
 
 The server authenticates the viewer, checks access to the artifact and revision, resolves each requested dataset from the trusted definition, validates the filter rules and shapes results for each panel. Keep connector credentials and execution on the server. A missing panel result shows an unavailable state. A rejected batch offers a retry. Saved panels stay usable in both cases.
 
-The grid draws all twelve widget types. Tasks, approvals and option selections display saved state. The host shapes live results, including connector reductions and comparisons. Saved data supports `per` overrides and table `match`. Imported tool calls show the saved answer and timestamp. Unknown widgets stay in the model. Editing a grid, syncing and archiving are host responsibilities.
+The grid draws all twelve widget types. Tasks, approvals and option selections display saved state. The host shapes live results, including connector reductions and comparisons. Saved data supports `per` overrides and table `match`. Imported tool calls show the saved answer and timestamp. Unknown widgets stay in the model. [RelicEditor](#let-people-edit-it) edits a grid. Syncing and archiving are host responsibilities.
 
 ## Opt into drafts
 

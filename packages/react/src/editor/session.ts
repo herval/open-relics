@@ -8,7 +8,7 @@ import { CROSSED, Plain, ROWS, Unreadable } from "./form.js";
 import type { Form, Meant, Sent, State } from "./form.js";
 import { JsonFile } from "./json.js";
 import type { Engine, FromFrame, FromPage, Look } from "./messages.js";
-import { applied, changesIn, isGone, isObj, leaving, mergeRows, only, own, same } from "./rows.js";
+import { applied, changesIn, difference, isGone, isObj, leaving, mergeRows, only, own, same } from "./rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "./rows.js";
 import { isMore, Waiting, withMissing, withoutOld } from "./waiting.js";
 import type { Whole } from "./waiting.js";
@@ -539,25 +539,30 @@ export class Session {
   #take(patch: RowChanges, first: RowChanges = {}): void {
     if (this.broken) return;
     const was = this.#now;
+    this.#lost = false;
     const mine = (all: RowChanges) => only(all, (path) => this.#form.takes(path));
     const start = isNone(first) ? was.rows : applied(was.rows, mine(first));
     // As the frame has it once it has heard all so far, and with what others put into something that it takes out.
     const there = this.#told.length ? this.#there : start;
     const comes = applied(start, mine(patch));
     const fit = leaving(patch, (path) => there.get(path), start, this.#form.isLoose);
-    const now = fit === patch ? comes : applied(start, mine(fit));
+    let now: Rows = fit === patch ? comes : applied(start, mine(fit));
     const [had, before] = [[start], [start]];
     // It was made without what's on its way there.
     if (this.#told.length) {
       this.#since.push({ n: this.#last, patch });
-      before.push(this.#there);
-      had.push((this.#there = applied(this.#there, patch)));
+      before.push(there);
+      had.push((this.#there = applied(there, patch)));
+      for (const path of Object.keys(mine(patch))) {
+        const row = this.#bothIn(path, there.get(path), this.#there.get(path), start.get(path));
+        if (row) now = new Map(now).set(path, row);
+      }
     }
     const rows = this.#form.mend?.(now, had, before, this.#crosses) ?? now;
     const change = changesIn(was.rows, rows);
     // The frame hears of what it takes to put it right.
     const put = rows === comes ? {} : changesIn(comes, rows);
-    if (!isNone(put)) this.#tell(comes, rows, { patch: put, has: this.#last });
+    if (!isNone(put)) this.#tell(comes, rows, { patch: put, has: this.#last, ...(this.#lost ? { lost: true } : {}) });
     if (isNone(change)) return;
     this.#form.took?.(change, patch);
     this.#rounds = 0;
@@ -722,7 +727,11 @@ export class Session {
     const fit = this.#form.fit?.(others, of, without, was.rows) ?? others;
     const less = leaving(fit, (path) => had.get(path), was.rows, this.#form.isLoose);
     const newer = this.#puts === "any" ? this.#withoutOld(less, was.rows) : less;
-    const theirs = waiting.theirs(newer, was.rows, (path, text) => this.#text(path, text));
+    const theirs = { ...waiting.theirs(newer, was.rows, (path, text) => this.#text(path, text)) };
+    for (const path of Object.keys(newer)) {
+      const [mine, row] = [was.rows.get(path), this.#row(path, without.get(path))];
+      if (row && isObj(mine)) theirs[path] = { set: difference(mine, row) };
+    }
     // Only now: what else it shows may be from an older one of ours.
     const heard = waiting.came ? this.#sent.findIndex((one) => one.n >= waiting.came) : -1;
     this.#arrived(Math.max(back.last, heard));
@@ -932,6 +941,21 @@ export class Session {
     return [...this.#asked].flatMap(([ref, had]) => (this.#url(ref, files) === had ? [] : [ref]));
   }
 
+  #bothIn(path: string, was: unknown, one: unknown, other: unknown): Row | undefined {
+    const lost = () => void (this.#lost = true);
+    return isObj(was) && isObj(one) && isObj(other) ? this.#form.both?.(path, was, one, other, lost) : undefined;
+  }
+  // A row with lists or texts in it that the app shows. -> what it is now, with what both did.
+  #row(path: string, theirs: unknown): Row | undefined {
+    if (!this.#form.both || !isObj(theirs)) return undefined;
+    // They changed one that they were shown, as with a text.
+    const sent = this.#sent.flatMap(({ rows, over }) => (over ? [] : [rows.get(path)]));
+    const bases = [...new Set([this.#seen.rows.get(path), ...sent])].filter(isObj).reverse();
+    const say = (row: Row) => JSON.stringify(row, null, 1);
+    const far = (row: Row) => (same(row, theirs) ? 0 : apart(say(row), say(theirs)));
+    const [was] = bases.map((row): [Row, number] => [row, far(row)]).sort(([, a], [, b]) => a - b)[0] ?? [];
+    return this.#bothIn(path, was, this.#now.rows.get(path), theirs);
+  }
   // A file's text that the app shows. -> what it is now, or undefined where ours stays.
   #text(path: string, theirs: string): string | undefined {
     const mine = this.#now.rows.get(path);
