@@ -63,6 +63,8 @@ The default registry follows the 1.0 marker order. Each named component is also 
 
 A deck that follows a design system, a draft, carries a copy of it in `ds/<name>/` and names that in `relic.json`. The reader puts the copy's `tokens.css` under `deck.css`, with its fonts, and `data-theme` on a slide or a part of one picks a theme. The PowerPoint file has the same colors and names the same fonts.
 
+A doc, a sheet, a whiteboard and a dashboard's grid have no CSS, so the reader draws them in what the system names for that, in its tokens called `relic`: the ground and the words, a button that's on, a chart's colors, the fonts and the corners. None of the copy's CSS goes into your page: a value is taken only where it's a color, a font or a length. A doc, a sheet and a grid are light or dark as your app is, and a whiteboard is in the system's first theme, unless `relic.json` names one. One that follows no system, or a system without those tokens, keeps your app's own colors.
+
 Fonts that a package brings are loaded by your document, since most browsers read none in a shadow tree. They go in under names that nothing else has, so a package can't change your app's text, and go out with the view. `assetUrl` is asked for font files as for pictures, and a Content Security Policy needs `font-src` for what it returns: `data:` with `decodeFiles`.
 
 The app unpacks the archive, enforces file limits, validates the package and supplies a map of paths to UTF-8 text. For a byte map or an agentbook-style base64 upload, convert once when the artifact loads. `decodeFiles` treats every string as base64, decodes text as UTF-8 and provides a resolver for package images, fonts and media. Pass already decoded text directly as `files`.
@@ -310,7 +312,7 @@ Set `host.scope` to a stable string for the viewer, artifact and version. Changi
 | `rows` | Supply an authorized, immutable snapshot keyed by row path. Sheets read `sheet/shape` and `<tab>/<row>`. Whiteboards read `board/meta`, `board/pages` and `elements/<id>`. Replace the object on change. Omitting the field reads the package's `rows.json`. An empty object means no rows. |
 | `assetUrl(path)` | Resolve a package-relative asset from authorized files. Return `undefined` for missing or denied assets. An SVG at a `blob:` address of your app runs its scripts as your app once someone opens it in a tab of its own, so give the `data:` address that `decodeFiles` makes, or one on another origin. |
 | `paths` | The path of every file in the package, as `decodeFiles` returns it. A design system's pictures are found by it. |
-| `theme` | `"light"` or `"dark"`, as the app is now, for a design system that has both. Without it the reader goes by `--or-text`, which is light in a dark app. |
+| `theme` | `"light"` or `"dark"`, as the app is now, for a design system that has both and for what follows one. Without it the reader goes by `--or-text`, which is light in a dark app. |
 | `renderFrame(frame)` | Mount an isolated frame for a page, HTML dashboard, Canvas screen, embedded slide or live block. Return `undefined` for the default preview or `null` to hide the frame. |
 | `renderPage(files)` | Earlier page callback, also used for an HTML dashboard when no frame renderer takes over. |
 | `renderBlock(kind, source)` | Draw `math`, `inlineMath` or `mermaid`. The default displays source. |

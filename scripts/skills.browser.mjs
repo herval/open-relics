@@ -126,6 +126,8 @@ try {
     await sees("Harbor is a small ferry line. Its screens are read on a windy pier, by someone with a bag in one hand.");
     await sees("#f5f7f4");
     await sees("Behind everything.");
+    // What docs are drawn in is told by the names of these values, and not as more of them.
+    await sees("color.on-accent");
     await has(button, "backgroundColor", "rgb(31, 111, 92)");
     // Another theme: in the tokens, in what's said of them, and in the components' frames.
     await press("Dark");

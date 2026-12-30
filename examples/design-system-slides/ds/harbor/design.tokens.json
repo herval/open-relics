@@ -40,5 +40,21 @@
   "shadow": {
     "$type": "shadow",
     "afloat": { "$value": { "color": "{color.rope}", "offsetX": { "value": 0, "unit": "px" }, "offsetY": { "value": 2, "unit": "px" }, "blur": { "value": 0, "unit": "px" }, "spread": { "value": 0, "unit": "px" } }, "$description": "A panel that can be pressed." }
+  },
+  "relic": {
+    "$description": "What a doc, a sheet, a whiteboard and a dashboard's grid take from Harbor.",
+    "ground": { "$value": "{color.deck}" },
+    "card": { "$value": "{color.panel}" },
+    "text": { "$value": "{color.ink}" },
+    "muted": { "$value": "{color.ink-quiet}" },
+    "line": { "$value": "{color.rope}" },
+    "action": { "$value": "{color.buoy}" },
+    "on-action": { "$value": "{color.on-buoy}" },
+    "negative": { "$value": "{color.late}" },
+    "title": { "$value": "{type.title}" },
+    "heading": { "$value": "{type.heading}" },
+    "body": { "$value": "{type.body}" },
+    "code": { "$value": "{font.board}" },
+    "radius": { "$value": "{radius.panel}" }
   }
 }

@@ -268,12 +268,13 @@ export function firstWords(readme: string): [string, boolean] {
 }
 
 /**
- * What a component is drawn on where its preview has no ground of its own: the system's page color, by the names that
- * systems give one.
+ * What a component is drawn on where its preview has no ground of its own: what the system says is behind everything, or
+ * its page color by the names that systems give one.
  */
 export function groundOf(tokens: readonly DesignToken[], is: (token: DesignToken) => string, theme: string) {
   const colors = tokens.filter((token) => token.type === "color");
   const names = [
+    /^relic-ground$/,
     /^(?:bg|background|page|canvas|ground|paper)$/i,
     /^(?:surface|base)$/i,
     // Under other names for the whole, and not a part's own: button.bg is no page.

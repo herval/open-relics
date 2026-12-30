@@ -1,6 +1,8 @@
 import { useMemo, useState, type CSSProperties } from "react";
+import { filled } from "./colors.js";
 import { field, record } from "./data.js";
-import { color, jsonObject, number, text, useRows } from "./files.js";
+import { Designed } from "./designed.js";
+import { jsonObject, number, text, useRows } from "./files.js";
 import { Markdown, unmarked } from "./markdown.js";
 import { defineReader, type Files, type Host, type Rows } from "./registry.js";
 import {
@@ -63,7 +65,7 @@ function Cell({
         {choices.map((s, i) => {
           const option = options.find((o) => o?.label === s);
           return (
-            <span key={i} className="or-chip" style={{ background: color(option?.color, "#e6eeef") }}>
+            <span key={i} className="or-chip" style={filled(option?.color)}>
               {s}
             </span>
           );
@@ -324,10 +326,12 @@ export function Sheet({ model, files, host }: { model: Workbook; files: Files; h
   if (!workbook || !book) return <p role="alert">Invalid sheet layout.</p>;
   const tab = workbook.tabs.find((t) => t.id === active) ?? workbook.tabs[0];
   return (
-    <section className="or-reader or-sheet">
-      <Picker items={workbook.tabs} current={tab.id} select={set} label="Sheets" />
-      <Cells key={tab.id} tab={tab} book={book} today={todayIn(workbook.timeZone)} files={files} host={host} />
-    </section>
+    <Designed files={files} host={host}>
+      <section className="or-reader or-sheet">
+        <Picker items={workbook.tabs} current={tab.id} select={set} label="Sheets" />
+        <Cells key={tab.id} tab={tab} book={book} today={todayIn(workbook.timeZone)} files={files} host={host} />
+      </section>
+    </Designed>
   );
 }
 

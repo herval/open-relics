@@ -111,26 +111,28 @@ const Colors = ({ tokens, is }: Of) => {
   ));
 };
 
+// A type style in a few words: its font, its weight, its size and its lines.
+function typeIn(style: string) {
+  const says = (key: string) => new RegExp(`(?:^|; )${key}: ([^;]+)`).exec(style)?.[1] ?? "";
+  const lines = Number(says("line-height"));
+  const size = says("font-size") && says("font-size") + (lines ? ` / ${Number(lines.toFixed(2))}` : "");
+  const family = says("font-family").split(",")[0].replace(/"/g, "");
+  return [family, says("font-weight"), size].filter(Boolean).join(" · ");
+}
 const Type = ({ tokens, look, theme, is }: Of & { look: Look; theme: string }) => (
   <ul className="or-ds-type">
-    {tokens.map((token) => {
-      const says = (key: string) => new RegExp(`(?:^|; )${key}: ([^;]+)`).exec(is(token))?.[1] ?? "";
-      const lines = Number(says("line-height"));
-      const size = says("font-size") && says("font-size") + (lines ? ` / ${Number(lines.toFixed(2))}` : "");
-      const family = says("font-family").split(",")[0].replace(/"/g, "");
-      return (
-        <li key={token.id}>
-          <Sample look={look} theme={theme} className={token.name}>
-            {token.sample || short(token)}
-          </Sample>
-          <div className="or-ds-row">
-            <Name token={token} />
-            <code>{[family, says("font-weight"), size].filter(Boolean).join(" · ")}</code>
-            <About token={token} />
-          </div>
-        </li>
-      );
-    })}
+    {tokens.map((token) => (
+      <li key={token.id}>
+        <Sample look={look} theme={theme} className={token.name}>
+          {token.sample || short(token)}
+        </Sample>
+        <div className="or-ds-row">
+          <Name token={token} />
+          <code>{typeIn(is(token))}</code>
+          <About token={token} />
+        </div>
+      </li>
+    ))}
   </ul>
 );
 
@@ -185,6 +187,23 @@ const Others = ({ tokens, look, theme, is }: Of & { look: Look; theme: string })
       </li>
     ))}
   </ul>
+);
+
+// What it gives a doc, a sheet, a whiteboard and a dashboard: most of these are other names for values above.
+const Given = ({ tokens, is }: Of) => (
+  <>
+    <p>What a doc, a sheet, a whiteboard or a dashboard that follows it is drawn with.</p>
+    <ul className="or-ds-others">
+      {tokens.map((token) => (
+        <li key={token.id}>
+          <Name token={token} />
+          {token.type === "color" && <i style={{ background: is(token) }} />}
+          <code>{token.type === "typography" ? typeIn(is(token)) : is(token)}</code>
+          <About token={token} />
+        </li>
+      ))}
+    </ul>
+  </>
 );
 
 const drawn = /\.(?:svg|png|jpe?g|gif|webp|avif|ico)$/i;
@@ -314,7 +333,8 @@ export function DesignSystem({ model, files: own, host }: DesignSystemProps) {
     </div>
   );
 
-  const { tokens } = data;
+  const given = data.tokens.filter((token) => token.path[0] === "relic");
+  const tokens = data.tokens.filter((token) => !given.includes(token));
   const of = (type: string) => tokens.filter((token) => token.type === type);
   const [colors, styles, lengths, shadows] = ["color", "typography", "dimension", "shadow"].map(of);
   const corners = lengths.filter(isCorner);
@@ -341,6 +361,7 @@ export function DesignSystem({ model, files: own, host }: DesignSystemProps) {
       name: "Other values",
       body: others.length > 0 && <Others tokens={others} look={look} theme={theme} is={is} />,
     },
+    { id: "given", name: "Docs and sheets", body: given.length > 0 && <Given tokens={given} is={is} /> },
     ...parts.map(([name, list]) => ({
       id: "group " + name,
       name: inWords(name) || "Components",

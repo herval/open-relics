@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { color } from "./files.js";
+import { filled } from "./colors.js";
 import { contents, isTag, tags, type Node, type Tag } from "./html.js";
 
 export function attributes(nodes: Node[]) {
@@ -32,7 +32,10 @@ export function attributes(nodes: Node[]) {
     });
     for (const [, r, c, hue] of (fields.fills ?? "").matchAll(/(\d+),(\d+):([#\w]+)/g)) {
       const cell = rows[+r]?.[+c];
-      if (cell) patch(cell, { backgroundColor: color(hue, "transparent") });
+      const look = filled(hue);
+      if (!cell || !look) continue;
+      patch(cell, look);
+      overrides.get(cell)!["data-filled"] = "";
     }
     for (const [, r, c, w, h] of (fields.spans ?? "").matchAll(/(\d+),(\d+):(\d+)x(\d+)/g)) {
       const cell = rows[+r]?.[+c];

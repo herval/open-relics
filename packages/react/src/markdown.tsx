@@ -1,7 +1,8 @@
 import { useId, useMemo } from "react";
 import MarkdownIt from "markdown-it";
 import footnote from "markdown-it-footnote";
-import { asset, color, resolvePath } from "./files.js";
+import { filled, inkOn } from "./colors.js";
+import { asset, resolvePath } from "./files.js";
 import { contents, isTag, parseHtml, project, tags, type Tag } from "./html.js";
 import { attributes } from "./markdown-attrs.js";
 import { Live } from "./blocks.js";
@@ -46,7 +47,7 @@ export function fenced(tag: Tag) {
   return { kind, body: contents(tag).trimEnd() };
 }
 export function choices(blocks: Tag[]) {
-  const colors = new Map<string, string>();
+  const colors = new Map<string, string | undefined>();
   for (const block of blocks) {
     const { kind, body } = fenced(block);
     if (kind !== "choices") continue;
@@ -54,7 +55,7 @@ export function choices(blocks: Tag[]) {
       const [group, ...tail] = line.split(":");
       for (const item of tail.join(":").split("|")) {
         const [label, hue] = item.trim().split(":");
-        if (label) colors.set(group.trim() + ": " + label.trim(), color(hue, "#e7eff1"));
+        if (label) colors.set(group.trim() + ": " + label.trim(), hue);
       }
     }
   }
@@ -132,7 +133,7 @@ export function Markdown({
       }
       const extra = overrides.get(tag);
       if (extra) Object.assign(props, extra, { style: { ...(props.style as object), ...(extra.style as object) } });
-      if (name === "span" && a["data-c"]) props.style = { color: color(a["data-c"], "inherit", true) };
+      if (name === "span" && a["data-c"]) props.style = { color: inkOn(a["data-c"], "inherit") };
       if (name === "or-check")
         return (
           <input
@@ -146,7 +147,7 @@ export function Markdown({
         const value = contents(tag);
         const label = /^\d{4}-\d\d-\d\d$/.test(value) ? <time dateTime={value}>{value}</time> : value;
         return (
-          <span className="or-chip" style={{ background: colors.get(value) }}>
+          <span className="or-chip" style={filled(colors.get(value))}>
             {label}
           </span>
         );

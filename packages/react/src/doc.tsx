@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { record, uniqueIds } from "./data.js";
+import { Designed } from "./designed.js";
 import { jsonObject, text } from "./files.js";
 import { Markdown } from "./markdown.js";
 import { defineReader, type Files, type Host } from "./registry.js";
@@ -34,16 +35,18 @@ export function Doc({ model, files, host }: { model: string; files: Files; host?
   const path = items.some((t) => t.id === active) ? active : "doc.md";
   const source = path === "doc.md" ? model : files[path];
   return (
-    <section className="or-reader or-doc" data-width={text(look.width)} data-font={text(look.font)}>
-      <Picker items={items} current={path} select={set} label="Document tabs" />
-      {source === undefined ? (
-        <p role="alert">Missing {path}.</p>
-      ) : (
-        <article key={path}>
-          <Markdown source={source} files={files} host={host} />
-        </article>
-      )}
-    </section>
+    <Designed files={files} host={host}>
+      <section className="or-reader or-doc" data-width={text(look.width)} data-font={text(look.font)}>
+        <Picker items={items} current={path} select={set} label="Document tabs" />
+        {source === undefined ? (
+          <p role="alert">Missing {path}.</p>
+        ) : (
+          <article key={path}>
+            <Markdown source={source} files={files} host={host} />
+          </article>
+        )}
+      </section>
+    </Designed>
   );
 }
 export const doc = defineReader({ marker: "doc.md", read: (s) => s, View: Doc });

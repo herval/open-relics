@@ -2,5 +2,5 @@
   "spec": "1.0",
   "title": "Sailings today",
   "icon": "⛴️",
-  "design": { "files": "ds/harbor", "title": "Harbor", "url": "https://example.com/harbor", "version": "3", "at": "2026-12-21T12:00:00Z" }
+  "design": { "files": "ds/harbor", "title": "Harbor", "url": "https://example.com/harbor", "version": "4", "at": "2026-12-30T12:00:00Z" }
 }

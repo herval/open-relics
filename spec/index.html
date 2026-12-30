@@ -1521,7 +1521,8 @@ R["design-system"] = (files, out) => {
   off.slice(0, 3).forEach((k) => P.push(`tokens.css ${said[k] === undefined ? `lacks ${k}` : `says ${k} is ${said[k]}`}; the tokens say ${due[k]}.`));
   const themes = made.themes; if (!themes.includes(st.theme)) st.theme = themes[0];
   const all = made.tokens.filter((x) => x.says !== undefined).map((x) => ({ ...x, short: x.path.slice(x.path.length > 1 ? 1 : 0).filter((k) => k !== "$root").join(" ") || x.name, is: (made.by[st.theme].get(x.id) || x).comes ?? x.comes }));
-  const of = (type) => all.filter((x) => x.type === type), colors = of("color"), styles = of("typography"), round = (x) => /radius|rounded|corner/i.test(x.id), sizes = Object.entries(Object.groupBy(of("dimension").filter((x) => !round(x)), (x) => x.path[0])), corners = of("dimension").filter(round), shadows = of("shadow");
+  // What docs and sheets are drawn in is nearly all other names for these, so it's in a list of its own.
+  const given = all.filter((x) => x.path[0] === "relic"), of = (type) => all.filter((x) => x.type === type && !given.includes(x)), colors = of("color"), styles = of("typography"), round = (x) => /radius|rounded|corner/i.test(x.id), sizes = Object.entries(Object.groupBy(of("dimension").filter((x) => !round(x)), (x) => x.path[0])), corners = of("dimension").filter(round), shadows = of("shadow");
   const names = Object.keys(files).map((p) => (p.match(/^components\/([^/]+)\/(?:preview\.html|README\.md)$/) || [])[1]).filter(Boolean);
   const wanted = Array.isArray(d.components) ? d.components.map(String) : [], comps = [...new Set([...wanted.filter((c) => names.includes(c)), ...names.sort(natural)])];
   wanted.filter((c) => !names.includes(c)).forEach((c) => P.push(`design-system.json names the component ${c}, with no components/${c}/preview.html or README.md.`));
@@ -1533,6 +1534,7 @@ R["design-system"] = (files, out) => {
   ${styles.length ? `<div class="ds-s">Type</div><ul class="ds-t">${styles.map((x) => { const g = (k) => (x.is.match(new RegExp(`${k}: ([^;]+)`)) || [])[1]; return `<li data-s="${esc(x.name)}"><div></div><code>.${esc(x.name)} ${esc(g("font-size"))} / ${esc(g("line-height"))}</code></li>`; }).join("")}</ul>` : ""}
   ${sizes.map(([g, list]) => `<div class="ds-s">${esc(g[0].toUpperCase() + g.slice(1))}</div><div class="ds-v">${list.map((x) => `<div><i data-w="${esc(x.name)}" style="height:12px"></i>${esc(x.short)} <code>${esc(x.is)}</code></div>`).join("")}</div>`).join("")}
   ${corners.length + shadows.length ? `<div class="ds-s">Radius and shadow</div><div class="ds-v">${corners.map((x) => `<div><i class="r" data-r="${esc(x.name)}"></i>${esc(x.short)} <code>${esc(x.is)}</code></div>`).join("")}${shadows.map((x) => `<div><i class="s" data-h="${esc(x.name)}"></i>${esc(x.short)}</div>`).join("")}</div>` : ""}
+  ${given.length ? `<div class="ds-s">In docs, sheets, whiteboards and dashboards</div><ul class="ds-c">${given.map((x) => `<li title="${esc(x.about)}">${x.type === "color" ? `<i data-v="${esc(x.name)}"></i>` : ""}<span>${esc(x.short)}</span><code>${esc(x.type === "typography" ? (x.is.match(/font-size: ([^;]+)/) || [])[1] : x.is)}</code></li>`).join("")}</ul>` : ""}
   ${art.length ? `<div class="ds-s">Pictures</div><div class="ds-a">${art.map((p) => `<figure><div><img alt="${esc(p.split("/").pop())}" src="data:image/svg+xml,${encodeURIComponent(files[p])}"></div>${esc(p)}</figure>`).join("")}</div>` : ""}`;
   // What a value comes to is read from tokens.css, so the swatches show what a follower gets.
   const probe = document.createElement("div"); probe.style.display = "none"; probe.dataset.theme = st.theme; out.appendChild(probe);
@@ -2154,6 +2156,22 @@ Open Relics. One folder, any host.
   "shadow": {
     "$type": "shadow",
     "afloat": { "$value": { "color": "{color.rope}", "offsetX": { "value": 0, "unit": "px" }, "offsetY": { "value": 2, "unit": "px" }, "blur": { "value": 0, "unit": "px" }, "spread": { "value": 0, "unit": "px" } }, "$description": "A panel that can be pressed." }
+  },
+  "relic": {
+    "$description": "What a doc, a sheet, a whiteboard and a dashboard's grid take from Harbor.",
+    "ground": { "$value": "{color.deck}" },
+    "card": { "$value": "{color.panel}" },
+    "text": { "$value": "{color.ink}" },
+    "muted": { "$value": "{color.ink-quiet}" },
+    "line": { "$value": "{color.rope}" },
+    "action": { "$value": "{color.buoy}" },
+    "on-action": { "$value": "{color.on-buoy}" },
+    "negative": { "$value": "{color.late}" },
+    "title": { "$value": "{type.title}" },
+    "heading": { "$value": "{type.heading}" },
+    "body": { "$value": "{type.body}" },
+    "code": { "$value": "{font.board}" },
+    "radius": { "$value": "{radius.panel}" }
   }
 }
 `,
@@ -2199,6 +2217,10 @@ Open Relics. One folder, any host.
   --space-8: 32px;
   --radius-control: 10px;
   --radius-panel: 18px;
+  --relic-action: var(--color-buoy);
+  --relic-on-action: var(--color-on-buoy);
+  --relic-code: var(--font-board);
+  --relic-radius: var(--radius-panel);
 }
 :root, [data-theme="light"] {
   --color-deck: #e8efe9;
@@ -2209,6 +2231,12 @@ Open Relics. One folder, any host.
   --color-late: #a8321a;
   --color-focus: var(--color-ink);
   --shadow-afloat: 0 2px 0 0 var(--color-rope);
+  --relic-ground: var(--color-deck);
+  --relic-card: var(--color-panel);
+  --relic-text: var(--color-ink);
+  --relic-muted: var(--color-ink-quiet);
+  --relic-line: var(--color-rope);
+  --relic-negative: var(--color-late);
 }
 [data-theme="dark"] {
   --color-deck: #0c1a1c;
@@ -2219,12 +2247,21 @@ Open Relics. One folder, any host.
   --color-late: #ff9b80;
   --color-focus: var(--color-ink);
   --shadow-afloat: 0 2px 0 0 var(--color-rope);
+  --relic-ground: var(--color-deck);
+  --relic-card: var(--color-panel);
+  --relic-text: var(--color-ink);
+  --relic-muted: var(--color-ink-quiet);
+  --relic-line: var(--color-rope);
+  --relic-negative: var(--color-late);
 }
 .type-title { font-family: var(--font-sans); font-size: 34px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.2; }
 .type-heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
 .type-body { font-family: var(--font-sans); font-size: 16px; font-weight: 400; letter-spacing: 0; line-height: 1.5; }
 .type-label { font-family: var(--font-sans); font-size: 14px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
 .type-time { font-family: var(--font-board); font-size: 26px; font-weight: 500; letter-spacing: 0; line-height: 1.25; }
+.relic-title { font-family: var(--font-sans); font-size: 34px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.2; }
+.relic-heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+.relic-body { font-family: var(--font-sans); font-size: 16px; font-weight: 400; letter-spacing: 0; line-height: 1.5; }
 `,
     "README.md": `# Harbor
 
@@ -3735,7 +3772,7 @@ const DETAIL = {
     { "$ref": "#/modifiers/theme" }
   ]
 }</code></pre><p class="muted">In tokens.css the first theme is <code>:root</code>, and each one is <code>[data-theme="dark"]</code>, by its name. A token that a theme gives again is replaced whole, with its <code>$type</code>.</p></div>
-  <div><h2>Following one</h2><p class="muted">A page, a canvas or a deck that uses a system carries a copy of what it uses, and says whose copy that is in <code>relic.json</code>. <code>examples/design-system-page/</code> and <code>examples/design-system-slides/</code> do.</p><pre><code>{
+  <div><h2>Following one</h2><p class="muted">A relic that uses a system carries a copy of what it uses, and says whose copy that is in <code>relic.json</code>. <code>examples/design-system-page/</code> and <code>examples/design-system-slides/</code> do.</p><pre><code>{
   "spec": "1.0",
   "title": "Sailings today",
   "design": {
@@ -3745,8 +3782,19 @@ const DETAIL = {
     "version": "3",
     "at": "2026-12-21T12:00:00Z"
   }
-}</code></pre>${rules(["<code>design.files</code> MUST be a folder <code>ds/&lt;name&gt;</code> of the package, with the system's tokens.css in it. The relic MUST draw from that copy alone, and is drawn without one where there's no such folder.", "A page and a canvas's screens link that tokens.css. A deck links nothing: a Reader MUST put it under deck.css because relic.json names it, so deck.css says only what differs. In a slide, <code>:root</code> in either file is the slide itself, a font of theirs is there for it to use, and a path in tokens.css starts from that file's folder.", "The <code>data-theme</code> that a host sets on a page's <code>&lt;html&gt;</code>, light or dark, is the system's theme of that name too. A deck is in the system's first theme, whatever the host's is, and a Reader MUST NOT set a <code>data-theme</code> on it. On a slide's <code>&lt;section&gt;</code>, or on a part of any of these, <code>data-theme</code> picks another.", "Taking a newer version MUST replace the folder whole.", "The relic SHOULD have an AGENTS.md of its own that names the folder. Codex reads one at the top, and none in the folders below.", "A Host MAY say that a newer version is out. It MUST NOT take one in by itself.", "A 1.0 reader keeps <code>design</code> as a field it doesn't know. A page and a canvas look the same there, since they link the file themselves."])}</div></div></section>
-  <section class="band alt"><div class="wrap two"><div><h2>What tokens.css says</h2><p class="muted">The one file a page loads to look like the system. It's written from the tokens, always the same way, so a Reader can tell whether it still says what they do. <code>scripts/tokens-css.mjs</code> writes it.</p><pre><code>:root {
+}</code></pre>${rules(["<code>design.files</code> MUST be a folder <code>ds/&lt;name&gt;</code> of the package, with the system's tokens.css in it. The relic MUST draw from that copy alone, and is drawn without one where there's no such folder.", "A page and a canvas's screens link that tokens.css. A deck links nothing: a Reader MUST put it under deck.css because relic.json names it, so deck.css says only what differs. In a slide, <code>:root</code> in either file is the slide itself, a font of theirs is there for it to use, and a path in tokens.css starts from that file's folder. A doc, a sheet, a whiteboard and a dashboard are drawn with a part of it, below.", "The <code>data-theme</code> that a host sets on a page's <code>&lt;html&gt;</code>, light or dark, is the system's theme of that name too. A deck is in the system's first theme, whatever the host's is, and a Reader MUST NOT set a <code>data-theme</code> on it. On a slide's <code>&lt;section&gt;</code>, or on a part of any of these, <code>data-theme</code> picks another.", "Taking a newer version MUST replace the folder whole.", "The relic SHOULD have an AGENTS.md of its own that names the folder. Codex reads one at the top, and none in the folders below.", "A Host MAY say that a newer version is out. It MUST NOT take one in by itself.", "A 1.0 reader keeps <code>design</code> as a field it doesn't know. A page and a canvas look the same there, since they link the file themselves."])}</div></div></section>
+  <section class="band alt"><div class="wrap two"><div><h2>In a doc, a sheet, a whiteboard and a dashboard</h2><p class="muted">These have no CSS of their own: the host draws them. So a system says which of its values are for what there, in a group of tokens called <code>relic</code>. Most are other names for tokens it has already. <code>examples/design-system-doc/</code> and <code>examples/design-system-dashboard/</code> are drawn with Harbor's.</p><pre><code>"relic": {
+  "ground": { "$value": "{color.deck}" },
+  "text": { "$value": "{color.ink}" },
+  "card": { "$value": "{color.panel}" },
+  "action": { "$value": "{color.buoy}" },
+  "title": { "$value": "{type.title}" },
+  "body": { "$value": "{type.body}" },
+  "radius": { "$value": "{radius.panel}" }
+}</code></pre><p class="muted">tokens.css has them as it has any others: <code>--relic-ground</code>, and the class <code>.relic-title</code>.</p>${rules(["A Reader MUST draw a doc, a sheet, a whiteboard and a dashboard's grid that follow a system with these values, from their copy's tokens.css. A system that has none changes nothing here.", "<code>ground</code> and <code>text</code> MUST come together. A Reader that finds only one of them leaves out every color, since its own words may not read on the system's ground.", "What the relic says of itself comes first: a cell's color, a shape's, <code>look.font</code> in doc.json for all of a doc's words but its code. On such a fill, words with no color of their own MUST be in one that reads there, at 4.5 to 1.", "Only a doc takes a style's size, weight, letter spacing and line height. The others take its font alone: their columns, shapes and panels are as large as they say.", "A Reader MUST take a value only where it's what the table has it be, a color, a font, a style or a length in px or rem, and nothing else of the file: tokens.css is somebody else's, and these are drawn among the host's own things. Each part of a style counts by itself. A rem is 16px, whatever it is in the host's own page. A size that nobody could read may be left out.", "A color may be see-through, with the ground under it.", "A dashboard whose <code>layout</code> is <code>html</code> is a page, which links tokens.css."])}</div>
+  <div><h2>What each is for</h2>${tbl(["Under relic", "Is", "With none"], [["<code>ground</code>", "The color behind everything", "The host's own, and every other color too"], ["<code>text</code>", "Words, arrows and pen lines", "The same"], ["<code>card</code>", "What lies on the ground: a callout, code, a cell of a table or a sheet, a panel, a shape that says no color", "<code>ground</code>"], ["<code>muted</code>", "Small print: a chart's labels, a sheet's letters and numbers. A shape's outline", "<code>text</code>, paler"], ["<code>line</code>", "Borders, and the lines between rows", "<code>text</code>, faint"], ["<code>accent</code>", "Links, and what's marked", "<code>text</code>"], ["<code>action</code>, <code>on-action</code>", "A main button, the choice that's on in a filter, and the words on them", "<code>accent</code>, with <code>on-action</code> on it if that's there. Else whichever of <code>ground</code> and <code>text</code> reads there"], ["<code>positive</code>, <code>negative</code>, <code>warning</code>", "What's good, what's bad, what needs a look", "The host's own, that read on the ground"], ["<code>series.1</code> to <code>series.8</code>", "A chart's colors, in this order, up to the first that isn't there", "<code>accent</code>, then the host's own"], ["<code>title</code>", "The type style of a doc's first-level headings", "The font of <code>heading</code>"], ["<code>heading</code>", "That of the others: the second level at its size, deeper ones smaller, none under <code>body</code>. The font of a dashboard's titles and figures", "The font of <code>body</code>"], ["<code>body</code>", "That of all other words in a doc. The font of a sheet, a whiteboard and a dashboard", "The host's own"], ["<code>code</code>", "The font of code and formulas", "The host's own"], ["<code>radius</code>", "The corners of a callout, of code and of a panel", "The host's own"]])}
+  <h2 style="margin-top:36px">Which theme</h2>${rules(["A doc, a sheet and a dashboard's grid are light or dark as their host is, in the system's theme called that. Where it has none, they're in its first.", "A whiteboard is in the system's first theme in any host: the colors of its elements were picked on that ground.", "<code>design.theme</code> in relic.json keeps one of these in the theme it names, and says nothing where the system has none of that name. The other types say it with <code>data-theme</code>."])}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>What tokens.css says</h2><p class="muted">The one file a page loads to look like the system. It's written from the tokens, always the same way, so a Reader can tell whether it still says what they do. <code>scripts/tokens-css.mjs</code> writes it.</p><pre><code>:root {
   --space-2: 8px;
 }
 :root, [data-theme="light"] {
@@ -3776,11 +3824,11 @@ const DETAIL = {
   <div><h2>Each type in CSS</h2>${tbl(["Type", "In tokens.css"], [["color", "<code>#1c2321</code>, or <code>rgb(28 35 33 / 0.5)</code> with an alpha. One that isn't in whole steps of sRGB keeps its own space: <code>oklch(0.7 0.1 200)</code>, <code>color(display-p3 1 0.5 0)</code>"], ["dimension, duration, number", "<code>16px</code>, <code>1.25rem</code>, <code>200ms</code>, <code>1.5</code>"], ["fontFamily", "<code>\"Avenir Next\", sans-serif</code>"], ["fontWeight", "A number: semi-bold is <code>600</code>"], ["cubicBezier", "<code>cubic-bezier(0.2, 0, 0, 1)</code>"], ["strokeStyle", "Its word. One given as dashes is <code>dashed</code>"], ["border", "<code>1px solid #c9d3cf</code>"], ["shadow", "<code>0 4px 12px 0 #c9d3cf</code>, after <code>inset</code> for one that is, with a comma between two"], ["transition", "Duration, curve and delay, to go after what moves: <code>opacity var(--motion-fade)</code>"], ["gradient", "The stops in the order of their places, to go in a gradient: <code>linear-gradient(90deg, var(--sky-dusk))</code>"], ["typography", "A class with the five properties, and <code>font-style: italic</code> where the extension says so"]])}
   <h2 style="margin-top:36px">What can't be used</h2>${rules(["A value that its type doesn't have, down to the edges: a hue stops short of 360. A token with no type. A token or a <code>$ref</code> that isn't there, goes round in a circle, or leaves the package.", "A font's name with a quote, a line break or any of <code>\\ ; { } &lt; &gt; ( )</code> in it.", "Of two tokens with the same name in CSS, the first has it.", "What can't be used has no variable, so a preview has what it says instead: <code>var(--color-late, gray)</code>. Where only a later theme's value can't be, that theme has the first's."])}
   <h2 style="margin-top:36px">What a preview gets</h2>${rules(["The theme, as <code>data-theme</code> on its <code>&lt;html&gt;</code> before any script of its own runs.", "Ahead of its own, each once and in this order: tokens.css with its fonts, components/bundle.css, the libraries that have a file, components/bundle.js. Where it loads a library itself, the bundle comes after that.", "Every file of the package, by its path from the preview's own folder. Its scripts can fetch one or import it. The frame has no origin, so a server has to answer with <code>Access-Control-Allow-Origin: *</code>."])}</div></div></section>
-  <section class="band"><div class="wrap"><h2>Other formats</h2><p class="muted">Tokens from any tool that writes the W3C format go in as they are. These two convert. <code>scripts/claude-tokens.mjs</code> does claude.ai's, and keeps each name in CSS, so the previews need no change. DESIGN.md has no script yet.</p>${tbl(["Here", "claude.ai's Design System", "DESIGN.md, alpha"], [["design.tokens.json", "tokens.json: lists of { name, value, usage }", "The values at the top of the file"], ["A theme in design.resolver.json", "A value for each theme, by its id", "Groups called light and dark"], ["<code>{color.ink}</code>", "<code>{ink}</code>", "<code>{colors.ink}</code>"], ["<code>$description</code>", "<code>usage</code>", "In the text"], ["<code>typography</code>", "<code>type.groups[].styles[]</code>", "<code>typography</code>"], ["<code>fonts[]</code> in the marker", "<code>type.fonts[]</code>", "None"], ["README.md", "The same", "The text itself"], ["components/", "The same", "<code>components</code>, as values"], ["assets/", "The same", "None"]])}</div></section>`,
+  <section class="band alt"><div class="wrap"><h2>Other formats</h2><p class="muted">Tokens from any tool that writes the W3C format go in as they are. These two convert. <code>scripts/claude-tokens.mjs</code> does claude.ai's, and keeps each name in CSS, so the previews need no change. DESIGN.md has no script yet.</p>${tbl(["Here", "claude.ai's Design System", "DESIGN.md, alpha"], [["design.tokens.json", "tokens.json: lists of { name, value, usage }", "The values at the top of the file"], ["A theme in design.resolver.json", "A value for each theme, by its id", "Groups called light and dark"], ["<code>{color.ink}</code>", "<code>{ink}</code>", "<code>{colors.ink}</code>"], ["<code>$description</code>", "<code>usage</code>", "In the text"], ["<code>typography</code>", "<code>type.groups[].styles[]</code>", "<code>typography</code>"], ["<code>fonts[]</code> in the marker", "<code>type.fonts[]</code>", "None"], ["README.md", "The same", "The text itself"], ["components/", "The same", "<code>components</code>, as values"], ["assets/", "The same", "None"]])}</div></section>`,
     test: "<code>conformance/design-system/</code>: packages, and what each has to come to. <code>node conformance/run.mjs</code> holds a host against them",
     hosts: "None yet: agentbook and the React package draw one with the same code, so they're one of the two. The reader above is this page's own.",
     limits: [["2,000", "tokens"], ["8", "themes"], ["500", "components, inside the package's 512 files"]],
-    open: ["Whether a relic can follow two systems at once: <code>design</code> names one.", "Whether a component has several previews, one for each state.", "Whether a viewer can pick from a modifier other than <code>theme</code>, such as size or density."],
+    open: ["Whether a relic can follow two systems at once: <code>design</code> names one.", "Whether a live block in a doc, and a dashboard's html widget, get the tokens.css of the system that the relic follows.", "Whether a component has several previews, one for each state.", "Whether a viewer can pick from a modifier other than <code>theme</code>, such as size or density."],
   },
 };
 const IMPL = [
@@ -4247,7 +4295,7 @@ P.interop = () => `<section class="thead"><div class="wrap th"><div><p class="cr
 P.license = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>License and governance</h1><p class="lede">The text, the schemas and the examples are under the MIT License, for any product, open or closed. The reference packages follow as they ship.</p></div><div class="th-art">${DRAW.marker()}</div></div></section>
   <section class="band"><div class="wrap two"><div><h2>MIT License</h2>${tbl(["You", "What"], [["Can", "Read, change, ship and sell it, in open or closed products"], ["Keep", "The LICENSE file, with a copy of the text, the schemas or the examples"], ["Don't need", "An account, a fee or a permission"], ["Get", "It as it is, with no warranty"]])}<p class="muted">The whole text is <code>LICENSE</code> in the repository. A product that only reads and writes relics copies none of this, and keeps nothing.</p></div>
   <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test. Until then it's a draft, as Quiz, Motion, Design system, 3D model, <a href=\"#mcp\">MCP Apps</a> and a sheet's <a href=\"#sheet\">colors, merged cells and charts</a> are, and can change in any release.", "agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
-  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, a sheet with charts, two more 3D models (furniture to build, and a room to look at), a page and a deck that follow a design system, and a screen kept from a chat"], ["<code>conformance/</code>", "What a host is tested with, for design systems so far: packages, what each has to come to, and the command that holds a host against them"], ["<code>skills/</code>", "A skill for each type, for agents that write relics: npx skills add herval/open-relics"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>scripts/dash-preview.mjs</code>", "Writes a page to look at a dashboard's own page with, where there's no host"], ["<code>scripts/tokens-css.mjs</code>", "Writes a design system's tokens.css from its tokens"], ["<code>scripts/claude-tokens.mjs</code>", "Turns the tokens of a claude.ai Design System into the W3C format"], ["<code>scripts/agents-md.mjs</code>", "Writes the AGENTS.md of a design system, or of a relic that follows one"], ["<code>scripts/model-build.mjs</code>", "Makes a 3D model's meshes from its recipes, and gives the package its viewer"], ["<code>scripts/model-stress.mjs</code>", "Estimates how a part bends under a load, for a 3D model's tests"], ["<code>scripts/model-import.mjs</code>", "Makes a 3D model: parts from 3MF files, such as those of claude.ai's 3D Builds; a scene from a .glb, a Blender file or a page made with three.js"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
+  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, a sheet with charts, two more 3D models (furniture to build, and a room to look at), a page, a deck, a doc and a dashboard that follow a design system, and a screen kept from a chat"], ["<code>conformance/</code>", "What a host is tested with, for design systems so far: packages, what each has to come to, and the command that holds a host against them"], ["<code>skills/</code>", "A skill for each type, for agents that write relics: npx skills add herval/open-relics"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>scripts/dash-preview.mjs</code>", "Writes a page to look at a dashboard's own page with, where there's no host"], ["<code>scripts/tokens-css.mjs</code>", "Writes a design system's tokens.css from its tokens"], ["<code>scripts/claude-tokens.mjs</code>", "Turns the tokens of a claude.ai Design System into the W3C format"], ["<code>scripts/agents-md.mjs</code>", "Writes the AGENTS.md of a design system, or of a relic that follows one"], ["<code>scripts/model-build.mjs</code>", "Makes a 3D model's meshes from its recipes, and gives the package its viewer"], ["<code>scripts/model-stress.mjs</code>", "Estimates how a part bends under a load, for a 3D model's tests"], ["<code>scripts/model-import.mjs</code>", "Makes a 3D model: parts from 3MF files, such as those of claude.ai's 3D Builds; a scene from a .glb, a Blender file or a page made with three.js"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
 
 /* ---------- routing ---------- */
 function route() {
