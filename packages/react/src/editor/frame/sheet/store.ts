@@ -115,7 +115,7 @@ function backIn(patch: RowChanges): Set<string> {
   }
   return out;
 }
-// The others in a patch that have a formula: what that names is somewhere else, or gone.
+// The others in a patch that have a formula, or that one fills: what that names is somewhere else, or gone.
 function followed(patch: RowChanges, rows: Rows, typed: ReadonlySet<string>): RowChanges {
   const out: Record<string, RowChange> = { ...patch };
   for (const [path, change] of Object.entries(patch)) {
@@ -124,8 +124,9 @@ function followed(patch: RowChanges, rows: Rows, typed: ReadonlySet<string>): Ro
     const when: Record<string, string> = {};
     for (const [column, cell] of Object.entries(cells)) {
       const had = own(row.cells, column);
-      if (isFormula(had) && isObj(cell) && !isGone(cell) && !typed.has(at(path, column)))
-        put(when, column, had.formula);
+      if (!isObj(cell) || typed.has(at(path, column))) continue;
+      if (isFormula(had) && !isGone(cell)) put(when, column, had.formula);
+      else if (isSpill(had)) put(when, column, "");
     }
     if (Object.keys(when).length) out[path] = { ...change!, when } as RowChange;
   }
@@ -268,7 +269,7 @@ export class Store extends Live<OfSheet> {
   protected override fit(rows: Rows, patch: RowChanges, back: boolean, had?: Rows): RowChanges {
     let out = back ? this.#typedIn(rows, wholeCells(rows, patch)) : patch;
     let now: Rows = applied(rows, out);
-    const right = had ? mendedRows(now, [rows, had], [], true) : now;
+    const right = had ? mendedRows(now, [rows, had], [rows, had], true) : now;
     if (right !== now) [out, now] = [followed(changesIn(rows, right), rows, backIn(out)), right];
     if (now.size > rows.size && now.size - 1 > ROWS_MAX)
       throw new Refused(`A sheet holds up to ${ROWS_MAX.toLocaleString("en")} rows.`);
@@ -281,7 +282,7 @@ export class Store extends Live<OfSheet> {
   // The page puts theirs together with what's on its way there once it has that. Until then a range may be the wrong way
   // round here, and somebody may go on from it.
   protected override mend(was: Rows): RowChanges {
-    const right = this.sends ? mendedRows(this.rows, [was, this.page], []) : this.rows;
+    const right = this.sends ? mendedRows(this.rows, [was, this.page], [was, this.page]) : this.rows;
     return right === this.rows ? {} : followed(changesIn(this.rows, right), this.rows, new Set());
   }
   // A row that was made for a formula, and that somebody typed in since, stays when that's undone.
@@ -328,7 +329,7 @@ export class Store extends Live<OfSheet> {
       if (room.length) {
         // The calculator hasn't heard of these.
         const was = this.book;
-        const patch = patchOf(was, applyEdits(was, room).book);
+        const patch = followed(patchOf(was, applyEdits(was, room).book), this.rows, new Set());
         for (const [path, change] of Object.entries(patch)) if (change && "put" in change) this.#spare.add(path);
         if (this.#made) this.along(patch);
         else this.fix(patch);

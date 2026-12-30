@@ -8,6 +8,7 @@ import { bookOf, rowsIn } from "../dist/editor/workbook/book.js";
 import { cellOf, isFormula, valueOf } from "../dist/editor/workbook/cells.js";
 import { sortedBy } from "../dist/editor/workbook/edits.js";
 import { addressed, LOST, refsIn } from "../dist/editor/workbook/refs.js";
+import { chartData } from "../dist/sheet-chart-data.js";
 import { calculator } from "./calculator.mjs";
 import { kind } from "./workbook-random.mjs";
 
@@ -82,6 +83,15 @@ export function wrong(files) {
       if (!equal(value, sum)) out.push(`${formula} is ${JSON.stringify(value)}, and comes to ${JSON.stringify(sum)}`);
     }
   return out;
+}
+
+/** What a package's charts call their lines. */
+export function namesIn(files) {
+  const [{ tabs }, rows] = [JSON.parse(files["sheet.json"]), JSON.parse(files["rows.json"])];
+  const book = { tabs, rowsOf: ({ id }) => rows[id] ?? [], locale: "en-US" };
+  return tabs.flatMap((tab) =>
+    (tab.charts ?? []).map((chart) => chartData(chart, tab, book).data.series.map(({ name }) => name)),
+  );
 }
 
 /**
@@ -372,7 +382,11 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
     const is = Object.fromEntries(Object.entries(saidBy(store.book)).filter(([who]) => who.startsWith(name)));
     if (!same(left, is)) problems.push(`${name} left ${JSON.stringify(left)}, and it's ${JSON.stringify(is)}`);
   }
-  if (formulas) problems.push(...wrong(end));
+  if (formulas) {
+    problems.push(...wrong(end));
+    for (const name of namesIn(end).flat())
+      if (name !== "Number") problems.push(`The chart's line is called "${name}"`);
+  }
   return { files: end, problems };
 }
 function mergedIn(rows, changes) {

@@ -7,7 +7,7 @@ import { sortable, sortedBy } from "../dist/editor/workbook/edits.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
 import { hands, moving, open } from "./workbook-random.mjs";
-import { together } from "./workbook-two.mjs";
+import { namesIn, together } from "./workbook-two.mjs";
 
 const hear = calculator();
 const charts = example("sheet-charts", "sheet.json", "rows.json");
@@ -103,8 +103,8 @@ test("formulas, charts, conditional formats and merged cells go with their cells
   assert.deepEqual([moved.charts, moved.formats], [start.charts, start.formats]);
   assert.deepEqual(moved.formulas, [...left(["Feb", "Mar", "Jan", "Apr", "May", "Jun"]), ...totals(3, 8)]);
   // Moved away from them, it's no more one of them.
-  assert.deepEqual(after(budget("moveRows", { rows: ["r9"], after: "r2" })).charts, [
-    ["A4:A9", "B4:B9", "C4:C9", "F1:I9"],
+  assert.deepEqual(after(budget("moveRows", { rows: ["r8"], after: "r9" })).charts, [
+    ["A3:A7", "B3:B7", "C3:C7", "F1:I8"],
   ]);
   // Sorted, each formula is about its own row still, and the total is under them.
   const rows = sortable(open(charts).book(), "budget");
@@ -170,7 +170,8 @@ test("cells that are cut and pasted take along what names them", () => {
   // Over some of where they were, and over the total.
   const [over] = after("A3:E8", "A4");
   assert.deepEqual([over.formulas, over.formats], [down(start.formulas.slice(0, 6), 1), down(start.formats, 1)]);
-  assert.deepEqual(lines(over), down(lines(start), 1));
+  // The chart's lines are called what the headers say still, so the row that's blank now is theirs too.
+  assert.deepEqual(lines(over), ["A3:A9", "B3:B9", "C3:C9"]);
   // A merged cell goes whole.
   assert.deepEqual(after("A1:E1", "A11")[0].merged, [[11, "month", { columns: 5 }]]);
   // To another tab: there, they name their own.
@@ -383,6 +384,120 @@ test("a chart goes with its cells, and out of the way of what's typed", () => {
   sheet.edit(budget("setHeader", { rows: ["r1", "r2", "r3"], head: true }));
   assert.deepEqual(said(sheet.files()).charts[0].slice(0, 3), ["A4:A8", "B4:B8", "C4:C8"]);
   validate(sheet.files());
+});
+
+test("a chart's lines are called what their headers say, whatever goes in between", () => {
+  const after = (files, ...edits) => {
+    const sheet = open(files);
+    sheet.edit(...edits);
+    const now = sheet.files();
+    validate(now);
+    while (sheet.live.undoes) sheet.undo();
+    assert.deepEqual(sheet.files(), files, "Undone");
+    return [...said(now).charts[0].slice(0, 3), ...namesIn(now)[0]];
+  };
+  const names = ["Planned", "Actual"];
+  const put = (after, more) => budget("insertRows", { after, rows: [{ id: "x", ...more }, { id: "y" }] });
+  assert.deepEqual(after(charts, put("r2")), ["A3:A10", "B3:B10", "C3:C10", ...names]);
+  // A row from elsewhere, or from further down in it.
+  for (const [row, to] of [
+    ["r9", 9],
+    ["r6", 8],
+    ["r8", 8],
+  ])
+    assert.deepEqual(
+      after(charts, budget("moveRows", { rows: [row], after: "r2" })),
+      ["A", "B", "C"].map((x) => `${x}3:${x}${to}`).concat(names),
+    );
+  // The headers go somewhere else, or there are others: those are what names them.
+  assert.deepEqual(after(charts, budget("moveRows", { rows: ["r2"], after: null })).slice(0, 3), [
+    "A3:A8",
+    "B3:B8",
+    "C3:C8",
+  ]);
+  const heads = put("r2", { head: true, cells: { planned: "Plan", actual: "Spent" } });
+  assert.deepEqual(after(charts, { ...heads, rows: heads.rows.slice(0, 1) }).slice(1), [
+    "B4:B9",
+    "C4:C9",
+    "Plan",
+    "Spent",
+  ]);
+
+  // On another tab, along a row, up to a column. One that has a name of its own needs no header.
+  const across = {
+    "sheet.json": JSON.stringify({
+      tabs: [
+        {
+          ...{ id: "c", name: "Chart", columns: [{ id: "a" }] },
+          charts: [
+            {
+              id: "one",
+              kind: "line",
+              x: "T!B1:D1",
+              series: ["T!B2:D2", "T!B3:D3"].map((values) => ({ values })),
+              at: "C1:F9",
+            },
+            { id: "two", kind: "line", series: [{ values: "T!B2:D2", name: "Own" }], at: "G1:J9" },
+            { id: "three", kind: "bar", series: [{ values: "T!B2" }], at: "K1:N9" },
+          ],
+        },
+        { id: "t", name: "T", columns: ["a", "b", "c", "d"].map((id) => ({ id })) },
+      ],
+    }),
+    "rows.json": JSON.stringify({
+      t: [
+        { cells: { b: "Jan", c: "Feb", d: "Mar" } },
+        { cells: { a: "Rent", b: 1, c: 2, d: 3 } },
+        { cells: { a: "Food", b: 4, c: 5, d: 6 } },
+      ],
+    }),
+  };
+  validate(across);
+  assert.deepEqual(namesIn(across), [["Rent", "Food"], ["Own"], ["Jan"]]);
+  const wide = open(across);
+  wide.edit({ kind: "insertColumns", tab: "t", after: "a", columns: [{ id: "x" }] });
+  assert.deepEqual(
+    shapeOf(wide.files()).tabs[0].charts.map(({ x, series }) => [x, ...series.map((one) => one.values)]),
+    [
+      ["T!B1:E1", "T!B2:E2", "T!B3:E3"],
+      [undefined, "T!C2:E2"],
+      [undefined, "T!C2"],
+    ],
+  );
+  wide.edit({ kind: "insertRows", tab: "t", after: "r1", rows: [{ id: "x" }] });
+  assert.deepEqual(namesIn(wide.files()), [["Rent", "Food"], ["Own"], ["Jan"]]);
+  assert.equal(shapeOf(wide.files()).tabs[0].charts[2].series[0].values, "T!C2:C3");
+  validate(wide.files());
+});
+
+test("a chart has as many cells as the format lets it, and no more", () => {
+  const files = {
+    "sheet.json": JSON.stringify({
+      tabs: [
+        {
+          ...{ id: "t", name: "T", columns: [{ id: "a" }, { id: "b" }] },
+          charts: [
+            { id: "one", kind: "line", x: "A2:A1001", series: [{ values: "B2:B1001" }], at: "D1:G9" },
+            { id: "two", kind: "line", series: [{ values: "B2:B" }], at: "H1:K9" },
+          ],
+        },
+      ],
+    }),
+    "rows.json": JSON.stringify({
+      t: Array.from({ length: 1001 }, (_, i) => ({ cells: { a: `Row ${i + 1}`, b: i || "Header" } })),
+    }),
+  };
+  validate(files);
+  const sheet = open(files);
+  sheet.edit({ kind: "insertRows", tab: "t", after: "r500", rows: [{ id: "x" }] });
+  const ranges = () => shapeOf(sheet.files()).tabs[0].charts.map(({ x, series }) => [x, series[0].values]);
+  assert.deepEqual(ranges(), [
+    ["A2:A1001", "B2:B1001"],
+    [undefined, "B2:B1001"],
+  ]);
+  validate(sheet.files());
+  sheet.undo();
+  assert.deepEqual(sheet.files(), files);
 });
 
 test("what's undone covers the rows that it did, whatever somebody else has changed since", () => {
@@ -715,6 +830,126 @@ test("a formula that fills more than there is gets its rows and columns, and tak
   sheet.undo();
   sheet.calculate();
   assert.deepEqual([list().length, list()[4].cells], [5, { a: "Theirs" }]);
+});
+
+test("what somebody types stays, whatever comes of a formula there meanwhile", async () => {
+  // A list as long as B1 says, and a total of more rows than there are.
+  const files = {
+    ...held,
+    "rows.json": JSON.stringify({
+      t: [
+        { cells: { a: { formula: "=SEQUENCE(B1)", value: 1 }, b: 3, c: { formula: "=SUM(B1:B9)", value: 3 } } },
+        { cells: { a: { spill: "A1", value: 2 } } },
+        { cells: { a: { spill: "A1", value: 3 } } },
+      ],
+    }),
+  };
+  const two = calculator();
+  const both = async () => [await calculated(files), await calculated(files, { calculator: two })];
+  for (const heard of [false, true])
+    for (const [n, row, column] of [
+      [2, "r3", "a"],
+      [6, "r1", "c"],
+    ]) {
+      const [sheet, other] = await both();
+      typeIn(other, row, column, "Theirs");
+      other.calculate();
+      if (heard) sheet.given(other.files());
+      typeIn(sheet, "r1", "b", n);
+      if (!heard) sheet.crosses(other.files());
+      sheet.calculate();
+      const theirs = (one) => rowsOf(one.files()).t[row[1] - 1].cells[column];
+      assert.equal(theirs(sheet), "Theirs", `${n}, ${heard ? "heard" : "not heard"}`);
+      // And whoever typed it hears of the rest.
+      other.given(sheet.files());
+      other.calculate();
+      assert.deepEqual([theirs(other), all(other)], ["Theirs", all(sheet)]);
+      validate(sheet.files());
+    }
+  // Theirs comes after ours, and isn't made of it.
+  const [sheet, other] = await both();
+  typeIn(other, "r1", "b", 2);
+  other.calculate();
+  assert.deepEqual(rowsOf(other.files()).t[2], { cells: {} });
+  typeIn(sheet, "r3", "a", "Ours");
+  sheet.crosses(other.files());
+  sheet.calculate();
+  assert.deepEqual(rowsOf(sheet.files()).t[2], { cells: { a: "Ours" } });
+  validate(sheet.files());
+});
+
+// A list, a chart of it, and a merged cell below them.
+const listed = {
+  "sheet.json": JSON.stringify({
+    tabs: [
+      {
+        ...{ id: "t", name: "T", columns: ["a", "b", "c", "d", "e", "f"].map((id) => ({ id })) },
+        charts: [{ id: "c", kind: "line", x: "A2:A7", series: [{ values: "B2:B7" }], at: "D2:F6" }],
+      },
+    ],
+  }),
+  "rows.json": JSON.stringify({
+    t: [
+      { cells: { a: "Name", b: "Number" } },
+      ...[5, 3, 8, 1, 9, 2, 7, 4].map((b, i) => ({ cells: { a: `n${i}`, b } })),
+      { cells: { c: "Merged" }, merged: { c: { columns: 2, rows: 2 } } },
+      ...["Its other row", "Later", "Later still", "Last"].map((a) => ({ cells: { a } })),
+    ],
+  }),
+};
+const inT = (kind, more) => ({ kind, tab: "t", ...more });
+
+test("what a formula fills goes under no chart, whatever somebody else changes meanwhile", async () => {
+  const [sheet, other] = [await calculated(listed), open(listed)];
+  // With the first formula, what calculates them starts.
+  typeIn(sheet, "r14", "b", { formula: "=1+1", value: null });
+  await sheet.ready();
+  sheet.calculate();
+  typeIn(sheet, "r3", "c", { formula: "=SEQUENCE(2,3)", value: null });
+  typeIn(other, "r9", "b", 40);
+  sheet.crosses(other.files());
+  sheet.calculate();
+  const files = sheet.files();
+  assert.deepEqual(rowsOf(files).t[2].cells.d, { spill: "C3", value: 2 });
+  assert.equal(rowsOf(files).t[8].cells.b, 40);
+  assert.deepEqual(said(files).charts, [["A2:A7", "B2:B7", "D5:F9"]]);
+  validate(files);
+});
+
+test("a chart's labels stay beside its numbers when they're put back while somebody else sorts those", () => {
+  const other = open(listed);
+  other.edit(inT("orderRows", { rows: ["r2", "r6", "r8", "r9", "r3", "r4", "r5", "r7"] }));
+  assert.deepEqual(said(other.files()).charts, said(listed).charts);
+  for (const heard of [false, true]) {
+    const sheet = open(listed);
+    sheet.crosses(other.files());
+    const gone = inT("deleteColumns", { columns: ["a"] });
+    if (heard) sheet.edit(gone);
+    else sheet.live.make([gone]);
+    sheet.undo();
+    assert.deepEqual(sheet.files(), other.files(), heard ? "Heard" : "Not heard");
+  }
+  validate(other.files());
+});
+
+test("a merged cell that's moved while somebody else adds rows there covers its own, and hides nothing", () => {
+  for (const typed of [false, true]) {
+    const [sheet, other] = [open(listed), open(listed)];
+    const rows = [{ id: "x1", cells: typed ? { d: "Typed" } : {} }, { id: "x2" }];
+    sheet.edit(inT("insertRows", { after: "r14", rows }));
+    other.edit(inT("moveRows", { rows: ["r10", "r11"], after: "r14" }));
+    sheet.given(other.files());
+    const files = sheet.files();
+    // One of the rows that came there at once is between its own two.
+    assert.deepEqual(
+      rowsIn(sheet.book(), "t")
+        .slice(8)
+        .map(({ id }) => id),
+      ["r9", "r12", "r13", "r14", "r10", "x1", "r11", "x2"],
+    );
+    assert.deepEqual(said(files).merged, typed ? [] : [[13, "c", { columns: 2, rows: 3 }]]);
+    validate(files);
+  }
 });
 
 test("what two people change in one sheet at once stays, whoever's comes first", async () => {

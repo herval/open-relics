@@ -93,9 +93,10 @@ export class Live<To extends Of = Of> {
     const step = this.#undo.pop();
     if (step) {
       const before = applied(this.rows, step.patch);
-      this.#undo.push({ ...step, patch: undoing(before, changesIn(before, now)) });
+      const back = undoing(before, changesIn(before, now));
+      this.#undo.push({ ...step, patch: goingBy(step.patch, now, goingBy(patch, now, back)) });
     }
-    this.#go(now);
+    this.#go(now, patch);
   }
   // -> the paths of the rows it changed.
   undo(): string[] {

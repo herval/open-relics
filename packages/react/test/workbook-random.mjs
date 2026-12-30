@@ -90,6 +90,8 @@ export function open(files, { app, calculator, engine = async () => ENGINE } = {
     },
     /** The app shows something else now: somebody else changed it. */
     given: (files, rows) => (session.given(files, rows), hear()),
+    /** The same, but the editor's frame hasn't heard of it when the next thing is done there. */
+    crosses: (files, rows) => session.given(files, rows),
     undo: () => (live.undo(), hear()),
     redo: () => (live.redo(), hear()),
     /** A formula, as it's typed on a tab. */

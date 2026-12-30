@@ -48,7 +48,7 @@ import {
   shifted,
 } from "./refs.js";
 import type { Moved } from "./refs.js";
-import { tidied } from "./tidy.js";
+import { named, tidied } from "./tidy.js";
 
 export type CellAt = readonly [row: string, column: string, cell: Cell | null];
 export interface NewRow {
@@ -258,6 +258,10 @@ class Work {
     const now = this.now;
     this.#refs((ref, own) => placed(ref, own, now, tab, more.rows ?? 0, more.columns ?? 0));
   }
+  // Rows or columns are where they weren't: among a chart's, where they're between its names and its numbers.
+  #charted(was: Book, ids: readonly string[]): void {
+    this.now = named([was], this.now, new Set(ids));
+  }
 
   /* ---------- merged cells ---------- */
 
@@ -330,7 +334,11 @@ class Work {
         const i = this.#after(at, e.after, "row");
         const last = i === rows.length;
         this.#set(e.tab, rowsPlaced([...rows.slice(0, i), ...this.#fresh(e.tab, e.rows, at), ...rows.slice(i)]));
-        return this.#more(e.tab, { rows: last ? 0 : e.rows.length });
+        this.#more(e.tab, { rows: last ? 0 : e.rows.length });
+        return this.#charted(
+          was,
+          e.rows.map((r) => r.id),
+        );
       }
       case "deleteRows": {
         const gone = new Set(this.#places(indexOf(rowsIn(was, this.#tab(e.tab).id)), e.rows, "row"));
@@ -353,7 +361,8 @@ class Work {
         const next = moveTo(rows, moved, to);
         if (next.every((r, y) => r === rows[y])) return;
         this.#set(e.tab, rowsPlaced(next.map((r) => (moved.has(at.get(r.id)!) ? { ...r, at: "" } : r))));
-        return this.#mended(was, e.tab, {}, { tab: e.tab, rows: new Set(e.rows) });
+        this.#mended(was, e.tab, {}, { tab: e.tab, rows: new Set(e.rows) });
+        return this.#charted(was, e.rows);
       }
       case "orderRows":
         return this.#order(was, e.tab, e.rows);
@@ -377,7 +386,11 @@ class Work {
         const columns = columnsPlaced([...t.columns.slice(0, i), ...fresh, ...t.columns.slice(i)]);
         this.#change(withFields(t, { columns }));
         if (i < held.columns) this.#hold(t.id, held.rows, held.columns + n);
-        return this.#more(e.tab, { columns: last ? 0 : n });
+        this.#more(e.tab, { columns: last ? 0 : n });
+        return this.#charted(
+          was,
+          e.columns.map((c) => c.id),
+        );
       }
       case "deleteColumns": {
         const t = this.#tab(e.tab);
@@ -407,7 +420,8 @@ class Work {
         if (next.every((c, x) => c === t.columns[x])) return;
         const columns = columnsPlaced(next.map((c) => (moved.has(at.get(c.id)!) ? { ...c, [PLACE]: "" } : c)));
         this.#change(withFields(t, { columns }));
-        return this.#mended(was, e.tab, {}, { tab: e.tab, columns: new Set(e.columns) });
+        this.#mended(was, e.tab, {}, { tab: e.tab, columns: new Set(e.columns) });
+        return this.#charted(was, e.columns);
       }
       case "setColumn": {
         const t = this.#tab(e.tab);

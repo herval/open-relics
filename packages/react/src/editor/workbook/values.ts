@@ -50,7 +50,7 @@ export function valued(rows: Rows, cells: Iterable<CellAt>): RowChanges {
     }
     const { set, when } = (out[path] ??= { set: { cells: {} }, when: {} }) as { set: { cells: Row }; when: Row };
     put(set.cells, column, change);
-    if (isFormula(cell)) put(when, column, cell.formula);
+    put(when, column, isFormula(cell) ? cell.formula : "");
   }
   return out;
 }

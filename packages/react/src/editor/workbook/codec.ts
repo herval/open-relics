@@ -257,9 +257,10 @@ export class SheetForm implements Form {
   follows(path: string, [group, , field]: readonly string[]): boolean {
     return path !== SHAPE && group === "cells" && field === "value";
   }
-  mend(rows: Rows, had: readonly Rows[]): Rows {
+  mend(rows: Rows, had: readonly Rows[], before = had): Rows {
     // What the app shows is as whoever changed it left it.
-    return had[1] && !Object.keys(changesIn(had[1], rows)).length ? rows : mendedRows(rows, had, this.#came);
+    if (had[1] && !Object.keys(changesIn(had[1], rows)).length) return rows;
+    return mendedRows(rows, had, [...before, ...this.#came]);
   }
 
   fit(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges {

@@ -11,9 +11,9 @@ export type Rows = ReadonlyMap<string, unknown>;
 /**
  * What happened to one row: some of its fields changed (`set`), it's new or another one (`put`), or it's gone (null).
  * `over` is what it was when that happened: said of a file's text, which others may be changing at another place, and by
- * what undoes a change. `when`: the cells of a sheet's whose formula nobody typed here, by their columns, each with that
- * formula. A row that went took a cell from it, say, or it comes to something else: that goes only where the formula is
- * this one still.
+ * what undoes a change. `when`: the cells of a sheet's that nobody typed in here, by their columns, each with its formula,
+ * or "" for one that a formula elsewhere fills. A row that went took a cell from it, say, or it comes to something else:
+ * that goes only where the formula is this one still, and where nobody typed in what was filled.
  */
 export type RowChange =
   | { readonly set: Row; readonly over?: Row; readonly when?: Readonly<Record<string, string>> }
@@ -67,9 +67,11 @@ const changed = (was: unknown, now: unknown): RowChange => {
   if (isObj(was) && isObj(now)) return { set: difference(was, now) };
   return typeof was === "string" && typeof now === "string" ? { put: now, over: was } : { put: now };
 };
+// A cell's formula, "" where nobody has put anything, and nothing where somebody has.
 const formulaAt = (row: unknown, column: string): unknown => {
   const cell = isObj(row) && isObj(row.cells) ? own(row.cells, column) : undefined;
-  return isObj(cell) ? cell.formula : undefined;
+  if (isObj(cell) && "formula" in cell) return cell.formula;
+  return cell == null || (isObj(cell) && "spill" in cell) ? "" : undefined;
 };
 // Of a change to `row`, what goes there now.
 function going({ set, when }: { set: Row; when?: Readonly<Record<string, string>> }, row: Row): Row {
@@ -90,7 +92,7 @@ export function goingBy(from: RowChanges, rows: Rows, patch: RowChanges): RowCha
       const formula = formulaAt(rows.get(path), column);
       if (typeof formula === "string" && Object.hasOwn(now.set.cells, column)) put(when, column, formula);
     }
-    if (Object.keys(when).length) out[path] = { ...now, when };
+    if (Object.keys(when).length) out[path] = { ...now, when: { ...now.when, ...when } };
   }
   return Object.keys(out).length ? { ...patch, ...out } : patch;
 }

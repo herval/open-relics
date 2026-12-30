@@ -443,6 +443,16 @@ export function areaIn(range: string, own: string, book: Places): { tab: string;
   };
   return { tab: tab.id, area, open };
 }
+/** Whether two ranges have the same rows, or for one that goes across, the same columns. */
+export function areBeside(one: string, other: string, own: string): boolean {
+  const [a, b] = [one, other].map((range) => keptIn([...range.matchAll(IDS)][0]));
+  const what = (a.b ?? a.a).row === a.a.row ? "col" : "row";
+  const [here, there] = [a, b].map((k) => [k.tab ?? own, k.a[what], (k.b ?? k.a)[what]].join("\n"));
+  return here === there;
+}
+/** A range that starts at another row, or column, than it did. */
+export const startingAt = (range: string, along: "rows" | "columns", id: string): string =>
+  eachOf(range, (k) => keptSaid({ ...k, a: { ...k.a, [along === "rows" ? "row" : "col"]: id }, b: k.b ?? k.a }));
 /** The range that's there, with ids. `named`: it's another tab's. `open`: it goes on down to the last row. */
 export function rangeAt(a: Area, on: string, book: Places, named = false, open = false): string {
   const at = tabOf(book, on)!;

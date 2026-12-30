@@ -58,8 +58,9 @@ test("a patch changes only the fields it says, and what undoes it only those", (
 });
 
 test("an app that keeps rows merges a change in one of them", () => {
+  const gone = { __delete__: true };
   const row = { x: 1, later: { a: 1, b: { c: 2 } }, list: [1, 2] };
-  const set = { x: 2, later: { b: { c: { __delete__: true }, d: 3 } }, list: [3] };
+  const set = { x: 2, later: { b: { c: gone, d: 3 } }, list: [3] };
   assert.deepEqual(mergeRow(row, { set }), { x: 2, later: { a: 1, b: { d: 3 } }, list: [3] });
   assert.deepEqual(mergeRow(undefined, { put: { x: 9 } }), { x: 9 });
   // A new row may come twice, and somebody else have changed it by then.
@@ -67,6 +68,12 @@ test("an app that keeps rows merges a change in one of them", () => {
   assert.equal(mergeRow("<p>One</p>", { put: "<p>Two</p>" }), "<p>Two</p>");
   assert.equal(mergeRow(row, null), undefined);
   assert.equal(mergeRow(undefined, { set }), undefined);
+  // What only follows from something else goes where it's what it was made of still, and where nobody has typed.
+  const cells = { a: { formula: "=B1", value: 1 }, b: { spill: "A1", value: 2 }, c: 3 };
+  const follows = { set: { cells: { a: { formula: "=B2" }, b: gone, c: gone } }, when: { a: "=B1", b: "" } };
+  assert.deepEqual(mergeRow({ cells }, follows), { cells: { a: { formula: "=B2", value: 1 } } });
+  const typed = { ...cells, a: { formula: "=C1", value: 1 }, b: "Typed" };
+  assert.deepEqual(mergeRow({ cells: typed }, follows), { cells: { a: typed.a, b: "Typed" } });
   // All of a change's.
   const rows = { "e/a": row, "e/b": { x: 1 }, "e/c": { x: 3 } };
   const changes = { "e/a": { set: { x: 5 } }, "e/b": null, "e/d": { put: { x: 4 } }, "e/gone": { set: { x: 6 } } };

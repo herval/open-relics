@@ -50,8 +50,11 @@ export interface Form {
   write(rows: Rows, was: Rows, paths: readonly string[], to: Writer): void;
   /** A JSON file as it's written, where its lists have things that go by something else than their id. */
   open?(path: string, text: string, rows: Rows): JsonFile;
-  /** What's left to put right where two changed something at once. `had`: each one's, before. */
-  mend?(rows: Rows, had: readonly Rows[]): Rows;
+  /**
+   * What's left to put right where two changed something at once. `had`: each one's. `before`: the same, but from before the
+   * change that's put right, where that's in one of those already.
+   */
+  mend?(rows: Rows, had: readonly Rows[], before?: readonly Rows[]): Rows;
   /**
    * What somebody else changed, `had` to `now`, without what only comes of it for a formula that's another one here (`ours`):
    * they took the cells out that it named, say, while somebody typed over it.

@@ -481,13 +481,14 @@ export class Session {
     const mine = (all: RowChanges) => only(all, (path) => this.#form.takes(path));
     const start = isNone(first) ? was.rows : applied(was.rows, mine(first));
     const now = applied(start, mine(patch));
-    const had = [start];
+    const [had, before] = [[start], [start]];
     // It was made without what's on its way there.
     if (this.#told.length) {
       this.#since.push({ n: this.#last, patch });
+      before.push(this.#there);
       had.push((this.#there = applied(this.#there, patch)));
     }
-    const rows = this.#form.mend?.(now, had) ?? now;
+    const rows = this.#form.mend?.(now, had, before) ?? now;
     const change = changesIn(was.rows, rows);
     // The frame hears of what it takes to put it right.
     const put = rows === now ? {} : changesIn(now, rows);
