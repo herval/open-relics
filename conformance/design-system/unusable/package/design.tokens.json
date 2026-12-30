@@ -1,0 +1,21 @@
+{
+  "color": {
+    "$type": "color",
+    "ink": { "$value": { "colorSpace": "srgb", "components": [0.1098, 0.1373, 0.1294], "hex": "#1c2321" } },
+    "gone": { "$value": "{color.nowhere}" },
+    "round": { "$value": "{color.trip}" },
+    "trip": { "$value": "{color.round}" },
+    "short": { "$value": { "colorSpace": "srgb", "components": [0.1, 0.2] } },
+    "hex": { "$value": "#1c2321", "$description": "A color is an object in this version of the format." },
+    "a b": { "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#0b6e75" } },
+    "a-b": {
+      "$value": { "colorSpace": "srgb", "components": [1, 0.4784, 0.2706], "hex": "#ff7a45" },
+      "$description": "Its name in CSS is the one above's."
+    }
+  },
+  "space": { "$type": "dimension", "em": { "$value": { "value": 2, "unit": "em" } }, "bare": { "$value": 0 } },
+  "size": { "hue": { "$value": "{color.ink}", "$type": "dimension", "$description": "A color isn't a length." } },
+  "nameless": { "thing": { "$value": 3, "$description": "Nothing says its type." } },
+  "weight": { "$type": "fontWeight", "Bold": { "$value": "Bold" } },
+  "font": { "$type": "fontFamily", "trick": { "$value": "x; } body { display: none" } }
+}

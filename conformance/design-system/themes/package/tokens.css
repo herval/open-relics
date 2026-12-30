@@ -1,0 +1,29 @@
+/* Themes — generated from design.tokens.json */
+:root {
+  --space-m: 18px;
+  --radius-card: 12px;
+}
+:root, [data-theme="light"] {
+  --color-ink: #1c2321;
+  --color-line: #c9d3cf;
+  --color-text: var(--color-ink);
+  --color-link: var(--color-text);
+  --shadow-card: 0 4px 12px 0 var(--color-line);
+  --type-title\.font-size: 20px;
+}
+[data-theme="dark"] {
+  --color-ink: #e6f0ec;
+  --color-line: #33413d;
+  --color-text: var(--color-ink);
+  --color-link: var(--color-text);
+  --shadow-card: 0 4px 12px 0 var(--color-line);
+}
+[data-theme="contrast"] {
+  --color-ink: #000000;
+  --color-line: #000000;
+  --color-text: var(--color-ink);
+  --color-link: var(--color-text);
+  --shadow-card: 0 4px 12px 0 var(--color-line);
+  --type-title\.font-size: 24px;
+}
+.type-title { font-family: "Georgia", serif; font-size: var(--type-title\.font-size); font-weight: 700; letter-spacing: 0; line-height: 1; }

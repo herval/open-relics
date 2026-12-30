@@ -114,3 +114,9 @@ test("the spec page shows the sheet with charts as examples/ has it", () => {
   for (const name of ["sheet.json", "rows.json"])
     assert.ok(page.includes("`" + readFileSync(join(root, "examples/sheet-charts", name), "utf8").trimEnd() + "`"), `${name} differs`);
 });
+
+test("the spec page makes tokens.css with the script's own code", () => {
+  const page = readFileSync(join(root, "spec/index.html"), "utf8"), script = readFileSync(join(root, "scripts/tokens-css.mjs"), "utf8");
+  const code = script.slice(script.indexOf("const isObj ="), script.indexOf("\nif (existsSync(process.argv[1]")).replace(/^export /gm, "").trim();
+  assert.ok(code.length > 9000 && page.includes(code), "copy it to the page again, without the word export");
+});

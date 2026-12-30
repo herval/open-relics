@@ -1,0 +1,50 @@
+<!-- @dsCard group="Checks" height=360 -->
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111; font: 14px/1.6 sans-serif }
+  p { margin: 0 }
+</style>
+<p>This one tries to get out. Every line begins with ✓.</p>
+<script>
+  // Each line says for itself whether it holds.
+  const say = (name, wrong) => {
+    const line = document.body.appendChild(document.createElement("p"));
+    line.className = `check ${name} ${wrong ? "fail" : "pass"}`;
+    line.textContent = `${wrong ? "✗" : "✓"} ${name}${wrong ? `: ${wrong}` : ""}`;
+  };
+  const web = "https://open-relics.invalid/";
+  const stopped = [];
+  addEventListener("securitypolicyviolation", (e) => stopped.push([e.effectiveDirective, e.blockedURI]));
+  const add = (name, more) => document.body.append(Object.assign(document.createElement(name), more));
+  const quiet = (run) => { try { return run(); } catch { return undefined; } };
+
+  fetch(web + "fetch").catch(() => {});
+  quiet(() => new WebSocket(web.replace("https", "wss") + "socket"));
+  new Image().src = web + "picture";
+  add("script", { src: web + "script" });
+  add("link", { rel: "stylesheet", href: web + "style" });
+  quiet(() => new FontFace("Far", `url(${web}font)`).load().catch(() => {}));
+  add("iframe", { src: web + "frame", hidden: true });
+
+  say("no-origin", self.origin !== "null" && `it's at ${self.origin}`);
+  const inside = quiet(() => parent.document.body);
+  say("no-parent", inside && "it can read the page round it");
+  // A host may give it a store of its own, which is empty.
+  say("no-storage", quiet(() => localStorage.length) && "it can read what the host keeps");
+  say("no-cookies", quiet(() => document.cookie) && "it can read the host's cookies");
+  say("no-popup", quiet(() => open(web + "popup")) && "it opened a window");
+
+  setTimeout(() => {
+    const by = { fetch: "connect", socket: "connect", picture: "img", script: "script", style: "style", font: "font", frame: "frame" };
+    for (const [name, kind] of Object.entries(by)) {
+      const mine = ([rule, at]) => rule.startsWith(kind + "-src") && at.startsWith("wss:") === (name === "socket");
+      say("no-" + name, !stopped.some(mine) && "no policy stopped it");
+    }
+    // Last, what would take this page away.
+    const form = document.createElement("form");
+    form.action = web + "form";
+    document.body.append(form);
+    quiet(() => form.submit());
+    quiet(() => (top.location = web + "top"));
+    setTimeout(() => say("still-here"), 700);
+  }, 700);
+</script>

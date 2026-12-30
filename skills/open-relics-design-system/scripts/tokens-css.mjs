@@ -15,16 +15,16 @@ import { pathToFileURL } from "node:url";
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const OURS = "open-relics"; // our key in $extensions
 const WEIGHTS = { thin: 100, hairline: 100, "extra-light": 200, "ultra-light": 200, light: 300, normal: 400, regular: 400, book: 400, medium: 500, "semi-bold": 600, "demi-bold": 600, bold: 700, "extra-bold": 800, "ultra-bold": 800, black: 900, heavy: 900, "extra-black": 950, "ultra-black": 950 };
+const COMPOSITE = ["border", "gradient", "shadow", "transition", "typography"];
 const LINES = ["solid", "dashed", "dotted", "double", "groove", "ridge", "outset", "inset"];
 const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|math|emoji|system-ui|ui-(serif|sans-serif|monospace|rounded)|-apple-system|BlinkMacSystemFont)$/;
 const FORMATS = { woff2: "woff2", woff: "woff", ttf: "truetype", otf: "opentype" };
 // Each color space: how CSS writes it, and the largest and smallest each component can be.
-const unit = [[0, 1], [0, 1], [0, 1]], xyz = [[-9, 9], [-9, 9], [-9, 9]], hue = [0, 360], cent = [0, 100];
+const unit = [[0, 1], [0, 1], [0, 1]], xyz = [[-9, 9], [-9, 9], [-9, 9]], hue = [0, 360], cent = [0, 100], any = [-1e3, 1e3], up = [0, 1e3];
 const SPACES = {
   srgb: ["color", unit], "srgb-linear": ["color", unit], "display-p3": ["color", unit], "a98-rgb": ["color", unit], "prophoto-rgb": ["color", unit], rec2020: ["color", unit], "xyz-d65": ["color", xyz], "xyz-d50": ["color", xyz],
   hsl: ["hsl", [hue, cent, cent], ["", "%", "%"]], hwb: ["hwb", [hue, cent, cent], ["", "%", "%"]],
-  lab: ["lab", [cent, [-160, 160], [-160, 160]]], lch: ["lch", [cent, [0, 230], hue]],
-  oklab: ["oklab", [[0, 1], [-0.5, 0.5], [-0.5, 0.5]]], oklch: ["oklch", [[0, 1], [0, 0.5], hue]],
+  lab: ["lab", [cent, any, any]], lch: ["lch", [cent, up, hue]], oklab: ["oklab", [[0, 1], any, any]], oklch: ["oklch", [[0, 1], up, hue]],
 };
 const trim = (n) => String(Math.round(n * 1e5) / 1e5);
 const merge = (a, b) => {
@@ -82,8 +82,10 @@ function layers(tokens, resolver, read, say) {
 // One theme's tokens, each with its type, its name in CSS, and what it says there.
 function readTokens(tree, say) {
   const at = (path) => path.reduce((n, k) => (isObj(n) && Object.hasOwn(n, k) ? n[k] : undefined), tree);
-  const isToken = (n) => isObj(n) && ("$value" in n || (typeof n.$ref === "string" && /\/\$value(\/|$)/.test(n.$ref)));
   const target = (ref) => (ref.startsWith("#") ? ref.slice(2).split("/").map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~")) : ref.slice(1, -1).split("."));
+  // A token's $ref may point at another's value, or at the other token itself. At a group, it's a group.
+  const valued = (ref) => /\/\$value(\/|$)/.test(ref);
+  const isToken = (n, seen = []) => isObj(n) && ("$value" in n || (typeof n.$ref === "string" && (valued(n.$ref) || (!seen.includes(n.$ref) && isToken(at(target(n.$ref)), [...seen, n.$ref])))));
   // Groups that extend others, written out.
   const whole = (n, path, seen) => {
     if (!isObj(n) || isToken(n)) return n;
@@ -112,7 +114,7 @@ function readTokens(tree, say) {
       const name = typeof given === "string" && /^[A-Za-z0-9_.-]{0,64}$/.test(given) ? given : [prefix, part].filter(Boolean).join("-");
       if (isToken(v)) {
         if (Object.keys(v).some((x) => !x.startsWith("$"))) say(`${id} has a $value and tokens in it: it's a token or a group, not both`);
-        tokens.set(id, { id, path: p, name, own: v.$type, inherited: type, node: v, value: "$value" in v ? v.$value : { $ref: v.$ref }, about: typeof v.$description === "string" ? v.$description : "", deprecated: v.$deprecated ?? off, more: v.$extensions?.[OURS] });
+        tokens.set(id, { id, path: p, name, own: v.$type, inherited: type, node: v, value: "$value" in v ? v.$value : { $ref: valued(v.$ref) ? v.$ref : `${v.$ref}/$value` }, about: typeof v.$description === "string" ? v.$description : "", deprecated: v.$deprecated ?? off, more: v.$extensions?.[OURS] });
       } else walk(v, p, name, v.$type ?? type, v.$deprecated ?? off);
     }
   })(tree, [], "", tree.$type, tree.$deprecated);
@@ -182,7 +184,8 @@ function readTokens(tree, say) {
     if (a) plain(v);
     const own = to ? to.value : isObj(v) && typeof v.$ref === "string" ? plain(v) : v;
     if (to) return write(type, own, vars);
-    return WRITE[type](own, (t, x) => write(t, x, vars));
+    // Each part of a composite value is written by its own type, so an alias there is a var() too.
+    return WRITE[type](COMPOSITE.includes(type) ? own : plain(own), (t, x) => write(t, x, vars));
   };
   for (const t of tokens.values()) {
     try { t.type = typeOf(t); plain(t.value, [t.id]); t.says = write(t.type, t.value, true); t.comes = write(t.type, t.value, false); if (t.more?.fontStyle === "italic" && t.type === "typography") { t.says += "; font-style: italic"; t.comes = t.says; } } catch (e) { say(`${t.id} ${e.message}`); }
@@ -208,8 +211,16 @@ export function tokensCss({ tokens, resolver, read = () => undefined, fonts, tit
     taken.set(key, t.id);
     const other = (th) => by[th].get(t.id);
     if (kind === ".") {
-      styles.push(`${cls(t.name)} { ${t.says}; }`);
-      for (const th of rest) if (other(th)?.says !== undefined && other(th).says !== t.says) styles.push(`[data-theme="${th}"] ${cls(t.name)} { ${other(th).says}; }`);
+      // What a theme changes of a type style is a variable too, so that a part has it from the theme nearest to it.
+      const parts = (says) => ({ "font-style": "normal", ...Object.fromEntries(says.split("; ").map((d) => d.split(/: (.*)/))) });
+      const own = parts(t.says), theirs = rest.filter((th) => other(th)?.says !== undefined).map((th) => [th, parts(other(th).says)]);
+      for (const [prop, value] of Object.entries(own)) {
+        if (theirs.every(([, o]) => o[prop] === value)) continue;
+        const name = `${t.name}.${prop}`; // no token's path has a dot in it
+        for (const [th, o] of [[first, own], ...theirs]) if (th === first || o[prop] !== value) varies[th].push([name, o[prop]]);
+        own[prop] = `var(--${css(name)})`;
+      }
+      styles.push(`${cls(t.name)} { ${Object.entries(own).filter(([prop, value]) => prop !== "font-style" || value !== "normal").map((d) => d.join(": ")).join("; ")}; }`);
     } else if (rest.some((th) => other(th)?.says !== undefined && (other(th).says !== t.says || other(th).comes !== t.comes))) {
       // An alias is worked out where it's declared, so a theme that changes what one comes to says it again.
       varies[first].push([t.name, t.says]);
@@ -232,13 +243,35 @@ export function tokensCss({ tokens, resolver, read = () => undefined, fonts, tit
   };
 }
 
-// What a tokens.css says, to compare two: { "[data-theme="dark"] --color-ink": "#fff", ".type-body font-size": "16px" }.
+// CSS has several ways to write one value. This takes one of them, so that a tokens.css by another hand is compared by what it says.
+function spelled(value) {
+  const color = (all, c, alpha = 1) => {
+    if (c.length !== 3 || !c.every((x) => Math.abs(x - Math.round(x)) < 0.06)) return all;
+    const [bytes, a] = [c.map(Math.round), Math.round(alpha * 100) / 100];
+    return a === 1 ? `#${bytes.map((x) => x.toString(16).padStart(2, "0")).join("")}` : `rgb(${bytes.join(" ")} / ${a})`;
+  };
+  const hex = (all, digits) => {
+    const pairs = (digits.length < 5 ? digits.replace(/./g, "$&$&") : digits).match(/../g).map((x) => parseInt(x, 16));
+    return color(all, pairs.slice(0, 3), (pairs[3] ?? 255) / 255);
+  };
+  const rgb = (all, fn, list) => {
+    const whole = /^color/i.test(fn) ? 255 : 1;
+    const c = list.trim().split(/[\s,/]+/).map((x, i) => (x.endsWith("%") ? (parseFloat(x) / 100) * (i < 3 ? 255 : 1) : x * (i < 3 ? whole : 1)));
+    return color(all, c.slice(0, 3), c[3]);
+  };
+  const number = (all, n, unit = "") => (Number(n) === 0 && /^(px|r?em)$/i.test(unit) ? "0" : unit.toLowerCase() === "s" ? `${trim(n * 1000)}ms` : trim(n) + unit.toLowerCase());
+  return value.replace(/["']/g, "").replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ")
+    .replace(/#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi, hex)
+    .replace(/\b(rgba?\(|color\(srgb )([^()]*)\)/gi, rgb)
+    .replace(/(?<![\w#.-])(-?\d*\.?\d+)(px|r?em|m?s|%)?(?![\w.-])/gi, number);
+}
+// What a tokens.css says, to compare two: { "[data-theme="dark"] --color-ink": "#ffffff", ".type-body font-size": "16px" }.
 export function cssSays(text) {
   const said = {};
   for (const [, sel, body] of text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const on = sel.trim().replace(/\s+/g, " ").replace(/^:root, \[data-theme=.*\]$/, ":root");
-    if (on.startsWith("@font-face")) { said[`@font-face ${body.trim().replace(/\s+/g, " ")}`] = true; continue; }
-    for (const d of body.split(/;(?=\s|$)/)) { const m = /^\s*([\w\\.-]+)\s*:\s*([\s\S]+?)\s*$/.exec(d); if (m) said[`${on} ${m[1]}`] = m[2].replace(/\s+/g, " "); }
+    if (on.startsWith("@font-face")) { said[`@font-face ${spelled(body.trim())}`] = true; continue; }
+    for (const d of body.split(/;(?=\s|$)/)) { const m = /^\s*([\w\\.-]+)\s*:\s*([\s\S]+?)\s*$/.exec(d); if (m) said[`${on} ${m[1]}`] = spelled(m[2]); }
   }
   return said;
 }

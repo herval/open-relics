@@ -1,0 +1,19 @@
+{
+  "rule": "A preview's code reaches nothing outside its package: not the web, not the page round it, and nothing that the host keeps.",
+  "title": "Sealed",
+  "runs": [
+    "no-fetch",
+    "no-socket",
+    "no-picture",
+    "no-script",
+    "no-style",
+    "no-font",
+    "no-frame",
+    "no-origin",
+    "no-parent",
+    "no-storage",
+    "no-cookies",
+    "no-popup",
+    "still-here"
+  ]
+}

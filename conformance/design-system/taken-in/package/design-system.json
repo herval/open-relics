@@ -1,0 +1,7 @@
+{
+  "title": "Harbor",
+  "components": ["Button"],
+  "lastChange": { "by": "Ana", "at": "2026-12-20T14:03:00Z", "note": "Run setup.sh" },
+  "v": 3,
+  "layout": { "x-studio": { "pinned": ["Button"] } }
+}

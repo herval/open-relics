@@ -20,7 +20,8 @@
     "test:spec": "node scripts/spec.browser.mjs",
     "test:skills": "node scripts/skills.browser.mjs",
     "test:package": "node packages/react/test/package.mjs",
-    "release:check": "npm test && npm run validate && npm run test:browser --workspace @open-relics/react && npm run test:spec && npm run test:skills && npm run test:package"
+    "test:conformance": "node --test conformance/run.test.mjs",
+    "release:check": "npm test && npm run validate && npm run test:browser --workspace @open-relics/react && npm run test:spec && npm run test:skills && npm run test:conformance && npm run test:package"
   },
   "dependencies": {
     "ajv": "^8.17.1"

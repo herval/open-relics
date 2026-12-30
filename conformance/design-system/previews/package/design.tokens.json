@@ -1,0 +1,8 @@
+{
+  "color": {
+    "$type": "color",
+    "accent": { "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#0b6e75" } }
+  },
+  "font": { "$type": "fontFamily", "box": { "$value": ["Check Box", "monospace"] } },
+  "ratio": { "$type": "number", "theme": { "$value": 1, "$description": "1 in light, 2 in dark." } }
+}

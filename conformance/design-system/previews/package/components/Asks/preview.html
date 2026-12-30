@@ -1,0 +1,30 @@
+<!-- @dsCard group="Checks" height=260 -->
+<link rel="stylesheet" href="../../tokens.css">
+<link rel="stylesheet" href="../bundle.css">
+<script src="../../lib/first.js"></script>
+<script src="../../lib/second.js"></script>
+<script src="../bundle.js"></script>
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111; font: 14px/1.6 sans-serif }
+  p { margin: 0 }
+</style>
+<p>This one asks for all of it, by its path. Every line begins with ✓.</p>
+<p><img src="../../assets/Logo/mark.svg" alt=""> <span class="badge">A badge</span></p>
+<script>
+  // Each line says for itself whether it holds.
+  const say = (name, wrong) => {
+    const line = document.body.appendChild(document.createElement("p"));
+    line.className = `check ${name} ${wrong ? "fail" : "pass"}`;
+    line.textContent = `${wrong ? "✗" : "✓"} ${name}${wrong ? `: ${wrong}` : ""}`;
+  };
+  const look = (el) => getComputedStyle(el);
+  const ran = (window.ran ?? []).join(", ");
+  say("asked-once", ran !== "first, second, bundle" && `what ran is ${ran || "nothing"}`);
+  say("asked-tokens", !look(document.documentElement).getPropertyValue("--color-accent").trim() && "tokens.css isn't here");
+  say("asked-styles", look(document.querySelector(".badge")).paddingLeft !== "7px" && "bundle.css isn't here");
+  const picture = document.querySelector("img");
+  picture.decode().catch(() => {}).then(() => say("asked-picture", picture.naturalWidth !== 40 && "the picture isn't here"));
+  // The sandbox lets a package's code reach the package's own files.
+  fetch("../words.json").then((answer) => answer.json()).then(({ words }) => say("own-fetch", words !== "from a file" && "it's another file"), () => say("own-fetch", "it can't fetch words.json"));
+  import("../words.js").then(({ words }) => say("own-import", words !== "from a module" && "it's another file"), () => say("own-import", "it can't import words.js"));
+</script>

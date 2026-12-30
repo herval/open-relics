@@ -1,0 +1,13 @@
+{
+  "version": "2025.10",
+  "sets": {
+    "base": {
+      "sources": [
+        { "$ref": "design.tokens.json" },
+        { "$ref": "../outside.tokens.json" },
+        { "$ref": "https://open-relics.invalid/web.tokens.json" }
+      ]
+    }
+  },
+  "resolutionOrder": [{ "$ref": "#/sets/base" }]
+}

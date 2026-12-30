@@ -1,0 +1,38 @@
+{
+  "rule": "A value that can't be used is left out and named, and the rest is drawn. Nothing is taken from outside the package. Of two tokens that come to one name, the first has it.",
+  "title": "Unusable",
+  "problems": [
+    "color.gone",
+    "color.round",
+    "color.trip",
+    "color.short",
+    "color.hex",
+    "color.a-b",
+    "space.em",
+    "space.bare",
+    "size.hue",
+    "nameless.thing",
+    "weight.Bold",
+    "font.trick",
+    "outside.tokens.json",
+    "web.tokens.json"
+  ],
+  "looks": {
+    "light": {
+      "--color-ink": "background-color: #1c2321",
+      "--color-a-b": "background-color: #0b6e75",
+      "--color-gone": "background-color: #c9d3cf",
+      "--color-round": "background-color: #c9d3cf",
+      "--color-short": "background-color: #c9d3cf",
+      "--color-hex": "background-color: #c9d3cf",
+      "--color-outside": "background-color: #c9d3cf",
+      "--color-web": "background-color: #c9d3cf",
+      "--space-em": "width: 33px",
+      "--space-bare": "width: 33px",
+      "--size-hue": "width: 33px",
+      "--nameless-thing": "width: 33px",
+      "--weight-Bold": "font-weight: 321",
+      "--font-trick": "font-family: serif"
+    }
+  }
+}
