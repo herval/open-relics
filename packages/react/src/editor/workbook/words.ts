@@ -1,11 +1,21 @@
 // What typed words become: a number, a date, a tick, or words as they are; and a cell as the words that make it again.
 
 import { cellText } from "../../sheet-cells.js";
-import { formatNumber, isDateFormat, marksOf, plainNumber } from "../../sheet-values.js";
+import { formatNumber, isDateFormat, marksOf, wholeNumber } from "../../sheet-values.js";
 import { cellOf, formatOf, isFormula, optionsOf, shown, typeOf, valueOf } from "./cells.js";
 import type { Cell, Column, SheetRow } from "./cells.js";
 
 type Look = Partial<Column> | null | undefined;
+
+const MARKS = /[\u200e\u200f\u061c]/g; // that only say which way words go
+// Arabic, Persian, Hindi, Bengali and wide digits, by where their 0 is, as these.
+const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xff10];
+const inPlainDigits = (s: string): string =>
+  s.replace(MARKS, "").replace(/[^\P{Nd}0-9]/gu, (c) => {
+    const code = c.codePointAt(0)!;
+    const zero = ZEROS.find((z) => code >= z && code < z + 10);
+    return zero === undefined ? c : String(code - zero);
+  });
 
 /** A cell's words as they're shown in its column. */
 export const shownIn = (c: Cell | null | undefined, col: Look, locale: string): string =>
@@ -13,23 +23,35 @@ export const shownIn = (c: Cell | null | undefined, col: Look, locale: string): 
 export const shownOf = (r: SheetRow | null | undefined, col: Column, locale: string): string =>
   shownIn(cellOf(r, col.id), col, locale);
 
+/** The same for another program: a number that no format says anything of has all its digits. */
+export function saidOut(c: Cell | null | undefined, col: Look, locale: string): string {
+  const v = valueOf(c);
+  const plain = typeof v === "number" && !formatOf(col) && !(isFormula(c) && c.format);
+  if (plain) return wholeNumber(v, locale);
+  const s = shownIn(c, col, locale);
+  return typeof v === "number" ? s.replace(MARKS, "").replace("\u2212", "-") : s;
+}
+
 /**
  * The format that shows `n` as `s`, guessed from the two ("$1,200.00" of 1200 is $#,##0.00), or null when none does: so a
  * number that's pasted keeps its look, and one that's typed beside it gets that.
  */
 export function formatFrom(n: number, s: string, locale: string): string | null {
-  const says = s.trim();
-  const fits = (format: string): string | null => (formatNumber(n, format, locale) === says ? format : null);
+  const says = s.replace(MARKS, "").trim();
+  const fits = (format: string): string | null =>
+    formatNumber(n, format, locale).replace(MARKS, "") === says ? format : null;
   const powers = /^-?\d(?:\D(\d+))?E[+-](\d+)$/.exec(says);
   if (powers) return fits(`0${powers[1] ? `.${"0".repeat(powers[1].length)}` : ""}E+${"0".repeat(powers[2].length)}`);
   const { point, group } = marksOf(locale);
   const plain = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const m = new RegExp(`^(\\D*?)(\\d[\\d${plain(group)}]*)(?:${plain(point)}(\\d+))?(\\D*)$`).exec(says);
+  const m = new RegExp(`^(\\D*?)(\\d[\\d${plain(group)}]*)(?:${plain(point)}(\\d+))?(\\D*)$`).exec(inPlainDigits(says));
   if (!m) return null;
   const [, before, whole, part = "", after] = m;
+  const share = /[%٪]/.test(before + after) ? fits(`0${part ? `.${"0".repeat(part.length)}` : ""}%`) : null;
+  if (share !== null) return share;
   const say = (x: string) =>
     !x || /^[$€£¥%+ ()-]+$/.test(x) ? x : x.replace(/[^$€£¥%]+/g, (y) => `"${y.replace(/"/g, "")}"`);
-  const lead = before.replace(/^-/, "").replace(/-$/, "");
+  const lead = before.replace(/^[\u2212-]/, "").replace(/[\u2212-]$/, "");
   const digits = (grouped: boolean) => `${grouped ? "#,##0" : "0"}${part ? `.${"0".repeat(part.length)}` : ""}`;
   const money = Math.abs(n) < 1000 && /[$€£¥]/.test(says);
   for (const grouped of whole.includes(group) ? [true] : money ? [true, false] : [false, true]) {
@@ -48,6 +70,23 @@ export function formatFrom(n: number, s: string, locale: string): string | null 
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 const MONTHS = "january february march april may june july august september october november december".split(" ");
+const months = new Map<string, Map<string, number>>();
+// A language's names for the months, long and short, alone and beside a day.
+function monthsOf(locale: string): Map<string, number> {
+  let all = months.get(locale);
+  if (!all) {
+    months.set(locale, (all = new Map()));
+    for (const month of ["long", "short"] as const)
+      for (const day of [undefined, "numeric"] as const) {
+        const format = new Intl.DateTimeFormat(locale, { month, day, timeZone: "UTC" });
+        for (let m = 0; m < 12; m++) {
+          const name = format.formatToParts(Date.UTC(2027, m, 1)).find((p) => p.type === "month")?.value ?? "";
+          if (/\p{L}/u.test(name)) all.set(name.toLowerCase().replace(/\.$/, ""), m + 1);
+        }
+      }
+  }
+  return all;
+}
 const dayFirst = new Map<string, boolean>();
 /** Whether 3/4 is the third of April there. */
 export function isDayFirst(locale: string): boolean {
@@ -65,23 +104,32 @@ function realDate(y: number, m: number, d: number): string | null {
   return real ? t.toISOString().slice(0, 10) : null;
 }
 export function dateFrom(s: string, locale: string, now = new Date()): string | null {
-  const t = s.trim().toLowerCase();
-  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
+  const t = inPlainDigits(s).trim().toLowerCase();
+  let m =
+    /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t) ??
+    /^(\d{4}) ?[年년] ?(\d{1,2}) ?[月월] ?(\d{1,2}) ?[日일]$/.exec(t);
   if (m) return realDate(+m[1], +m[2], +m[3]);
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/.exec(t);
   if (m) {
     const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
     return isDayFirst(locale) ? realDate(y, +m[2], +m[1]) : realDate(y, +m[1], +m[2]);
   }
-  const month = (w: string) => MONTHS.findIndex((x) => x.startsWith(w === "sept" ? "sep" : w)) + 1;
-  const year = (y: string | undefined) => (y ? +y : now.getFullYear());
-  m = /^([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?$/.exec(t);
-  if (m && month(m[1])) return realDate(year(m[3]), month(m[1]), +m[2]);
-  m = /^(\d{1,2}) ([a-z]{3,9})\.?(?:,? (\d{4}))?$/.exec(t);
-  return m && month(m[2]) ? realDate(year(m[3]), month(m[2]), +m[1]) : null;
+  // March 4, 4th of March 2027, 4. März 2027, 4 de marzo de 2027: a month by its name, a day, and maybe a year.
+  const month = (w: string): number =>
+    monthsOf(locale).get(w) ??
+    (/^[a-z]{3,9}$/.test(w) ? MONTHS.findIndex((x) => x.startsWith(w === "sept" ? "sep" : w)) + 1 : 0);
+  const words = t
+    .replace(/[.,،]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w && !/^(of|de|del)$/.test(w));
+  const [first, second, year = String(now.getFullYear())] = words;
+  if (words.length < 2 || words.length > 3 || !/^\d{4}$/.test(year)) return null;
+  const day = (w: string) => Number(/^(\d{1,2})(?:st|nd|rd|th|er|º)?$/.exec(w)?.[1] ?? 0);
+  const [of, on] = day(first) ? [month(second), day(first)] : [month(first), day(second)];
+  return of && on ? realDate(+year, of, on) : null;
 }
 export function timeFrom(s: string): string | null {
-  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?$/i.exec(s.trim());
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?$/i.exec(inPlainDigits(s).trim());
   if (!m) return null;
   let h = +m[1];
   if (m[4] && (h < 1 || h > 12)) return null;
@@ -97,15 +145,22 @@ export function timeFrom(s: string): string | null {
  */
 export function numberFrom(s: string, locale: string): { n: number; format?: string } | null {
   const { point, group } = marksOf(locale);
-  let t = s.trim().replace(/[\u00a0\u202f]/g, " ");
+  let t = inPlainDigits(s)
+    .trim()
+    .replace(/[\u00a0\u202f]/g, " ");
+  // Where both are signs that few keyboards have, these do as well.
+  if (!/[.,]/.test(point + group)) t = t.replace(/[.,]/g, (c) => (c === "." ? point : group));
   const negative = /^\(.*\)$/.test(t);
   if (negative) t = t.slice(1, -1).trim();
-  const sign = /^[+-]/.exec(t)?.[0] ?? "";
+  const sign = /^[+\u2212-]/.exec(t)?.[0] ?? "";
   t = t.slice(sign.length).trim();
   const money = /^(R\$|US\$|\$|€|£|¥)\s?/.exec(t)?.[1] ?? "";
   if (money) t = t.slice(money.length).trim();
-  const after = /\s?(%|€|£)$/.exec(t);
+  const before = /^%\s?/.exec(t);
+  if (before) t = t.slice(before[0].length);
+  const after = /\s?(%|٪|€|£)$/.exec(t);
   if (after) t = t.slice(0, after.index);
+  const share = !!before || /[%٪]/.test(after?.[1] ?? "");
   const between = group === "\u202f" || group === "\u00a0" ? " " : group;
   const grouped = t.includes(between);
   if (grouped && !new RegExp(`^\\d{1,3}(\\${between}\\d{2,3})*\\${between}\\d{3}(\\${point}\\d*)?$`).test(t))
@@ -117,10 +172,10 @@ export function numberFrom(s: string, locale: string): { n: number; format?: str
   }
   if (!/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return null;
   const places = /e/i.test(t) ? 0 : (t.split(".")[1] ?? "").length;
-  const n = Number(t) * (negative ? -1 : 1) * (sign === "-" ? -1 : 1);
+  const n = Number(t) * (negative ? -1 : 1) * (sign && sign !== "+" ? -1 : 1);
   if (!Number.isFinite(n)) return null;
   const zeros = places ? `.${"0".repeat(places)}` : "";
-  if (after?.[1] === "%") return { n: Number((n / 100).toPrecision(15)), format: `0${zeros}%` };
+  if (share) return { n: Number((n / 100).toPrecision(15)), format: `0${zeros}%` };
   const mark = money.length > 1 ? `"${money}"` : money;
   if (money || after) return { n, format: `${mark}#,##0${zeros}${after ? ` ${after[1]}` : ""}` };
   return grouped ? { n, format: `#,##0${zeros}` } : { n };
@@ -178,18 +233,19 @@ export function asTyped(c: Cell | null | undefined, col: Look, locale: string): 
   if (c == null) return "";
   if (isFormula(c)) return c.formula;
   const v = valueOf(c);
-  const hundredth = (n: number) => `${plainNumber(Number((n * 100).toPrecision(15)), locale)}%`;
+  const hundredth = (n: number) => `${wholeNumber(Number((n * 100).toPrecision(15)), locale)}%`;
   const looks = formatOf(col);
   if (typeof v === "number")
-    return /%/.test(looks ?? "") && !isDateFormat(looks) ? hundredth(v) : plainNumber(v, locale);
+    return /%/.test(looks ?? "") && !isDateFormat(looks) ? hundredth(v) : wholeNumber(v, locale);
   if (v && typeof v === "object" && !Array.isArray(v)) {
-    if ("number" in v) return /%$/.test(v.shown) ? hundredth(v.number) : plainNumber(v.number, locale);
-    if ("markdown" in v) return v.markdown;
+    if ("number" in v) return /[%٪]/.test(v.shown) ? hundredth(v.number) : wholeNumber(v.number, locale);
+    if ("markdown" in v) return /^['=]/.test(v.markdown) ? `'${v.markdown}` : v.markdown;
     if ("dateTime" in v) return v.dateTime.replace("T", " ");
   }
   const s = shown(v);
-  if (typeof v !== "string" || typeOf(col) === "text" || typeOf(col) === "dropdown") return s;
-  return typed(s, col, locale).cell === s ? s : `'${s}`;
+  if (typeof v !== "string") return s;
+  const same = typeOf(col) === "dropdown" ? !/^['=]/.test(s) : typed(s, col, locale).cell === s;
+  return same ? s : `'${s}`;
 }
 
 /* ---------- words between sheets ---------- */

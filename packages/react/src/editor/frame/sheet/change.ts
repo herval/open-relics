@@ -24,8 +24,8 @@ import { Typed } from "../../workbook/typed.js";
 import type { Grid } from "./grid.js";
 import type { Store } from "./store.js";
 
-/** What goes in a cell: words as they're typed, or a cell that's made (null clears it). */
-export type Put = { line: number; x: number } & ({ text: string } | { cell: Cell | null });
+/** What goes in a cell: words as they're typed (`marks`: Markdown's are in them), or a cell that's made (null clears it). */
+export type Put = { line: number; x: number } & ({ text: string; marks?: boolean } | { cell: Cell | null });
 /** What's copied here: its cells with their formulas by address, and where they were, so pasted they move as they should. */
 export interface Copied {
   text: string;
@@ -96,7 +96,8 @@ export class Change {
     for (const { p, was, x } of places) {
       const col = columns[x] as Column | undefined;
       if (!col) continue;
-      const cell = "text" in p ? inPlaceOf(words.words(p.text, col, isHead(was)), cellOf(was, col.id)) : p.cell;
+      const made = "text" in p ? inPlaceOf(words.words(p.text, col, isHead(was)), cellOf(was, col.id)) : p.cell;
+      const cell = "text" in p && p.marks && typeof made === "string" ? { markdown: made } : made;
       cells.push([was?.id ?? row(p.line), col.id, cell]);
     }
     edits.push(...words.formats(), { kind: "writeCells", tab: t.id, cells });

@@ -633,6 +633,44 @@ export async function sheetTest(browser) {
     await on.done();
   }
 
+  // Typed in again where it is, a cell stays what it was: a number with all its digits, Markdown, and words like a formula's.
+  async function again() {
+    const cells = { a: 411111111111111, b: { markdown: "**Ship** it" }, c: "=not a formula", d: 0.12345678901234 };
+    const tab = { id: "t", name: "One", columns: [{ id: "a" }, { id: "b" }, { id: "c", type: "text" }, { id: "d" }] };
+    const files = {
+      "sheet.json": JSON.stringify({ tabs: [tab] }),
+      "rows.json": JSON.stringify({ t: [{ cells }, { cells: {} }] }),
+    };
+    const on = await open("sheet-again", files);
+    const { page, frame, cell, until } = on;
+    for (const a1 of ["A1", "B1", "C1", "D1"]) {
+      await cell(a1).dblclick();
+      await page.keyboard.press("End");
+      await page.keyboard.type("5");
+      await page.keyboard.press("Enter");
+    }
+    const [now, copies] = [{ a: 4111111111111115, b: { markdown: "**Ship** it5" }, c: "=not a formula5" }, {}];
+    await until((files) => {
+      assert.deepEqual(rowsOf(files).t[0].cells, { ...now, d: 0.123456789012345 });
+      validate(files);
+    }, "Typed again");
+    // Typed over, it's what the words say.
+    await on.type("B1", "Ship it");
+    await until((files) => assert.equal(rowsOf(files).t[0].cells.b, "Ship it"), "Typed over");
+    // And another program gets the digits that the cell has no room for.
+    for (const a1 of ["A1", "D1"]) {
+      await cell(a1).click();
+      copies[a1] = await frame.locator("body").evaluate(() => {
+        const e = new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+        document.activeElement.dispatchEvent(e);
+        return e.clipboardData.getData("text/plain");
+      });
+    }
+    assert.deepEqual(copies, { A1: "4111111111111115", D1: "0.123456789012345" });
+    await same(on, 5);
+    await on.done();
+  }
+
   // A long sheet draws the rows in view: its header stays, a merged cell says its words for as long as some of it shows, and
   // a chart goes with its cells.
   async function scrolled() {
@@ -991,7 +1029,7 @@ export async function sheetTest(browser) {
   await Promise.all([typed(), moved(), menus(), tabs(), alike()]);
   await Promise.all([together(), hosted(), saved("row"), saved("file")]);
   await Promise.all([around(), phone(), plain()]);
-  await Promise.all([found(), read(), scrolled()]);
+  await Promise.all([found(), read(), again(), scrolled()]);
   // One at a time: they have one clipboard.
   await merged();
   await copied();

@@ -21,7 +21,7 @@ import {
 import type { Area, Cell, Column, ColumnType, Option, SheetRow, Tab } from "../../workbook/cells.js";
 import type { CellAt } from "../../workbook/edits.js";
 import { mergedOf } from "../../workbook/looks.js";
-import { csvText, shownIn } from "../../workbook/words.js";
+import { csvText, saidOut, shownIn } from "../../workbook/words.js";
 import { composes, el, iconButton, menu, panel, shut } from "../ui.js";
 import type { At, Item } from "../ui.js";
 import type { Change } from "./change.js";
@@ -415,7 +415,7 @@ export class Menus {
   // A tab as a CSV, its cells as they're shown. Where a comma is in the numbers, a ; is between the cells, as Excel has it.
   #save(t: Tab): void {
     const rows = this.#rows(t.id).map((r) =>
-      t.columns.map((c) => shownIn(cellOf(r, c.id), isHead(r) ? undefined : c, this.#locale)),
+      t.columns.map((c) => saidOut(cellOf(r, c.id), isHead(r) ? undefined : c, this.#locale)),
     );
     const text = csvText(rows, marksOf(this.#locale).point === "," ? ";" : ",");
     this.#d.save(`${t.name}.csv`, `\ufeff${text || "\r\n"}`);

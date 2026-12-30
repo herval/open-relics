@@ -62,7 +62,7 @@ function inline(into: ParentNode & Node, text: string): void {
       into.append(el("code", "", code));
       continue;
     }
-    const link = url && !m[0].startsWith("!") && /^(https?:|mailto:|tel:)/i.test(url);
+    const link = url && !m[0].startsWith("!") && /^(https?:\/\/|mailto:)/i.test(url);
     const e = bold ? el("b") : struck ? el("s") : italic ? el("i") : tag ? el(tag as "u") : link ? el("a") : el("span");
     if (link) (e as HTMLAnchorElement).href = url;
     inline(e, bold || struck || italic || inside || label || "");

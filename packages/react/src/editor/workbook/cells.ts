@@ -157,6 +157,7 @@ export const inPlaceOf = (c: Cell | null, was: Cell | null | undefined): Cell | 
 
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+export const isMarkdown = (v: unknown): boolean => isObj(v) && typeof v.markdown === "string";
 export const isPerson = (v: unknown): v is Person =>
   isObj(v) && typeof v.user === "string" && typeof v.name === "string";
 /** What's wrong with a cell that's to be put in, or null. */

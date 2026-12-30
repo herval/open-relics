@@ -4,7 +4,17 @@
 
 import { rowsIn } from "../../workbook/book.js";
 import type { Book } from "../../workbook/book.js";
-import { isFormula, isHead, isPerson, letters, optionsOf, rangeOf, typeOf, valueOf } from "../../workbook/cells.js";
+import {
+  isFormula,
+  isHead,
+  isMarkdown,
+  isPerson,
+  letters,
+  optionsOf,
+  rangeOf,
+  typeOf,
+  valueOf,
+} from "../../workbook/cells.js";
 import type { Area, Cell, Column, Person, Tab } from "../../workbook/cells.js";
 import { addressed, quoted, refsIn } from "../../workbook/refs.js";
 import { asTyped } from "../../workbook/words.js";
@@ -19,7 +29,7 @@ interface Does {
   book(): Book;
   tab(): Tab;
   // What was typed, or picked, goes in its cell.
-  save(line: number, x: number, what: { text: string } | { cell: Cell | null }): void;
+  save(line: number, x: number, what: { text: string; marks?: boolean } | { cell: Cell | null }): void;
   // It's over: back to the grid, with the cell you're at moved by this much.
   done(down: number, right: number): void;
   // It began, or it's over: the bar shows one or the other.
@@ -38,6 +48,8 @@ interface On {
   head: boolean;
   // Begun by typing: the arrows end it.
   quick: boolean;
+  // Its words have Markdown's marks in them, as they had before.
+  marks: boolean;
 }
 /** What a cell holds as it's typed, its formula by address. */
 export function typedIn(c: Cell | undefined, col: Column, head: boolean, tab: string, book: Book): string {
@@ -103,8 +115,10 @@ export class Typing {
     const col = grid.view.columns[x];
     if (!home || !col) return;
     const [tab, head] = [this.#d.tab().id, isHead(home.row)];
-    const was = typedIn(grid.cellAt(line, x), col, head, tab, this.#d.book());
-    this.on = { tab, line, x, row: home.row?.id ?? null, col, was, head, quick };
+    const cell = grid.cellAt(line, x);
+    const was = typedIn(cell, col, head, tab, this.#d.book());
+    const marks = !quick && !isFormula(cell) && isMarkdown(valueOf(cell));
+    this.on = { tab, line, x, row: home.row?.id ?? null, col, was, head, quick, marks };
     grid.show(line, x);
     this.#set(quick ? "" : was);
     const at = bar ? this.#d.bar : this.#box;
@@ -202,7 +216,7 @@ export class Typing {
     const { text } = this;
     this.#over();
     if (on.tab !== this.#d.tab().id) this.#d.open(on.tab);
-    if (text !== on.was && this.#find(on)) this.#d.save(on.line, on.x, { text });
+    if (text !== on.was && this.#find(on)) this.#d.save(on.line, on.x, { text, marks: on.marks });
     if (home) this.#d.done(down, right);
   }
   cancel(): void {

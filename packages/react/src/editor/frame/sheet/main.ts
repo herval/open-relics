@@ -26,7 +26,7 @@ import {
 import type { Area, Column, Tab } from "../../workbook/cells.js";
 import { mergedOf, readerRows, readerTab } from "../../workbook/looks.js";
 import { addressed } from "../../workbook/refs.js";
-import { blockFrom, shownIn } from "../../workbook/words.js";
+import { blockFrom, saidOut, shownIn } from "../../workbook/words.js";
 import type { Engine } from "../../messages.js";
 import { ask, listen, openLink, saveFile, send } from "../page.js";
 import { byFinger, composes, draws, el, homeBy, icon, iconButton, isOpen, keyOf, say } from "../ui.js";
@@ -575,7 +575,7 @@ function copy(e: ClipboardEvent, cut: boolean): void {
       cells.map((c, n) =>
         grid.covered(line, a.left + n)
           ? ""
-          : shownIn(grid.cellAt(line, a.left + n), column(head, c), store.book.locale),
+          : saidOut(grid.cellAt(line, a.left + n), column(head, c), store.book.locale),
       ),
     );
   }
