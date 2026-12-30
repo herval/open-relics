@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { color, filled, hues, inks } from "../../colors.js";
 import type { Choices } from "../../markdown.js";
 import { beside, Field, Icon, keys, Menu, Popup, Rows, stay, Tool, type At, type Choice } from "../view/ui.js";
-import { sourceOf, type Block, type Doc } from "./blocks.js";
+import { alignIn, setBy, sourceOf, type Block, type Doc } from "./blocks.js";
 import { blockEl, isCaret, wordsEl } from "./caret.js";
 import { choicesFor, choicesOf, plainLabel, withChoices } from "./choices.js";
 import { thingIn } from "./draw.js";
@@ -58,6 +58,7 @@ const block = (make: () => Block, at?: (block: Block) => Place) => (doc: Doc, pl
   const edit = edits.insert(doc, place, [made]);
   return at ? { ...edit, from: at(made) } : edit;
 };
+const before = ({ id }: Block): Place => ({ id, at: 0 });
 const chip = (says: string): Thing => ({ kind: "chip", source: `[[${says}]]`, says });
 const among = (thing: Thing) => (doc: Doc, at: Place): Edit => edits.put(doc, at, at, oneThing(thing));
 const STATUS: Choices = { name: "Status", options: [{ label: "To do" }, { label: "Doing", hue: "blue" }, { label: "Done", hue: "green" }] };
@@ -66,12 +67,12 @@ const MORE: readonly Kind[] = [
   { label: "Picture", icon: "picture", also: "image photo screenshot", then: (ed) => choose(ed, "image/*") },
   { label: "File, video or sound", icon: "file", also: "attachment pdf upload audio", then: (ed) => choose(ed) },
   { label: "Divider", icon: "rule", also: "line rule hr ---", says: "---", put: block(() => newRule()) },
-  { label: "Formula", icon: "formula", also: "equation tex latex math", put: block(() => newCode("math")), then: (ed, { id }) => ed.show(id) },
+  { label: "Formula", icon: "formula", also: "equation tex latex math", put: block(() => newCode("math"), before), then: (ed, { id }) => ed.show(id) },
   {
     label: "Diagram",
     icon: "diagram",
     also: "mermaid flowchart sequence graph chart",
-    put: block(() => newCode("mermaid", "flowchart LR\n  A[First] --> B[Then]")),
+    put: block(() => newCode("mermaid", "flowchart LR\n  A[First] --> B[Then]"), before),
     then: (ed, { id }) => ed.show(id),
   },
   { label: "Question for an agent", icon: "ask", also: "prompt ask button", put: block(() => newCode("ask")) },
@@ -215,7 +216,7 @@ export function blockMenu(ed: Editing, id: number, ask: (what: "says") => void):
   const all = ids.map((n) => ed.block(n)!);
   const picture = one.kind === "text" && ed.isPicture(one) ? ed.wordsAt(one)?.things.get(0) : undefined;
   const sided = all.every((b) => b.kind === "text" && !b.item && b.note === undefined);
-  const side = one.attrs?.line.text.match(/\balign=["']?(\w+)/)?.[1] ?? "left";
+  const side = alignIn(setBy(one)?.attrs) ?? "left";
   const set = (more: Partial<Thing>) => ed.do(edits.withThing(ed.doc, { id, at: 0 }, pictureOf(picture!, more)));
   const sides = (now: string, run: (to: Align) => void): Choice => ({
     label: "Side",

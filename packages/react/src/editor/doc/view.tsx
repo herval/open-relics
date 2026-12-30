@@ -552,7 +552,7 @@ export function Blocks({ by, host, doc, names }: { by: With; host?: Host; doc: D
         <blockquote
           key={quote.id}
           className={calls ? "or-callout" : undefined}
-          style={{ "--depth": quote.depth } as CSSProperties}
+          style={{ "--depth": quote.depth, textAlign: alignIn(quote.attrs) } as CSSProperties}
         >
           {kids.map(draw)}
         </blockquote>

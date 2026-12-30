@@ -231,6 +231,13 @@ export async function docTest(browser) {
     await k.type("div");
     await k.press("Enter");
     await now("a rule", "\nThen\n\n---\n");
+    // Nobody can type beside one.
+    await k.type("Last");
+    await now("under the rule", "\nLast\n");
+    await on.undo();
+    await says("undone", md.replace("\nLast\n", ""));
+    await on.undo();
+    await says("the rule too", md.replace("Then\n\n---\n\nLast\n", "Then /div\n"));
     await on.done();
   }
 
@@ -506,6 +513,37 @@ After
       assert.equal(files[path], `data:image/png;base64,${dot.toString("base64")}`);
       validate(files);
     }, "a pasted picture");
+    await k.type("After");
+    await on.until((files) => assert.match(files["doc.md"], /^Top\n\nEnd\n\n!\[\]\(files\/[^)]+\)\n\nAfter\n$/), "typed after it");
+    await on.done();
+  }
+
+  // What a line under a block says of that, or under a quote of all that's in it.
+  async function sides() {
+    const md = "Top\n\n> 💡 One\n>\n> Two\n{: align=center}\n\nEnd\n{: align=right}\n";
+    const on = await start(md);
+    const { page, k, paper, says, line } = on;
+    const are = (what, all) => on.until(async () => assert.deepEqual(await paper.locator("[data-w]").evaluateAll((all) => all.map((el) => getComputedStyle(el).textAlign)), all), what);
+    const side = async (what, to) => {
+      await line(what).hover();
+      await page.getByRole("button", { name: "Block menu" }).click();
+      await on.menu("Side");
+      await on.menu(to);
+    };
+    await are("as they're set", ["start", "center", "center", "right"]);
+    await on.at("Two");
+    await k.press("Enter");
+    await k.type("Three");
+    await says("another", md.replace("> Two\n", "> Two\n>\n> Three\n"));
+    await are("another too", ["start", "center", "center", "center", "right"]);
+    await on.undo(2);
+    await says("as it was", md);
+    await side("Two", "Right");
+    await says("a quote", md.replace("center", "right"));
+    await side("Two", "Left");
+    await side("End", "Left");
+    await says("neither", "Top\n\n> 💡 One\n>\n> Two\n\nEnd\n");
+    await are("neither", ["start", "start", "start", "start"]);
     await on.done();
   }
 
@@ -707,6 +745,12 @@ After
     for (let i = 0; i < 3; i++) await on.page.keyboard.press("Shift+ArrowLeft");
     await paste({ "text/plain": "https://example.com/" });
     await says("a link over words", "Look [here](https://example.com/)\n");
+    // After a space, which the doc doesn't say while it's the last there.
+    await on.again({ "doc.md": "Look\n" });
+    await on.at("Look");
+    await page.keyboard.type(" ");
+    await paste({ "text/markdown": "**here** now" });
+    await says("after a space", "Look **here** now\n");
     // In a table's cell, cells go in the cells from there on, and lines in those under one another.
     const table = (...rows) => ["| a | b |", "|---|---|", ...rows].join("\n") + "\n";
     for (const [what, data, now] of [
@@ -1176,7 +1220,7 @@ After
   // What a browser can't be driven to do: to put a word together from several keys, to be a phone, or to take a made-up paste.
   const cannot = { webkit: [composing], firefox: [composing, touch, pasting] }[engine] ?? [];
   const run = (...tests) => beside(open, tests.filter((test) => !cannot.includes(test)));
-  await run(typing, untouched, adding, tables, lists, selecting, moving, things, pictures, sources);
+  await run(typing, untouched, adding, tables, lists, selecting, moving, things, pictures, sides, sources);
   await run(wordless, edges, boxes, folded, fields);
   await run(settings, designed, pasting, kept, slow, keyboard, touch, drawn, together, composing, inAnApp);
   console.log("A doc written in, by two people too, with nothing in it or pasted into it run, passed");

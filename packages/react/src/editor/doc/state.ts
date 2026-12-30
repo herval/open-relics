@@ -344,9 +344,12 @@ export class Editing {
     this.pending = null;
     this.#make("doc" in what ? what.doc : what, range, join);
   }
+  // Whether the last thing that was done is one that the file doesn't say.
+  #unsaid = false;
   #make(doc: Doc, before: Range | null, join: string): void {
     const was = this.doc;
     this.#set(doc);
+    this.#unsaid = doc.text === was.text;
     // What's been on the page doesn't go from there by being in a toggle now.
     if (doc.blocks.some(({ item }) => item?.folds)) {
       const unseen = this.unseen(was);
@@ -367,7 +370,7 @@ export class Editing {
   }
   undo(): void {
     // An empty line that was just made isn't in the file yet: it's the last thing that was done.
-    const at = this.sel && isCaret(this.sel) ? find(this.doc.blocks, this.sel.focus.id) : -1;
+    const at = this.#unsaid && this.sel && isCaret(this.sel) ? find(this.doc.blocks, this.sel.focus.id) : -1;
     const blocks = this.doc.blocks.filter((_, i) => i !== at);
     if (at > 0 && this.doc.blocks[at].kind === "text" && !sourceOf(this.doc.blocks[at]).trim()) {
       const doc = edits.settled(this.doc, blocks);
@@ -544,7 +547,10 @@ export class Editing {
       const here = typed?.at !== undefined && sameLine(typed.in, place) && placeIn(typed.words, typed.at, said) === place.at;
       return { ...place, at: here ? typed.at! : placeIn(said, place.at, shown) };
     };
-    const sel = { anchor: of(want.anchor), focus: of(want.focus) };
+    let sel = { anchor: of(want.anchor), focus: of(want.focus) };
+    // The browser would type somewhere else than beside a picture. That's picked instead.
+    const { id } = sel.focus;
+    if (isCaret(sel) && blockEl(root, id) && !wordsEl(root, sel.focus)) sel = { anchor: { id, at: 0 }, focus: { id, at: 1 } };
     if (typed) typed.at = undefined;
     this.sel = sel;
     const [quiet, active] = [this.#quiet, document.activeElement];
@@ -1120,10 +1126,23 @@ export class Editing {
       try {
         open = JSON.parse(data.getData(OWN)) as [boolean, boolean];
       } catch {}
-      return this.do(edits.paste(this.doc, from, to, said, Array.isArray(open) ? open : undefined, this.unseen()));
+      return this.do(this.#spaced(edits.paste(this.doc, from, to, said, Array.isArray(open) ? open : undefined, this.unseen()), from));
     }
     // Words only: they look as those that they're put among.
     this.type(plain(said.text, this.#lookAt(from)));
+  }
+  // What was put after the spaces at a line's end, which the doc doesn't say while they're the last there, is after them still.
+  #spaced(edit: Edit, from: Place): Edit {
+    const { sel } = this;
+    const shown = sel && this.#shownAt(from);
+    if (!shown) return edit;
+    const at = sameLine(sel.anchor, sel.focus) ? Math.min(sel.anchor.at, sel.focus.at) : samePlace(this.exact(sel).anchor, from) ? sel.anchor.at : sel.focus.at;
+    const spaces = (text: string) => / *$/.exec(text)![0].length;
+    const n = spaces(shown.text.slice(0, at)) - spaces(this.wordsAt(from)!.text.slice(0, from.at));
+    if (n <= 0 || !this.wordsAt(from, edit.doc)?.text.slice(from.at).trim()) return edit;
+    const { doc } = edits.put(edit.doc, from, from, plain(" ".repeat(n)));
+    const moved = (place: Place): Place => (sameLine(place, from) && place.at >= from.at ? { ...place, at: place.at + n } : place);
+    return { doc, from: moved(edit.from), ...(edit.to && { to: moved(edit.to) }) };
   }
   /** Files to put in the package, and to show here. */
   async attach(files: readonly File[]): Promise<void> {
