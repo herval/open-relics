@@ -3,11 +3,11 @@
 import { Store } from "../dist/editor/frame/sheet/store.js";
 import { editors } from "../dist/editor/kinds.js";
 import { Session } from "../dist/editor/session.js";
-import { rowsIn } from "../dist/editor/workbook/book.js";
-import { cellOf, isFormula, isHead, newId } from "../dist/editor/workbook/cells.js";
+import { rowsIn, tabIn } from "../dist/editor/workbook/book.js";
+import { cellOf, columnAt, isFormula, isHead, newId } from "../dist/editor/workbook/cells.js";
 import { sortedBy } from "../dist/editor/workbook/edits.js";
 import { mergedOf, chartsOf } from "../dist/editor/workbook/looks.js";
-import { addressed, kept, refsIn } from "../dist/editor/workbook/refs.js";
+import { addressed, areaIn, kept, refsIn } from "../dist/editor/workbook/refs.js";
 
 export const kind = editors.find(({ name }) => name === "sheet");
 
@@ -97,6 +97,41 @@ export function open(files, { app, calculator, engine = async () => ENGINE } = {
   };
 }
 
+const placeOf = (address) => {
+  const [, x, y] = /^([A-Z]+)(\d+)$/.exec(address);
+  return { y: y - 1, x: columnAt(x) };
+};
+/** The edits that move cells, by their addresses, to where the first of them goes: `on` another tab, or their own. */
+export function moving(book, tab, cells, to, on = tab) {
+  const ends = cells.split(":").map(placeOf);
+  const [first, last, at] = [ends[0], ends.at(-1), placeOf(to)];
+  const [height, width] = [last.y - first.y + 1, last.x - first.x + 1];
+  const [rows, columns] = [rowsIn(book, on), tabIn(book, on).columns];
+  // As many as it takes.
+  const more = (list, n) => Array.from({ length: Math.max(0, n - list.length) }, () => ({ id: newId("n") }));
+  const [freshRows, freshColumns] = [more(rows, at.y + height), more(columns, at.x + width)];
+  const ids = (list, from, n) => list.slice(from, from + n).map(({ id }) => id);
+  return [
+    ...(freshRows.length ? [{ kind: "insertRows", tab: on, after: rows.at(-1)?.id ?? null, rows: freshRows }] : []),
+    ...(freshColumns.length
+      ? [{ kind: "insertColumns", tab: on, after: columns.at(-1).id, columns: freshColumns }]
+      : []),
+    {
+      kind: "moveCells",
+      from: {
+        tab,
+        rows: ids(rowsIn(book, tab), first.y, height),
+        columns: ids(tabIn(book, tab).columns, first.x, width),
+      },
+      to: {
+        tab: on,
+        rows: ids([...rows, ...freshRows], at.y, height),
+        columns: ids([...columns, ...freshColumns], at.x, width),
+      },
+    },
+  ];
+}
+
 // The cells that each formula names by themselves, by their ids, and what else of a range is one of those that were there.
 function named(book) {
   const out = new Map();
@@ -114,9 +149,47 @@ function named(book) {
       }
   return out;
 }
+/** What of `now` names other cells than it did in `was`, once a block of them was moved. */
+function straysOf(was, now, { from, to }) {
+  const [before, after, wrong] = [named(was), named(now), []];
+  const there = (list, ids) => new Map(list.map((id, i) => [id, ids[i]]));
+  const [rows, columns] = [there(from.rows, to.rows), there(from.columns, to.columns)];
+  const placeIn = (block) => (tab, row, column) =>
+    tab === block.tab && block.rows.includes(row) && block.columns.includes(column);
+  const [isMoved, isUnder] = [placeIn(from), placeIn(to)];
+  for (const [at, { refs }] of before) {
+    const [tab, row, column] = at.split("/");
+    const goes = isMoved(tab, row, column);
+    if (!goes && isUnder(tab, row, column)) continue;
+    const has = after.get(goes ? `${to.tab}/${rows.get(row)}/${columns.get(column)}` : at);
+    if (has?.refs.length !== refs.length) {
+      wrong.push(`${at} names ${refs.length} places, and then ${has?.refs.length}`);
+      continue;
+    }
+    refs.forEach((ref, i) => {
+      const lists = [rowsIn(was, ref.on ?? tab), tabIn(was, ref.on ?? tab)?.columns ?? []];
+      const beyond = (last, n) => last >= n && last < 1e6;
+      const whole =
+        ref.on === from.tab &&
+        ref.rows.length > 0 &&
+        ref.columns.length > 0 &&
+        ref.rows.every((id) => rows.has(id)) &&
+        ref.columns.every((id) => columns.has(id)) &&
+        !beyond(ref.area.bottom, lists[0].length) &&
+        !beyond(ref.area.right, lists[1].length);
+      const want = whole
+        ? [to.tab, ref.rows.map((id) => rows.get(id)), ref.columns.map((id) => columns.get(id))]
+        : [ref.on, ref.rows, ref.columns];
+      const got = [has.refs[i].on, has.refs[i].rows, has.refs[i].columns];
+      if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${at} is to name ${want}, and names ${got}`);
+    });
+  }
+  return wrong;
+}
 /** What of `now` names other cells than it did in `was`: what's gone aside, and what was put in between. */
 function strays(was, now, edit) {
   if (["writeCells", "orderRows"].includes(edit.kind)) return [];
+  if (edit.kind === "moveCells") return straysOf(was, now, edit);
   const [before, after] = [named(was), named(now)];
   const wrong = [];
   const moves = edit.kind.startsWith("move");
@@ -157,6 +230,23 @@ function strays(was, now, edit) {
     });
   }
   return wrong;
+}
+
+// The charts that have headers among their numbers, and not nothing else.
+function headed(book) {
+  const isMixed = (range, tab) => {
+    const at = typeof range === "string" ? areaIn(range, tab, book) : null;
+    if (!at || at.area.left !== at.area.right) return false;
+    const heads = rowsIn(book, at.tab)
+      .slice(at.area.top, at.area.bottom + 1)
+      .map(isHead);
+    return heads.includes(true) && heads.includes(false);
+  };
+  return book.shape.tabs.flatMap((t) =>
+    chartsOf(book, t)
+      .filter(({ chart }) => [chart.x, ...chart.series.map(({ values }) => values)].some((r) => isMixed(r, t.id)))
+      .map(({ name }) => `${t.id} ${name} has a header among its numbers`),
+  );
 }
 
 /** `steps` edits on `files`. -> each package on the way, what was wrong, and the sheet, still open. */
@@ -218,6 +308,21 @@ export function hands(files, seed, steps, calculator) {
     const rows = rowsIn(book, t.id);
     const [tab, what] = [t.id, chance()];
     const [ids, columns] = [rows.map(id), t.columns.map(id)];
+    if (what < 0.08) {
+      // Cells that are cut, here and there where rows are hidden, and pasted next to each other.
+      const on = chance() < 0.7 ? t : pick(tabs);
+      const [list, across] = [rowsIn(book, on.id).map(id), on.columns.map(id)];
+      const [from, over] = [some(ids, 4), columns.slice(upTo(columns.length))];
+      const [y, x] = [upTo(list.length), upTo(across.length)];
+      const height = Math.min(from.length, list.length - y);
+      const width = Math.min(over.length, across.length - x, 1 + upTo(4));
+      if (!height || !width) return { kind: "setFrozen", tab, rows: 0, columns: 0 };
+      return {
+        kind: "moveCells",
+        from: { tab, rows: from.slice(0, height), columns: over.slice(0, width) },
+        to: { tab: on.id, rows: list.slice(y, y + height), columns: across.slice(x, x + width) },
+      };
+    }
     if (what < 0.26) {
       const cells = [];
       for (const r of some(rows, 3)) for (const c of some(t.columns, 2)) cells.push([r.id, c.id, value(t)]);
@@ -276,7 +381,7 @@ export function hands(files, seed, steps, calculator) {
       continue;
     }
     const now = sheet.book();
-    wrong.push(...strays(was, now, edit).map((what) => `${i} ${edit.kind}: ${what}`));
+    wrong.push(...[...strays(was, now, edit), ...headed(now)].map((what) => `${i} ${edit.kind}: ${what}`));
     states.push({ files: sheet.files(), did: edit });
   }
   return { sheet, states, wrong };

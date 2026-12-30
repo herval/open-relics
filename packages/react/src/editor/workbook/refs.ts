@@ -344,6 +344,69 @@ export const alikeButBlank = (a: string, b: string): boolean => {
     eachOf(formula, (k, as) => ([k.a, k.b].some((x) => x && (blankAt(x.col) || blankAt(x.row))) ? LOST : as));
   return a.includes("#") && less(a) !== a && eachOf(a, () => LOST) === eachOf(b, () => LOST);
 };
+/** Whether two formulas are the same but for which cells they name. */
+export const alikeButPlaces = (a: string, b: string): boolean =>
+  a === b || eachOf(a, () => "«»") === eachOf(b, () => "«»");
+/** Some of a tab's cells on their way to another place: where each of their rows and columns goes, by their ids. */
+export interface Block {
+  readonly from: string; // the tab they're on
+  readonly to: string;
+  readonly rows: ReadonlyMap<string, string>;
+  readonly columns: ReadonlyMap<string, string>;
+}
+/** What becomes of a formula when a block goes somewhere else. */
+export interface Carrier {
+  /** Whether everything that it names is in the block. */
+  has(formula: string, own: string): boolean;
+  /**
+   * With the cells that it names where they are then: a range goes along when it's all in the block. `on`: the tab that the
+   * formula is on then, where it goes along itself.
+   */
+  to(formula: string, own: string, on?: string): string;
+}
+export function carrier(book: Places, block: Block): Carrier {
+  // How many of the first so many are in it.
+  const countIn = (list: readonly Named[], some: ReadonlyMap<string, string>): number[] => {
+    const out = [0];
+    for (const { id } of list) out.push(out.at(-1)! + (some.has(id) ? 1 : 0));
+    return out;
+  };
+  const listsOf = (tab: string) => ({ rows: rowsOf(book, tab), columns: tabOf(book, tab)?.columns ?? NONE });
+  const [lists, theirs] = [listsOf(block.from), listsOf(block.to)];
+  const counts = { rows: countIn(lists.rows, block.rows), columns: countIn(lists.columns, block.columns) };
+  // The ends that a range has there, or null when it isn't all in the block. One that has no end goes on to the last row
+  // there too, if that's what the last one is then.
+  const along = (what: "rows" | "columns", first: string, last: string): [string, string] | null => {
+    const [list, others, count, to] = [lists[what], theirs[what], counts[what], block[what]];
+    const place = (id: string, otherwise: number) => (id ? (indexOf(list).get(id) ?? -1) : otherwise);
+    const [a, b] = [place(first, 0), place(last, list.length - 1)];
+    if (a < 0 || b < a || count[b + 1] - count[a] !== b + 1 - a) return null;
+    const [from, until] = [to.get(list[a].id)!, to.get(list[b].id)!];
+    return [first || from !== others[0].id ? from : "", last || until !== others.at(-1)!.id ? until : ""];
+  };
+  const there = (k: Kept, own: string): { rows: [string, string]; columns: [string, string] } | null => {
+    if ((k.tab ?? own) !== block.from) return null;
+    const rows = along("rows", k.a.row, (k.b ?? k.a).row);
+    const columns = rows && along("columns", k.a.col, (k.b ?? k.a).col);
+    return rows && columns && { rows, columns };
+  };
+  return {
+    has: (formula, own) =>
+      [...formula.matchAll(IDS)].every((m) => m[0] === "««" || !!there(keptIn(m), own)) && hasIds(formula),
+    to: (formula, own, on = own) => {
+      if (!hasIds(formula)) return formula;
+      return eachOf(formula, (k, as) => {
+        const at = there(k, own);
+        if (!at) return k.tab === null && on !== own ? keptSaid({ ...k, tab: own }) : as;
+        return keptSaid({
+          tab: k.tab === null && on === block.to ? null : block.to,
+          a: { ...k.a, row: at.rows[0], col: at.columns[0] },
+          b: k.b && { ...k.b, row: at.rows[1], col: at.columns[1] },
+        });
+      });
+    },
+  };
+}
 /** A formula that names the same places in another workbook, whatever's there now. */
 export const inPlace = (formula: string, own: string, was: Places, now: Places): string =>
   hasIds(formula) ? kept(addressed(formula, own, was), own, now) : formula;

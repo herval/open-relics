@@ -381,13 +381,26 @@ bar.append(undo, redo);
 // The square at the corner of what's selected: dragged down or across, what's there goes on.
 const corner = el("div", "corner");
 const ghost = el("div", "ghost");
-corner.hidden = ghost.hidden = true;
-over.append(ghost, corner);
+const leaves = el("div", "ghost"); // around what's cut, until it's pasted
+corner.hidden = ghost.hidden = leaves.hidden = true;
+over.append(leaves, ghost, corner);
+function around(box: HTMLElement, a: Area | null): void {
+  const r = a && grid.rect(a);
+  box.hidden = !r;
+  if (r)
+    Object.assign(box.style, {
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.width}px`,
+      height: `${r.height}px`,
+    });
+}
 function corners(): void {
   const { bottom, right } = grid.area;
   const r = !typing.on && bottom < grid.view.lines.length - 1 && grid.rect({ top: bottom, bottom, left: right, right });
   corner.hidden = !r || r.left + r.width > host.clientWidth - 2;
   if (r) Object.assign(corner.style, { left: `${r.left + r.width - 5}px`, top: `${r.top + r.height - 5}px` });
+  around(leaves, copied?.cut && copied.tab === here ? change.areaOf(copied) : null);
 }
 let filling: { from: Area; to: Area | null } | null = null;
 function fillOver(): void {
@@ -412,15 +425,7 @@ corner.addEventListener("pointermove", (e) => {
   const down = { ...from, top: Math.min(from.top, h.line), bottom: Math.max(from.bottom, h.line) };
   const across = { ...from, left: Math.min(from.left, h.x), right: Math.max(from.right, h.x) };
   filling.to = !dy && !dx ? null : Math.abs(dy) >= Math.abs(dx) ? down : across;
-  const r = filling.to && grid.rect(filling.to);
-  ghost.hidden = !r;
-  if (r)
-    Object.assign(ghost.style, {
-      left: `${r.left}px`,
-      top: `${r.top}px`,
-      width: `${r.width}px`,
-      height: `${r.height}px`,
-    });
+  around(ghost, filling.to);
 });
 corner.addEventListener("pointercancel", fillOver);
 corner.addEventListener("pointerup", () => {
@@ -458,8 +463,10 @@ const finder = new Finder(bar, {
 });
 host.addEventListener("keydown", (e) => {
   if (e.defaultPrevented) return;
-  if (e.key === "Escape" && (filling || grid.stop())) {
+  if (e.key === "Escape" && (filling || grid.stop() || copied?.cut)) {
+    if (!filling && copied) copied.cut = false;
     fillOver();
+    corners();
     return e.preventDefault();
   }
   const far = e.metaKey || e.ctrlKey;
@@ -556,7 +563,8 @@ host.addEventListener("contextmenu", (e) => {
 
 /* ---------- the clipboard ---------- */
 
-// What's selected, as a block other sheets take: words between tabs, and a table. Here, it's pasted with its formulas.
+// What's selected, as a block other sheets take: words between tabs, and a table. Here, it's pasted as what it is: the
+// table says so.
 let copied: Copied | null = null;
 const atGrid = () => !typing.on && !isOpen() && host.contains(document.activeElement);
 function copy(e: ClipboardEvent, cut: boolean): void {
@@ -579,35 +587,42 @@ function copy(e: ClipboardEvent, cut: boolean): void {
       ),
     );
   }
-  const text = rows
-    .map((r) => r.map((s) => (/[\t\n"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)).join("\t"))
-    .join("\n");
+  copied = change.copy(a, cut);
+  // One cell alone is its words, whatever's in them but a line of its own.
+  const parts = rows.length > 1 || rows[0].length > 1 ? /[\t\n]|^"/ : /[\t\n]/;
+  const said = (s: string) => (parts.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const table = el("table");
+  table.dataset.copied = copied.id;
   for (const r of rows) {
     const tr = table.insertRow();
     for (const s of r) tr.insertCell().innerText = s;
   }
-  e.clipboardData!.setData("text/plain", text);
+  e.clipboardData!.setData("text/plain", rows.map((r) => r.map(said).join("\t")).join("\n"));
   e.clipboardData!.setData("text/html", table.outerHTML);
-  copied = change.copy(a, text, cut);
+  corners();
   e.preventDefault();
 }
 document.addEventListener("copy", (e) => copy(e, false));
 document.addEventListener("cut", (e) => copy(e, true));
 document.addEventListener("paste", (e) => {
   if (!atGrid()) return;
-  const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
-  if (!text) return;
+  const [text, html] = ["text/plain", "text/html"].map((type) => e.clipboardData?.getData(type) ?? "");
+  const mine = copied && html.includes(copied.id) ? copied : null;
+  // Something else has been copied since, somewhere else.
+  copied = mine;
+  if (!text && !mine) return corners();
   e.preventDefault();
-  const mine = copied && text.replace(/\n$/, "") === copied.text ? copied : null;
   const a = change.paste(mine ?? blockFrom(text));
-  if (mine?.cut) copied = null;
   if (a) grid.go(a.top, a.left, { to: { line: a.bottom, x: a.right }, show: false });
+  // What moved is where it is now, and pasted again, it's a copy of that.
+  if (a && mine?.cut) copied = { ...change.copy(a, false), id: mine.id };
+  corners();
 });
 
 listen({
   start(rows) {
     if (typing.on) typing.cancel();
+    menus.again();
     store.start(rows);
   },
   take: (patch, n, both) => store.take(patch, n, both),

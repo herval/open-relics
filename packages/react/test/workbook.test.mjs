@@ -6,7 +6,7 @@ import { cellOf, valueOf } from "../dist/editor/workbook/cells.js";
 import { sortable, sortedBy } from "../dist/editor/workbook/edits.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
-import { hands, open } from "./workbook-random.mjs";
+import { hands, moving, open } from "./workbook-random.mjs";
 import { together } from "./workbook-two.mjs";
 
 const hear = calculator();
@@ -124,6 +124,172 @@ test("formulas, charts, conditional formats and merged cells go with their cells
   assert.equal(fewer.formulas[0], "Jan left =#REF!-B3");
   // The title goes on when its first column goes.
   assert.deepEqual(after(budget("deleteColumns", { columns: ["month"] })).merged, [[1, "planned", { columns: 4 }]]);
+});
+
+test("cells that are cut and pasted take along what names them", () => {
+  const [start, hours] = [said(charts), said(charts, 1)];
+  const down = (all, by, tab = "") =>
+    JSON.parse(
+      JSON.stringify(all).replace(/([A-Z])(\d+)(?::([A-Z])(\d+))?/g, (_, a, y, b, z) => {
+        const one = `${tab}${a}${Number(y) + by}`;
+        return b ? `${one}:${b}${Number(z) + by}` : one;
+      }),
+    );
+  const after = (cells, to, on) => {
+    const sheet = open(charts);
+    sheet.edit(...moving(sheet.book(), "budget", cells, to, on));
+    const files = sheet.files();
+    validate(files);
+    const now = [said(files), said(files, 1), rowsOf(files)];
+    while (sheet.live.undoes) sheet.undo();
+    assert.deepEqual(sheet.files(), charts, "Undone");
+    return now;
+  };
+  const lines = ({ charts }) => charts[0].slice(0, 3);
+
+  // The whole table, further down: formulas, conditional formats and the chart name the same cells, which are elsewhere.
+  const [table, other, rows] = after("A2:E9", "A12");
+  assert.deepEqual(
+    [table.formulas, table.formats, lines(table)],
+    [down(start.formulas, 10), down(start.formats, 10), down(lines(start), 10)],
+  );
+  assert.deepEqual([table.charts[0][3], table.merged, other], [start.charts[0][3], start.merged, hours]);
+  // With their colors, and nothing is left where they were.
+  const { cells: total, ...looks } = rowsOf(charts).budget[8];
+  assert.deepEqual(looks, { style: { fill: "gray" }, styles: { left: { color: "green" } } });
+  const { cells: moved, ...now } = rows.budget[18];
+  assert.deepEqual([now, moved.left.value, total.left.value], [looks, 1630, 1630]);
+  assert.deepEqual([rows.budget[1], rows.budget[8], rows.budget[11].head], [{ cells: {} }, { cells: {} }, true]);
+  // Of a row that has more in it, each has the color that it had. What's left has its own.
+  const some = after("B9:D9", "B12")[2].budget;
+  assert.deepEqual(some[8], { cells: { month: "Total" }, style: { fill: "gray" } });
+  assert.deepEqual(
+    [some[11].style, some[11].styles],
+    [undefined, { planned: { fill: "gray" }, actual: { fill: "gray" }, left: { fill: "gray", color: "green" } }],
+  );
+  // Over some of where they were, and over the total.
+  const [over] = after("A3:E8", "A4");
+  assert.deepEqual([over.formulas, over.formats], [down(start.formulas.slice(0, 6), 1), down(start.formats, 1)]);
+  assert.deepEqual(lines(over), down(lines(start), 1));
+  // A merged cell goes whole.
+  assert.deepEqual(after("A1:E1", "A11")[0].merged, [[11, "month", { columns: 5 }]]);
+  // To another tab: there, they name their own.
+  const [from, to] = after("A2:E9", "A12", "hours");
+  assert.deepEqual([from.formulas, lines(from)], [[], down(lines(start), 10, "'Busy hours'!")]);
+  assert.deepEqual(from.formats, start.formats);
+  assert.deepEqual(
+    to.formulas.slice(-9),
+    down(start.formulas, 10).map((s) =>
+      s.replace("planned", "h8").replace("actual", "h10").replace("left =S", "h12 =S").replace("left =B", "h12 =B"),
+    ),
+  );
+});
+
+test("what's cut names what it did, and so does what named some of it", () => {
+  const cell = (formula) => ({ formula, value: 1 });
+  const columns = ["a", "b", "c", "d"].map((id) => ({ id }));
+  const files = {
+    "sheet.json": JSON.stringify({
+      tabs: [
+        {
+          ...{ id: "t", name: "T", columns },
+          conditionalFormats: [
+            { range: "A1:A2", when: { ">": { column: "b" } }, style: { bold: true } },
+            { range: "A1:A3", when: { ">": 1 }, style: { bold: true } },
+          ],
+        },
+        { id: "u", name: "It's", columns },
+      ],
+    }),
+    "rows.json": JSON.stringify({
+      t: [
+        { cells: { a: 1, b: 2, c: cell("=A1+$B$3+A2"), d: cell("=SUM(A1:A2)") } },
+        { cells: { a: 3, b: 4, c: cell("='It''s'!A1*A1"), d: cell("=SUM(A1:A3)") } },
+        { cells: { b: 5, c: { formula: "=SEQUENCE(2)", value: 1 }, d: cell("=SUM(A:A)") } },
+        { cells: { c: { spill: "C3", value: 2 }, d: "Over" } },
+      ],
+      u: [{ cells: { a: 6, b: cell("=T!A1&T!C3"), c: cell("=SUM(T!A1:B2)") } }, { cells: {} }, { cells: {} }],
+    }),
+  };
+  validate(files);
+  const after = (cells, to, on = "t") => {
+    const sheet = open(files);
+    sheet.edit(...moving(sheet.book(), "t", cells, to, on));
+    const now = sheet.files();
+    validate(now);
+    sheet.undo();
+    assert.deepEqual(sheet.files(), files, "Undone");
+    const rows = rowsOf(now);
+    const short = ({ cells }) =>
+      ["a", "b", "c", "d"].map(
+        (id) => cells[id]?.formula ?? (cells[id]?.spill ? [cells[id].spill, cells[id].value] : (cells[id] ?? null)),
+      );
+    return { t: rows.t.map(short), u: rows.u.map(short), formats: shapeOf(now).tabs[0].conditionalFormats };
+  };
+  // One cell: a range that has it goes on naming the others, as elsewhere.
+  const one = after("A1", "B1");
+  assert.deepEqual(one.t[0], [null, 1, "=B1+$B$3+A2", "=SUM(A1:A2)"]);
+  assert.deepEqual([one.t[1][2], one.t[2][3], one.u[0][1]], ["='It''s'!A1*B1", "=SUM(A:A)", "=T!B1&T!C3"]);
+  // What it looks at stays in its rows, so the format goes along where that's still beside it.
+  const two = after("A1:A2", "D1");
+  assert.deepEqual(two.t.slice(0, 2), [
+    [null, 2, "=D1+$B$3+D2", 1],
+    [null, 4, "='It''s'!A1*D1", 3],
+  ]);
+  assert.deepEqual(
+    two.formats.map((f) => f.range),
+    ["D1:D2", "A1:A3"],
+  );
+  assert.deepEqual(
+    after("A1:A2", "A3").formats.map((f) => f.range),
+    ["A1:A2", "A1:A3"],
+  );
+  const both = after("A1:B2", "C1");
+  assert.deepEqual(both.formats[0], { range: "C1:C2", when: { ">": { column: "d" } }, style: { bold: true } });
+  // Formulas to another tab, and what they fill.
+  const all = after("C1:D4", "A1", "u");
+  assert.deepEqual(all.u, [
+    ["=T!A1+T!$B$3+T!A2", "=SUM(T!A1:A2)", "=SUM(T!A1:B2)", null],
+    ["='It''s'!A1*T!A1", "=SUM(T!A1:A3)", null, null],
+    ["=SEQUENCE(2)", "=SUM(T!A:A)", null, null],
+    [["A3", 2], "Over", null, null],
+  ]);
+  assert.deepEqual(
+    all.t.map((r) => r.slice(2)),
+    [
+      [null, null],
+      [null, null],
+      [null, null],
+      [null, null],
+    ],
+  );
+  // A filled cell alone is what it says, and stays where it is. And so does one where nothing is put.
+  assert.deepEqual(after("C4:D4", "A2").t.slice(1), [
+    [2, "Over", "='It''s'!A1*A1", "=SUM(A1:A3)"],
+    [null, 5, "=SEQUENCE(2)", "=SUM(A:A)"],
+    [null, null, ["C3", 2], null],
+  ]);
+  assert.deepEqual(after("A3:A4", "C3").t.slice(2), [
+    [null, 5, null, "=SUM(A:A)"],
+    [null, null, ["C3", 2], "Over"],
+  ]);
+  // A formula alone fills the cells beside where it is then.
+  assert.deepEqual(after("C3", "A3").t.slice(2), [
+    ["=SEQUENCE(2)", 5, null, "=SUM(A:A)"],
+    [null, null, null, "Over"],
+  ]);
+  // A tab's only column, to one that goes on: it names no others.
+  assert.equal(after("A1:A4", "B1", "u").t[2][3], "=SUM('It''s'!B:B)");
+  const sheet = open(files);
+  assert.throws(
+    () =>
+      sheet.edit({
+        kind: "moveCells",
+        from: { tab: "t", rows: ["r1"], columns: ["a"] },
+        to: { tab: "u", rows: ["gone"], columns: ["a"] },
+      }),
+    { message: "That row is gone." },
+  );
 });
 
 test("a range that goes on to the last row names the same cells still when they're moved", () => {
@@ -329,7 +495,7 @@ test("whatever is done to a sheet, its files are valid, and undone it's as it wa
     }
   assert.ok(all.length > 700, `${all.length} sheets`);
   // A chart may be left with nothing to draw, by whoever clears its cells or makes them all headers.
-  const left = /holds no numbers|has a header row in it|has \d+ values? and \d+ labels?/;
+  const left = /holds no numbers|has the header row \d+ in it/;
   validateBut(left, ...all.filter((_, i) => i % 3 === 0));
 });
 

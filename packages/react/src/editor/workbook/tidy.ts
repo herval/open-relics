@@ -85,39 +85,51 @@ const chartIn = (book: Book, tab: string, name: string): Row | undefined => {
   const chart = isKeyed(charts) && Object.hasOwn(charts, name) ? charts[name] : undefined;
   return isObj(chart) ? chart : undefined;
 };
-// A line of numbers that goes down, without the headers in it: the longest part between two, or null when it has none.
-function trimmed(range: unknown, own: string, book: Book): string | null {
+// The part of a line of numbers that has no headers in it, the longest between two: how many of its cells come before that,
+// and how many are in it. null when it has none in it, or nothing else.
+type Part = readonly [skip: number, n: number];
+interface Line extends Area {
+  tab: string;
+  open: boolean;
+  heads: readonly number[]; // which of its cells are in headers
+}
+// One that goes down.
+function lineOf(range: unknown, own: string, book: Book): Line | null {
   const at = isKept(range) ? areaIn(range, own, book) : null;
   if (!at || at.area.left !== at.area.right || (!at.open && at.area.top === at.area.bottom)) return null;
-  const rows = rowsIn(book, at.tab);
-  let [best, from, heads]: [best: [from: number, to: number] | null, from: number, heads: number] = [
-    null,
-    at.area.top,
-    0,
-  ];
-  for (let y = at.area.top; y <= at.area.bottom + 1; y++) {
-    if (y <= at.area.bottom && !isHead(rows[y])) continue;
-    if (y <= at.area.bottom) heads++;
-    if (y > from && (!best || y - from > best[1] - best[0] + 1)) best = [from, y - 1];
+  const rows = rowsIn(book, at.tab).slice(at.area.top, at.area.bottom + 1);
+  return { ...at.area, tab: at.tab, open: at.open, heads: rows.flatMap((r, i) => (isHead(r) ? [i] : [])) };
+}
+function partOf(lines: readonly Line[]): Part | null {
+  const heads = [...new Set(lines.flatMap((line) => line.heads))].sort((a, b) => a - b);
+  let [skip, n, from] = [0, 0, 0];
+  for (const y of [...heads, Math.max(...lines.map(({ top, bottom }) => bottom - top + 1))]) {
+    if (y - from > n) [skip, n] = [from, y - from];
     from = y + 1;
   }
-  // With nothing but headers there's nothing better.
-  if (!heads || !best) return null;
-  const [top, bottom] = best;
-  return rangeAt({ ...at.area, top, bottom }, at.tab, book, at.tab !== own, at.open && bottom === at.area.bottom);
+  return heads.length && n ? [skip, n] : null;
 }
 function headless(was: readonly Book[], now: Book, id: string): Book {
   let tab = tabIn(now, id)!;
   for (const { name, chart } of chartsOf(now, tab)) {
+    // Its labels go with its numbers: the first of them with the first.
+    const lines = (one: Row, book: Book) => [one.x, ...valuesOf(one)].map((range) => lineOf(range, id, book));
+    const part = (all: readonly (Line | null)[]) => partOf(all.filter((line) => line !== null));
     const had = was.some((book) => {
       const before = chartIn(book, id, name);
-      return before && [before.x, ...valuesOf(before)].some((range) => trimmed(range, id, book) !== null);
+      return !!before && part(lines(before, book)) !== null;
     });
-    if (had) continue;
-    // Its labels and its numbers have the same rows, so they go together.
-    const x = trimmed(chart.x, id, now);
-    const values = valuesOf(chart).map((range) => trimmed(range, id, now));
-    if (x === null && values.every((range) => range === null)) continue;
+    const all = lines(chart, now);
+    const has = had ? null : part(all);
+    if (!has) continue;
+    const [skip, n] = has;
+    const [x, ...values] = all.map((line) => {
+      if (!line) return null;
+      const { tab: on, open, ...area } = line;
+      const [top, bottom] = [area.top + skip, Math.min(area.bottom, area.top + skip + n - 1)];
+      if (top > bottom) return null;
+      return rangeAt({ ...area, top, bottom }, on, now, on !== id, open && bottom === area.bottom);
+    });
     const series = Array.isArray(chart.series)
       ? chart.series.map((one: unknown, i) => (isObj(one) && values[i] !== null ? { ...one, values: values[i] } : one))
       : chart.series;

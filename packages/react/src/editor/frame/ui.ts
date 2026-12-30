@@ -62,14 +62,11 @@ let home: () => void = () => {};
 export const homeBy = (f: () => void): void => void (home = f);
 export const shut = (): void => open?.close();
 export const isOpen = (): boolean => !!open;
-// `box` beside a place on the screen: under it, or over it where there's more room. `keep`: the keyboard stays where it is.
-export function panel(
-  at: At,
-  box: HTMLElement,
-  { keep = false, closed }: { keep?: boolean; closed?: () => void } = {},
-): () => void {
+// `box` beside a place on the screen: under it, or over it where there's more room. It has the keyboard while it's open.
+export function panel(at: At, box: HTMLElement): void {
   shut();
   box.classList.add("pop");
+  box.tabIndex = -1;
   document.body.append(box);
   const place = () => {
     const { width, height } = box.getBoundingClientRect();
@@ -79,22 +76,22 @@ export function panel(
     box.style.top = `${under ? Math.min(at.bottom, Math.max(8, h - height)) : Math.max(8, at.top - height)}px`;
   };
   const outside = (e: Event) => !box.contains(e.target as Node) && close(false);
+  // Wherever the keyboard is by then: what had it may be gone.
   const key = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || composes(e)) return;
     e.preventDefault();
     e.stopPropagation();
     close();
   };
   const away = () => close(false);
   const me = { box, close: (): void => close() };
-  function close(back = !keep): void {
+  function close(back = true): void {
     if (open !== me) return;
     open = null;
     box.remove();
     document.removeEventListener("pointerdown", outside, true);
     removeEventListener("blur", away);
-    box.removeEventListener("keydown", key);
-    closed?.();
+    removeEventListener("keydown", key, true);
     if (back) home();
   }
   open = me;
@@ -103,8 +100,8 @@ export function panel(
   new ResizeObserver(() => open === me && place()).observe(box);
   document.addEventListener("pointerdown", outside, true);
   addEventListener("blur", away);
-  box.addEventListener("keydown", key);
-  return me.close;
+  addEventListener("keydown", key, true);
+  box.focus({ preventScroll: true });
 }
 
 /* ---------- a menu ---------- */

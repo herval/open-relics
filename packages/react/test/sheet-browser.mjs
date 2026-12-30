@@ -386,6 +386,146 @@ export async function sheetTest(browser) {
     await on.done();
   }
 
+  // What's cut moves once it's pasted, from where it is by then and with what names it. What's copied is what it was.
+  async function cut() {
+    const on = await open("sheet-cut", charts);
+    const { page, frame, cell, letter, until, menu, type } = on;
+    const { keyboard } = page;
+    const press = async (...all) => {
+      for (const one of all) await keyboard.press(one);
+    };
+    const select = async (from, to) => {
+      await cell(from).click();
+      await cell(to).click({ modifiers: ["Shift"] });
+    };
+    const budget = (now) => rowsOf(now).budget;
+    const cellsAt = (now, n) => budget(now)[n - 1]?.cells ?? {};
+    const ranges = (now) => {
+      const [t] = shapeOf(now).tabs;
+      const [chart] = t.charts;
+      return [
+        ...[chart.x, ...chart.series.map((s) => s.values)],
+        ...t.conditionalFormats.map(({ range }) => range),
+      ].join(" ");
+    };
+    const around = frame.locator("#over > .ghost:visible");
+
+    await select("A2", "E9");
+    await press("ControlOrMeta+x");
+    await around.waitFor();
+    await menu(cell("A1"), "Insert row below");
+    await until((now) => assert.equal(budget(now)[2].head, true), "A row above it");
+    await cell("A14").click();
+    await press("ControlOrMeta+v");
+    await on.at("A14:E21");
+    await around.waitFor({ state: "detached" }).catch(() => assert.fail("It isn't cut any more"));
+    await until((now) => {
+      assert.equal(ranges(now), "A15:A20 B15:B20 C15:C20 C15:C20 D15:D20 A15:E20");
+      assert.deepEqual(cellsAt(now, 15).left, { formula: "=B15-C15", value: 220 });
+      assert.equal(cellsAt(now, 21).planned.formula, "=SUM(B15:B20)");
+      assert.deepEqual([budget(now)[2].head, budget(now)[13].head, cellsAt(now, 4)], [undefined, true, {}]);
+      validate(now);
+    }, "Moved, with its chart, colors and headers");
+    // Once more, it's a copy of that.
+    await cell("A24").click();
+    await press("ControlOrMeta+v");
+    await until((now) => {
+      assert.deepEqual(cellsAt(now, 25).left, { formula: "=B25-C25", value: 220 });
+      assert.deepEqual(cellsAt(now, 15).left, { formula: "=B15-C15", value: 220 });
+      assert.match(ranges(now), /^A15:A20 /);
+      validate(now);
+    }, "Copied");
+    await same(on, 3);
+    await press("ControlOrMeta+Home");
+
+    // Escape has it copied and not cut. And what's copied in another program since isn't what was cut here.
+    await cell("A3").click();
+    await press("ControlOrMeta+x");
+    await around.waitFor();
+    await press("Escape");
+    assert.equal(await around.count(), 0);
+    await cell("A12").click();
+    await press("ControlOrMeta+v");
+    await until(
+      (now) =>
+        assert.deepEqual(
+          [3, 12].map((n) => cellsAt(now, n).month),
+          ["Jan", "Jan"],
+        ),
+      "Copied after all",
+    );
+    await cell("A4").click();
+    await press("ControlOrMeta+x");
+    const box = await page.evaluateHandle(() => document.body.appendChild(document.createElement("textarea")));
+    await box.evaluate((el) => {
+      el.value = "Feb";
+      el.focus();
+      el.select();
+    });
+    await press("ControlOrMeta+c");
+    await cell("A13").click();
+    await press("ControlOrMeta+v");
+    await until(
+      (now) =>
+        assert.deepEqual(
+          [4, 13].map((n) => cellsAt(now, n).month),
+          ["Feb", "Feb"],
+        ),
+      "Another's",
+    );
+    await same(on, 2);
+
+    // Words go to another program as they are.
+    await type("A12", 'A 5" pipe');
+    await cell("A12").click();
+    await press("ControlOrMeta+c");
+    await box.evaluate((el) => {
+      el.value = "";
+      el.focus();
+    });
+    await press("ControlOrMeta+v");
+    await until(async () => assert.equal(await box.evaluate((el) => el.value), 'A 5" pipe'), "In another program");
+    await cell("A12").click();
+    await same(on, 1);
+
+    // A whole column is as many cells as there are rows.
+    await menu(letter("E"), "Insert column right");
+    await letter("B").click();
+    await press("ControlOrMeta+c");
+    await letter("F").click();
+    await press("ControlOrMeta+v");
+    await until((now) => {
+      const sixth = shapeOf(now).tabs[0].columns[5].id;
+      assert.deepEqual([budget(now).length, cellsAt(now, 3)[sixth]], [9, 4200]);
+      assert.equal(cellsAt(now, 9)[sixth].formula, "=SUM(F3:F8)");
+      validate(now);
+    }, "A column copied");
+    await letter("B").click();
+    await letter("C").click({ modifiers: ["Shift"] });
+    await press("ControlOrMeta+r");
+    await until((now) => {
+      assert.deepEqual([budget(now).length, cellsAt(now, 3).actual], [9, 4200]);
+      assert.equal(cellsAt(now, 9).actual.formula, "=SUM(C3:C8)");
+    }, "The first in the rest");
+    await same(on, 3);
+
+    // The ends of two months go on with the next ones'.
+    await type("A12", "2027-01-31");
+    await type("A13", "2027-02-28");
+    await select("A12", "A13");
+    await drag(page, frame.locator("#over > .corner"), [0, 36 * 2]);
+    await until(
+      (now) =>
+        assert.deepEqual(
+          [14, 15].map((n) => cellsAt(now, n).month),
+          [{ date: "2027-03-31" }, { date: "2027-04-30" }],
+        ),
+      "By months",
+    );
+    await same(on, 3);
+    await on.done();
+  }
+
   // What a column holds: options, ticks, how its numbers look. And its order, what's shown of it, and the tabs.
   async function menus() {
     const on = await open("sheet-menus", charts);
@@ -436,6 +576,21 @@ export async function sheetTest(browser) {
     await frame.locator(".fi", { hasText: "All" }).click();
     await keyboard.press("Escape");
     await says("A3", "Jan");
+    // A row that's typed in stays, whatever it says then, until that's asked for again. The next is the one below it.
+    await menu(letter("A"), "Filter");
+    await frame.locator(".fi", { hasText: "Feb" }).click();
+    await keyboard.press("Escape");
+    await until(async () => assert.deepEqual((await names()).slice(1, 4), ["Jan", "Mar", "Apr"]), "Without February");
+    await cell("A5").click();
+    await keyboard.type("Feb");
+    await keyboard.press("Enter");
+    await on.at("A6");
+    assert.deepEqual((await names()).slice(1, 4), ["Jan", "Feb", "Apr"]);
+    await menu(letter("A"), "Filter");
+    await until(async () => assert.deepEqual((await names()).slice(1, 3), ["Jan", "Apr"]), "Asked for again");
+    await frame.locator(".fi", { hasText: "All" }).click();
+    await keyboard.press("Escape");
+    await same(on, 1);
 
     await menu(letter("B"), "Format", "$4,200.00");
     await says("B3", "$4,200.00");
@@ -1033,5 +1188,6 @@ export async function sheetTest(browser) {
   // One at a time: they have one clipboard.
   await merged();
   await copied();
+  await cut();
   console.log("A sheet edited by hand, with its formulas, charts, colors and merged cells, passed");
 }

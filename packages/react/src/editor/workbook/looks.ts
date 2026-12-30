@@ -117,6 +117,15 @@ export function columnsTested(rule: Row): string[] {
     .filter((id): id is string => typeof id === "string");
 }
 
+/** One that looks at other columns than it does: at those that `to` has for its own. */
+export function testing(rule: Row, to: ReadonlyMap<string, string>): Row {
+  const one = (v: unknown) =>
+    isObj(v) && typeof v.column === "string" ? { ...v, column: to.get(v.column) ?? v.column } : v;
+  const test = (v: unknown) =>
+    isObj(v) ? one(Object.fromEntries(Object.entries(v).map(([key, than]) => [key, one(than)]))) : v;
+  return { ...rule, when: Array.isArray(rule.when) ? rule.when.map(test) : test(rule.when) };
+}
+
 export interface Placed {
   name: string;
   chart: Row;

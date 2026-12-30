@@ -3,7 +3,9 @@
 // from 0. A line or a column past the last is made on the way. Of a merged cell, only the first place has a cell.
 
 import { msFrom } from "../../../sheet-values.js";
-import { rowsIn } from "../../workbook/book.js";
+import { same } from "../../rows.js";
+import { rowsIn, tabIn } from "../../workbook/book.js";
+import type { Book } from "../../workbook/book.js";
 import {
   cellOf,
   COLUMNS_MAX,
@@ -19,22 +21,24 @@ import {
 import type { Area, Cell, Column, Formula, NewColumn, SheetRow, Tab, Value } from "../../workbook/cells.js";
 import { sortable, sortedBy } from "../../workbook/edits.js";
 import type { CellAt, Edit } from "../../workbook/edits.js";
-import { addressed, kept, shifted } from "../../workbook/refs.js";
+import { addressed, areaIn, hasIds, indexOf, isKept, kept, shifted } from "../../workbook/refs.js";
 import { Typed } from "../../workbook/typed.js";
 import type { Grid } from "./grid.js";
 import type { Store } from "./store.js";
 
 /** What goes in a cell: words as they're typed (`marks`: Markdown's are in them), or a cell that's made (null clears it). */
 export type Put = { line: number; x: number } & ({ text: string; marks?: boolean } | { cell: Cell | null });
-/** What's copied here: its cells with their formulas by address, and where they were, so pasted they move as they should. */
+/** What's copied here: its cells, and where they were in the sheet as it was then. Pasted, they go by where they are now. */
 export interface Copied {
-  text: string;
+  /** It's on the clipboard with the words, so that what comes from there is known to be this. */
+  id: string;
   cells: (Cell | null)[][];
+  book: Book;
   tab: string;
-  y: number;
-  x: number;
-  // What's cleared once it's pasted.
-  cut: CellAt[] | null;
+  rows: (string | null)[]; // null: a blank one past the last
+  columns: string[];
+  /** It isn't copied but moved, once it's pasted. */
+  cut: boolean;
 }
 
 export class Change {
@@ -78,9 +82,13 @@ export class Change {
   }
 
   /** Words, or cells, where they go: all as one edit. `over`: a merged cell comes apart for what's put under it. */
-  put(puts: readonly Put[], over = false): boolean {
-    if (!puts.length) return false;
+  put(all: readonly Put[], over = false): boolean {
     const t = this.#tab();
+    const { lines } = this.#grid.view;
+    // No row or column is made to have nothing in it.
+    const isThere = (p: Put) => !!lines[p.line]?.row && p.x < t.columns.length;
+    const puts = all.filter((p) => ("text" in p ? p.text !== "" : p.cell !== null) || isThere(p));
+    if (!puts.length) return false;
     const { edits, row, columns } = this.#room(Math.max(...puts.map((p) => p.line)), Math.max(...puts.map((p) => p.x)));
     const places = puts.flatMap((p) => {
       const covered = this.#grid.covered(p.line, p.x);
@@ -133,29 +141,56 @@ export class Change {
 
   /* ---------- copying and filling ---------- */
 
-  /** Cells as they're copied: formulas by address, and what others fill as it is. */
-  copy(a: Area, text: string, cut: boolean): Copied {
-    const { grid, book, tab } = { grid: this.#grid, book: this.#store.book, tab: this.#tab() };
-    const cells: (Cell | null)[][] = [];
-    const clear: CellAt[] = [];
-    for (let line = a.top; line <= a.bottom; line++) {
-      const row: (Cell | null)[] = [];
-      for (let x = a.left; x <= a.right; x++) {
-        const c = grid.covered(line, x) ? undefined : grid.cellAt(line, x);
-        row.push(
-          c == null
-            ? null
-            : isSpill(c)
-              ? c.value
-              : isFormula(c)
-                ? { ...c, formula: addressed(c.formula, tab.id, book) }
-                : c,
-        );
-        if (c != null && !isSpill(c)) clear.push([this.#home(line, x).row!.id, grid.view.columns[x].id, null]);
-      }
-      cells.push(row);
-    }
-    return { text, cells, tab: tab.id, y: grid.home(a.top, a.left).line?.y ?? 0, x: a.left, cut: cut ? clear : null };
+  copy(a: Area, cut: boolean): Copied {
+    const [grid, book, tab] = [this.#grid, this.#store.book, this.#tab()];
+    const rows = grid.view.lines.slice(a.top, a.bottom + 1).map((l) => l.row?.id ?? null);
+    const columns = tab.columns.slice(a.left, a.right + 1).map((c) => c.id);
+    const [some, across] = [new Set(rows), new Set(columns)];
+    // What a formula fills that's copied with it, it fills again.
+    const isFilled = (spill: string): boolean => {
+      const at = isKept(spill) ? areaIn(spill, tab.id, book)?.area : undefined;
+      return !!at && some.has(rowsIn(book, tab.id)[at.top].id) && across.has(tab.columns[at.left].id);
+    };
+    // Of a merged cell, the row that has it may be out of sight, and then there's nothing here to move.
+    let whole = !some.has(null);
+    const cells = rows.map((row, i) =>
+      columns.map((_, j) => {
+        const [line, x] = [a.top + i, a.left + j];
+        if (grid.covered(line, x)) return null;
+        const c = grid.cellAt(line, x) ?? null;
+        whole &&= c === null || grid.home(line, x).line?.row?.id === row;
+        return !isSpill(c) ? c : isFilled(c.spill) ? null : c.value;
+      }),
+    );
+    return { id: newId("copied-"), cells, book, tab: tab.id, rows, columns, cut: cut && whole };
+  }
+  /** Where that is among what's shown of its tab. */
+  areaOf({ rows, columns }: Copied): Area | null {
+    const { lines, columns: all } = this.#grid.view;
+    const [some, across] = [new Set(rows), new Set(columns)];
+    const [down, right] = [
+      lines.flatMap((l, i) => (l.row && some.has(l.row.id) ? [i] : [])),
+      all.flatMap((c, x) => (across.has(c.id) ? [x] : [])),
+    ];
+    if (!down.length || !right.length) return null;
+    return { top: down[0], bottom: down.at(-1)!, left: right[0], right: right.at(-1)! };
+  }
+  /** Whether what's cut is there still, as it was then: what's been typed there since doesn't go along. */
+  isCut(what: Copied): boolean {
+    const { book } = this.#store;
+    const t = tabIn(book, what.tab);
+    if (!what.cut || !t) return false;
+    const [rows, columns] = [rowsIn(book, t.id), indexOf(t.columns)];
+    const at = indexOf(rows);
+    const isSame = (now: Cell | null, then: Cell | null): boolean =>
+      isFormula(then) ? isFormula(now) && now.formula === then.formula : isSpill(now) || same(now, then);
+    return (
+      what.columns.every((id) => columns.has(id)) &&
+      what.rows.every((id, i) => {
+        const row = rows[at.get(id!) ?? -1];
+        return !!row && what.columns.every((c, j) => isSame(cellOf(row, c) ?? null, what.cells[i][j]));
+      })
+    );
   }
   /** A block at a corner; one cell goes in all that's selected. -> where it went, or null when it can't. */
   paste(what: Copied | readonly (readonly string[])[]): Area | null {
@@ -167,47 +202,70 @@ export class Change {
     // A merged cell is one, however many it takes up.
     const { at, many } = grid;
     const a = many ? grid.area : { top: at.line, bottom: at.line, left: at.x, right: at.x };
-    const times = (size: number, n: number) => (size % n === 0 ? size / n : 1);
-    const [down, across] = [times(a.bottom - a.top + 1, h), times(a.right - a.left + 1, w)];
+    if (copied && this.isCut(copied)) return this.#move(copied, a);
+    const { lines, columns } = grid.view;
+    // As often as there's room for it in what's selected. Where that's all there is, rows that are blank still don't count,
+    // and only a single line of it is meant for the rest.
+    const times = (size: number, n: number, all: boolean) => (all && n > 1 ? 1 : size % n === 0 ? size / n : 1);
+    const all = [a.top === 0 && a.bottom === lines.length - 1, a.left === 0 && a.right === columns.length - 1];
+    const last = all[0] ? Math.max(1, lines.filter((l) => l.row).length) - 1 : a.bottom;
+    const [down, across] = [times(last - a.top + 1, h, all[0]), times(a.right - a.left + 1, w, all[1])];
+    const goes = copied && this.#again(copied);
     const puts: Put[] = [];
     for (let i = 0; i < h * down; i++)
       for (let j = 0; j < w * across; j++) {
         const [line, x] = [a.top + i, a.left + j];
         if (x >= COLUMNS_MAX) continue;
         const v = block[i % h][j % w];
-        if (!copied) puts.push({ line, x, text: (v as string | undefined) ?? "" });
-        else if (isFormula(v)) {
-          const [far, aside] = copied.cut ? [0, 0] : [this.#y(line) - (copied.y + (i % h)), x - (copied.x + (j % w))];
-          puts.push({ line, x, cell: this.#moved(v, far, aside) });
-        } else puts.push({ line, x, cell: (v as Cell | null | undefined) ?? null });
+        if (goes) puts.push({ line, x, cell: goes(i % h, j % w, line, x) });
+        else puts.push({ line, x, text: (v as string | undefined) ?? "" });
       }
-    const over = h * w > 1;
-    if (!copied?.cut) {
-      if (!this.put(puts, over)) return null;
-    } else {
-      // What's cut goes first, so a block that covers part of where it was stays whole.
-      const t = this.#tab();
-      const room = this.#room(a.top + h * down - 1, a.left + w * across - 1);
-      const there = new Map(rowsIn(this.#store.book, copied.tab).map((r) => [r.id, r]));
-      const gone = copied.cut.filter(([r, c]) => cellOf(there.get(r), c) != null);
-      const cells = puts.flatMap((p): CellAt[] => {
-        const covered = grid.covered(p.line, p.x);
-        if (covered && !over) return [];
-        const own = covered ? null : this.#home(p.line, p.x).row;
-        return [[own?.id ?? room.row(p.line), room.columns[p.x].id, "cell" in p ? p.cell : null]];
-      });
-      const edits: Edit[] = [
-        ...room.edits,
-        ...(gone.length ? [{ kind: "writeCells" as const, tab: copied.tab, cells: gone }] : []),
-        { kind: "writeCells", tab: t.id, cells },
-      ];
-      if (!this.#store.make(edits)) return null;
-    }
+    if (!this.put(puts, h * w > 1)) return null;
     return { top: a.top, left: a.left, bottom: a.top + h * down - 1, right: a.left + w * across - 1 };
   }
-  #moved(f: Formula, down: number, right: number): Cell {
-    const formula = kept(shifted(f.formula, down, right), this.#tab().id, this.#store.book);
-    return { ...(f.format ? { format: f.format } : {}), formula, value: null };
+  // What's cut goes where it's pasted, once.
+  #move({ tab, rows, columns }: Copied, a: Area): Area | null {
+    const to = { ...a, bottom: a.top + rows.length - 1, right: a.left + columns.length - 1 };
+    const room = this.#room(to.bottom, to.right);
+    const there = {
+      tab: this.#tab().id,
+      rows: rows.map((_, i) => room.row(a.top + i)),
+      columns: room.columns.slice(to.left, to.right + 1).map((c) => c.id),
+    };
+    const from = { tab, rows: rows as string[], columns };
+    return this.#store.make([...room.edits, { kind: "moveCells", from, to: there }]) && to;
+  }
+  // What a cell of what's copied is at another place.
+  #again(copied: Copied): (i: number, j: number, line: number, x: number) => Cell | null {
+    const { tab, rows, columns, cells } = copied;
+    // From where it is now. When some of it is gone, from where it was.
+    const isThere = (book: Book): boolean => {
+      const t = tabIn(book, tab);
+      const [down, across] = [indexOf(rowsIn(book, tab)), t && indexOf(t.columns)];
+      return !!across && columns.every((id) => across.has(id)) && rows.every((id) => id === null || down.has(id));
+    };
+    const book = isThere(this.#store.book) ? this.#store.book : copied.book;
+    const [down, across] = [indexOf(rowsIn(book, tab)), indexOf(tabIn(book, tab)!.columns)];
+    return (i, j, line, x) => {
+      const cell = cells[i][j];
+      if (!isFormula(cell)) return cell;
+      const from = { tab, book, y: down.get(rows[i]!)!, x: across.get(columns[j])! };
+      return this.#formula(cell, from, this.#y(line), x);
+    };
+  }
+  // A formula at another place: what it names without a $ is as far from there as it was from here.
+  #formula(f: Formula, from: { tab: string; book: Book; y: number; x: number }, y: number, x: number): Formula {
+    const tab = this.#tab().id;
+    const said = shifted(addressed(f.formula, from.tab, from.book), y - from.y, x - from.x);
+    const formula = kept(said, tab, this.#store.book);
+    // It comes to what that does, if it's the same one.
+    const isSame = formula === f.formula && (tab === from.tab || !hasIds(formula));
+    return {
+      formula,
+      value: isSame ? f.value : null,
+      ...(f.format ? { format: f.format } : {}),
+      ...(isSame && f.kept ? { kept: true } : {}),
+    };
   }
   /**
    * What's in `from` goes on through `to`, which holds it: numbers and dates that go up evenly go on so, formulas move, and
@@ -232,9 +290,9 @@ export class Change {
         if (under(first + j)) continue;
         const c = line[j];
         if (isFormula(c)) {
-          const formula = { ...c, formula: addressed(c.formula, t.id, book) };
-          const by = down ? this.#y(i) - this.#y(first + j) : i - (first + j);
-          puts.push({ ...place(i), cell: this.#moved(formula, down ? by : 0, down ? 0 : by) });
+          const at = (n: number): [y: number, x: number] => [this.#y(place(n).line), place(n).x];
+          const [y, x] = at(first + j);
+          puts.push({ ...place(i), cell: this.#formula(c, { tab: t.id, book, y, x }, ...at(i)) });
         } else puts.push({ ...place(i), cell: step ? step(i - first) : isSpill(c) ? c.value : (c ?? null) });
       }
     }
@@ -331,14 +389,35 @@ export class Change {
 /* ---------- a series ---------- */
 
 const DAY = 86_400_000;
+const saidDay = (ms: number): Cell => ({ date: new Date(ms).toISOString().slice(0, 10) });
+const dayOf = (month: number, day: number): number => Date.UTC(1970, month - 1970 * 12, day);
+// The same day of other months, or the last of each: the nth one after the first.
+function monthsOf(dates: readonly number[]): ((n: number) => Cell) | null {
+  const parts = dates.map((ms) => {
+    const at = new Date(ms);
+    const [month, day] = [at.getUTCFullYear() * 12 + at.getUTCMonth(), at.getUTCDate()];
+    return { month, day, isLast: new Date(ms + DAY).getUTCDate() === 1 };
+  });
+  const [{ month, day }] = parts;
+  const by = parts.length > 1 ? parts[1].month - month : 0;
+  if (!by || parts.some((p, i) => p.month !== month + by * i)) return null;
+  const isLast = parts.every((p) => p.isLast);
+  if (!isLast && parts.some((p) => p.day !== day)) return null;
+  return (n) => {
+    const at = month + by * n;
+    const last = new Date(dayOf(at + 1, 0)).getUTCDate();
+    return saidDay(dayOf(at, isLast ? last : Math.min(day, last)));
+  };
+}
 // How numbers or dates go on, when they do: the nth of them, counted from the first.
 function stepOf(values: (Value | null)[]): ((n: number) => Cell) | null {
-  const dates = values.flatMap((v) => (v != null && typeof v === "object" && "date" in v ? [v] : []));
+  const dates = values.flatMap((v) => (v != null && typeof v === "object" && "date" in v ? [msFrom(v)!] : []));
   if (values.length && dates.length === values.length) {
-    const days = dates.map((v) => msFrom(v)! / DAY);
-    const by = days.length > 1 ? days[1] - days[0] : 1;
-    if (days.some((d, i) => i && d - days[i - 1] !== by)) return null;
-    return (n) => ({ date: new Date((days[0] + by * n) * DAY).toISOString().slice(0, 10) });
+    const months = monthsOf(dates);
+    if (months) return months;
+    const by = dates.length > 1 ? dates[1] - dates[0] : DAY;
+    if (dates.some((d, i) => i && d - dates[i - 1] !== by)) return null;
+    return (n) => saidDay(dates[0] + by * n);
   }
   const nums = values.filter((v) => typeof v === "number");
   if (nums.length < 2 || nums.length !== values.length) return null;

@@ -30,8 +30,11 @@ import {
 import type { Cell, Cells, Column, NewColumn, NewTab, SheetRow, Tab, Value } from "./cells.js";
 import { CELLS, columnsTested, mergedOf, tabWith } from "./looks.js";
 import type { For, Merged } from "./looks.js";
+import { movedCells, movedFormats } from "./move.js";
+import type { BlockAt } from "./move.js";
 import {
   addressed,
+  carrier,
   indexOf,
   inPlace,
   isKept,
@@ -56,6 +59,8 @@ export interface NewRow {
 /** `after`: the row, column or tab it goes after; null: first. */
 export type Edit =
   | { kind: "writeCells"; tab: string; cells: readonly CellAt[] } // null clears one
+  // Cut and pasted: what's there goes over another block as big, and what names it follows.
+  | { kind: "moveCells"; from: BlockAt; to: BlockAt }
   | { kind: "insertRows"; tab: string; after: string | null; rows: readonly NewRow[] }
   | { kind: "deleteRows"; tab: string; rows: readonly string[] }
   | { kind: "moveRows"; tab: string; rows: readonly string[]; after: string | null }
@@ -182,19 +187,19 @@ class Work {
   /* ---------- what names cells ---------- */
 
   // All of it, as `say` has it now, null for what's gone: formulas, what they fill, merged cells, and the cells of
-  // conditional formats and charts. A range comes as a formula has it.
-  #refs(say: (ref: string, tab: string, row: SheetRow | null, what: What) => string | null): void {
+  // conditional formats and charts. A range comes as a formula has it. `column`: the one whose cell has it.
+  #refs(say: (ref: string, tab: string, row: SheetRow | null, what: What, column: string) => string | null): void {
     for (const [tab, rows] of this.now.rows) {
       let next: SheetRow[] | null = null;
       rows.forEach((r, y) => {
-        const now = this.#rowWith(r, (ref, what) => say(ref, tab, r, what));
+        const now = this.#rowWith(r, (ref, what, column) => say(ref, tab, r, what, column));
         if (now !== r) (next ??= [...rows])[y] = now;
       });
       if (next) this.#set(tab, next);
     }
     const tabs = this.now.shape.tabs.map((tab) => {
       const now = tabWith(tab, (range, what) => {
-        const said = say(`=${range}`, tab.id, null, what);
+        const said = say(`=${range}`, tab.id, null, what, "");
         return said === null || said.includes(LOST) ? null : said.slice(1);
       });
       this.#lost(tab, now);
@@ -202,14 +207,14 @@ class Work {
     });
     if (tabs.some((tab, i) => tab !== this.now.shape.tabs[i])) this.#tabs(tabs);
   }
-  #rowWith(r: SheetRow, say: (ref: string, what: What) => string | null): SheetRow {
+  #rowWith(r: SheetRow, say: (ref: string, what: What, column: string) => string | null): SheetRow {
     let cells: Row | null = null;
     for (const [id, cell] of Object.entries(r.cells)) {
       if (isFormula(cell)) {
-        const formula = say(cell.formula, "formula") ?? cell.formula;
+        const formula = say(cell.formula, "formula", id) ?? cell.formula;
         if (formula !== cell.formula) put((cells ??= { ...r.cells }), id, { ...cell, formula });
       } else if (isSpill(cell) && isKept(cell.spill)) {
-        const spill = say(`=${cell.spill}`, "spill");
+        const spill = say(`=${cell.spill}`, "spill", id);
         if (spill === null || spill.includes(LOST)) delete (cells ??= { ...r.cells })[id];
         else if (spill.slice(1) !== cell.spill) put((cells ??= { ...r.cells }), id, { ...cell, spill: spill.slice(1) });
       }
@@ -218,7 +223,7 @@ class Work {
     if (isObj(r.merged))
       for (const [id, size] of Object.entries(r.merged)) {
         if (!isObj(size) || !isKept(size[CELLS])) continue;
-        const now = say(`=${size[CELLS]}`, "merged");
+        const now = say(`=${size[CELLS]}`, "merged", id);
         if (now === null || now.includes(LOST)) delete (merged ??= { ...r.merged })[id];
         else if (now.slice(1) !== size[CELLS])
           put((merged ??= { ...r.merged }), id, { ...size, [CELLS]: now.slice(1) });
@@ -317,6 +322,8 @@ class Work {
     switch (e.kind) {
       case "writeCells":
         return this.#write(this.#tab(e.tab), e.cells);
+      case "moveCells":
+        return this.#moveCells(e.from, e.to);
       case "insertRows": {
         const rows = rowsIn(was, this.#tab(e.tab).id);
         const at = indexOf(rows);
@@ -494,6 +501,38 @@ class Work {
       const by = what === "formula" && own === tab ? (down.get(row!.id) ?? 0) : 0;
       return ref.includes("«") ? kept(shifted(addressed(ref, own, was), by, 0), own, now) : ref;
     });
+  }
+
+  // A block goes over another: its cells, how they look, and the merged ones among them. Formulas and charts go on naming
+  // the cells that they do, wherever those are now, and so does a conditional format that's for cells in it alone.
+  #moveCells(from: BlockAt, to: BlockAt): void {
+    const [here, there] = [this.#tab(from.tab), this.#tab(to.tab)];
+    if (from.columns.length !== to.columns.length) no(`A tab has up to ${COLUMNS_MAX} columns.`);
+    if (from.rows.length !== to.rows.length) no("Those aren't as many rows.");
+    if ((this.#written += from.rows.length * from.columns.length) > CELLS_MAX)
+      no(`Up to ${count(CELLS_MAX)} cells go in at once.`);
+    for (const [{ tab, rows, columns }, on] of [[from, here] as const, [to, there] as const]) {
+      this.#places(indexOf(rowsIn(this.now, tab)), rows, "row");
+      this.#places(indexOf(on.columns), columns, "column");
+    }
+    const [rows, columns] = [from.rows, from.columns].map((ids, i) => {
+      const those = i ? to.columns : to.rows;
+      return new Map(ids.map((id, n) => [id, those[n]]));
+    });
+    const was = this.now;
+    const along = carrier(was, { from: here.id, to: there.id, rows, columns });
+    this.#refs((ref, own, row, what, column) => {
+      // A chart lies where it lay.
+      if (what === "place" || what === "format") return ref;
+      const goes = own === here.id && !!row && rows.has(row.id) && columns.has(column);
+      const on = goes ? there.id : own;
+      if (what === "formula" || what === "labels" || what === "values") return along.to(ref, own, on);
+      // A merged cell goes whole. And with a formula go the cells that it fills: where they stay, it fills others then.
+      if (!along.has(ref, own)) return ref;
+      return goes ? along.to(ref, own, on) : what === "spill" ? null : ref;
+    });
+    this.now = movedCells(was, this.now, from, to, along);
+    if (here === there) this.#change(movedFormats(this.#tab(here.id), rows, columns, along));
   }
 
   // Cells, each checked. One that a formula elsewhere fills is that formula's: clearing it changes nothing.

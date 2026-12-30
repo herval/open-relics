@@ -59,6 +59,9 @@ const some = (n: number, one: string): string => (n === 1 ? one : `${n} ${one}s`
 export type Filters = Map<string, Set<string>>;
 export class Menus {
   #filters = new Map<string, Filters>();
+  // The rows that they leave out, by the columns they go by. That's as it was when one was last set or looked at: nothing
+  // goes out of view because somebody types in it, or as it's put in.
+  #out = new Map<string, { by: string; rows: ReadonlySet<string> }>();
   #d: Does;
   constructor(d: Does) {
     this.#d = d;
@@ -165,7 +168,8 @@ export class Menus {
       b.onclick = run;
       return b;
     };
-    const draw = (focus = -1) => {
+    // The keyboard goes to an option's words, or to what takes it out.
+    const draw = (to: { words?: number; out?: number } = {}) => {
       rows.replaceChildren(
         ...list.map((o, i) => {
           const r = el("div", "opt");
@@ -185,17 +189,18 @@ export class Menus {
             e.preventDefault();
             if (e.metaKey || e.ctrlKey) return done();
             list.splice(i + 1, 0, { was: null, label: "", color: next(o.color) });
-            draw(i + 1);
+            draw({ words: i + 1 });
           };
           const out = iconButton("x", "Remove", () => {
             list.splice(i, 1);
-            draw();
+            draw({ out: Math.min(i, list.length - 1) });
           });
           r.append(hue, input, out);
           return r;
         }),
       );
-      rows.querySelectorAll("input")[focus]?.focus();
+      rows.querySelectorAll("input")[to.words ?? -1]?.focus();
+      if (to.out !== undefined) (rows.querySelectorAll<HTMLElement>(".ib")[to.out] ?? more).focus();
     };
     const many = el("label", "switch", "Pick several");
     const several = el("input");
@@ -238,11 +243,11 @@ export class Menus {
     };
     const more = button("quiet", "Add option", () => {
       list.push({ was: null, label: "", color: next(list.at(-1)?.color ?? "") });
-      draw(list.length - 1);
+      draw({ words: list.length - 1 });
     });
     box.append(rows, more, many, button("go", "Save", done));
     panel(at, box);
-    draw(list.length === 1 && !list[0].label ? 0 : -1);
+    draw(list.length === 1 && !list[0].label ? { words: 0 } : {});
   }
 
   /* ---------- a filter ---------- */
@@ -264,10 +269,24 @@ export class Menus {
   /** Which rows of a tab its filters let through: its header, and those whose words are ticked. null: all of them. */
   lets(t: Tab): ((y: number) => boolean) | null {
     const f = this.#filters.get(t.id);
-    const on = t.columns.flatMap((c, x) => (f?.has(c.id) ? [{ x, lets: f.get(c.id)! }] : []));
+    const on = t.columns.flatMap((c, x) => (f?.has(c.id) ? [{ id: c.id, x, lets: f.get(c.id)! }] : []));
     if (!on.length) return null;
-    const [rows, words, held] = [this.#rows(t.id), this.#words(t), frozenOf(t).rows];
-    return (y) => y < held || isHead(rows[y]) || on.every(({ x, lets }) => lets.has(words(y, x)));
+    const [rows, held] = [this.#rows(t.id), frozenOf(t).rows];
+    const by = JSON.stringify(on.map(({ id }) => id).sort());
+    let out = this.#out.get(t.id);
+    if (out?.by !== by) {
+      const words = this.#words(t);
+      const isOut = (y: number) => !on.every(({ x, lets }) => lets.has(words(y, x)));
+      out = { by, rows: new Set(rows.flatMap((r, y) => (isOut(y) ? [r.id] : []))) };
+      this.#out.set(t.id, out);
+    }
+    const { rows: gone } = out;
+    return (y) => y < held || isHead(rows[y]) || !gone.has(rows[y].id);
+  }
+  /** Filters go by what's there now. */
+  again(tab?: string): void {
+    if (tab === undefined) this.#out.clear();
+    else this.#out.delete(tab);
   }
   #filter(at: At, x: number): void {
     const t = this.#d.tab();
@@ -285,11 +304,16 @@ export class Menus {
     const mine = this.#filters.get(t.id) ?? new Map<string, Set<string>>();
     this.#filters.set(t.id, mine);
     const on = new Set(mine.get(col.id) ?? order);
+    const show = () => {
+      this.again(t.id);
+      this.#d.filtered();
+    };
     const set = () => {
       if (order.every((w) => on.has(w))) mine.delete(col.id);
       else mine.set(col.id, new Set(on));
-      this.#d.filtered();
+      show();
     };
+    if (mine.size) show();
     const box = el("div", "filt");
     const q = el("input");
     Object.assign(q, { type: "search", placeholder: "Find" });
@@ -300,9 +324,11 @@ export class Menus {
       const c = el("input");
       Object.assign(c, { type: "checkbox", checked });
       c.onchange = () => {
+        const n = [...list.children].indexOf(l);
         change(c.checked);
         set();
         draw();
+        list.children[n].querySelector("input")!.focus({ preventScroll: true });
       };
       const s = el("span");
       s.append(label);

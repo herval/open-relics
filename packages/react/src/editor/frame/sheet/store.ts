@@ -98,8 +98,12 @@ const at = (path: string, column: string): string => `${path}\n${column}`;
 // The cells that somebody writes with these edits, or with one that's undone.
 function writtenIn(edits: readonly Edit[]): Set<string> {
   const out = new Set<string>();
-  for (const edit of edits)
+  for (const edit of edits) {
     if (edit.kind === "writeCells") for (const [row, column] of edit.cells) out.add(at(pathOf(edit.tab, row), column));
+    if (edit.kind !== "moveCells") continue;
+    for (const { tab, rows, columns } of [edit.from, edit.to])
+      for (const row of rows) for (const column of columns) out.add(at(pathOf(tab, row), column));
+  }
   return out;
 }
 function backIn(patch: RowChanges): Set<string> {
