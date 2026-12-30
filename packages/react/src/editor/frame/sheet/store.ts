@@ -320,7 +320,12 @@ export class Store extends Live<OfSheet> {
       this.of.say(e.message);
       return null;
     }
-    const patch = followed(patchOf(was, done.book), this.rows, writtenIn(edits));
+    const from = this.before(join);
+    const patch = followed(
+      patchOf(from === this.rows ? was : bookOf(from, this.rows), done.book),
+      from,
+      writtenIn(edits),
+    );
     if ((this.none || this.stuck) && newFormula(patch)) {
       this.#calculator.hear([], false); // which has it tried again, if that's a while ago
       this.of.say(
@@ -330,7 +335,7 @@ export class Store extends Live<OfSheet> {
       );
       return null;
     }
-    if (!Object.keys(patch).length) return done;
+    if (!Object.keys(patch).length && from === this.rows) return done;
     this.#keep();
     if (!this.edit(patch, join)) return null;
     for (const [path, change] of Object.entries(patch)) if (!change) this.#spare.delete(path);

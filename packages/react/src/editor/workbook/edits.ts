@@ -24,6 +24,7 @@ import {
   keysBetween,
   letters,
   meet,
+  newId,
   nameProblem,
   PLACE,
   room,
@@ -58,7 +59,7 @@ import {
 import type { Moved } from "./refs.js";
 import { styled } from "./style.js";
 import type { Look } from "./style.js";
-import { headless, named, tidied, withChart } from "./tidy.js";
+import { asLong, headless, named, shorter, tidied, uneven, withChart } from "./tidy.js";
 
 export type CellAt = readonly [row: string, column: string, cell: Cell | null];
 export interface NewRow {
@@ -111,10 +112,14 @@ const count = (n: number) => n.toLocaleString("en-US");
 export function applyEdits(book: Book, edits: readonly Edit[]): Done {
   const w = new Work(book);
   for (const e of edits) w.make(e);
+  w.even(book);
   let rows = 0;
   for (const list of w.now.rows.values()) rows += list.length;
   if (rows > ROWS_MAX) no(`A sheet holds up to ${count(ROWS_MAX)} rows, and this makes ${count(rows)}.`);
-  return { book: tidied([book], w.now), said: w.said };
+  const out = tidied([book], w.now);
+  for (const title of shorter(w.now, out))
+    w.said.push(title ? `The chart “${title}” shows fewer cells now.` : "A chart shows fewer cells now.");
+  return { book: out, said: w.said };
 }
 
 // `list` with new places for those that lack one, given where they go: spread out again where there's no room.
@@ -286,6 +291,26 @@ class Work {
   #more(tab: string, more: { rows?: number; columns?: number }): void {
     const now = this.now;
     this.#refs((ref, own) => placed(ref, own, now, tab, more.rows ?? 0, more.columns ?? 0));
+  }
+  /**
+   * Where rows were put in some of a chart's lines and not in the others, or taken out, the others go on over the blank cells
+   * after them, and where a tab ends there, over blank rows at its end: so it shows all that it did. `was`: the book before.
+   */
+  even(was: Book): void {
+    let left = ROWS_MAX;
+    for (const list of this.now.rows.values()) left -= list.length;
+    for (const { tab, name, chart, n, lacks } of uneven(was, this.now, Math.max(0, left))) {
+      for (const [at, last] of lacks) {
+        const rows = rowsIn(this.now, at);
+        const more = Array.from({ length: last - rows.length }, (): SheetRow => ({
+          id: newId("r"),
+          at: "",
+          cells: {},
+        }));
+        if (more.length) this.#set(at, rowsPlaced([...rows, ...more]));
+      }
+      this.#change(withChart(this.#tab(tab), name, asLong(chart, tab, this.now, n)));
+    }
   }
   // Rows or columns are where they weren't: among a chart's, where they're between its names and its numbers.
   #charted(was: Book, ids: readonly string[]): void {
@@ -533,12 +558,10 @@ class Work {
       case "setChart": {
         const [t, chart] = this.#chart(e.tab, e.chart);
         const to = Object.fromEntries(Object.entries(e.to).map(([key, value]) => [key, value ?? undefined]));
-        const before = chartProblem(was, t, chart);
         const now = withFields(chart, to);
-        const next = before ? now : headless(now, t.id, was);
-        const wrong = chartProblem(was, t, next);
-        // What was wrong with it before is nobody's fault here.
-        if (wrong && wrong !== before) no(wrong);
+        const next = chartProblem(was, t, chart) ? now : headless(now, t.id, was);
+        const wrong = chartProblem(was, t, next, chart);
+        if (wrong) no(wrong);
         return this.#change(withChart(t, e.chart, next));
       }
       case "deleteChart": {

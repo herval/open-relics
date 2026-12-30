@@ -561,6 +561,61 @@ export async function sheetLooksTest(browser) {
     await on.done();
   }
 
+  // From one chart to another, while a field waits for cells: what's pressed or typed for one is never the other's.
+  async function switched() {
+    // A chart on each tab, both with one id.
+    const twins = { ...charts, "sheet.json": charts["sheet.json"].replace('"saturday"', '"spend"') };
+    const on = await open("sheet-chart-switched", twins, {}, { width: 1500, height: 1200 });
+    const { page, frame, cell, until, panel, picked, button, some } = on;
+    const { keyboard } = page;
+    await some("A2", "C8");
+    await button("Insert chart").click();
+    await until((now) => assert.equal(chartsOf(now).length, 2), "Another one");
+    await keyboard.press("Escape");
+    const two = chartsOf(await on.now());
+    const [first, second] = [0, 1].map((n) => frame.locator(".chart").nth(n));
+    const cells = panel.locator(".one").first().getByRole("textbox", { name: "Cells" });
+    const isSame = (what) => until((now) => assert.deepEqual(chartsOf(now), two), what);
+    const other = await second.getAttribute("aria-label");
+    await first.dblclick();
+    await cells.click();
+    await second.click();
+    await until(async () => assert.equal(await picked.getAttribute("aria-label"), other), "The other one");
+    await cell("D4").click();
+    await on.at("D4");
+    await isSame("A cell that's pressed is only that");
+    // Nor is a range that the first one couldn't have.
+    await first.dblclick();
+    await cells.fill("E3:E8");
+    await keyboard.press("Enter");
+    await panel.getByText("There are no numbers in E3:E8.").waitFor();
+    await second.click();
+    await until(async () => assert.equal(await picked.getAttribute("aria-label"), other), "The other one again");
+    await isSame("Each has its own");
+    assert.equal(await panel.getByText("There are no numbers").count(), 0);
+    // A title that's typed, and an arrow key, after the same on another tab.
+    const was = [0, 1].map((tab) => chartsOf(on.was, tab)[0]);
+    const both = (what, check) => until((now) => check(...[0, 1].map((tab) => chartsOf(now, tab)[0])), what);
+    const title = on.field("Title");
+    await first.dblclick();
+    await title.fill("Ours");
+    await frame.getByRole("tab", { name: "Busy hours" }).click();
+    await first.dblclick();
+    await title.fill("Theirs");
+    await both("Titles", (one, other) => assert.deepEqual([one.title, other.title], ["Ours", "Theirs"]));
+    await keyboard.press("Escape");
+    await keyboard.press("ArrowDown");
+    await both("Down", (_, other) => assert.notEqual(other.at, was[1].at));
+    await frame.getByRole("tab", { name: "Budget" }).click();
+    await first.click();
+    await keyboard.press("ArrowDown");
+    await both("Both down", (one, other) => {
+      assert.notEqual(one.at, was[0].at);
+      assert.notEqual(other.at, was[1].at);
+    });
+    await on.done();
+  }
+
   // Somebody else changes the chart that's open here, and what's typed isn't lost.
   async function together() {
     const on = await open("sheet-chart-together", charts, {}, { width: 1500 });
@@ -677,7 +732,7 @@ export async function sheetLooksTest(browser) {
     await on.done();
   }
 
-  await Promise.all([colored(), joined(), charted()]);
+  await Promise.all([colored(), joined(), charted(), switched()]);
   await Promise.all([keyed(), detailed(), together(), fingers()]);
   console.log("Colors, merged cells and charts made in a sheet by hand passed");
 }

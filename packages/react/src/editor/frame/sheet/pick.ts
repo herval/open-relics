@@ -273,8 +273,9 @@ export class Picked {
     const { store, tab } = this.#d;
     const one = this.#one;
     if (!one || rangeOf(area) === rangeOf(one.area)) return;
-    const at = rangeAt(area, tab().id, store.book);
-    store.make([{ kind: "setChart", tab: tab().id, chart: one.name, to: { at } }], join && `${join} ${one.name}`);
+    const [t, name] = [tab().id, one.name];
+    const at = rangeAt(area, t, store.book);
+    store.make([{ kind: "setChart", tab: t, chart: name, to: { at } }], join && `${join} ${t}/${name}`);
     if (join) this.reveal();
   }
 

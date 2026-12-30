@@ -171,12 +171,10 @@ export class Details {
   open(name: string, type = false): void {
     const tab = this.#d.tab().id;
     if (name !== this.#name || tab !== this.#tab) {
-      this.#finish();
+      this.#ends();
       [this.#name, this.#tab] = [name, tab];
       for (const { box } of this.#ones.values()) box.remove();
       this.#ones.clear();
-      this.#noFresh();
-      this.#refused(this.#x, "");
       this.#x.said = this.#x.input.value = "";
     }
     this.#box.hidden = false;
@@ -188,14 +186,18 @@ export class Details {
   }
   close(): void {
     if (!this.isOpen) return;
-    this.#finish();
-    this.#noFresh();
-    for (const cells of [this.#x, ...[...this.#ones.values()].map((one) => one.cells)]) this.#givesUp(cells);
-    this.#at = this.#from = this.#last = null;
+    this.#ends();
     // What's hidden would keep the keyboard for a moment, or for good.
     if (this.#box.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     this.#box.hidden = true;
     this.#d.changed();
+  }
+  // It's done with this chart: what was typed for it is in it, if it can be, and no field waits for cells any more.
+  #ends(): void {
+    this.#finish();
+    this.#noFresh();
+    for (const cells of [this.#x, ...[...this.#ones.values()].map((one) => one.cells)]) this.#givesUp(cells);
+    this.#at = this.#from = this.#last = null;
   }
   #leave(): void {
     this.close();
@@ -364,7 +366,7 @@ export class Details {
     const chart = this.#chart;
     if (!chart) return false;
     const edit = { kind: "setChart", tab: tab().id, chart: this.#name, to: changeOf(chart, next) } as const;
-    return !!store.make([edit], join && `${join} ${this.#name}`);
+    return !!store.make([edit], join && `${join} ${tab().id}/${this.#name}`);
   }
   #say(to: Row, join: string): void {
     const chart = this.#chart;
@@ -440,7 +442,7 @@ export class Details {
         : isFresh
           ? withMore(chart, this.#named(range), name)
           : withLine(book, t, chart, name, range);
-    const why = chartProblem(book, t, next, name);
+    const why = chartProblem(book, t, next, chart, name);
     if (why) return this.#refused(cells, why);
     this.#refused(cells, "");
     cells.said = said;

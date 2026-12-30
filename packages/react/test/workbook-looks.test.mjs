@@ -478,6 +478,25 @@ test("a chart is made, changed, moved and taken out, and its file is right all t
     [shapeOf(other.files()).tabs[0].charts[0].title, shapeOf(other.files()).tabs[0].charts[0].x],
     ["Another", "A3:A20"],
   );
+  // Nor does it from putting it right, one line at a time.
+  odd.tabs[0].charts[0].x = "A3:A8";
+  odd.tabs[0].charts[0].series = [{ values: "B1:B9" }, { values: "C4:C5" }];
+  const off = open({ ...charts, "sheet.json": JSON.stringify(odd) });
+  const line = (name, cells) => {
+    const { chart } = chartsOf(off.book(), tabIn(off.book(), "budget"))[0];
+    const values = rangeAt(areaAt(cells), "budget", off.book());
+    off.edit(budget("setChart", { chart: "spend", to: withOne(chart, name, { values }) }));
+  };
+  const [one, two] = seriesOf(chartsOf(off.book(), tabIn(off.book(), "budget"))[0].chart).map(([name]) => name);
+  assert.throws(() => line(one, "B3:B7"), /A3:A8 has 6 cells and B3:B7 has 5/);
+  line(one, "B3:B8");
+  assert.throws(() => line(one, "B4:B8"), /A3:A8 has 6 cells and B4:B8 has 5/);
+  line(two, "C3:C8");
+  assert.deepEqual(
+    shapeOf(off.files()).tabs[0].charts[0].series.map(({ values }) => values),
+    ["B3:B8", "C3:C8"],
+  );
+  validate(off.files());
 
   // Out of the way of the other, of what's typed, and nowhere over the cells.
   set({ at: range("A2:E9") });
@@ -520,6 +539,87 @@ test("a chart's line is called what its header says, whichever of its cells some
     budget("setChart", { chart: "new", to: { title: "Spent", series: withOne(its, "s1", { name: "Mine" }).series } }),
   );
   assert.deepEqual(line("s1", "B4:B8"), { title: "Spent", x: "A4:A8", series: [{ name: "Mine", values: "B4:B8" }] });
+});
+
+test("a chart of cells here and there shows them all still when a row goes among some of them, or out", () => {
+  // Three months of this year, and those of the last one under them, down to the end of the tab.
+  const [names, columns] = [
+    ["Jan", "Feb", "Mar"],
+    [{ id: "a" }, { id: "b" }],
+  ];
+  const year = (n) => names.map((a, i) => ({ cells: { a, b: n + i } }));
+  const chart = { id: "c", title: "Both", x: "A1:A3", series: [{ values: "B1:B3" }, { values: "B5:B7" }], at: "D1:G6" };
+  const files = (rows, more = {}) => ({
+    "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "T", columns, charts: [{ ...chart, ...more }] }] }),
+    "rows.json": JSON.stringify({ t: rows }),
+  });
+  const linesOf = (sheet) => {
+    const [{ x, series }] = shapeOf(sheet.files()).tabs[0].charts;
+    validate(sheet.files());
+    return [x, ...series.map(({ values }) => values)].join(" ");
+  };
+  const two = files([...year(1), { cells: {} }, ...year(11)]);
+  const sheet = open(two);
+  sheet.edit(inT("insertRows", { after: "r1", rows: [{ id: "new" }] }));
+  assert.equal(linesOf(sheet), "A1:A4 B1:B4 B6:B9");
+  sheet.edit(inT("insertRows", { after: "r5", rows: [{ id: "its" }] }));
+  assert.equal(linesOf(sheet), "A1:A4 B1:B4 B6:B9");
+  sheet.undo();
+  sheet.undo();
+  assert.deepEqual(sheet.files(), two);
+  sheet.edit(inT("deleteRows", { rows: ["r6"] }));
+  assert.equal(linesOf(sheet), "A1:A3 B1:B3 B5:B7");
+  sheet.edit(inT("deleteRows", { rows: ["r2"] }));
+  assert.equal(linesOf(sheet), "A1:A2 B1:B2 B4:B5");
+  sheet.undo();
+  sheet.undo();
+  assert.deepEqual([sheet.files(), sheet.said()], [two, []]);
+
+  // Where a total is right under them there are no blank ones: it has to say so.
+  const total = open(files([...year(1), { cells: {} }, ...year(11), { cells: { b: 36 } }]));
+  total.edit(inT("insertRows", { after: "r1", rows: [{ id: "new" }] }));
+  assert.equal(linesOf(total), "A1:A3 B1:B3 B6:B8");
+  assert.deepEqual(total.said(), ["The chart “Both” shows fewer cells now."]);
+
+  // Labels on another tab, and both go on with their tabs: so they do still, whichever gets a row first.
+  const [here, there] = [year(1), names.map((a) => ({ cells: { a } }))];
+  const open2 = JSON.parse(files(here, { x: "Names!A1:A", series: [{ values: "B1:B" }] })["sheet.json"]);
+  open2.tabs.push({ id: "n", name: "Names", columns: [{ id: "a" }] });
+  const tabs = open({ "sheet.json": JSON.stringify(open2), "rows.json": JSON.stringify({ t: here, n: there }) });
+  tabs.edit(inT("insertRows", { after: "r3", rows: [{ id: "new", cells: { b: 4 } }] }));
+  assert.equal(linesOf(tabs), "Names!A1:A B1:B");
+  assert.deepEqual(rowsOf(tabs.files()).n, [...there, { cells: {} }]);
+  tabs.edit({ kind: "writeCells", tab: "n", cells: [[rowsIn(tabs.book(), "n")[3].id, "a", "Apr"]] });
+  assert.equal(linesOf(tabs), "Names!A1:A B1:B");
+});
+
+test("a chart that's changed letter by letter keeps its cells, and one with its name on another tab keeps its own", () => {
+  // A header among its cells, which the format doesn't have, goes with the first letter, and doesn't come back.
+  const lines = { x: "A1:A4", series: [{ values: "B1:B4" }] };
+  const both = JSON.parse(blank["sheet.json"]);
+  both.tabs[0].charts = [{ id: "c", ...lines, at: "F1:I9" }];
+  both.tabs.push({ ...structuredClone(both.tabs[0]), id: "u", name: "U" });
+  const { t } = rowsOf(blank);
+  const files = { "sheet.json": JSON.stringify(both), "rows.json": JSON.stringify({ t, u: t }) };
+  const sheet = open(files);
+  const type = (tab, title) =>
+    sheet.joined(`title ${tab}/c`, { kind: "setChart", tab, chart: "c", to: { title: title || null } });
+  const its = (tab) => {
+    const { title, x, series } = shapeOf(sheet.files()).tabs.find(({ id }) => id === tab).charts[0];
+    return [title, x, series[0].values];
+  };
+  for (const title of ["R", "Re", "Ren", "Rent"]) {
+    type("t", title);
+    assert.deepEqual(its("t"), [title, "A2:A4", "B2:B4"]);
+  }
+  for (const title of ["F", "Fo"]) type("u", title);
+  assert.deepEqual([its("t")[0], its("u")[0]], ["Rent", "Fo"]);
+  // Back to none, it's as it was.
+  type("u", "F");
+  type("u", "");
+  assert.deepEqual(its("u").slice(0, 1), [undefined]);
+  while (sheet.live.undoes) sheet.undo();
+  assert.deepEqual(sheet.files(), files);
 });
 
 test("a tab has up to twenty charts, and a chart up to a thousand cells of a column", () => {

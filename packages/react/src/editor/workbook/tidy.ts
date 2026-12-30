@@ -7,7 +7,7 @@ import type { Row } from "../rows.js";
 import { inTurn, isKeyed, keyed, rowsIn, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import { cellOf, CHARTS_MAX, COLUMNS_MAX, isHead, isSpill, meet, SERIES_MAX, shown } from "./cells.js";
-import type { Area, Tab } from "./cells.js";
+import type { Area, Cell, Tab } from "./cells.js";
 import { isNumber } from "./chart.js";
 import { Filled, headerOf, isYear } from "./filled.js";
 import { CELLS, chartsOf, chartWith, mergedOf, overlapsOf, seriesOf, tabWith, withSeries } from "./looks.js";
@@ -182,16 +182,91 @@ export function headless(chart: Row, id: string, book: Book, most = Infinity): R
   if (!n || n === all) return chart;
   return linesTo(chart, id, book, (run) => (isDown(run) ? partOf(run, skip, n, id, book) : null));
 }
+const sizeOf = (run: Run): number => run.last - run.first + 1;
+// Its labels and its numbers, which there are as many of. None where it has no labels.
+function runsOf(chart: Row, id: string, book: Book): Run[] {
+  if (runOf(chart.x, id, book) === null) return [];
+  return [chart.x, ...valuesOf(chart)].flatMap((range) => {
+    const run = runOf(range, id, book);
+    return run && sizeOf(run) > 0 ? [run] : [];
+  });
+}
 // One with as many labels as numbers: where rows of only some of them are gone, the first ones of each.
 function evened(chart: Row, id: string, book: Book): Row {
-  if (runOf(chart.x, id, book) === null) return chart;
-  const counts = [chart.x, ...valuesOf(chart)].flatMap((range) => {
-    const run = runOf(range, id, book);
-    return run && run.last >= run.first ? [run.last - run.first + 1] : [];
+  const sizes = runsOf(chart, id, book).map(sizeOf);
+  const least = Math.min(...sizes);
+  if (sizes.every((n) => n === least)) return chart;
+  return linesTo(chart, id, book, (run) => (sizeOf(run) > least ? partOf(run, 0, least, id, book) : null));
+}
+// What a line has in a place along it, and past its end.
+const cellAt = ({ tab, along, top, left }: Run, i: number, book: Book): Cell | undefined => {
+  const [y, x] = along === "rows" ? [i, left] : [top, i];
+  return cellOf(rowsIn(book, tab)[y], tabIn(book, tab)!.columns[x]?.id ?? "");
+};
+interface Uneven {
+  readonly tab: string;
+  readonly name: string;
+  readonly chart: Row;
+  /** How many cells each of its lines can have, and more than the shortest of them has. */
+  readonly n: number;
+  /** How many rows a tab needs for that. */
+  readonly lacks: ReadonlyMap<string, number>;
+}
+/** The charts with fewer cells in some lines than in others, which they didn't have in `was`. `left`: rows that there may be yet. */
+export function uneven(was: Book, now: Book, left: number): Uneven[] {
+  const isEven = (runs: readonly Run[]) => runs.every((run) => sizeOf(run) === sizeOf(runs[0]));
+  return now.shape.tabs.flatMap(({ id, charts }) =>
+    inTurn(charts).flatMap(([name, chart]): Uneven[] => {
+      const runs = runsOf(chart, id, now);
+      if (isEven(runs)) return [];
+      const before = chartIn(was, id, name);
+      if (before && !isEven(runsOf(before, id, was))) return [];
+      // As long as the longest is, but for blank ones at its end: those of one that's open go on with its tab.
+      const holds = (run: Run): number => {
+        let n = sizeOf(run);
+        while (!run.open && n && cellAt(run, run.first + n - 1, now) == null) n--;
+        return n;
+      };
+      const most = Math.min(LINE_MAX, Math.max(Math.min(...runs.map(sizeOf)), ...runs.map(holds)));
+      const goesTo = (run: Run): number => {
+        const list = listOf(now, run);
+        let end = run.last + 1;
+        while (end < list.length && cellAt(run, end, now) == null && !isHead(list[end])) end++;
+        return end - run.first + (end >= list.length && run.along === "rows" ? left : 0);
+      };
+      const n = Math.min(most, ...runs.flatMap((run) => (sizeOf(run) < most ? goesTo(run) : [])));
+      if (runs.every((run) => sizeOf(run) >= n)) return [];
+      const lacks = new Map<string, number>();
+      for (const { tab, along, first } of runs)
+        if (along === "rows") lacks.set(tab, Math.max(first + n, lacks.get(tab) ?? 0));
+      return [{ tab: id, name, chart, n, lacks }];
+    }),
+  );
+}
+/** A chart with `n` cells in each line, from where that starts. */
+export const asLong = (chart: Row, id: string, book: Book, n: number): Row =>
+  linesTo(chart, id, book, (run) => {
+    const last = run.first + n - 1;
+    if (run.last === last) return null;
+    const area = run.along === "rows" ? { bottom: last } : { right: last };
+    return rangeAt({ ...run, ...area }, run.tab, book, run.tab !== id);
   });
-  const least = Math.min(...counts);
-  if (counts.every((n) => n === least)) return chart;
-  return linesTo(chart, id, book, (run) => (run.last - run.first >= least ? partOf(run, 0, least, id, book) : null));
+/** The titles of charts that show fewer cells than in `was`, "" for one that has none: some couldn't stay among the others. */
+export function shorter(was: Book, now: Book): string[] {
+  const held = (chart: Row, id: string, book: Book): number =>
+    [chart.x, ...valuesOf(chart)].reduce((sum: number, range) => {
+      const run = runOf(range, id, book);
+      let n = 0;
+      if (run) for (let i = run.first; i <= run.last; i++) if (cellAt(run, i, book) != null) n++;
+      return sum + n;
+    }, 0);
+  return now.shape.tabs.flatMap(({ id, charts }) =>
+    inTurn(charts).flatMap(([name, chart]) => {
+      const before = chartIn(was, id, name);
+      if (!before || before === chart || held(chart, id, now) >= held(before, id, was)) return [];
+      return [typeof chart.title === "string" ? chart.title : ""];
+    }),
+  );
 }
 // One whose lines end where the rows and the columns do, or null where that leaves nothing of it: somebody took some of them
 // out while somebody else changed the chart.

@@ -94,6 +94,12 @@ export function open(files, { app, saves, calculator, engine = async () => ENGIN
       hear();
       return done;
     },
+    /** One that goes on with the last, as the next letter of a title does: they're undone as one. */
+    joined(join, ...edits) {
+      const done = live.make(edits, join);
+      hear();
+      return done;
+    },
     /** The calculator answers what it was asked first. -> whether it was asked anything. */
     answer,
     /** What formulas come to, once everything is calculated. */
