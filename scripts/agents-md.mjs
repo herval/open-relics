@@ -8,7 +8,7 @@
 // An agent obeys this file, so none of its words come from the package but its title and the names of its parts.
 // What the system has to say goes in README.md. A file somebody wrote by hand is left as it is.
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tokensCss } from "./tokens-css.mjs";
@@ -54,7 +54,7 @@ export function agentsMdOf(files, read) {
   return /^ds\/[A-Za-z0-9][A-Za-z0-9_-]*$/.test(at ?? "") ? agentsMd({ files, read, at: `${at}/`, title: relic.title || relic.design.title }) : null;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (existsSync(process.argv[1] || "") && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [dir, ...flags] = process.argv.slice(2), print = flags.includes("--print");
   if (!dir) { console.error("Which package? node scripts/agents-md.mjs path/to/system"); process.exit(2); }
   const made = writeAgentsMd(dir, { print });

@@ -196,8 +196,9 @@ function validate(dir, kept) {
     const s = against("sheet.json", "sheet.schema.json");
     const other = files.filter((p) => !["sheet.json", "rows.json", "index.html", "relic.json", "agentbook.json", "comments.json"].includes(p));
     for (const p of other) kept.push(`${p}, a file a Sheet has no use for`);
+    let rows = null;
     if (s && has("rows.json")) {
-      const rows = against("rows.json", "sheet-row.schema.json#/$defs/rowsFile");
+      rows = against("rows.json", "sheet-row.schema.json#/$defs/rowsFile");
       const names = new Set();
       for (const t of s.tabs || []) {
         if (names.has(String(t.name).toLowerCase())) problems.push(`sheet.json: two tabs are called "${t.name}"`);
@@ -213,10 +214,113 @@ function validate(dir, kept) {
         const cols = new Set(t.columns.map((c) => c.id));
         list.forEach((r, i) => {
           n++;
-          for (const c of Object.keys(r.cells || {})) if (!cols.has(c)) problems.push(`rows.json, ${t.name}, row ${i + 1}: no column "${c}"`);
+          for (const [c, v] of Object.entries(r.cells || {})) {
+            if (!cols.has(c)) problems.push(`rows.json, ${t.name}, row ${i + 1}: no column "${c}"`);
+            else if (isObj(v) && "formula" in v && !("value" in v)) problems.push(`rows.json, ${t.name}, row ${i + 1}: the formula in "${c}" has no value, which is what a reader shows`);
+          }
         });
       }
       if (n > 25000) problems.push(`${n} rows: 25,000 at most`);
+    }
+    if (s && !problems.length) looksIn(s, rows);
+  }
+
+  // Draft: a sheet's charts, conditional formats, merged cells and colors, once their fields are the schemas'.
+  function looksIn(s, rows) {
+    const letters = (i) => { let t = ""; for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) t = String.fromCharCode(65 + ((n - 1) % 26)) + t; return t; };
+    const name = (r, c) => `${letters(c)}${r + 1}`;
+    const columnAt = (t) => [...t].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+    // An id may be a word every object knows, such as "constructor".
+    const own = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined);
+    const rowsOf = (t) => own(rows, t.id) || [];
+    const holds = (c) => c !== undefined && !(isObj(c) && "formula" in c && c.value == null);
+    // B2:D9 counted from 0, open below (B2:D) down to the last row, which may leave none; or what's wrong with it.
+    const area = (range, t) => {
+      const [, a, b, c, d] = /([A-Z]+)(\d+)(?::([A-Z]+)(\d*))?$/.exec(range), open = !!c && !d;
+      const x = { top: b - 1, left: columnAt(a), bottom: open ? Math.max(b - 1, rowsOf(t).length) - 1 : (d || b) - 1, right: columnAt(c || a), open };
+      if ((x.bottom < x.top && !open) || x.right < x.left) return `${range} goes from its top left to its bottom right`;
+      return x.right >= t.columns.length ? `${range} is past ${t.name}'s last column, ${letters(t.columns.length - 1)}` : x;
+    };
+    const apart = (a, b) => a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top;
+    const TESTS = ["column", "=", "<>", "<", "<=", ">", ">=", "contains", "starts", "ends", "empty"];
+    for (const t of s.tabs) {
+      const list = rowsOf(t), ids = new Map(t.columns.map((c, i) => [c.id, i]));
+      const say = (what) => problems.push(`sheet.json, ${t.name}: ${what}`), sayRow = (r, what) => problems.push(`rows.json, ${t.name}, row ${r + 1}: ${what}`);
+
+      for (const f of t.conditionalFormats || []) {
+        const at = area(f.range, t);
+        if (typeof at === "string") say(`a conditional format's ${at}`);
+        if (!f.when && !f.scale) kept.push(`sheet.json, ${t.name}: a conditional format on ${f.range} of a kind that isn't known`);
+        for (const w of [].concat(f.when ?? [])) {
+          for (const k of Object.keys(w)) if (!TESTS.includes(k)) kept.push(`sheet.json, ${t.name}: a conditional format on ${f.range} with the test "${k}"`);
+          for (const c of [w.column, ...Object.values(w).map((v) => (isObj(v) ? v.column : undefined))]) if (c !== undefined && !ids.has(c)) say(`a conditional format on ${f.range} looks at the column "${c}", which isn't there`);
+        }
+        const stops = (f.scale || []).map((x) => x.at).filter((n) => n !== undefined);
+        if (stops.some((n, i) => i && n <= stops[i - 1])) say(`the scale on ${f.range} has its numbers rise from one color to the next`);
+      }
+
+      const merged = [];
+      list.forEach((r, i) => {
+        for (const c of Object.keys(r.styles || {})) if (!ids.has(c)) sayRow(i, `colors for the column "${c}", which isn't there`);
+        for (const [c, size] of Object.entries(r.merged || {})) {
+          if (!ids.has(c)) { sayRow(i, `a merged cell in the column "${c}", which isn't there`); continue; }
+          const m = { top: i, left: ids.get(c), bottom: i + (size.rows ?? 1) - 1, right: ids.get(c) + (size.columns ?? 1) - 1 }, at = name(m.top, m.left);
+          if (m.right >= t.columns.length) sayRow(i, `the merged cell at ${at} is past the last column, ${letters(t.columns.length - 1)}`);
+          else if (m.bottom >= list.length) sayRow(i, `the merged cell at ${at} is past the last row, ${list.length}`);
+          else merged.push(m);
+        }
+      });
+      // In order of their first rows, so each is held against those that still reach its own.
+      let open = [];
+      for (const m of merged) {
+        open = open.filter((o) => o.bottom >= m.top);
+        const over = open.find((o) => !apart(o, m));
+        if (over) sayRow(m.top, `the merged cell at ${name(m.top, m.left)} overlaps the one at ${name(over.top, over.left)}`);
+        open.push(m);
+        for (let r = m.top; r <= m.bottom; r++) for (const c of Object.keys(list[r].cells)) {
+          const x = ids.get(c);
+          if (x >= m.left && x <= m.right && !(r === m.top && x === m.left)) sayRow(r, `${name(r, x)} holds something that the merged cell at ${name(m.top, m.left)} hides`);
+        }
+      }
+
+      const places = [], seen = new Set();
+      for (const c of t.charts || []) {
+        const chart = (what) => say(`the chart ${c.id} ${what}`);
+        if (seen.has(c.id)) say(`two charts have the id ${c.id}`);
+        seen.add(c.id);
+        const [, a, b, d, e] = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(c.at), at = { id: c.id, top: b - 1, left: columnAt(a), bottom: e - 1, right: columnAt(d) };
+        if (at.bottom < at.top || at.right < at.left) chart(`lies over ${c.at}, which goes from its top left to its bottom right`);
+        const under = list.slice(at.top, at.bottom + 1).flatMap((r, i) => Object.entries(r.cells).filter(([k, v]) => holds(v) && ids.get(k) >= at.left && ids.get(k) <= at.right).map(([k]) => name(at.top + i, ids.get(k))));
+        const over = merged.find((m) => !apart(m, at) && holds(own(list[m.top].cells, t.columns[m.left].id)));
+        if (under.length) chart(`lies over ${under[0]}, which holds something`);
+        else if (over) chart(`lies over part of the merged cell at ${name(over.top, over.left)}, which holds something`);
+        for (const o of places) if (!apart(o, at)) chart(`lies over the chart ${o.id}`);
+        places.push(at);
+
+        // How many cells a line of them has, once it's one the sheet has.
+        const line = (ref, what) => {
+          const cut = ref.lastIndexOf("!"), said = cut < 0 ? t.name : ref.slice(0, cut).replace(/^'(.*)'$/, "$1").replace(/''/g, "'");
+          const of = s.tabs.find((x) => x.name.toLowerCase() === said.toLowerCase());
+          if (!of) return void chart(`takes ${what} from ${ref}, and no tab is called ${said}`);
+          const x = area(ref.slice(cut + 1), of);
+          if (typeof x === "string") return void chart(`takes ${what} from ${x}`);
+          if ((x.open || x.top !== x.bottom) && x.left !== x.right) return void chart(`takes ${what} from ${ref}, which isn't one row or one column`);
+          if (rows && !x.open && x.bottom >= rowsOf(of).length) return void chart(`takes ${what} from ${ref}, past ${of.name}'s last row, ${rowsOf(of).length}`);
+          const across = x.top === x.bottom && x.left !== x.right, cells = [];
+          for (let r = x.top; r <= x.bottom; r++) for (let k = x.left; k <= x.right; k++) cells.push(own(rowsOf(of)[r]?.cells, of.columns[k].id));
+          const head = !x.open && x.top === x.bottom ? -1 : rowsOf(of).slice(x.top, x.bottom + 1).findIndex((r) => r.head);
+          if (head >= 0) chart(`takes ${what} from ${ref}, which has the header row ${x.top + head + 1} in it`);
+          if (cells.length > 1000) chart(`takes ${what} from ${cells.length} cells: 1,000 at most`);
+          const number = (v) => typeof (isObj(v) && ("formula" in v || "spill" in v) ? (v = v.value) : v) === "number" || typeof v?.number === "number";
+          if ((what === "values" || c.kind === "scatter") && cells.some(holds) && !cells.some(number)) chart(`takes ${what} from ${ref}, which holds no numbers`);
+          return cells.length;
+        };
+        const labels = c.x && line(c.x, "labels");
+        for (const x of c.series) {
+          const n = line(x.values, "values");
+          if (labels && n && n !== labels) chart(`has ${labels} labels in ${c.x} and ${n} values in ${x.values}`);
+        }
+      }
     }
   }
 

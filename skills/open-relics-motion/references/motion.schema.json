@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "motion.schema.json",
+  "title": "motion.json — Motion (draft)",
+  "description": "Marks a package as a Motion. A draft: not part of 1.0, and its fields can change in any release. Each scene is scenes/<id>.svg or scenes/<id>.html, drawn at size, and draws any moment from the time alone: CSS animations or the Web Animations API, which the host pauses and seeks. The host plays scenes, captions and audio on one clock, and never starts by itself. Where two scenes overlap, the later one in the list draws on top. A package should carry an index.html, which a 1.0 reader opens as a page.",
+  "type": "object",
+  "required": ["duration", "scenes"],
+  "properties": {
+    "title": { "type": "string", "maxLength": 120 },
+    "size": { "description": "[width, height] in pixels. Default [1280, 720].", "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 16, "maximum": 4096 }, "default": [1280, 720] },
+    "fps": { "description": "Frames a second, for steps and exports.", "type": "number", "minimum": 1, "maximum": 60, "default": 30 },
+    "duration": { "description": "The length, in seconds.", "type": "number", "exclusiveMinimum": 0, "maximum": 1800 },
+    "poster": { "description": "The second shown before it plays, and on cards. Default 0.", "type": "number", "minimum": 0, "maximum": 1800, "default": 0 },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": ["id", "at", "for"],
+        "properties": {
+          "id": { "description": "The name of its file: scenes/<id>.svg or scenes/<id>.html.", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+          "at": { "description": "The second it starts.", "type": "number", "minimum": 0 },
+          "for": { "description": "How many seconds it lasts.", "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "captions": { "description": "A WebVTT file of the package.", "type": "string", "pattern": "\\.vtt$", "maxLength": 200 },
+    "audio": { "description": "A sound file of the package, on the same clock.", "type": "string", "maxLength": 200 }
+  }
+}

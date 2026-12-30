@@ -1,114 +1,37 @@
 import { useMemo, useState, type CSSProperties } from "react";
-import { field, record, uniqueIds } from "./data.js";
+import { field, record } from "./data.js";
 import { color, jsonObject, number, text, useRows } from "./files.js";
-import { Markdown } from "./markdown.js";
+import { Markdown, unmarked } from "./markdown.js";
 import { defineReader, type Files, type Host, type Rows } from "./registry.js";
-import { Picker } from "./viewport.js";
+import {
+  cellNumber,
+  cellSource,
+  cellText,
+  letters,
+  readShape,
+  tabRows,
+  unwrap,
+  type Column,
+  type Row,
+  type Tab,
+  type Workbook,
+} from "./sheet-cells.js";
+import { chartsOf, type Book } from "./sheet-chart-data.js";
+import { ChartOfCells } from "./sheet-charts.js";
+import { lookOf, mergedIn, rulesOf, todayIn } from "./sheet-looks.js";
+import { Picker, useSize, type Box } from "./viewport.js";
 
-type Column = {
-  id: string;
-  width?: number;
-  type?: string;
-  format?: string;
-  options?: { label: string; color?: string }[];
-  several?: boolean;
-};
-type Tab = { id: string; name: string; columns: Column[]; frozen?: { rows?: number; columns?: number } };
-type Workbook = { locale?: string; timeZone?: string; tabs: Tab[] };
+export const readSheet = (source: string) => readShape(jsonObject(source));
 
-function shape(raw: unknown) {
-  if (!record(raw) || !Array.isArray(raw.tabs) || !raw.tabs.length) throw Error("Missing tabs.");
-  uniqueIds(raw.tabs);
-  for (const tab of raw.tabs) {
-    if (typeof tab.name !== "string" || !Array.isArray(tab.columns) || !tab.columns.length) throw Error("Invalid tab.");
-    uniqueIds(tab.columns);
-  }
-  return raw as Workbook;
-}
-export const readSheet = (source: string) => shape(jsonObject(source));
-
-function tabRows(rows: Rows, id: string) {
-  const list = field(rows, id);
-  if (Array.isArray(list)) return list.filter(record);
-  const ordered = Object.entries(rows)
-    .filter(([key]) => key.startsWith(id + "/") && key.split("/").length === 2)
-    .map(([, row]) => row)
-    .filter(record);
-  return ordered.sort((a, b) => (text(a.at) < text(b.at) ? -1 : text(a.at) > text(b.at) ? 1 : 0));
+// Conditional formats may ask for the same cell's words many times.
+const known = new Map<string, string>();
+function unmark(markdown: string) {
+  const words = known.get(markdown) ?? unmarked(markdown);
+  if (known.size > 5000) known.clear();
+  known.set(markdown, words);
+  return words;
 }
 
-function address(index: number) {
-  let result = "";
-  for (let i = index + 1; i; i = Math.floor((i - 1) / 26)) result = String.fromCharCode(65 + ((i - 1) % 26)) + result;
-  return result;
-}
-function formattedNumber(n: number, pattern: string, locale: string) {
-  const spec = pattern.match(/([#$€£¥]*)([#,0]*0)(?:\.([0#]+))?(%?)/);
-  if (!spec) return String(n);
-  const digits = spec[3] ?? "";
-  const decimals = Math.min(digits.length, 20);
-  const amount = new Intl.NumberFormat(locale, {
-    useGrouping: spec[2].includes(","),
-    minimumFractionDigits: Math.min(decimals, digits.replace(/#/g, "").length),
-    maximumFractionDigits: decimals,
-    style: spec[4] ? "percent" : "decimal",
-  }).format(n);
-  return pattern.replace(spec[0], () => spec[1].replace(/#/g, "") + amount);
-}
-
-function formattedDate(cell: Record<string, unknown>, format: string, locale: string) {
-  const value = text(cell.date) || text(cell.dateTime) || text(cell.time);
-  if (!value || !/[ymdhs]/i.test(format) || /[0#%]/.test(format)) return value;
-  const date = new Date((cell.time ? "2000-01-01T" + value : value.includes("T") ? value : value + "T00:00") + "Z");
-  if (!Number.isFinite(date.getTime())) return value;
-  // The file stores local calendar values without a zone offset.
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return format.replace(/yyyy|yy|mmmm|mmm|mm|dd|hh|ss|m|d|h/gi, (token, index) => {
-    const time = !!cell.time || /h/i.test(format.slice(0, index));
-    switch (token.toLowerCase()) {
-      case "yyyy":
-        return String(date.getUTCFullYear());
-      case "yy":
-        return pad(date.getUTCFullYear() % 100);
-      case "mmmm":
-      case "mmm":
-        return date.toLocaleString(locale, { month: token.length === 3 ? "short" : "long", timeZone: "UTC" });
-      case "mm":
-        return pad(time ? date.getUTCMinutes() : date.getUTCMonth() + 1);
-      case "m":
-        return String(time ? date.getUTCMinutes() : date.getUTCMonth() + 1);
-      case "dd":
-        return pad(date.getUTCDate());
-      case "d":
-        return String(date.getUTCDate());
-      case "hh":
-        return pad(date.getUTCHours());
-      case "h":
-        return String(date.getUTCHours());
-      default:
-        return pad(date.getUTCSeconds());
-    }
-  });
-}
-
-function unwrap(cell: unknown) {
-  return record(cell) && ("formula" in cell || "spill" in cell) ? cell.value : cell;
-}
-export function cellText(cell: unknown, pattern = "", locale = "en-US"): string {
-  const value = unwrap(cell);
-  const format = text(field(cell, "format"), pattern);
-  if (typeof value === "number") return formattedNumber(value, format, locale);
-  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (Array.isArray(value)) return value.map((v) => text(field(v, "name"), text(v))).join(", ");
-  if (!record(value)) return text(value);
-  return (
-    text(value.shown) ||
-    text(value.error) ||
-    text(value.name) ||
-    text(value.markdown) ||
-    formattedDate(value, format, locale)
-  );
-}
 function Cell({
   value,
   column,
@@ -127,8 +50,9 @@ function Cell({
     return <input type="checkbox" checked={actual} disabled aria-label={actual ? "Checked" : "Unchecked"} />;
   if (record(actual) && typeof actual.markdown === "string")
     return <Markdown source={actual.markdown} files={files} host={host} inline />;
-  const label = cellText(value, column?.format, locale);
+  const label = cellText(value, column?.format, locale, unmark);
   if (column?.type === "dropdown" && label) {
+    const options = Array.isArray(column.options) ? column.options : [];
     const choices = Array.isArray(actual)
       ? actual.filter((s) => typeof s === "string")
       : column.several
@@ -137,7 +61,7 @@ function Cell({
     return (
       <>
         {choices.map((s, i) => {
-          const option = column.options?.find((o) => o.label === s);
+          const option = options.find((o) => o?.label === s);
           return (
             <span key={i} className="or-chip" style={{ background: color(option?.color, "#e6eeef") }}>
               {s}
@@ -151,72 +75,140 @@ function Cell({
   return label;
 }
 
+const ROW = 36; // As documents.css has a row, its border included.
+const COLUMN = 120;
+const CHART = { w: 220, h: 180 }; // The least a chart can be read in: two such columns, six rows.
+
 function Cells({
   tab,
-  rows,
-  locale,
+  book,
+  today,
   files,
   host,
 }: {
   tab: Tab;
-  rows: Rows;
-  locale: string;
+  book: Book;
+  today: string;
   files: Files;
   host?: Host;
 }) {
-  const list = useMemo(() => tabRows(rows, tab.id), [rows, tab.id]);
+  const { locale } = book;
+  const list = book.rowsOf(tab);
+  const charts = useMemo(() => chartsOf(tab), [tab]);
+  const rules = useMemo(() => rulesOf(tab, list, today, unmark), [tab, list, today]);
+  const { ref, w: room } = useSize();
   const [current, set] = useState(0);
   const [picked, select] = useState<{ row: number; col: number }>();
   const frozen = Math.min(list.length, number(tab.frozen?.rows));
+  const frozenColumns = number(tab.frozen?.columns);
   const count = Math.max(12, Math.min(100, Math.floor(4500 / tab.columns.length)));
   const pages = Math.max(1, Math.ceil((list.length - frozen) / count));
   const page = Math.min(current, pages - 1);
   const start = frozen + count * page;
-  const labels = tab.columns.map((col, i) => ({ label: address(i), width: number(col.width, 120) }));
+  const merged = useMemo(
+    () =>
+      new Map([
+        ...mergedIn(list, tab.columns, 0, frozen),
+        ...mergedIn(list, tab.columns, start, start + count),
+      ]),
+    [list, tab.columns, frozen, start, count],
+  );
+  const labels = tab.columns.map((col, i) => ({ label: letters(i), width: number(col.width, COLUMN) }));
   let edge = 48;
   const offsets = labels.map(({ width }) => {
     const x = edge;
     edge += width;
     return x;
   });
-  const pinned = (col: number, row: number): CSSProperties => {
+  // A merged cell stays in place only when all of it is in what's frozen.
+  const pinned = (col: number, row: number, across = 1): CSSProperties => {
     const top = row < frozen,
-      left = col < number(tab.frozen?.columns);
+      left = col + across - 1 < frozenColumns;
     return {
       position: top || left ? "sticky" : undefined,
       zIndex: top && left ? 3 : top ? 2 : left ? 1 : undefined,
-      top: top ? (row + 1) * 36 : undefined,
+      top: top ? (row + 1) * ROW : undefined,
       left: left ? (col < 0 ? 0 : offsets[col]) : undefined,
     };
   };
-  function rowCells(row: Record<string, unknown>, r: number) {
+
+  // Where a chart lies. Past the last column and row, cells are as big as most.
+  const x = (col: number) => (col < labels.length ? offsets[col] : edge + (col - labels.length) * COLUMN);
+  const placed = charts.map((item) => {
+    const { top, left, bottom, right } = item.area;
+    const box: Box = {
+      x: x(left) + 6,
+      y: (top < start ? top + 1 : top - start + frozen + 1) * ROW + 6,
+      w: x(right + 1) - x(left) - 12,
+      h: Math.min(bottom - top + 1, 100) * ROW - 12,
+    };
+    const shown = top < frozen ? page === 0 : top >= start && (top < start + count || page === pages - 1);
+    return { item, box, shown, fits: box.w >= CHART.w && box.h >= CHART.h };
+  });
+  // One whose cells are too small for it goes after them all. With no room for one of the others, so does each.
+  // They're back only with a scrollbar's width to spare: the page's may come and go with them, over and over.
+  const [over, setOver] = useState(true);
+  const need = Math.max(0, ...placed.map(({ box, fits }) => (fits ? box.x + box.w + 8 : 0)));
+  const roomy = need + (over ? 0 : 20) <= room;
+  if (roomy !== over) setOver(roomy);
+  const drawn = placed.filter(({ shown, fits }) => over && fits && shown),
+    after = placed.filter(({ fits }) => !over || !fits);
+
+  // The frame draws the table's outer edge, which a merged cell may reach from a row or a column before the last.
+  // The letters above have no line under them either.
+  const lastRow = Math.min(list.length, start + count) - 1;
+  const last = (row: number, col: number) =>
+    [row >= lastRow && "row", col === labels.length - 1 && "column"].filter(Boolean).join(" ") || undefined;
+
+  function rowCells(row: Row, r: number) {
     return (
       <tr key={r} data-head={row.head === true}>
-        <th scope="row" style={pinned(-1, r)}>
+        <th scope="row" style={pinned(-1, r)} data-last={last(r, -1)}>
           {r + 1}
         </th>
         {tab.columns.map((column, i) => {
-          const value = field(row.cells, column.id);
-          const addr = labels[i].label + (r + 1);
-          const selected = picked?.row === r && picked.col === i;
+          const cell = merged.get(r + ":" + i);
+          if (cell && (cell.top !== r || cell.col !== i)) return null;
+          // A merged cell that starts on the page before says the same here. One that starts in the frozen rows
+          // says it there, always in view.
+          const from = cell ? cell.row : r;
+          const blank = from < frozen && r >= frozen;
+          const source = cell ? list[from] : row;
+          const value = field(source.cells, column.id);
+          const addr = letters(i) + (from + 1);
+          const selected = picked?.row === from && picked.col === i;
           const formula = text(field(value, "formula"));
-          const Tag = row.head ? "th" : "td";
+          const look = lookOf(rules, source, column, from, i);
+          const { rows: down = 1, columns: across = 1 } = cell ?? {};
+          const Tag = source.head ? "th" : "td";
           return (
             <Tag
               key={column.id}
               data-selected={selected}
-              data-number={typeof unwrap(value) === "number"}
-              style={pinned(i, r)}
-              scope={row.head ? "col" : undefined}
-              onClick={() => select({ row: r, col: i })}
+              data-number={cellNumber(value) !== null}
+              data-look={!!look?.background || undefined}
+              data-last={last(r + down - 1, i + across - 1)}
+              colSpan={across > 1 ? across : undefined}
+              rowSpan={down > 1 ? down : undefined}
+              style={{ ...pinned(i, r, across), ...look }}
+              scope={source.head ? (across > 1 ? "colgroup" : "col") : undefined}
+              onClick={() => select({ row: from, col: i })}
             >
-              <div title={formula || cellText(value, column.format, locale)} className="or-cell">
-                {formula && (
+              <div title={cellSource(value, column.format, locale)} className="or-cell">
+                {formula && !blank && (
                   <button type="button" className="or-fx" aria-label={"Show formula " + addr}>
                     ƒ
                   </button>
                 )}
-                <Cell value={value} column={row.head ? undefined : column} locale={locale} files={files} host={host} />
+                {!blank && (
+                  <Cell
+                    value={value}
+                    column={source.head ? undefined : column}
+                    locale={locale}
+                    files={files}
+                    host={host}
+                  />
+                )}
               </div>
             </Tag>
           );
@@ -226,41 +218,58 @@ function Cells({
   }
   const selected =
     picked && tab.columns[picked.col] ? field(list[picked.row]?.cells, tab.columns[picked.col].id) : undefined;
-  if (!list.length) return <p>No rows.</p>;
+  // Whatever it shows, it's in the element that's measured: rows may come later.
+  if (!list.length && !charts.length)
+    return (
+      <div ref={ref}>
+        <p>No rows.</p>
+      </div>
+    );
   return (
-    <>
+    <div ref={ref}>
       {picked && labels[picked.col] && (
         <output className="or-formula">
           <b>
             {labels[picked.col].label}
             {picked.row + 1}
           </b>{" "}
-          {text(field(selected, "formula"), cellText(selected))}
+          {cellSource(selected)}
         </output>
       )}
       <div className="or-sheet-scroll" tabIndex={0}>
-        <table style={{ width: edge }} aria-label={tab.name}>
-          <colgroup>
-            <col style={{ width: 48 }} />
-            {labels.map(({ label, width }) => (
-              <col key={label} style={{ width }} />
-            ))}
-          </colgroup>
-          <thead>
-            <tr>
-              <th style={pinned(-1, -1)} />
-              {labels.map(({ label }, i) => (
-                <th scope="col" key={label} style={pinned(i, -1)}>
-                  {label}
-                </th>
+        <div
+          style={{
+            position: "relative",
+            width: Math.max(edge, ...drawn.map(({ box }) => box.x + box.w + 6)),
+            minHeight: Math.max(0, ...drawn.map(({ box }) => box.y + box.h + 6)),
+          }}
+        >
+          <table style={{ width: edge }} aria-label={tab.name}>
+            <colgroup>
+              <col style={{ width: 48 }} />
+              {labels.map(({ label, width }) => (
+                <col key={label} style={{ width }} />
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {list.slice(0, frozen).map(rowCells)}
-            {list.slice(start, start + count).map((row, i) => rowCells(row, start + i))}
-          </tbody>
-        </table>
+            </colgroup>
+            <thead>
+              <tr>
+                <th style={pinned(-1, -1)} data-last={last(lastRow, -1)} />
+                {labels.map(({ label }, i) => (
+                  <th scope="col" key={label} style={pinned(i, -1)} data-last={last(lastRow, i)}>
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {list.slice(0, frozen).map(rowCells)}
+              {list.slice(start, start + count).map((row, i) => rowCells(row, start + i))}
+            </tbody>
+          </table>
+          {drawn.map(({ item, box }) => (
+            <ChartOfCells key={item.id} item={item} tab={tab} book={book} box={box} />
+          ))}
+        </div>
       </div>
       {pages > 1 && (
         <div className="or-tools">
@@ -275,33 +284,49 @@ function Cells({
           </button>
         </div>
       )}
-    </>
+      {after.map(({ item }) => (
+        <ChartOfCells key={item.id} item={item} tab={tab} book={book} />
+      ))}
+    </div>
   );
+}
+
+function bookOf({ tabs, locale: said }: Workbook, rows: Rows): Book {
+  let locale = "en-US";
+  try {
+    locale = Intl.getCanonicalLocales(said?.replaceAll("_", "-"))[0] ?? locale;
+  } catch {
+    /* Use default locale. */
+  }
+  // Each tab's rows are sorted once, for the grid and for every chart that reads them.
+  const lists = new Map<string, Row[]>();
+  const rowsOf = ({ id }: Tab) => {
+    const list = lists.get(id) ?? tabRows(rows, id);
+    lists.set(id, list);
+    return list;
+  };
+  return { tabs, rowsOf, locale, unmark };
 }
 
 export function Sheet({ model, files, host }: { model: Workbook; files: Files; host?: Host }) {
   const rows = useRows(files, host);
   const [active, set] = useState(model.tabs[0].id);
-  if (!rows) return <p role="alert">Cannot open rows.json.</p>;
-  let workbook = model;
-  if (Object.hasOwn(rows, "sheet/shape")) {
+  const workbook = useMemo(() => {
+    if (!rows || !Object.hasOwn(rows, "sheet/shape")) return model;
     try {
-      workbook = shape(rows["sheet/shape"]);
+      return readShape(rows["sheet/shape"]);
     } catch {
-      return <p role="alert">Invalid sheet layout.</p>;
+      return null;
     }
-  }
+  }, [model, rows]);
+  const book = useMemo(() => (workbook && rows ? bookOf(workbook, rows) : null), [workbook, rows]);
+  if (!rows) return <p role="alert">Cannot open rows.json.</p>;
+  if (!workbook || !book) return <p role="alert">Invalid sheet layout.</p>;
   const tab = workbook.tabs.find((t) => t.id === active) ?? workbook.tabs[0];
-  let locale = "en-US";
-  try {
-    locale = Intl.getCanonicalLocales(workbook.locale?.replaceAll("_", "-"))[0] ?? locale;
-  } catch {
-    /* Use default locale. */
-  }
   return (
     <section className="or-reader or-sheet">
       <Picker items={workbook.tabs} current={tab.id} select={set} label="Sheets" />
-      <Cells key={tab.id} tab={tab} rows={rows} files={files} host={host} locale={locale} />
+      <Cells key={tab.id} tab={tab} book={book} today={todayIn(workbook.timeZone)} files={files} host={host} />
     </section>
   );
 }

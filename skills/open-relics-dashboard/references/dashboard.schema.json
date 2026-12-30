@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dashboard.schema.json",
+  "title": "dashboard.json — a Dashboard",
+  "description": "Marks a package as a Dashboard: named datasets and filters, drawn by one of two layouts. html: the package's index.html draws the datasets with the host's dash runtime (dash.data, dash.draw, …); default when index.html exists and there are no panels. grid: the host draws panels (widget.schema.json) on a 12-column grid; set when panels are present. A filter is a param: whoever sees the dashboard may ask its queries for any value the param's rule allows, with the owner's access, so every $name a query uses needs a rule that pins it, and a value outside the rule never reaches the source.",
+  "type": "object",
+  "required": ["datasets"],
+  "properties": {
+    "title": { "type": "string", "maxLength": 120 },
+    "lang": { "type": "string", "maxLength": 20 },
+    "layout": { "enum": ["html", "grid"] },
+    "params": {
+      "description": "Each filter's value to begin with: text (one line, 1,000 characters), a number, true or false, null, or a list of those (200 at most). `range` is the time queries ask for: 15m, 1h, 4h, 12h, 24h, 2d, 7d, 30d, 90d, or two ISO dates with / between.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$" },
+      "additionalProperties": { "$ref": "#/$defs/paramValue" }
+    },
+    "datasets": {
+      "description": "Up to 60, by id.",
+      "type": "object",
+      "maxProperties": 60,
+      "propertyNames": { "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+      "additionalProperties": { "$ref": "#/$defs/dataset" }
+    },
+    "panels": {
+      "description": "The grid layout's widgets, in reading order.",
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "widget.schema.json" }
+    }
+  },
+  "if": { "properties": { "layout": { "const": "grid" } }, "required": ["layout"] },
+  "then": { "required": ["panels"] },
+  "$defs": {
+    "one": { "anyOf": [{ "type": "null" }, { "type": "boolean" }, { "type": "number" }, { "type": "string", "maxLength": 1000, "pattern": "^[^\\r\\n]*$" }] },
+    "paramValue": {
+      "anyOf": [
+        { "$ref": "#/$defs/one" },
+        { "type": "array", "maxItems": 200, "items": { "anyOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string", "maxLength": 1000, "pattern": "^[^\\r\\n]*$" }] } }
+      ]
+    },
+    "rule": {
+      "description": "What a filter's value may be: the few words of JSON Schema that limit one. A rule that doesn't pin a value (enum, pattern, or type number/integer/boolean) is refused for a query. A pattern matches the whole value, and may not repeat something that repeats, like (a+)+.",
+      "type": "object",
+      "properties": {
+        "type": { "enum": ["string", "number", "integer", "boolean"] },
+        "enum": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "type": ["string", "number", "boolean", "null"] } },
+        "pattern": { "type": "string", "maxLength": 500 },
+        "minimum": { "type": "number" },
+        "maximum": { "type": "number" },
+        "exclusiveMinimum": { "type": "number" },
+        "exclusiveMaximum": { "type": "number" },
+        "minLength": { "type": "integer", "minimum": 0 },
+        "maxLength": { "type": "integer", "minimum": 0 },
+        "items": { "description": "A list's: its items' rule (one level only).", "$ref": "#/$defs/rule" },
+        "minItems": { "type": "integer", "minimum": 0 },
+        "maxItems": { "type": "integer", "minimum": 0 },
+        "description": { "description": "What it lets, in words, for whoever typed something it doesn't.", "type": "string" },
+        "title": { "type": "string" },
+        "format": { "type": "string" },
+        "default": {}
+      },
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$" },
+      "additionalProperties": { "$ref": "#/$defs/rule" }
+    },
+    "source": {
+      "type": "object",
+      "required": ["kind"],
+      "oneOf": [
+        {
+          "description": "A query in its source's language, asked through the owner's connector for whoever is looking.",
+          "allOf": [{ "$ref": "widget.schema.json#/$defs/query" }],
+          "properties": { "kind": { "const": "query" }, "rules": { "$ref": "#/$defs/rules" } }
+        },
+        {
+          "description": "The saved data of a widget on another dashboard, read with that dashboard's permissions each time.",
+          "required": ["page", "widget"],
+          "properties": { "kind": { "const": "widget" }, "page": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" }, "widget": { "type": "string", "minLength": 1, "maxLength": 60 } }
+        },
+        {
+          "description": "A file of the package.",
+          "required": ["path"],
+          "properties": { "kind": { "const": "file" }, "path": { "type": "string", "minLength": 1, "maxLength": 400 }, "name": { "type": "string", "maxLength": 200 }, "format": { "description": "Default by extension.", "enum": ["csv", "tsv", "json", "text"] } }
+        },
+        {
+          "description": "Rows kept on the dashboard: a collection, or one row.",
+          "required": ["path"],
+          "properties": { "kind": { "const": "store" }, "path": { "type": "string", "pattern": "^[\\w.~:@+-]+(/[\\w.~:@+-]+)*$", "maxLength": 1000 } }
+        },
+        {
+          "description": "A connector's tool call, as a dashboard brought in from another product has it. A host that can't make it shows the answer saved with the dataset, with its date.",
+          "required": ["connector", "tool"],
+          "properties": { "kind": { "const": "call" }, "connector": { "type": "string", "maxLength": 120 }, "tool": { "type": "string", "maxLength": 200 }, "args": { "type": "object" }, "rules": { "$ref": "#/$defs/rules" } }
+        }
+      ]
+    },
+    "dataset": {
+      "type": "object",
+      "required": ["source"],
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "link": { "type": "string", "pattern": "^https://", "maxLength": 2000 },
+        "source": { "$ref": "#/$defs/source" },
+        "saved": {
+          "description": "The answer a call gave when it was brought in: a file of the package, and when. as rows: already { rows, columns?, meta? }.",
+          "type": "object",
+          "required": ["path"],
+          "properties": { "path": { "type": "string", "maxLength": 400 }, "at": { "type": "string", "maxLength": 40 }, "as": { "enum": ["answer", "rows"] } }
+        },
+        "updated": { "type": "object", "properties": { "at": { "type": "string" }, "by": { "type": "string" } } },
+        "fixed": { "description": "A file meant to stay as it is.", "type": "boolean" },
+        "langs": { "type": "object", "additionalProperties": { "type": "string", "maxLength": 30 } }
+      }
+    }
+  }
+}

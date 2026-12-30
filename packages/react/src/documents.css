@@ -141,7 +141,14 @@
   border-radius: 11px;
   background: var(--paper);
 }
+.or-sheet-scroll:has(.or-sheet-chart) {
+  max-height: 90vh;
+}
 .or-sheet-scroll table {
+  /* Its edge, where a chart beside or below it leaves the frame larger. */
+  box-shadow:
+    1px 0 var(--rule),
+    0 1px var(--rule);
   border-spacing: 0;
   table-layout: fixed;
   font-size: 0.88em;
@@ -155,10 +162,10 @@
   background: var(--paper);
   padding: 0;
 }
-.or-sheet-scroll tr:last-child :is(th, td) {
+.or-sheet-scroll [data-last~="row"] {
   border-bottom: 0;
 }
-.or-sheet-scroll tr > :last-child {
+.or-sheet-scroll [data-last~="column"] {
   border-inline-end: 0;
 }
 .or-sheet-scroll thead th,
@@ -170,16 +177,28 @@
   background: color-mix(in srgb, var(--accent) 6%, var(--paper));
 }
 .or-sheet-scroll tbody th {
-  text-align: left;
+  text-align: start;
 }
 .or-sheet-scroll td[data-number="true"] {
   text-align: end;
+}
+/* A number stays at the end of its column, whatever is written after it. */
+.or-sheet-scroll td[data-number="true"] > .or-cell {
+  text-align: right;
+  text-align: match-parent;
+}
+.or-sheet-scroll th[colspan] {
+  text-align: center;
+}
+.or-sheet-scroll [data-look] :is(.or-fx, .or-error, a, .or-text-link) {
+  color: inherit;
 }
 .or-sheet-scroll [data-selected="true"] {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .or-cell {
+  unicode-bidi: plaintext;
   height: 35px;
   line-height: 35px;
   min-width: 0;
@@ -214,4 +233,34 @@
 }
 .or-sheet-scroll + .or-tools {
   margin-top: 12px;
+}
+.or-sheet-chart {
+  display: flex;
+  flex-direction: column;
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  line-height: 1.4;
+}
+.or-sheet-scroll .or-sheet-chart {
+  margin: 0;
+  overflow: hidden;
+  border-radius: 7px;
+  font-size: 0.9em;
+}
+.or-sheet-chart figcaption {
+  font-weight: 600;
+}
+.or-sheet-scroll .or-sheet-chart figcaption {
+  height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.or-sheet-chart small {
+  height: 24px;
+  line-height: 24px;
+  color: var(--soft);
 }

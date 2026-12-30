@@ -4,8 +4,10 @@ import parse from "css-tree/parser";
 import walk from "css-tree/walker";
 import { asset } from "./files.js";
 import type { Files, Host } from "./registry.js";
+import { inShadow } from "./shadow-css.js";
 
-type Options = { files: Files; host?: Host; from?: string };
+/** `counters` lets page numbers through, for one who keeps them going from slide to slide. */
+type Options = { files: Files; host?: Host; from?: string; counters?: boolean };
 const functions =
   /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|(?:repeating-)?(?:linear|radial|conic)-gradient|calc|min|max|clamp|var|repeat|minmax|fit-content|translate[xyz]?|scale[xyz]?|rotate[xyz]?|skew[xy]?|matrix|polygon|circle|ellipse|inset|blur|drop-shadow|brightness|contrast|grayscale|opacity|saturate)$/i;
 
@@ -23,7 +25,9 @@ function declarations(list: Iterable<CssNode>, opts: Options) {
     if (node.type !== "Declaration" || !/^(?:--)?[a-z][a-z0-9-]*$/i.test(node.property)) continue;
     let ok = true;
     walk(node.value, (part) => {
-      if (part.type === "Raw" || (part.type === "Function" && !functions.test(part.name))) ok = false;
+      if (part.type === "Raw") ok = false;
+      if (part.type === "Function" && !functions.test(part.name) && !(opts.counters && /^counters?$/i.test(part.name)))
+        ok = false;
       if (part.type === "Url") {
         const url = cssAsset(part.value, opts);
         if (url) part.value = url;
@@ -32,7 +36,8 @@ function declarations(list: Iterable<CssNode>, opts: Options) {
     });
     if (!ok) continue;
     const value = generate(node.value);
-    if (!/[\\{};<>]/.test(value)) output += node.property + ":" + value + ";";
+    // cssAsset has checked each url(), and a data URL has a semicolon of its own.
+    if (!/[\\{};<>]/.test(value.replace(/url\([^()]*\)/g, ""))) output += node.property + ":" + value + ";";
   }
   return output;
 }
@@ -46,9 +51,9 @@ export function safeCss(css: string, opts: Options, inline = false) {
     for (const rule of ast.children) {
       if (rule.type !== "Rule" || rule.prelude.type !== "SelectorList") continue;
       const selector = generate(rule.prelude);
-      if (/[:](?:host|slotted|part)|[\\{}<>@]/i.test(selector)) continue;
+      if (/[:](?:host|slotted|part)|[\\{}<@]/i.test(selector)) continue;
       const values = declarations(rule.block.children, opts);
-      if (values) output += selector.replace(/(^|[\s,>+~])body\b/g, "$1.or-body") + "{" + values + "}";
+      if (values) output += inShadow(selector) + "{" + values + "}";
     }
     return output;
   } catch {

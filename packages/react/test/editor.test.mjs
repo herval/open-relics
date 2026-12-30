@@ -1,0 +1,503 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { decodeFiles, encodeFiles } from "@open-relics/react";
+import { mergeRow, mergeRows, RelicEditor } from "@open-relics/react/editor";
+import { Store as Board } from "../dist/editor/frame/board/store.js";
+import { restacked } from "../dist/editor/frame/board/rules.js";
+import { added, moved, removed, Store as Deck } from "../dist/editor/frame/deck/store.js";
+import { JsonFile } from "../dist/editor/json.js";
+import { applied, changesIn, undoing } from "../dist/editor/rows.js";
+import { Session } from "../dist/editor/session.js";
+import { woven } from "../dist/editor/weave.js";
+import { simulate } from "./editor-session.mjs";
+
+const rowsOf = (rows) => new Map(Object.entries(rows));
+const plain = (rows) => Object.fromEntries(rows);
+
+test("two changes to one text are both kept", () => {
+  const was = "<h1>Plan</h1><p>Three bets, one quarter</p>";
+  const both = (one, other) => [woven(was, one, other), woven(was, other, one)];
+  const all = "<h1>Plan B</h1><p>Four bets, two quarters</p>";
+  // On both sides of the other's.
+  const mine = was.replace("Plan", "Plan B").replace("one quarter", "two quarters");
+  assert.deepEqual(both(mine, was.replace("Three", "Four")), [all, all]);
+  assert.deepEqual(both(was, all), [all, all]);
+  // The same words: those of whoever was first to have them saved.
+  assert.equal(woven(was, was.replace("Plan", "Q3"), was.replace("Plan", "Q4")), was.replace("Plan", "Q4"));
+  // Put in at one place, one after the other. Once, where one of them went on from the other's.
+  const [ours, theirs] = ["quarter, ours</p>", "quarter, theirs</p>"].map((end) => was.replace("quarter</p>", end));
+  for (const text of both(ours, theirs)) assert.ok(text.includes("ours") && text.includes("theirs"), text);
+  const on = was.replace("quarter</p>", "quarter, or two</p>");
+  assert.deepEqual(both(was.replace("quarter</p>", "quarter, or</p>"), on), [on, on]);
+  // A tag is one thing: neither of them can come out broken.
+  const styled = was.replace("<h1>", '<h1 class="a b">');
+  assert.deepEqual(both(styled, was.replace("Plan", "Q3")), Array(2).fill(styled.replace("Plan", "Q3")));
+});
+
+test("a patch changes only the fields it says, and what undoes it only those", () => {
+  const rows = rowsOf({ "e/a": { x: 1, later: { kept: [1] }, deep: { p: 1, q: 2 } }, "e/b": { x: 5 } });
+  const patch = { "e/a": { set: { x: 2, deep: { p: { __delete__: true } } } }, "e/b": null, "e/c": { put: { x: 9 } } };
+  const now = applied(rows, patch);
+  assert.deepEqual(plain(now), { "e/a": { x: 2, later: { kept: [1] }, deep: { q: 2 } }, "e/c": { x: 9 } });
+  assert.deepEqual(applied(now, undoing(rows, patch)), rows);
+  assert.deepEqual(plain(applied(rows, changesIn(rows, now))), plain(now));
+  // What others changed since stays, and what they took out isn't put back.
+  const since = applied(now, { "e/a": { set: { y: 7 } }, "e/c": null });
+  assert.deepEqual(plain(applied(since, undoing(rows, patch))), {
+    "e/a": { x: 1, y: 7, later: { kept: [1] }, deep: { p: 1, q: 2 } },
+    "e/b": { x: 5 },
+  });
+  // A field of any name.
+  const odd = JSON.parse('{ "__proto__": { "x": 1 }, "constructor": 2 }');
+  assert.deepEqual(plain(applied(new Map(), changesIn(new Map(), rowsOf({ odd })))), { odd });
+  assert.deepEqual(changesIn(rowsOf({ odd }), rowsOf({ odd: {} })), {
+    odd: { set: JSON.parse('{ "__proto__": { "__delete__": true }, "constructor": { "__delete__": true } }') },
+  });
+});
+
+test("an app that keeps rows merges a change in one of them", () => {
+  const gone = { __delete__: true };
+  const row = { x: 1, later: { a: 1, b: { c: 2 } }, list: [1, 2] };
+  const set = { x: 2, later: { b: { c: gone, d: 3 } }, list: [3] };
+  assert.deepEqual(mergeRow(row, { set }), { x: 2, later: { a: 1, b: { d: 3 } }, list: [3] });
+  assert.deepEqual(mergeRow(undefined, { put: { x: 9 } }), { x: 9 });
+  // A new row may come twice, and somebody else have changed it by then.
+  assert.deepEqual(mergeRow({ x: 9, theirs: 1 }, { put: { x: 9, y: 2 } }), { x: 9, theirs: 1, y: 2 });
+  assert.equal(mergeRow("<p>One</p>", { put: "<p>Two</p>" }), "<p>Two</p>");
+  assert.equal(mergeRow(row, null), undefined);
+  assert.equal(mergeRow(undefined, { set }), undefined);
+  // What only follows from something else goes where it's what it was made of still, and where nobody has typed.
+  const cells = { a: { formula: "=B1", value: 1 }, b: { spill: "A1", value: 2 }, c: 3 };
+  const follows = { set: { cells: { a: { formula: "=B2" }, b: gone, c: gone } }, when: { a: "=B1", b: "" } };
+  assert.deepEqual(mergeRow({ cells }, follows), { cells: { a: { formula: "=B2", value: 1 } } });
+  const typed = { ...cells, a: { formula: "=C1", value: 1 }, b: "Typed" };
+  assert.deepEqual(mergeRow({ cells: typed }, follows), { cells: { a: typed.a, b: "Typed" } });
+  // All of a change's.
+  const rows = { "e/a": row, "e/b": { x: 1 }, "e/c": { x: 3 } };
+  const changes = { "e/a": { set: { x: 5 } }, "e/b": null, "e/d": { put: { x: 4 } }, "e/gone": { set: { x: 6 } } };
+  assert.deepEqual(mergeRows(rows, changes), { "e/a": { ...row, x: 5 }, "e/c": { x: 3 }, "e/d": { x: 4 } });
+  assert.deepEqual(rows["e/a"], row);
+});
+
+test("a JSON file keeps how it's written, whatever changes in it", () => {
+  const text = `{\t"v": 1,"order" : ["a",  "b"],
+  "one": {"x":1,   "deep": { "p": [1,  2] }, "x2" : 1.50e1},
+  "two": {
+    "x": 1
+  },
+  "é\\u00e9": "\\u2014", "last": null}
+
+`;
+  const file = new JsonFile(text);
+  assert.equal(String(file), text);
+  file.set("one", { x: 2, deep: { p: [1, 2] }, x2: 15 });
+  assert.equal(String(file), text.replace('{"x":1,', '{"x":2,'));
+  file.set("two", undefined);
+  file.set("three", { a: 1 });
+  file.set("one", { x: 1, deep: { p: [1, 2] }, x2: 15 });
+  const now = JSON.parse(String(file));
+  assert.deepEqual(Object.keys(now), ["v", "order", "one", "éé", "last", "three"]);
+  assert.deepEqual(now.three, { a: 1 });
+  // What's put back is where it was, as it was.
+  file.set("three", undefined);
+  file.set("two", { x: 1 });
+  assert.equal(String(file), text);
+
+  // A new row goes on a line of its own, as the others have it.
+  const rows = new JsonFile('{\n  "elements/a": {"x":0},\n  "elements/b": {"x":1}\n}\n');
+  rows.set("elements/c", { x: 2, text: "Hi" });
+  const said = '{\n  "elements/a": {"x":0},\n  "elements/b": {"x":1},\n  "elements/c": {"x":2,"text":"Hi"}\n}\n';
+  assert.equal(String(rows), said);
+  const none = new JsonFile("{}");
+  none.set("elements/a", { x: 0 });
+  assert.equal(String(none), '{\n  "elements/a": { "x": 0 }\n}\n');
+  // Its commas may stand anywhere.
+  const spaced = '{ "list" : [{"id":"a"} , {"id":"b"}\n  , {"id":"c"}] ,\n  "x": 1 , "y": 2 }';
+  const commas = new JsonFile(spaced);
+  commas.set("x", 3);
+  assert.equal(String(commas), spaced.replace('"x": 1 ,', '"x": 3 ,'));
+  commas.set("y", undefined);
+  commas.set("list", [{ id: "c" }, { id: "a" }]);
+  assert.equal(String(commas), '{ "list" : [{"id":"c"}, {"id":"a"}] ,\n  "x": 3 }');
+  commas.set("list", [{ id: "a" }, { id: "b" }, { id: "c" }]);
+  commas.set("x", 1);
+  commas.set("y", 2);
+  assert.equal(String(commas), spaced);
+  // A field that has the name of something that every object has.
+  const odd = new JsonFile('{"one":{"constructor":1,"x":1}}');
+  odd.set("one", { x: 2 });
+  assert.deepEqual(JSON.parse(String(odd)), { one: { x: 2 } });
+});
+
+const quiet = { send() {}, changed() {}, say() {} };
+function boardOf(rows, order, of = quiet) {
+  const store = new Board(of);
+  store.start(rowsOf({ "board.json": { v: 1, order }, ...rows }));
+  return store;
+}
+const shape = (x, more) => ({ type: "shape", x, y: 0, w: 100, h: 80, ...more });
+
+test("a whiteboard's edits are as the format has them be", () => {
+  const says = [];
+  const store = boardOf(
+    {
+      "elements/e2": shape(0),
+      "elements/e10": shape(200, { later: { kept: 1 } }),
+      "elements/e9": shape(400, { locked: true }),
+      "elements/a": { type: "arrow", from: "e2", to: "e10" },
+      "elements/odd": { type: "hologram", x: 0, y: 0 },
+    },
+    ["e10", "a"],
+    { ...quiet, say: (message) => says.push(message) },
+  );
+  const start = store.rows;
+  const order = () => store.rows.get("board.json").order;
+  const undone = () => {
+    while (store.undoes) store.undo();
+    assert.deepEqual(plain(store.rows), plain(start));
+  };
+
+  // What's new is named, on top. Those that weren't stay under those that are.
+  store.edit({ "elements/e11": { put: shape(9) } });
+  assert.deepEqual(order(), ["e10", "a", "e11"]);
+  undone();
+  // What's gone isn't, and an arrow goes with what it joins.
+  store.edit({ "elements/e10": null });
+  assert.deepEqual([order(), store.rows.has("elements/a")], [[], false]);
+  undone();
+  // A locked one stays as it is, until it's unlocked.
+  store.edit({ "elements/e9": { set: { x: 1 } }, "elements/e2": { set: { x: 1 } } });
+  assert.deepEqual([store.rows.get("elements/e9").x, store.rows.get("elements/e2").x], [400, 1]);
+  store.edit({ "elements/e9": null });
+  assert.ok(store.rows.has("elements/e9"));
+  store.edit({ "elements/e9": { set: { locked: false } } });
+  store.edit({ "elements/e9": null });
+  assert.ok(!store.rows.has("elements/e9"));
+  undone();
+  // Another order names them all, by their numbers where nothing said.
+  store.edit(restacked(store.now, new Set(["e2"]), "front"));
+  assert.deepEqual(order(), ["e9", "odd", "e10", "a", "e2"]);
+  undone();
+  // No more than a whiteboard holds.
+  const many = Array.from({ length: 3000 }, (_, i) => [`elements/n${i}`, { put: shape(i) }]);
+  assert.equal(store.edit(Object.fromEntries(many)), false);
+  assert.match(says[0], /up to 3,000 elements/);
+  assert.equal(store.edit({ "elements/e2": { set: { later: "x".repeat(200 * 1024) } } }), false);
+  assert.deepEqual(plain(store.rows), plain(start));
+});
+
+test("what others do to a whiteboard and what's undone after go together", () => {
+  const store = boardOf({ "elements/a": shape(0), "elements/b": shape(200) }, ["a", "b"]);
+  store.edit({ "elements/new": { put: shape(9) } });
+  store.edit({ "elements/a": null });
+  store.has(2);
+  // They hadn't heard of the new one, nor that one's gone.
+  store.take({ "elements/c": { put: shape(1) }, "board.json": { set: { order: ["a", "b", "c"] } } }, 2);
+  assert.deepEqual([...store.rows.get("board.json").order].sort(), ["b", "c", "new"]);
+  store.undo();
+  store.undo();
+  assert.deepEqual(store.rows.get("board.json").order, ["a", "b", "c"]);
+  assert.ok(store.rows.has("elements/c") && !store.rows.has("elements/new"));
+  // An arrow doesn't come back to something that others took out.
+  store.edit({ "elements/arrow": { put: { type: "arrow", from: "a", to: "b" } } });
+  store.edit({ "elements/arrow": null });
+  store.take({ "elements/b": null, "board.json": { set: { order: ["a", "c"] } } }, 99);
+  store.undo();
+  assert.ok(!store.rows.has("elements/arrow"));
+});
+
+test("a deck's slides are added, moved and taken out by name", () => {
+  const says = [];
+  const deck = new Deck({ ...quiet, say: (message) => says.push(message) });
+  const slide = (id) => `<section id="${id}"></section>`;
+  const start = rowsOf({
+    "deck.json": { title: "T", order: ["b", "gone"] },
+    "slides/b.html": slide("b"),
+    "slides/s10.html": slide("s10"),
+    "slides/s9.html": slide("s9"),
+  });
+  deck.start(start);
+  const ids = () => deck.now.slides.map((s) => s.id);
+  assert.deepEqual(ids(), ["b", "s9", "s10"]);
+  deck.edit(added(deck.now, "new", slide("new"), "b"));
+  assert.deepEqual(ids(), ["b", "new", "s9", "s10"]);
+  deck.edit(moved(deck.now, "s10", 0));
+  deck.edit(removed(deck.now, "b"));
+  assert.deepEqual(deck.rows.get("deck.json").order, ["s10", "new", "s9"]);
+  // Somebody else added one before they heard.
+  deck.take({ "slides/their.html": { put: slide("their") }, "deck.json": { set: { order: ["b", "their"] } } }, 3);
+  assert.deepEqual(ids().sort(), ["new", "s10", "s9", "their"]);
+  while (deck.undoes) deck.undo();
+  assert.deepEqual(ids().sort(), ["b", "s10", "s9", "their"]);
+  for (const id of ["their", "s9", "s10"]) assert.ok(deck.edit(removed(deck.now, id)));
+  assert.equal(deck.edit(removed(deck.now, "b")), false);
+  assert.match(says[0], /a slide at least/);
+});
+
+test("the editor and the app come to the same with all that both people did, whoever does what when", () => {
+  for (const app of ["state", "late", "async", "slow", "server"])
+    for (const hosted of [false, true])
+      for (const more of [
+        ...[{}, { alone: true }, { rewrites: true }],
+        ...(app === "server"
+          ? [
+              ...[{ closes: true }, { whole: true }, { whole: true, closes: true }],
+              ...(hosted ? [{ says: true }, { says: true, closes: true }] : []),
+            ]
+          : []),
+      ])
+        for (let seed = 1; seed <= 100; seed++) {
+          const of = { hosted, ...more };
+          const said = `simulate(${seed}, "${app}", ${JSON.stringify(of)})`;
+          const { editor, app: shown, left, kept, flickers } = simulate(seed, app, of);
+          assert.deepEqual(kept, left, said);
+          assert.deepEqual(editor, shown, said);
+          assert.equal(flickers, 0, said);
+        }
+});
+
+// A session whose app answers when it's told to. `of`: more that the app does. `rows`: those that it keeps itself.
+function saved(files, of = {}, rows) {
+  const [calls, said] = [[], []];
+  const kind = {
+    marker: "m.json",
+    read: JSON.parse,
+    file: (path) => (path === "m.json" ? "json" : path.startsWith("t/") ? "text" : undefined),
+    row: (path) => path.startsWith("e/"),
+  };
+  const session = new Session(kind, files, rows, {
+    change: (files, { paths, rows }) =>
+      new Promise((resolve, reject) => {
+        calls.push({ files, paths, rows, resolve, reject });
+      }),
+    open() {},
+    full() {},
+    url: () => undefined,
+    there: () => true,
+    ...of,
+  });
+  const port = { postMessage: (m) => said.push(m), close() {}, onmessage: null };
+  session.open(port, { theme: "light", user: "" });
+  const hears = (data) => port.onmessage({ data });
+  let n = 0;
+  const type = (path, put, over) => hears({ n: ++n, patch: { [path]: { put, over } } });
+  return { session, calls, said, hears, type };
+}
+async function settled(call, how, value) {
+  call[how](value);
+  await new Promise(setImmediate);
+}
+
+test("a save that fails is tried again, and one that's refused with what others saved", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const start = { "m.json": "{}", "t/a": "one two", "t/b": "b" };
+  const { session, calls, type } = saved(start);
+
+  type("t/a", "one! two", "one two");
+  type("t/b", "b!", "b");
+  assert.deepEqual(
+    calls.map((c) => c.paths),
+    [["t/a"]],
+    "One at a time",
+  );
+  await settled(calls[0], "reject", new Error("Offline"));
+  type("t/b", "b!!", "b!");
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(2000);
+  // All that the app doesn't have for sure.
+  assert.deepEqual(calls[1].paths.sort(), ["t/a", "t/b"]);
+  assert.deepEqual(calls[1].files, { ...start, "t/a": "one! two", "t/b": "b!!" });
+  await settled(calls[1], "reject", new Error("Offline"));
+  t.mock.timers.tick(3999);
+  assert.equal(calls.length, 2, "Later each time");
+  t.mock.timers.tick(1);
+  assert.equal(calls.length, 3);
+
+  // Somebody else saved first: it's shown theirs, and hands over both.
+  const theirs = { ...start, "t/a": "one two three" };
+  session.given(theirs, undefined);
+  assert.equal(calls.length, 3);
+  await settled(calls[2], "resolve");
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls[3].files, { ...start, "t/a": "one! two three", "t/b": "b!!" });
+  await settled(calls[3], "resolve");
+  session.given(calls[3].files, undefined);
+  t.mock.timers.tick(60_000);
+  assert.equal(calls.length, 4, "Nothing's left");
+
+  // An app that only writes them down, and shows what it had.
+  type("t/b", "b!!!", "b!!");
+  await settled(calls[4], "resolve");
+  t.mock.timers.tick(60_000);
+  type("t/a", "one", "one! two three");
+  assert.deepEqual([calls.length, calls[5].paths], [6, ["t/a"]]);
+});
+
+test("a save gives the newest files when somebody else was first, and the editor hands over both", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const start = { "m.json": "{}", "t/a": "one two", "t/b": "b" };
+  let there = true;
+  const { session, calls, type } = saved(start, { there: () => there });
+  type("t/a", "one! two", "one two");
+  const theirs = { ...start, "t/a": "one two three", "t/b": "b of theirs" };
+  await settled(calls[0], "resolve", theirs);
+  assert.deepEqual([calls[1].files, calls[1].paths], [{ ...theirs, "t/a": "one! two three" }, ["t/a"]], "At once");
+  await settled(calls[1], "resolve", calls[1].files);
+  // The app may show what it had before that again, until it has caught up. Nobody changed anything back.
+  session.given({ ...start }, undefined);
+  assert.deepEqual([session.files, calls.length], [calls[1].files, 2]);
+  session.given(calls[1].files, undefined);
+  type("t/b", "b", "b of theirs");
+  assert.deepEqual([calls[2].files, calls[2].paths], [{ ...calls[1].files, "t/b": "b" }, ["t/b"]]);
+
+  // The same when it's off the page, where the app can't show it anything any more.
+  session.close();
+  there = false;
+  await settled(calls[2], "resolve", theirs);
+  assert.deepEqual(calls[3].files, { ...theirs, "t/b": "b" });
+  await settled(calls[3], "resolve", calls[3].files);
+  t.mock.timers.tick(60_000);
+  assert.equal(calls.length, 4);
+});
+
+test("an app that keeps rows says what's saved too, and gets what isn't in that at once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const files = { "m.json": "{}" };
+  const start = { "e/a": { x: 1 }, "e/b": { x: 1 } };
+  let there = true;
+  const { session, calls, said, type } = saved(files, { there: () => there }, start);
+  type("e/a", { x: 2 });
+  assert.deepEqual([calls[0].paths, calls[0].rows], [[], { "e/a": { set: { x: 2 } } }]);
+  // Somebody else was first, and it took nothing of this one.
+  const theirs = { "e/a": { x: 1, y: 5 }, "e/b": { x: 5 } };
+  await settled(calls[0], "resolve", { files, rows: theirs, version: 2 });
+  assert.deepEqual(said.at(-1).patch, { "e/a": { set: { y: 5 } }, "e/b": { set: { x: 5 } } });
+  assert.deepEqual([calls.length, calls[1].rows], [2, { "e/a": { set: { x: 2 } } }], "At once");
+  // It may show what it had before that again, until it has caught up.
+  const heard = said.length;
+  session.given(files, structuredClone(start));
+  assert.equal(said.length, heard);
+  type("e/b", { x: 6 });
+  const both = { ...theirs, "e/a": { x: 2, y: 5 } };
+  await settled(calls[1], "resolve", { rows: both });
+  assert.deepEqual([calls.length, calls[2].rows], [3, { "e/b": { set: { x: 6 } } }], "What came since");
+  session.given(files, both);
+
+  // The same when it's off the page.
+  session.close();
+  there = false;
+  const last = { ...both, "e/c": { x: 7 } };
+  await settled(calls[2], "resolve", { rows: last });
+  assert.deepEqual([calls.length, calls[3].rows], [4, { "e/b": { set: { x: 6 } } }]);
+  await settled(calls[3], "resolve", { rows: { ...last, "e/b": { x: 6 } } });
+  t.mock.timers.tick(60_000);
+  assert.equal(calls.length, 4, "Nothing's left");
+});
+
+test("one that's off the page doesn't hand over again what couldn't be saved", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let there = true;
+  const { session, calls, type } = saved({ "m.json": "{}", "t/a": "one" }, { there: () => there });
+  type("t/a", "two", "one");
+  type("t/a", "three", "two");
+  session.close();
+  there = false;
+  await settled(calls[0], "reject", new Error("Offline"));
+  // What came since is handed over all the same.
+  t.mock.timers.tick(60_000);
+  assert.deepEqual([calls.length, calls[1].files["t/a"]], [2, "three"]);
+  // By then it may be open again somewhere else, with newer ones.
+  await settled(calls[1], "reject", new Error("Offline"));
+  t.mock.timers.tick(3_600_000);
+  assert.equal(calls.length, 2);
+});
+
+test("somebody else who's always first doesn't make it give up", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const start = { "m.json": "{}", "t/a": "one", "t/b": "0" };
+  const { session, calls, type } = saved(start);
+  type("t/a", "two", "one");
+  let theirs = start;
+  for (let i = 1; i <= 40; i++) {
+    theirs = { ...theirs, "t/b": String(i) };
+    session.given(theirs, undefined);
+    await settled(calls.at(-1), "resolve");
+    t.mock.timers.tick(1000);
+    // Slower each time after a while, up to half a minute.
+    if (i > 20) assert.equal(calls.length, i);
+    t.mock.timers.tick(30_000);
+    assert.equal(calls.at(-1).files["t/b"], String(i));
+    assert.equal(calls.length, i + 1);
+  }
+  await settled(calls.at(-1), "resolve", calls.at(-1).files);
+  t.mock.timers.tick(3_600_000);
+  assert.equal(calls.length, 41);
+  assert.equal(calls.at(-1).files["t/a"], "two");
+});
+
+test("a picture that's put in is handed over once, and the others aren't fetched again", async () => {
+  const kept = { "/_blob/old": "data:image/png;base64,b2xk" };
+  const url = (ref, files) =>
+    kept[ref] ?? Object.entries(files).find(([path]) => `/${path.slice(0, path.lastIndexOf("."))}` === ref)?.[1];
+  const { session, calls, said, hears, type } = saved({ "m.json": "{}", "t/a": "" }, { url });
+  const asks = async (op, value) => {
+    hears({ ask: said.length, op, value });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return said.at(-1).value;
+  };
+  const ref = await asks("picture", new Blob(["new"], { type: "image/png" }));
+  assert.match(ref, /^\/_blob\/[0-9a-f]{32}$/);
+  assert.deepEqual([await asks("file", "/_blob/old"), calls.length], [kept["/_blob/old"], 0]);
+  type("t/a", `<img src="${ref}">`, "");
+  const path = `${ref.slice(1)}.png`;
+  assert.deepEqual(calls[0].paths, ["t/a", path]);
+
+  // This app keeps pictures somewhere else, and shows only text.
+  kept[ref] = calls[0].files[path];
+  const { [path]: _, ...text } = calls[0].files;
+  await settled(calls[0], "resolve", text);
+  type("t/a", `<img src="${ref}"> it`, `<img src="${ref}">`);
+  assert.deepEqual(calls[1].paths, ["t/a"]);
+  // It says what's other in what the frame shows, and nothing else.
+  const others = () => said.flatMap((m) => ("files" in m ? [m.files] : []));
+  await settled(calls[1], "resolve", { ...calls[1].files, "other.css": "p {}" });
+  assert.deepEqual(others(), []);
+  kept["/_blob/old"] = "data:image/png;base64,bmV3";
+  session.given({ ...calls[1].files, "other.css": "p { }" }, undefined);
+  assert.deepEqual(others(), [["/_blob/old"]]);
+});
+
+test("files go back to what they were decoded from", () => {
+  const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const given = {
+    "board.json": '{ "v": 1 }\n',
+    "readme.txt": "Ünï",
+    "_blob/a.png": png,
+    "_blob/b.svg": "<svg/>",
+  };
+  const { files, assetUrl } = decodeFiles(
+    Object.fromEntries(Object.entries(given).map(([path, value]) => [path, Buffer.from(value).toString("base64")])),
+  );
+  assert.equal(typeof assetUrl, "function");
+  // A picture that an editor put in is a data: URL.
+  const all = { ...files, "_blob/new.png": `data:image/png;base64,${Buffer.from(png).toString("base64")}` };
+  const back = encodeFiles(all);
+  for (const path of Object.keys(files))
+    if (path in back && !/\.png$/.test(path))
+      assert.equal(Buffer.from(back[path]).toString(), String(given[path]), path);
+  assert.deepEqual(back["_blob/new.png"], png);
+  assert.deepEqual(Object.keys(encodeFiles(all, ["readme.txt"])), ["readme.txt"]);
+});
+
+test("an editor renders on a server, before there's a frame to put it in", () => {
+  const draw = (props) => renderToStaticMarkup(createElement(RelicEditor, { onChange() {}, ...props }));
+  const board = { "board.json": '{ "v": 1 }' };
+  const none = '<div class="or-reader or-editor mine" data-theme="light"></div>';
+  assert.equal(draw({ files: board, className: "mine" }), none);
+  // One that's in the server's HTML may have loaded by the time that anybody listens for it.
+  assert.equal(draw({ files: board, className: "mine", frameUrl: (name) => `/editors/${name}.html` }), none);
+  assert.match(draw({ files: { "board.json": "{" } }), /role="alert">Cannot open board\.json\./);
+  assert.match(draw({ files: { "doc.md": "# Only read" } }), /<h1[^>]*>Only read/);
+});

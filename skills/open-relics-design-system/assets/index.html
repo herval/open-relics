@@ -1,0 +1,225 @@
+<!-- agentbook design system -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design system</title>
+<!-- Shows what design-system.json names, in a host that doesn't draw design systems itself. agentbook does, and knows by
+     the first line that this page only stands in. From the open-relics-design-system skill, MIT License. -->
+<link rel="stylesheet" href="tokens.css">
+<style>
+  :root { color-scheme: light dark; --or-ground: light-dark(#ffffff, #14181f); --or-ink: light-dark(#1b2230, #e8ecf3); --or-quiet: light-dark(#5b6575, #a0abbd); --or-line: light-dark(#d5dae2, #384253); --or-accent: light-dark(#2459c9, #8fb2ff); }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--or-ground); color: var(--or-ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1, h2, h3, h4 { margin: 0; line-height: 1.25; text-wrap: balance; }
+  h1 { margin: 0 0 16px; font-size: 34px; }
+  h2 { margin: 48px 0 16px; font-size: 22px; }
+  h3 { margin: 28px 0 8px; font-size: 17px; }
+  h4 { margin: 20px 0 6px; font-size: 16px; }
+  :is(p, ul, ol, pre, table) { margin: 0 0 12px; }
+  .words { max-width: 680px; }
+  .quiet { color: var(--or-quiet); font-size: 14px; }
+  code { font-size: 0.92em; }
+  pre { overflow-x: auto; }
+  table { border-collapse: collapse; }
+  :is(th, td) { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--or-line); text-align: left; vertical-align: top; }
+  .themes { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; }
+  .themes button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--or-line); border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .themes button[aria-pressed="true"] { border-color: var(--or-accent); box-shadow: inset 0 0 0 1px var(--or-accent); }
+  .themes button:focus-visible { outline: 3px solid var(--or-accent); outline-offset: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 20px 16px; }
+  :is(.grid, .type) p { margin: 0; overflow-wrap: anywhere; }
+  .look { height: 72px; margin: 0 0 8px; border: 1px solid var(--or-line); border-radius: 10px; }
+  .corner { width: 72px; border-color: var(--or-quiet); border-radius: 0; }
+  .shadow { width: 96px; margin: 12px 12px 24px; background: var(--or-ground); }
+  .font { height: auto; border: 0; border-radius: 0; font-size: 26px; }
+  .type { padding: 0 0 20px; margin: 0 0 20px; border-bottom: 1px solid var(--or-line); }
+  .type > :first-child { margin: 0 0 8px; }
+  .step { display: grid; grid-template-columns: minmax(72px, 120px) minmax(0, 1fr); gap: 4px 16px; align-items: center; margin: 0 0 12px; }
+  .bar { max-width: 100%; height: 16px; border-radius: 2px; background: var(--or-accent); }
+  .frame { margin: 8px 0 0; overflow-x: auto; border: 1px solid var(--or-line); border-radius: 10px; }
+  iframe { display: block; width: 100%; border: 0; }
+  .pictures { grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr)); }
+  .picture { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; margin: 0 0 8px; border: 1px solid var(--or-line); border-radius: 10px; }
+  .picture > span { display: grid; place-items: center; min-height: 112px; padding: 16px; background: #ffffff; }
+  .picture > span + span { background: #14181f; }
+  img { max-width: 100%; max-height: 120px; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+  const app = document.getElementById("app");
+  const el = (tag, props = {}, ...children) => {
+    const made = Object.assign(document.createElement(tag), props);
+    made.append(...children.filter((x) => x != null && x !== ""));
+    return made;
+  };
+  const read = (path) => fetch(path).then((r) => (r.ok ? r.text() : null), () => null);
+  const json = async (path) => { try { return JSON.parse(await read(path)) || {}; } catch { return {}; } };
+
+  // The part of Markdown that a README is written in. It only ever makes text and links to the web.
+  function line(into, text) {
+    let last = 0;
+    for (const m of text.matchAll(/`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\((https?:[^)\s]+)\)/g)) {
+      into.append(text.slice(last, m.index), m[1] ? el("code", { textContent: m[1] }) : m[2] ? line(el("b"), m[2]) : m[3] ? line(el("i"), m[3]) : el("a", { textContent: m[4], href: m[5], target: "_blank", rel: "noopener" }));
+      last = m.index + m[0].length;
+    }
+    into.append(text.slice(last));
+    return into;
+  }
+  function words(markdown) {
+    const out = el("div", { className: "words" }), lines = markdown.replace(/\r/g, "").split("\n");
+    const cells = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    for (let i = 0; i < lines.length; ) {
+      const l = lines[i], head = /^(#{1,6}) +(.+?)(?: +#+)?$/.exec(l), item = /^(?:[-*+]|\d+[.)]) +/, fence = /^(`{3,}|~{3,})/.exec(l);
+      const until = (stops) => { const from = i; do i++; while (i < lines.length && !stops(lines[i])); return lines.slice(from, i); };
+      if (!l.trim()) i++;
+      else if (fence) { const [, ...body] = until((x) => x.startsWith(fence[1])); i++; out.append(el("pre", {}, el("code", { textContent: body.join("\n") }))); }
+      else if (head) { out.append(line(el(head[1].length < 3 ? "h3" : "h4"), head[2])); i++; }
+      else if (l.startsWith("|") && /^\|[\s:|-]+$/.test(lines[i + 1] || "")) {
+        const [first, , ...rows] = until((x) => !x.startsWith("|")), row = (tag, r) => el("tr", {}, ...cells(r).map((c) => line(el(tag), c)));
+        out.append(el("table", {}, el("thead", {}, row("th", first)), el("tbody", {}, ...rows.map((r) => row("td", r)))));
+      } else if (item.test(l)) {
+        const list = until((x) => !x.trim() || /^#|^\|/.test(x)).reduce((all, x) => (item.test(x) ? [...all, x.replace(item, "")] : [...all.slice(0, -1), `${all.at(-1)} ${x.trim()}`]), []);
+        out.append(el(/^\d/.test(l) ? "ol" : "ul", {}, ...list.map((x) => line(el("li"), x))));
+      } else out.append(line(el("p"), until((x) => !x.trim() || item.test(x) || /^#|^\||^`{3}|^~{3}/.test(x)).map((x) => x.replace(/^> ?/, "").trim()).join(" ")));
+    }
+    return out;
+  }
+
+  const system = await json("design-system.json"), values = await json("design.tokens.json"), resolver = await json("design.resolver.json");
+  const readme = ((await read("README.md")) || "").replace(/^\s*# .*\n?/, ""), rest = readme.search(/^## /m), intro = rest < 0 ? readme : readme.slice(0, rest);
+  document.title = system.title || "Design system";
+
+  /* ---------- the theme: the host's, until someone picks one ---------- */
+
+  const theme = resolver.modifiers?.theme, names = Object.keys(theme?.contexts || {}), themes = [...new Set([names.includes(theme?.default) ? theme.default : names[0] || "light", ...names])];
+  const hosts = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  let picked = null;
+  const now = () => picked ?? (themes.includes(hosts()) ? hosts() : themes[0]);
+  const changes = []; // what each part does when the theme is another
+  const change = () => { app.dataset.theme = now(); for (const fn of changes) fn(); };
+  new MutationObserver(change).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", change);
+  const buttons = themes.map((t) => {
+    const b = el("button", { type: "button", textContent: t[0].toUpperCase() + t.slice(1), onclick: () => { picked = t; change(); } });
+    changes.push(() => b.setAttribute("aria-pressed", String(now() === t)));
+    return b;
+  });
+  const picker = el("div", { className: "themes" }, ...buttons);
+  picker.setAttribute("role", "group");
+  picker.setAttribute("aria-label", "Theme");
+  app.append(el("h1", { textContent: document.title }), ...(intro.trim() ? [words(intro)] : []), ...(themes.length > 1 ? [picker] : []));
+  const section = (title, ...parts) => parts.length && app.append(el("section", {}, el("h2", { textContent: title }), ...parts));
+
+  /* ---------- the tokens: their names here, what they come to in tokens.css ---------- */
+
+  const tokens = new Map();
+  (function walk(group, path, prefix, type) {
+    for (const [key, node] of Object.entries(group)) {
+      if (!node || typeof node !== "object" || (key.startsWith("$") && key !== "$root")) continue;
+      const css = node.$extensions?.["open-relics"]?.css ?? [prefix, key === "$root" ? "" : key.replace(/[^\w-]+/g, "-")].filter(Boolean).join("-"), at = [...path, key];
+      if ("$value" in node) tokens.set(at.join("."), { id: at.join("."), css, own: node.$type, inherited: type, value: node.$value, about: node.$description || "", sample: node.$extensions?.["open-relics"]?.sample });
+      else walk(node, at, css, node.$type ?? type);
+    }
+  })(values, [], "", values.$type);
+  const typeOf = (t, seen = 0) => t.own ?? (seen < 9 && typeof t.value === "string" && tokens.has(t.value.slice(1, -1)) ? typeOf(tokens.get(t.value.slice(1, -1)), seen + 1) : t.inherited);
+  const kinds = {};
+  for (const t of tokens.values()) (kinds[typeOf(t) === "dimension" && /radi|corner|round/i.test(t.id) ? "corner" : typeOf(t)] ||= []).push(t);
+  const of = (kind) => kinds[kind] || [];
+  // A token goes by its name in its group, and by all of it where two groups have the same.
+  const short = (t) => { const last = t.id.split(".").slice(1).join(" ") || t.id; return [...tokens.values()].some((o) => o !== t && typeOf(o) === typeOf(t) && o.id.split(".").slice(1).join(" ") === last) ? t.id : last; };
+  const said = (t, value) => [el("p", {}, el("b", { textContent: short(t) })), value, t.about && el("p", { className: "quiet", textContent: t.about })];
+  // What a value comes to in the theme that's shown, worked out by the browser.
+  const live = (get) => { const p = el("p", { className: "quiet" }); changes.push(() => (p.textContent = get())); return p; };
+  const variable = (t) => getComputedStyle(app).getPropertyValue(`--${t.css}`).trim();
+  const hex = (color) => { const n = (color.match(/[\d.]+/g) || []).map(Number); return /^rgb\(/.test(color) ? `#${n.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")}` : color; };
+  const grid = (list, draw, name = "grid") => (list.length ? [el("div", { className: name }, ...list.map(draw))] : []);
+  // A box with one of the tokens on it: { background: "--color-ink" }.
+  const look = (name, style) => { const box = el("div", { className: `look ${name}` }); Object.assign(box.style, style); return box; };
+  const use = (t) => `var(--${CSS.escape(t.css)})`;
+
+  section("Color", ...grid(of("color"), (t) => {
+    const box = look("", { background: use(t) });
+    return el("div", {}, box, ...said(t, live(() => hex(getComputedStyle(box).backgroundColor))));
+  }), ...grid(of("gradient"), (t) => el("div", {}, look("", { background: `linear-gradient(90deg, ${use(t)})` }), ...said(t))));
+  const sentence = (/^[^#|>`\n*-][^\n]*?[.!?](?=\s|$)/m.exec(intro) || [document.title])[0].replace(/[`*]/g, "");
+  section("Type", ...of("typography").map((t) => {
+    const sample = el("p", { className: t.css, textContent: t.sample || sentence }), facts = live(() => {
+      const s = getComputedStyle(sample), size = parseFloat(s.fontSize);
+      if (!t.sample) sample.textContent = size > 26 ? document.title : sentence;
+      return `${s.fontFamily.split(",")[0].replace(/["']/g, "")}, ${s.fontSize}, ${s.fontWeight}, line ${Math.round((100 * parseFloat(s.lineHeight)) / size) / 100}`;
+    });
+    return el("div", { className: "type" }, sample, ...said(t, facts));
+  }));
+  section("Fonts", ...grid(of("fontFamily"), (t) => {
+    const box = look("font", { fontFamily: use(t) });
+    box.textContent = "Aa Bb 123";
+    return el("div", {}, box, ...said(t, live(() => variable(t).replace(/["']/g, ""))));
+  }));
+  section("Space and size", ...of("dimension").map((t) => {
+    const bar = el("div", { className: "bar" });
+    bar.style.width = use(t);
+    return el("div", { className: "step" }, el("b", { textContent: short(t) }), bar, live(() => variable(t)), t.about && el("span", { className: "quiet", textContent: t.about }));
+  }));
+  section("Corners", ...grid(of("corner"), (t) => el("div", {}, look("corner", { borderRadius: use(t) }), ...said(t, live(() => variable(t))))));
+  section("Shadows", ...grid(of("shadow"), (t) => el("div", {}, look("shadow", { boxShadow: use(t) }), ...said(t))));
+  const drawn = ["color", "gradient", "typography", "fontFamily", "dimension", "corner", "shadow"];
+  section("Other values", ...grid(Object.entries(kinds).filter(([k]) => !drawn.includes(k)).flatMap(([, list]) => list), (t) => el("div", {}, ...said(t, live(() => variable(t))))));
+
+  /* ---------- the components: each preview in a frame, with its addresses made whole ---------- */
+
+  const frames = [];
+  addEventListener("message", (e) => {
+    const f = frames.find((x) => x.frame.contentWindow === e.source);
+    if (f && e.data?.tall > 0) f.frame.style.height = `${Math.min(4000, Math.max(f.least, Math.ceil(e.data.tall)))}px`;
+  });
+  // In the frame: it says how tall it is, and takes the theme that's picked. It says so on load too, since a frame that's
+  // below the screen isn't laid out until someone scrolls to it.
+  const inside = `(() => { const tell = () => parent.postMessage({ tall: document.documentElement.getBoundingClientRect().height }, "*"); new ResizeObserver(tell).observe(document.documentElement); addEventListener("load", tell); addEventListener("message", (e) => { if (e.source === parent && e.data?.theme) document.documentElement.dataset.theme = e.data.theme; }); })()`;
+  async function component(name) {
+    const folder = `components/${name}/`, [text, about] = await Promise.all([read(`${folder}preview.html`), read(`${folder}README.md`)]);
+    const card = Object.fromEntries([...(/^\s*<!--\s*@dsCard\b([^>]*?)-->/.exec(text || "")?.[1] || "").matchAll(/(\w+)=(?:"([^"]*)"|(\S+))/g)].map((m) => [m[1], m[2] ?? m[3]]));
+    const made = el("article", {}, el("h3", { textContent: name }), card.subtitle && el("p", { textContent: card.subtitle }), about && words(about.replace(/^\s*# .*\n?/, "")));
+    if (text !== null) {
+      const page = new DOMParser().parseFromString(text, "text/html"), base = new URL(folder, document.baseURI);
+      const whole = (p) => (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(p) ? p : new URL(p, base).href);
+      const styles = (css) => css.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (_, q, p) => `url("${whole(p.trim())}")`).replace(/@import\s+(["'])([^"']+)\1/g, (_, q, p) => `@import "${whole(p)}"`);
+      for (const a of ["src", "href", "poster"]) for (const x of page.querySelectorAll(`[${a}]`)) x.setAttribute(a, whole(x.getAttribute(a)));
+      for (const x of page.querySelectorAll("style")) x.textContent = styles(x.textContent);
+      for (const x of page.querySelectorAll("[style]")) x.setAttribute("style", styles(x.getAttribute("style")));
+      const tokensCss = new URL("tokens.css", document.baseURI).href;
+      if (![...page.querySelectorAll("link[href]")].some((x) => x.getAttribute("href") === tokensCss)) page.head.prepend(el("link", { rel: "stylesheet", href: tokensCss }));
+      page.documentElement.dataset.theme = now();
+      page.body.append(el("script", { textContent: inside }));
+      const frame = el("iframe", { title: name }), least = Number(card.height) || 60;
+      frame.style.height = `${least}px`;
+      if (Number(card.width) > 0) frame.style.width = `${Number(card.width)}px`;
+      frame.srcdoc = `<!doctype html>${page.documentElement.outerHTML}`;
+      frames.push({ frame, least });
+      changes.push(() => frame.contentWindow?.postMessage({ theme: now() }, "*"));
+      frame.onload = () => frame.contentWindow.postMessage({ theme: now() }, "*");
+      made.append(el("div", { className: "frame" }, frame));
+    }
+    return { made, group: card.group || "" };
+  }
+  const parts = await Promise.all((system.components || []).map(component)), groups = [...new Set(parts.map((p) => p.group))];
+  for (const g of groups) section(g && groups.length > 1 ? `Components: ${g}` : "Components", ...parts.filter((p) => p.group === g).map((p) => p.made));
+
+  for (const g of system.groups || Object.keys(system.assetGroups || {})) {
+    const group = system.assetGroups?.[g] || {};
+    // On white and on black: a logo made for one of them doesn't always read on the other.
+    const picture = (name, alt) => el("span", {}, el("img", { src: `assets/${g}/${name}`, alt }));
+    section(group.name || g, ...grid(group.order || [], (name) => el("div", {}, el("div", { className: "picture" }, picture(name, name), picture(name, "")), el("p", { className: "quiet", textContent: name })), "grid pictures"));
+  }
+  if (rest >= 0) section("How it's used", words(readme.slice(rest)));
+  if (!system.title) app.append(el("p", { textContent: "This page reads the files beside it, which it can do in an app that opens relics or from a web server." }));
+  change();
+</script>
+</body>
+</html>

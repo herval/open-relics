@@ -3,16 +3,23 @@ import { createPortal } from "react-dom";
 import { DomUtils, parseDocument } from "htmlparser2";
 import { asset, Link, resolvePath } from "./files.js";
 import type { Files, Host } from "./registry.js";
+import { rootCss } from "./shadow-css.js";
 import { safeCss } from "./style.js";
 
 export type Node = ReturnType<typeof parseDocument>["children"][number];
 export type Tag = Extract<Node, { attribs: Record<string, string> }>;
 export const isTag = (node: Node): node is Tag => "attribs" in node;
 export const parseHtml = (html: string) => parseDocument(html).children;
-export const contents = (tag: Tag) => DomUtils.textContent(tag);
+export const contents = (tag: Node | Node[]) => DomUtils.textContent(tag);
 export const inner = (tag: Tag) => DomUtils.getInnerHTML(tag);
 export function tags(nodes: Node[], match: (tag: Tag) => boolean) {
   return DomUtils.findAll(match, nodes);
+}
+/** Whether it's part of an `<x-embed>`, whose styles and words are for a frame of its own. */
+export function embedded(tag: Tag) {
+  let at = tag.parent;
+  while (at && !(isTag(at) && at.name === "x-embed")) at = at.parent;
+  return !!at;
 }
 
 const common = new Set(
@@ -51,6 +58,7 @@ type HtmlOptions = {
   navigate?: (path: string) => void;
   markdown?: boolean;
   css?: string;
+  counters?: boolean;
   transform?: (tag: Tag, children: ReactNode, props: Record<string, unknown>) => ReactNode | undefined;
 };
 
@@ -62,7 +70,7 @@ export function project(nodes: Node[], options: HtmlOptions) {
   let serial = 0;
   if (!markdown) {
     styles = safeCss(options.css ?? "", options);
-    for (const tag of tags(nodes, (t) => t.name === "style" || t.name === "link")) {
+    for (const tag of tags(nodes, (t) => (t.name === "style" || t.name === "link") && !embedded(t))) {
       if (tag.name === "style") styles += safeCss(contents(tag), options);
       else if (tag.attribs.rel === "stylesheet") {
         const path = resolvePath(tag.attribs.href ?? "", from);
@@ -86,7 +94,8 @@ export function project(nodes: Node[], options: HtmlOptions) {
         if (rules) {
           const id = String(serial++);
           props["data-or-node"] = id;
-          styles += '[data-or-node="' + id + '"]{' + rules + "}";
+          // The ids only add weight: like the inline style it was, it wins over any rule of the package's.
+          styles += ':is([data-or-node="' + id + '"],#_#_#_){' + rules + "}";
         }
       }
     }
@@ -163,10 +172,8 @@ export function Shadow({ children, css }: { children: ReactNode; css: string }) 
       {root ? (
         createPortal(
           <>
-            <style>
-              {":host{display:block;contain:layout paint} img,video{max-width:100%} *{box-sizing:border-box}" + css}
-            </style>
-            {children}
+            <style>{":host{display:block;contain:layout paint} " + rootCss + css}</style>
+            <div className="or-root">{children}</div>
           </>,
           root,
         )

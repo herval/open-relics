@@ -8,9 +8,32 @@
   "properties": {
     "at": { "description": "Fractional index: a0, a1 … az, b00, … then a fraction.", "type": "string", "pattern": "^[a-zA-Z][0-9A-Za-z]{1,200}$" },
     "cells": { "$ref": "#/$defs/cells" },
-    "head": { "description": "A header row.", "const": true }
+    "head": { "description": "A header row.", "const": true },
+    "style": { "$ref": "#/$defs/style" },
+    "styles": { "$ref": "#/$defs/styles" },
+    "merged": { "$ref": "#/$defs/merged" }
   },
   "$defs": {
+    "style": { "description": "Draft, not part of 1.0: the colors of all its cells.", "$ref": "sheet.schema.json#/$defs/style" },
+    "styles": {
+      "description": "Draft, not part of 1.0: the colors of single cells, by column id.",
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+      "additionalProperties": { "$ref": "sheet.schema.json#/$defs/style" }
+    },
+    "merged": {
+      "description": "Draft, not part of 1.0: cells that take up several columns or rows, by the column id of the first. That one holds what they say and gives their colors. The others are left out, so nothing is hidden. A row or a column put inside one makes it that much larger. Where it starts in the frozen rows or columns and ends outside them, a reader may draw it in two parts.",
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "columns": { "description": "How many it takes up, to the right. Default 1.", "type": "integer", "minimum": 1, "maximum": 702 },
+          "rows": { "description": "How many it takes up, down. Default 1.", "type": "integer", "minimum": 1, "maximum": 25000 }
+        }
+      }
+    },
     "cells": {
       "description": "By column id.",
       "type": "object",
@@ -60,7 +83,7 @@
       "description": "A row in rows.json: its place is its place in the list.",
       "type": "object",
       "required": ["cells"],
-      "properties": { "cells": { "$ref": "#/$defs/cells" }, "head": { "const": true } }
+      "properties": { "cells": { "$ref": "#/$defs/cells" }, "head": { "const": true }, "style": { "$ref": "#/$defs/style" }, "styles": { "$ref": "#/$defs/styles" }, "merged": { "$ref": "#/$defs/merged" } }
     },
     "rowsFile": {
       "description": "rows.json of a Sheet: each tab's rows by the tab's id, in order.",

@@ -17,9 +17,9 @@
 <!-- data-draw names a drawing; data-source names the dataset behind what's drawn, which the host opens on a click. -->
 <div class="bars" data-draw="signups" data-source="signups"></div>
 <script>
-  // The host's dash runtime: dash.data(id) → { status, data: { columns, rows }, message }; dash.draw(name, fn) runs fn on
-  // each element marked data-draw="name", again when data, a filter or its width changes. dash.params() and setParams()
-  // are the filters.
+  // The host's dash runtime: dash.data(id) → { status, data, message }, where data is a list of rows, each an object by
+  // column name; dash.draw(name, fn) runs fn on each element marked data-draw="name", again when data, a filter or its
+  // width changes. dash.params() and setParams() are the filters.
   const select = document.getElementById("plan");
   select.onchange = () => dash.setParams({ plan: select.value });
   dash.draw("signups", (el) => {
@@ -27,7 +27,7 @@
     if (d.status !== "ok") { el.textContent = d.message || "Loading…"; return; }
     const plan = dash.params().plan;
     const byDay = {};
-    for (const r of d.data.rows) if (plan === "all" || r.plan === plan) byDay[r.day] = (byDay[r.day] || 0) + Number(r.signups);
+    for (const r of d.data) if (plan === "all" || r.plan === plan) byDay[r.day] = (byDay[r.day] || 0) + Number(r.signups);
     const top = Math.max(...Object.values(byDay), 1);
     el.textContent = "";
     for (const [day, n] of Object.entries(byDay)) {

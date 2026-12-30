@@ -144,6 +144,7 @@ ul.rules li:first-child{padding-top:0}
 .marker{font-family:var(--mono);background:var(--accent);color:#fff;padding:2px 9px;border-radius:5px;font-size:13.5px}
 @media(max-width:800px){.th{grid-template-columns:1fr;gap:16px;padding:28px 20px 32px}.th-art{order:-1;max-width:300px}}
 .pg{display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1.3fr);border:1px solid var(--rule2);border-radius:12px;overflow:hidden;background:var(--paper);min-height:480px}
+.pg-w{grid-template-columns:200px minmax(0,1fr)}.pg-w .pg-view{grid-column:1/-1;border-top:1px solid var(--rule)}
 .pg-files{background:var(--well);border-right:1px solid var(--rule);padding:8px 0;font-family:var(--mono);font-size:13px}
 .pf{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:none;color:var(--ink2);padding:0 14px;font:13px var(--mono);cursor:pointer;min-height:38px}
 .pf:hover{color:var(--ink)}.pf.on{background:var(--paper);color:var(--ink);box-shadow:inset 3px 0 var(--accent)}
@@ -169,11 +170,11 @@ ul.rules li:first-child{padding-top:0}
 .limits b{display:block;font-size:24px;font-weight:600;line-height:1.2}
 .limits span{font-size:13.5px;color:var(--ink2)}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:.88em;padding:0 8px;border-radius:20px;background:var(--well);border:1px solid var(--rule);line-height:1.6;white-space:nowrap}
-.h-gray{background:light-dark(#eceef2,#2a3140);color:light-dark(#4a5260,#c3cad6)}.h-red{background:light-dark(#fde3df,#4a2320);color:light-dark(#a9331f,#ff9d8c)}
-.h-orange{background:light-dark(#ffe8d6,#47301c);color:light-dark(#a24d0d,#ffb37a)}.h-yellow{background:light-dark(#fff3c4,#3f3717);color:light-dark(#7d6200,#f2d36b)}
-.h-green{background:light-dark(#d9f3e4,#173a2a);color:light-dark(#11704b,#7fe0b0)}.h-teal{background:light-dark(#d4f2ef,#153a37);color:light-dark(#0c6f66,#74d9cf)}
-.h-blue{background:light-dark(#dfe8ff,#1c2a4d);color:light-dark(#1f4cc4,#9db7ff)}.h-purple{background:light-dark(#ebe3ff,#2c2350);color:light-dark(#5b39c2,#c2b1ff)}
-.h-pink{background:light-dark(#fde2ee,#45213a);color:light-dark(#a3305f,#ffa8cb)}
+:root{--gray-fill:light-dark(#eceef2,#2a3140);--gray-text:light-dark(#4a5260,#c3cad6);--red-fill:light-dark(#fde3df,#4a2320);--red-text:light-dark(#a9331f,#ff9d8c);--orange-fill:light-dark(#ffe8d6,#47301c);--orange-text:light-dark(#a24d0d,#ffb37a);
+--yellow-fill:light-dark(#fff3c4,#3f3717);--yellow-text:light-dark(#7d6200,#f2d36b);--green-fill:light-dark(#d9f3e4,#173a2a);--green-text:light-dark(#11704b,#7fe0b0);--teal-fill:light-dark(#d4f2ef,#153a37);--teal-text:light-dark(#0c6f66,#74d9cf);
+--blue-fill:light-dark(#dfe8ff,#1c2a4d);--blue-text:light-dark(#1f4cc4,#9db7ff);--purple-fill:light-dark(#ebe3ff,#2c2350);--purple-text:light-dark(#5b39c2,#c2b1ff);--pink-fill:light-dark(#fde2ee,#45213a);--pink-text:light-dark(#a3305f,#ffa8cb)}
+.h-gray{background:var(--gray-fill);color:var(--gray-text)}.h-red{background:var(--red-fill);color:var(--red-text)}.h-orange{background:var(--orange-fill);color:var(--orange-text)}.h-yellow{background:var(--yellow-fill);color:var(--yellow-text)}.h-green{background:var(--green-fill);color:var(--green-text)}
+.h-teal{background:var(--teal-fill);color:var(--teal-text)}.h-blue{background:var(--blue-fill);color:var(--blue-text)}.h-purple{background:var(--purple-fill);color:var(--purple-text)}.h-pink{background:var(--pink-fill);color:var(--pink-text)}
 .docv{max-width:680px;font-size:16px;line-height:1.65}
 .docv.serif{font-family:var(--serif)}.docv.monof{font-family:var(--mono);font-size:14.5px}
 .docv .d1{font-size:30px;font-weight:600;margin:0 0 14px;line-height:1.15}.docv .d2{font-size:21px;font-weight:600;margin:22px 0 8px}.docv .d3{font-size:17px;font-weight:600;margin:18px 0 6px}
@@ -221,15 +222,17 @@ table.dt{border-collapse:collapse;margin:0 0 12px;font-size:14.5px}
 .dk-strip button.on{border-color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
 .sh-bar{display:flex;gap:10px;align-items:center;border:1px solid var(--rule2);border-radius:8px 8px 0 0;padding:6px 10px;font:13px var(--mono);min-height:38px;background:var(--well)}
 .sh-bar b{min-width:34px;color:var(--ink2)}.sh-bar code{background:none;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sh-wrap{overflow:auto;border:1px solid var(--rule2);border-top:0;max-height:380px}
+.sh-wrap{position:relative;overflow:auto;border:1px solid var(--rule2);border-top:0;max-height:380px}
 table.sh{border-collapse:collapse;font-size:14px;table-layout:fixed}
 .sh th,.sh td{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:0 8px;height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sh thead th{background:var(--well);color:var(--ink3);font-weight:500;font-size:12.5px;position:sticky;top:0}
+.sh thead th{background:var(--well);color:var(--ink3);font-weight:500;font-size:12.5px;position:sticky;top:0;z-index:1}
 .sh tbody th{background:var(--well);color:var(--ink3);font-weight:500;font-size:12.5px;width:40px;text-align:center}
 .sh td.num{text-align:right;font-variant-numeric:tabular-nums}
 .sh tr.head td{font-weight:600;background:light-dark(#fafbfc,#141b27)}
 .sh td.sel{box-shadow:inset 0 0 0 2px var(--blue)}
-.sh td{cursor:cell}
+.sh td{cursor:cell}.sh tr.head td[colspan]{text-align:center}
+.sh-chart{margin:10px 0 0;padding:8px 12px;border:1px solid var(--rule2);border-radius:8px;background:var(--paper);overflow:hidden}.sh-wrap .sh-chart{margin:0}.sh-chart svg{overflow:visible}
+.sh-chart>b{display:block;font-size:14px;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sh td.fx{position:relative}.sh td.fx::after{content:"";position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--green)}
 .cb{display:inline-block;width:16px;height:16px;border:1.6px solid var(--ink3);border-radius:4px;vertical-align:-3px}
 .cb.on{background:var(--blue);border-color:var(--blue);box-shadow:inset 0 0 0 3px var(--bg)}
@@ -693,9 +696,10 @@ R.slides = (files, out) => {
   return P;
 };
 const HUES = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+const decimalsIn = (fmt) => ((fmt.split(".")[1] || "").match(/0/g) || []).length;
 function numFmt(v, fmt) {
   if (!fmt) return v.toLocaleString("en-US", { maximumFractionDigits: 10 });
-  const dec = ((fmt.split(".")[1] || "").match(/0/g) || []).length;
+  const dec = decimalsIn(fmt);
   if (/%/.test(fmt)) return (v * 100).toFixed(dec) + "%";
   const cur = ((fmt.match(/^[^#0,.]*/) || [""])[0]).replace(/"/g, "");
   return (v < 0 ? "-" : "") + cur + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: /,/.test(fmt) });
@@ -706,6 +710,7 @@ function cellShow(c, col) {
   let v = c, f = null;
   if (isObj(c) && typeof c.formula === "string") { f = c; v = c.value; } else if (isObj(c) && typeof c.spill === "string") v = c.value;
   const fmt = (f && f.format) || col.format;
+  if (v == null) return ["", ""];
   if (typeof v === "boolean" || col.type === "checkbox") return [`<span class="cb${v === true ? " on" : ""}" role="img" aria-label="${v === true ? "Checked" : "Not checked"}"></span>`, ""];
   if (typeof v === "number") return [esc(numFmt(v, fmt)), "num"];
   if (typeof v === "string") {
@@ -724,6 +729,118 @@ function cellShow(c, col) {
   }
   return [esc(JSON.stringify(v)), ""];
 }
+/* a sheet's drafts: colors, conditional formats, merged cells and charts */
+const MARK = { gray: "#7d8b91", red: "#db4a45", orange: "#e07526", yellow: "#b98a00", green: "#23945f", teal: "#0f9a94", blue: "#3a76d8", purple: "#8559d6", pink: "#d9558f" };
+const isHex = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v), strong = (v) => (isHex(v) ? v : HUES.includes(v) ? MARK[v] : undefined);
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixed = (a, b, k) => "#" + rgb(a).map((c, i) => Math.round(c + (rgb(b)[i] - c) * k).toString(16).padStart(2, "0")).join("");
+const isDark = (h) => { const [r, g, b] = rgb(h).map((c) => ((c / 255 + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18; };
+const styleIn = (s) => Object.fromEntries(Object.entries(isObj(s) ? s : {}).filter(([k, v]) => (k === "fill" || k === "color") && strong(v)));
+// The page has a light and a dark side, and #rrggbb only one. On such a fill the shades are those that read there, and
+// under such a text color a hue's fill stays the pale one it was picked for.
+const lookCss = ({ fill, color }) => (fill ? (isHex(fill) ? `background:${fill};color-scheme:${isDark(fill) ? "dark" : "light"};color:${isDark(fill) ? "#fff" : "#000"};` : `background:var(--${fill}-fill);color:var(--ink);${isHex(color) ? "color-scheme:light;" : ""}`) : "") + (color ? `color:${isHex(color) ? color : `var(--${color}-text)`}` : "");
+const colAt = (s) => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+// B2, B2:D9, or B2:D for all from row 2 down, which may be none yet; from 0, both ends in it.
+function areaIn(range, rows) {
+  const m = /^([A-Z]{1,2})([1-9]\d{0,4})(?::([A-Z]{1,2})([1-9]\d{0,4})?)?$/.exec(range); if (!m) return null;
+  const open = m[3] && !m[4], a = { l: colAt(m[1]), t: m[2] - 1, r: colAt(m[3] || m[1]), b: (open ? Math.max(m[2] - 1, rows) : m[4] || m[2]) - 1 };
+  return a.r < a.l || (a.b < a.t && !open) ? null : a;
+}
+const bare = (c) => (isObj(c) && ("formula" in c || "spill" in c) ? c.value : c), numberIn = (c) => { const v = bare(c); return num(isObj(v) ? v.number : v, null); };
+const wordsIn = (c, col) => { const v = bare(c), t = document.createElement("template"); if (typeof v === "string") return v; if (Array.isArray(v) || (isObj(v) && "user" in v)) return [v].flat().map((p) => (p && p.name) || "").join(", "); t.innerHTML = cellShow(c, col)[0]; return t.content.textContent; };
+// What a cell is compared by, or null when it's empty.
+function weigh(c) {
+  const v = bare(c), n = numberIn(c); if (v == null || v === "") return null; if (n != null) return ["number", n]; if (typeof v === "boolean") return ["boolean", v];
+  if (isObj(v) && v.date) return ["date", String(v.date)]; if (isObj(v) && v.dateTime) return ["date", `${v.dateTime}:00`.slice(0, 19)]; if (isObj(v) && v.time) return ["time", `${v.time}:00`.slice(0, 8)];
+  return ["words", wordsIn(c, {}).toLowerCase()];
+}
+// The cell that says what's at a place: the merged one over it, where there is one. Of two that overlap, the first.
+function holderOf(r, c, cols, list) {
+  const taken = [];
+  for (let i = 0; i <= r; i++) for (const [id, m] of Object.entries(isObj(list[i]) && isObj(list[i].merged) ? list[i].merged : {})) {
+    const at = cols.findIndex((x) => x.id === id), rows = num(m && m.rows, 1), end = at + num(m && m.columns, 1);
+    if (at < 0 || r >= i + rows || (rows === 1 && end === at + 1) || taken.some(([a, z]) => at < z && a < end)) continue;
+    if (at <= c && c < end) return [i, at];
+    taken.push([at, end]);
+  }
+  return [r, c];
+}
+const dayFrom = (days, zone) => { let d; try { d = new Date().toLocaleDateString("sv-SE", { timeZone: zone }); } catch { d = new Date().toLocaleDateString("sv-SE"); } return { date: new Date(Date.parse(d) + days * 864e5).toISOString().slice(0, 10) }; };
+const ORDERED = { "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b };
+const PART = { contains: (w, p) => w.includes(p), starts: (w, p) => w.startsWith(p), ends: (w, p) => w.endsWith(p) };
+function holds(test, row, col, zone) {
+  const a = weigh(row.cells[test.column || col.id]);
+  return Object.entries(test).every(([k, v]) => {
+    if (k === "column") return true; if (k === "empty") return v === !a; if (!a) return false;
+    if (PART[k]) return a[0] === "words" && PART[k](a[1], String(v).toLowerCase());
+    const b = weigh(isObj(v) && "column" in v ? row.cells[v.column] : isObj(v) && "today" in v ? dayFrom(v.today, zone) : v), same = !!b && a[0] === b[0]; if (!b) return false;
+    // Of a date and one with a time, the days are compared.
+    const [x, y] = same && a[0] === "date" ? [a[1].slice(0, b[1].length), b[1].slice(0, a[1].length)] : [a[1], b[1]];
+    return k === "=" ? same && x === y : k === "<>" ? !(same && x === y) : same && a[0] !== "words" && a[0] !== "boolean" && ORDERED[k](x, y);
+  });
+}
+function scaleOf(stops, a, cols, list) {
+  const shades = stops.map((s) => (isHex(s && s.color) ? s.color : strong(s && s.color) && mixed("#ffffff", strong(s.color), 0.62))), end = stops.length - 1; if (end < 1 || end > 2 || !shades.every(Boolean)) return null;
+  const all = list.slice(a.t, a.b + 1).flatMap((r) => cols.slice(a.l, a.r + 1).map((c) => numberIn(r.cells[c.id]))).filter((n) => n != null);
+  const said = stops.map((s) => num(s.at)), lo = said[0] ?? all.reduce((x, y) => Math.min(x, y), Infinity), hi = said[end] ?? all.reduce((x, y) => Math.max(x, y), -Infinity), at = end === 1 ? [lo, hi] : [lo, said[1] ?? lo + (hi - lo) / 2, hi];
+  return (row, col) => { const n = numberIn(row.cells[col.id]); if (n == null) return {}; const own = said.indexOf(n), i = at.findIndex((v, k) => k && n <= v); if (own >= 0 || i < 0) return { fill: shades[own < 0 ? end : own] }; const size = at[i] - at[i - 1]; return { fill: mixed(shades[i - 1], shades[i], size > 0 ? Math.max(0, (n - at[i - 1]) / size) : 0) }; };
+}
+function formatsOf(tab, cols, list, zone, say) {
+  return (Array.isArray(tab.conditionalFormats) ? tab.conditionalFormats : []).flatMap((f, i) => {
+    const no = (what) => { say(`conditional format ${i + 1}: ${what}`); return []; }, a = isObj(f) && areaIn(f.range, list.length);
+    if (!a) return no('its range is cells of the tab, such as "C3:C8", or "C3:C" down to the last row.');
+    if (Array.isArray(f.scale)) { const look = scaleOf(f.scale, a, cols, list); return look ? { a, look } : no("a scale is 2 or 3 colors, each { color, at? }."); }
+    const tests = [f.when].flat(), odd = tests.flatMap((t) => (isObj(t) ? Object.keys(t) : [])).find((k) => !["=", "<>", "empty", "column"].includes(k) && !ORDERED[k] && !PART[k]);
+    const strange = tests.some((t) => isObj(t) && Object.values(t).some((v) => isObj(v) && !["date", "time", "dateTime", "today", "column"].some((k) => k in v)));
+    if (odd || strange || (!f.when && !f.style)) return no(`${odd ? `a test "${odd}"` : "a kind"} this page doesn't know, kept whole and left out.`);
+    if (!isObj(f.style) || !tests.every((t) => isObj(t) && Object.keys(t).some((k) => k !== "column"))) return no('it has { when, style }: when, such as { ">": 100 }, is what the cell must be.');
+    const lost = tests.flatMap((t) => [t.column, ...Object.values(t).map((v) => isObj(v) && v.column)]).find((id) => typeof id === "string" && !cols.some((c) => c.id === id));
+    return lost ? no(`the tab has no column "${lost}".`) : { a, look: (row, col) => (tests.every((t) => holds(t, row, col, zone)) ? styleIn(f.style) : {}) };
+  });
+}
+function mergedIn(cols, list, say) {
+  const at = {}, name = (r, c) => letters(c) + (r + 1);
+  list.forEach((row, r) => Object.entries(isObj(row.merged) ? row.merged : {}).forEach(([id, m]) => {
+    const c = cols.findIndex((x) => x.id === id); if (c < 0) return say(`row ${r + 1} merges cells from column "${id}", which the tab doesn't have.`);
+    const cell = { r, c, rows: Math.min(num(m && m.rows, 1), list.length - r), columns: Math.min(num(m && m.columns, 1), cols.length - c) }, takes = [];
+    for (let i = r; i < r + cell.rows; i++) for (let j = c; j < c + cell.columns; j++) takes.push([i, j]);
+    if (takes.some(([i, j]) => at[name(i, j)])) return say(`the merged cells from ${name(r, c)} overlap others.`);
+    for (const [i, j] of takes) { at[name(i, j)] = cell; if ((i !== r || j !== c) && list[i].cells[cols[j].id] !== undefined) say(`${name(i, j)} is under the merged cell ${name(r, c)}, so what it says is hidden: leave it out.`); }
+  }));
+  return at;
+}
+// One row or one column of cells, and what the one before them says.
+function lineIn(ref, tab, tabs, rowsOf) {
+  const m = /^(?:(.+)!)?([^!]+)$/.exec(ref || ""), name = m && m[1] && m[1].replace(/^'(.*)'$/, "$1").replace(/''/g, "'").toLowerCase(), from = !m ? null : name ? tabs.find((t) => String(t.name).toLowerCase() === name) : tab;
+  const list = from ? rowsOf(from) : [], a = from && areaIn(m[2], list.length); if (!a) return null;
+  const across = a.t === a.b && a.r > a.l, cell = (r, c) => { const col = (from.columns || [])[c], row = list[r]; return row && col ? [row.cells[col.id], row.head ? {} : col] : [undefined, {}]; };
+  return { cells: Array.from({ length: Math.min(1000, across ? a.r - a.l + 1 : a.b - a.t + 1) }, (_, i) => (across ? cell(a.t, a.l + i) : cell(a.t + i, a.l))), name: wordsIn(...cell(...holderOf(...(across ? [a.t, a.l - 1] : [a.t - 1, a.l]), from.columns || [], list))) };
+}
+function chartIn(c, tab, tabs, rowsOf, say) {
+  const read = (ref) => lineIn(ref, tab, tabs, rowsOf) || (say(`the chart ${c.id} reads ${JSON.stringify(ref)}, which isn't a row or a column of cells here.`), { cells: [], name: "" });
+  const x = c.x ? read(c.x).cells : [], lines = (Array.isArray(c.series) ? c.series : []).filter(isObj).map((s) => ({ s, ...read(s.values) }));
+  // The axis says its numbers as the cells do, where all the series say theirs alike.
+  const formats = [...new Set(lines.flatMap((l) => l.cells.filter(([v]) => numberIn(v) != null).slice(0, 1)).map(([v, col]) => (isObj(v) && v.format) || col.format || ""))], format = c.kind === "scatter" || formats.length > 1 ? "" : formats[0];
+  if (!formats.length && lines.some((l) => l.cells.some(([v]) => weigh(v)))) say(`the chart ${c.id} has no number to show.`);
+  return { kind: c.kind, x: c.kind === "scatter" ? [] : x.map((v) => wordsIn(...v)), shown: (n) => numFmt(n, format), least: format ? 10 ** -(decimalsIn(format) + (/%/.test(format) ? 2 : 0)) : 0, colors: lines.map(({ s }) => strong(s.color)),
+    series: lines.map(({ s, cells, name }) => ({ name: s.name || name, values: cells.map(([v]) => numberIn(v)), points: cells.map(([v], i) => ({ x: numberIn((x[i] || [])[0]), y: numberIn(v) })) })) };
+}
+// The tab's charts, over the cells they name when there's room for all of them, else after the cells. So is one whose cells are too small for it.
+function putCharts(tab, tabs, cols, list, rowsOf, out, say) {
+  const wrap = $(".sh-wrap", out), table = $(".sh", out), ths = $$("thead th", out), trs = $$("tbody tr", out);
+  const X = (c) => (c < cols.length ? ths[c + 1].offsetLeft : table.offsetWidth + (c - cols.length) * 120), Y = (r) => (r < list.length ? trs[r].offsetTop : table.offsetHeight + (r - list.length) * 33);
+  const charts = (Array.isArray(tab.charts) ? tab.charts : []).flatMap((c, i) => {
+    const a = isObj(c) && c.id && /:.*\d$/.test(c.at) && areaIn(c.at, 0); if (!a) { say(`chart ${i + 1} has an id, series, and at, the cells it lies over, such as "G2:M14".`); return []; }
+    for (let r = a.t; r <= Math.min(a.b, list.length - 1); r++) for (let k = a.l; k <= Math.min(a.r, cols.length - 1); k++) { const [y, x] = holderOf(r, k, cols, list); if (weigh(list[y].cells[cols[x].id])) { say(`the chart ${c.id} lies over ${letters(k)}${r + 1}, which holds something.`); return []; } }
+    const w = X(a.r + 1) - X(a.l) - 12, h = Y(a.b + 1) - Y(a.t) - 12;
+    return { c, data: chartIn(c, tab, tabs, rowsOf, say), x: X(a.l) + 6, y: Y(a.t) + 6, w, h, fits: w >= 220 && h >= 180 };
+  });
+  const roomy = charts.every((b) => !b.fits || b.x + b.w + 6 <= wrap.clientWidth), lying = charts.filter((b) => roomy && b.fits), after = charts.filter((b) => !roomy || !b.fits);
+  const html = (some, over) => some.map(({ c, data, x, y, w, h }) => `<figure class="sh-chart" style="${over ? `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px` : ""}">${c.title ? `<b>${esc(c.title)}</b>` : ""}${chartSvg(data, true, { label: c.title || c.id, shown: data.shown, least: data.least, colors: data.colors, ...(over ? { w: w - 26, h: h - 18 - (c.title ? 26 : 0) - (data.series.length > 1 ? 24 : 0) } : { w: Math.max(240, wrap.clientWidth - 26), h: 230 }) })}</figure>`).join("");
+  wrap.insertAdjacentHTML("beforeend", html(lying, true));
+  wrap.insertAdjacentHTML("afterend", html(after, false));
+  if (lying.length) wrap.style.minHeight = `${Math.min(640, Math.max(...lying.map((b) => b.y + b.h + 8)))}px`;
+}
 R.sheet = (files, out) => {
   const P = [], sh = pj(files["sheet.json"], "sheet.json", P), rows = files["rows.json"] != null ? pj(files["rows.json"], "rows.json", P) || {} : {};
   if (!isObj(sh)) { out.innerHTML = ""; return P; }
@@ -732,19 +849,22 @@ R.sheet = (files, out) => {
   Object.keys(rows).forEach((k) => { if (!tabs.some((t) => t.id === k)) P.push(`rows.json has rows for "${k}", a tab sheet.json doesn't have.`); });
   tabs.forEach((t) => (t.columns || []).forEach((col) => { if (col.type && !["text", "number", "checkbox", "dropdown", "date", "time", "dateTime", "person"].includes(col.type)) P.push(`Column ${col.id}'s type is one of text, number, checkbox, dropdown, date, time, dateTime, person.`); }));
   const st = out._sheet || (out._sheet = { tab: 0, sel: "A1" }); st.tab = Math.min(st.tab, tabs.length - 1);
-  const tab = tabs[st.tab], cols = Array.isArray(tab.columns) ? tab.columns.filter(isObj) : [], ids = cols.map((c) => c.id);
-  const list = Array.isArray(rows[tab.id]) ? rows[tab.id] : [];
-  list.forEach((r, ri) => Object.keys((r && r.cells) || {}).forEach((k) => { if (!ids.includes(k)) P.push(`${tab.id}, row ${ri + 1}: a cell in column "${k}", which the tab doesn't have.`); }));
-  const raw = {};
-  const body = list.map((r, ri) => `<tr class="${r && r.head ? "head" : ""}"><th>${ri + 1}</th>${cols.map((col, ci) => { const c = r && r.cells ? r.cells[col.id] : undefined; const a = letters(ci) + (ri + 1); raw[a] = c; const [h, cls] = cellShow(c, r && r.head ? {} : col); return `<td data-a="${a}" class="${cls}${isObj(c) && typeof c.formula === "string" ? " fx" : ""}${st.sel === a ? " sel" : ""}">${h}</td>`; }).join("")}</tr>`).join("");
+  const tab = tabs[st.tab], cols = Array.isArray(tab.columns) ? tab.columns.filter(isObj) : [], ids = cols.map((c) => c.id), say = (what) => P.push(`${tab.name || tab.id}: ${what}`);
+  const rowsOf = (t) => (Array.isArray(rows[t.id]) ? rows[t.id] : []).map((r) => ({ ...(isObj(r) ? r : {}), cells: Object.assign(Object.create(null), isObj(r) && isObj(r.cells) ? r.cells : {}) })), list = rowsOf(tab);
+  list.forEach((r, ri) => Object.keys(r.cells).forEach((k) => { if (!ids.includes(k)) P.push(`${tab.id}, row ${ri + 1}: a cell in column "${k}", which the tab doesn't have.`); }));
+  const raw = {}, merged = mergedIn(cols, list, say), formats = formatsOf(tab, cols, list, sh.timeZone, say);
+  const look = (r, ri, col, ci) => lookCss(Object.assign({}, r.head ? {} : styleIn(col.style), styleIn(r.style), styleIn((r.styles || {})[col.id]), ...formats.filter(({ a }) => ri >= a.t && ri <= a.b && ci >= a.l && ci <= a.r).map((f) => f.look(r, col)).reverse()));
+  const body = list.map((r, ri) => `<tr class="${r.head ? "head" : ""}"><th>${ri + 1}</th>${cols.map((col, ci) => { const a = letters(ci) + (ri + 1), m = merged[a]; if (m && (m.r !== ri || m.c !== ci)) return ""; const c = (raw[a] = r.cells[col.id]), [h, cls] = cellShow(c, r.head ? {} : col); return `<td data-a="${a}"${m ? ` colspan="${m.columns}" rowspan="${m.rows}"` : ""} class="${cls}${isObj(c) && typeof c.formula === "string" ? " fx" : ""}${st.sel === a ? " sel" : ""}" style="${look(r, ri, col, ci)}">${h}</td>`; }).join("")}</tr>`).join("");
   const fr = isObj(tab.frozen) ? tab.frozen : {};
   out.innerHTML = `<div class="sh-bar"><b class="sh-a"></b><code class="sh-r"></code></div><div class="sh-wrap"><table class="sh"><colgroup><col style="width:40px">${cols.map((c) => `<col style="width:${num(c.width, 120)}px">`).join("")}</colgroup><thead><tr><th></th>${cols.map((c, i) => `<th>${letters(i)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div><div class="sh-tabs">${tabs.map((t, k) => `<button type="button" data-t="${k}" class="${k === st.tab ? "on" : ""}">${esc(t.name || t.id)}</button>`).join("")}<span class="small muted" style="margin-left:auto;align-self:center">${list.length} rows${fr.rows ? `, ${fr.rows} frozen` : ""}</span></div>`;
   const pick = (a) => { st.sel = a; $$("td", out).forEach((td) => td.classList.toggle("sel", td.dataset.a === a)); const c = raw[a]; $(".sh-a", out).textContent = a; $(".sh-r", out).textContent = c === undefined ? "" : isObj(c) && typeof c.formula === "string" ? `${c.formula}   →   ${JSON.stringify(c.value)}` : JSON.stringify(c); };
   $(".sh", out).addEventListener("click", (e) => { const td = e.target.closest("td"); if (td) pick(td.dataset.a); });
   $$(".sh-tabs button", out).forEach((b) => (b.onclick = () => { st.tab = Number(b.dataset.t); st.sel = "A1"; R.sheet(files, out); }));
   pick(st.sel);
+  putCharts(tab, tabs, cols, list, rowsOf, out, say);
   return P;
 };
+R["sheet-charts"] = R.sheet;
 /* whiteboard */
 const FILL = { yellow: "#ffe58f", peach: "#ffd0b5", pink: "#ffc9de", green: "#c4ecd0", blue: "#c9ddff", purple: "#dccfff", white: "#ffffff" };
 const FILL_ALSO = { gray: "white", grey: "white", orange: "peach", red: "#f49090", teal: "#77ddc7" };
@@ -756,6 +876,8 @@ const inkOf = (v) => (typeof v !== "string" ? "" : INK[v] || (HEX.test(v) ? v : 
 const SIZES = { small: 14, body: 16, large: 28, title: 48, huge: 96 };
 const pxOf = (v, or = 16) => (typeof v === "string" && SIZES[v] ? SIZES[v] : typeof v === "number" && Number.isFinite(v) ? Math.min(400, Math.max(8, v)) : or);
 const KINDS = ["rect", "rounded", "ellipse", "diamond", "pill", "hexagon", "parallelogram", "database", "queue", "document", "cloud", "person"];
+// A pen line's points on the board: they're one list, two by two, from its own x, y.
+const penOf = ({ x, y, points }) => { const l = Array.isArray(points) ? points.flat() : []; return l.length > 1 && l.every((v) => Number.isFinite(v)) ? Array.from({ length: l.length >> 1 }, (_, k) => [x + l[2 * k], y + l[2 * k + 1]]) : []; };
 function wrapText(text, width, size) {
   const per = Math.max(4, Math.floor(width / (size * 0.56))), out = [];
   for (const para of String(text).split("\n")) { let line = ""; for (const w of para.split(/\s+/)) { if ((line + " " + w).trim().length > per && line) { out.push(line); line = w; } else line = (line + " " + w).trim(); } out.push(line); }
@@ -784,7 +906,7 @@ R.whiteboard = (files, out) => {
     const d = els.get(id); if (!d || d.type === "arrow" || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return null;
     if (d.type === "text") { const size = pxOf(d.size); const w = num(d.wrap, 0) || Math.max(40, Math.max(...String(d.text || "").split("\n").map((l) => l.length)) * size * 0.56); const lines = wrapText(d.text || "", w, size).length; return { x: d.x, y: d.y, w, h: lines * size * 1.35 + 6 }; }
     if (d.type === "table") { const cols = Object.values(isObj(d.cols) ? d.cols : {}); const nr = Object.keys(isObj(d.rows) ? d.rows : {}).length; return { x: d.x, y: d.y, w: cols.reduce((a, c) => a + num(c && c.w, 160), 0) || 160, h: nr * pxOf(d.size) * 2.2 }; }
-    if (d.type === "stroke" && Array.isArray(d.points) && d.points.length) { const xs = d.points.map((p) => p[0]), ys = d.points.map((p) => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(8, Math.max(...xs) - Math.min(...xs)), h: Math.max(8, Math.max(...ys) - Math.min(...ys)) }; }
+    const pen = d.type === "stroke" ? penOf(d) : []; if (pen.length) { const xs = pen.map((p) => p[0]), ys = pen.map((p) => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(8, Math.max(...xs) - Math.min(...xs)), h: Math.max(8, Math.max(...ys) - Math.min(...ys)) }; }
     const [w, h] = DEF[d.type] || [200, 120]; return { x: d.x, y: d.y, w: Math.min(8000, Math.max(8, num(d.w, w))), h: Math.min(8000, Math.max(8, num(d.h, h))) };
   };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -828,8 +950,8 @@ R.whiteboard = (files, out) => {
     } else if (d.type === "image" && b) {
       s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="4" style="fill:#e7ebf1;stroke:#0000001f"/><path d="M${b.x + b.w * 0.2} ${b.y + b.h * 0.75}l${b.w * 0.2} -${b.h * 0.3} ${b.w * 0.15} ${b.h * 0.15} ${b.w * 0.15} -${b.h * 0.25} ${b.w * 0.15} ${b.h * 0.4}z" style="fill:#b8c2d1"/><text x="${b.x + 8}" y="${b.y + b.h - 8}" style="font:12px 'IBM Plex Sans';fill:#556">${esc(d.alt || d.src || "picture")}</text>`;
       if (typeof d.src === "string" && /^\/_blob\//.test(d.src) && !Object.keys(files).some((p) => p.startsWith(d.src.slice(1)))) P.push(`elements/${id} shows ${d.src}, with no _blob file of that id here.`);
-    } else if (d.type === "stroke" && Array.isArray(d.points)) {
-      s += `<polyline points="${d.points.map((p) => p.join(",")).join(" ")}" style="fill:none;stroke:${inkOf(d.color) || "var(--ink)"};stroke-width:${num(d.width, 3)};stroke-linecap:round;stroke-linejoin:round"/>`;
+    } else if (d.type === "stroke" && penOf(d).length) {
+      s += `<polyline points="${penOf(d).map((p) => p.join(",")).join(" ")}" style="fill:none;stroke:${inkOf(d.color) || "var(--ink)"};stroke-width:${num(d.width, 4)};stroke-linecap:round;stroke-linejoin:round"/>`;
     } else if (d.type === "arrow") {
       const end = (e, other) => { if (Array.isArray(e) && e.length === 2) return e; const bb = typeof e === "string" ? box(e) : null; if (!bb) return null; return other; };
       const fb = typeof d.from === "string" ? box(d.from) : null, tb = typeof d.to === "string" ? box(d.to) : null;
@@ -851,21 +973,25 @@ R.whiteboard = (files, out) => {
   return P;
 };
 /* dashboards */
-const SERIES = ["var(--blue)", "var(--accent)", "var(--green)", "var(--purple)"];
-function chartSvg(d, wide) {
-  const W = wide ? 560 : 300, H = 190, L = 44, B = 26, T = 10, Rr = 10, x = Array.isArray(d.x) ? d.x : [], series = (Array.isArray(d.series) ? d.series : []).filter(isObj).slice(0, 4);
-  const kind = d.kind || "line", n = Math.max(x.length, ...series.map((s) => (s.values || []).length), 1);
-  const stack = kind === "stacked", vals = series.map((s) => (s.values || []).map((v) => num(v, 0)));
-  const max = Math.max(1, ...(stack ? Array.from({ length: n }, (_, i) => vals.reduce((a, v) => a + (v[i] || 0), 0)) : vals.flat()));
-  const nice = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / nice) * nice;
-  const X = (i) => L + (kind === "line" ? (n === 1 ? 0.5 : i / (n - 1)) : (i + 0.5) / n) * (W - L - Rr), Y = (v) => T + (1 - v / top) * (H - T - B);
-  let s = [0, 0.5, 1].map((f) => `<path d="M${L} ${Y(top * f)}H${W - Rr}" style="stroke:var(--rule);stroke-width:1"/><text x="${L - 6}" y="${Y(top * f) + 4}" text-anchor="end" style="font:11px 'IBM Plex Sans';fill:var(--ink3)">${(top * f).toLocaleString("en-US", { notation: "compact" })}</text>`).join("");
+const SERIES = ["var(--blue)", "var(--accent)", "var(--green)", "var(--purple)", "var(--teal)", "var(--pink)", "var(--yellow)", "var(--ink3)"];
+// `colors` are the caller's, checked. `least` is the smallest step `shown` can say.
+function chartSvg(d, wide, { w, h, label, colors = [], least = 0, shown = (v) => v.toLocaleString("en-US", { notation: "compact" }) } = {}) {
+  const W = w || (wide ? 560 : 300), H = h || 190, B = 26, T = 10, Rr = 10, x = Array.isArray(d.x) ? d.x : [], series = (Array.isArray(d.series) ? d.series : []).filter(isObj).slice(0, 8), hues = series.map((s, k) => colors[k] || SERIES[k]);
+  const kind = d.kind || "line", stack = kind === "stacked", dots = kind === "scatter" ? series.map((s) => (s.points || []).filter((p) => isObj(p) && num(p.x) != null && num(p.y) != null)) : [];
+  const vals = kind === "scatter" ? dots.map((l) => l.map((p) => p.y)) : series.map((s) => (s.values || []).map((v) => num(v, null))), n = Math.max(x.length, ...vals.map((v) => v.length), 1);
+  const sums = (sign) => Array.from({ length: n }, (_, i) => vals.reduce((a, v) => a + (v[i] * sign > 0 ? v[i] : 0), 0));
+  const ends = (list) => { const up = Math.max(0, ...list), down = Math.max(0, ...list.map((v) => -v)), nice = Math.max(least, 10 ** Math.floor(Math.log10(Math.max(up, down) || 1))), to = (v) => Math.ceil(v / nice) * nice; return [0 - to(down), to(up) || (down ? 0 : 1)]; };
+  const whole = (v) => !least || Math.abs(v / least - Math.round(v / least)) < 1e-6, ticks = ([lo, hi]) => (lo < 0 ? [...new Set([lo, 0, hi])] : [0, hi / 2, hi].filter(whole)), [lo, hi] = ends(stack ? [...sums(1), ...sums(-1)] : vals.flat().filter((v) => v != null)), [left, right] = ends(dots.flat().map((p) => p.x));
+  const L = Math.max(44, 14 + 6.4 * Math.max(...ticks([lo, hi]).map((v) => shown(v).length))), text = (tx, ty, at, t) => `<text x="${tx}" y="${ty}" text-anchor="${at}" style="font:11px 'IBM Plex Sans';fill:var(--ink3)">${esc(t)}</text>`;
+  const X = (i) => L + (kind === "line" ? (n === 1 ? 0.5 : i / (n - 1)) : (i + 0.5) / n) * (W - L - Rr), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B), across = (v) => L + ((v - left) / (right - left)) * (W - L - Rr);
+  let s = ticks([lo, hi]).map((v) => `<path d="M${L} ${Y(v)}H${W - Rr}" style="stroke:var(--rule);stroke-width:1"/>${text(L - 6, Y(v) + 4, "end", shown(v))}`).join("");
   const step = Math.ceil(x.length / (wide ? 8 : 5));
-  s += x.map((l, i) => (i % step ? "" : `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" style="font:11px 'IBM Plex Sans';fill:var(--ink3)">${esc(String(l).slice(0, 8))}</text>`)).join("");
-  if (kind === "line") s += vals.map((v, k) => `<path d="${v.map((y, i) => `${i ? "L" : "M"}${X(i)} ${Y(y)}`).join("")}" style="fill:none;stroke:${SERIES[k]};stroke-width:2.2;stroke-linejoin:round"/>`).join("");
-  else { const bw = ((W - L - Rr) / n) * 0.7; const acc = new Array(n).fill(0); vals.forEach((v, k) => v.forEach((y, i) => { const w2 = stack ? bw : bw / vals.length, xx = X(i) - bw / 2 + (stack ? 0 : k * w2), y2 = stack ? acc[i] + y : y; s += `<rect x="${xx}" y="${Y(y2)}" width="${Math.max(1, w2 - 2)}" height="${Y(stack ? acc[i] : 0) - Y(y2)}" rx="2" style="fill:${SERIES[k]}"/>`; if (stack) acc[i] += y; })); }
-  const legend = series.length > 1 ? `<div class="small muted">${series.map((s2, k) => `<span style="margin-right:12px"><span class="dot" style="background:${SERIES[k]}"></span>${esc(s2.name)}</span>`).join("")}</div>` : "";
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${s}</svg>${legend}`;
+  s += kind === "scatter" ? ticks([left, right]).map((v) => text(across(v), H - 8, "middle", shown(v))).join("") : x.map((l, i) => (i % step ? "" : text(X(i), H - 8, "middle", String(l).slice(0, 8)))).join("");
+  if (kind === "scatter") s += dots.map((l, k) => l.map((p) => `<circle cx="${across(p.x)}" cy="${Y(p.y)}" r="4" style="fill:${hues[k]};stroke:var(--paper);stroke-width:1"/>`).join("")).join("");
+  else if (kind === "line") s += vals.map((v, k) => `<path d="${v.map((y, i) => (y == null ? "" : `${v[i - 1] == null ? "M" : "L"}${X(i)} ${Y(y)}`)).join("")}" style="fill:none;stroke:${hues[k]};stroke-width:2.2;stroke-linejoin:round"/>${v.map((y, i) => (y != null && v[i - 1] == null && v[i + 1] == null ? `<circle cx="${X(i)}" cy="${Y(y)}" r="3" style="fill:${hues[k]}"/>` : "")).join("")}`).join("");
+  else { const bw = ((W - L - Rr) / n) * 0.7, acc = [new Array(n).fill(0), new Array(n).fill(0)]; vals.forEach((v, k) => v.forEach((y, i) => { if (y == null) return; const w2 = stack ? bw : bw / vals.length, xx = X(i) - bw / 2 + (stack ? 0 : k * w2), pile = acc[y < 0 ? 1 : 0], from = stack ? pile[i] : 0, to = from + y; pile[i] += y; s += `<rect x="${xx}" y="${Y(Math.max(from, to))}" width="${Math.max(1, w2 - 2)}" height="${Math.abs(Y(from) - Y(to))}" rx="2" style="fill:${hues[k]}"/>`; })); }
+  const legend = series.length > 1 ? `<div class="small muted">${series.map((s2, k) => `<span style="margin-right:12px"><span class="dot" style="background:${hues[k]}"></span>${esc(s2.name)}</span>`).join("")}</div>` : "";
+  return `<svg viewBox="0 0 ${W} ${H}"${label ? ` role="img" aria-label="${esc(label)}"` : ""} style="width:100%;height:auto;display:block">${s}</svg>${legend}`;
 }
 const spark = (v) => { const a = (Array.isArray(v) ? v : []).map((x) => num(x, 0)); if (a.length < 2) return ""; const mx = Math.max(...a), mn = Math.min(...a), sp = mx - mn || 1; return `<svg viewBox="0 0 120 28" style="width:100%;height:28px;display:block;margin-top:6px"><path d="${a.map((y, i) => `${i ? "L" : "M"}${(i / (a.length - 1)) * 118 + 1} ${26 - ((y - mn) / sp) * 24}`).join("")}" style="fill:none;stroke:var(--blue);stroke-width:1.8"/></svg>`; };
 const cellW = (c) => (isObj(c) && "meter" in c ? `<span style="display:inline-block;width:60px;height:7px;background:var(--well);border-radius:4px;overflow:hidden;vertical-align:1px"><i style="display:block;height:100%;width:${Math.max(0, Math.min(100, num(c.meter, 0)))}%;background:var(--blue)"></i></span>` : isObj(c) && c.status ? `<span class="dot st-${esc(c.status)}"></span>${esc(c.text ?? c.status)}` : esc(isObj(c) ? JSON.stringify(c) : c));
@@ -1538,6 +1664,97 @@ li { margin-bottom: 18px; }
     { "cells": { "a": "sheet", "b": "Doing", "c": 4800, "d": false, "e": { "date": "2027-01-22" } } },
     { "cells": { "a": "board", "b": "To do", "c": 3100, "d": false, "e": { "date": "2027-02-05" } } },
     { "cells": { "a": "Total", "c": { "formula": "=SUM(C2:C4)", "value": 9100 } } }
+  ]
+}`,
+  } },
+  "sheet-charts": { marker: "sheet.json", open: "sheet.json", files: {
+    "sheet.json": `{
+  "locale": "en-US",
+  "timeZone": "America/New_York",
+  "tabs": [
+    {
+      "id": "budget",
+      "name": "Budget",
+      "frozen": { "rows": 2 },
+      "columns": [
+        { "id": "month", "width": 90 },
+        { "id": "planned", "width": 100, "type": "number", "format": "$#,##0" },
+        { "id": "actual", "width": 100, "type": "number", "format": "$#,##0" },
+        { "id": "left", "width": 100, "type": "number", "format": "$#,##0" },
+        { "id": "books", "width": 90, "type": "dropdown", "options": [{ "label": "Closed", "color": "green" }, { "label": "Open", "color": "blue" }] }
+      ],
+      "conditionalFormats": [
+        { "range": "C3:C8", "when": { ">": { "column": "planned" } }, "style": { "fill": "red", "color": "red" } },
+        { "range": "D3:D8", "when": { "<": 0 }, "style": { "color": "red" } },
+        { "range": "A3:E8", "when": { "column": "books", "=": "Open" }, "style": { "fill": "yellow" } }
+      ],
+      "charts": [
+        {
+          "id": "spend",
+          "kind": "bar",
+          "title": "February and April went over",
+          "x": "A3:A8",
+          "series": [
+            { "values": "B3:B8", "color": "gray" },
+            { "values": "C3:C8", "color": "blue" }
+          ],
+          "at": "F1:I9"
+        }
+      ]
+    },
+    {
+      "id": "hours",
+      "name": "Busy hours",
+      "frozen": { "rows": 2, "columns": 1 },
+      "columns": [
+        { "id": "day", "width": 110, "style": { "fill": "gray" } },
+        { "id": "h8", "width": 80, "type": "number", "format": "0" },
+        { "id": "h10", "width": 80, "type": "number", "format": "0" },
+        { "id": "h12", "width": 80, "type": "number", "format": "0" },
+        { "id": "h14", "width": 80, "type": "number", "format": "0" },
+        { "id": "h16", "width": 80, "type": "number", "format": "0" },
+        { "id": "h18", "width": 80, "type": "number", "format": "0" }
+      ],
+      "conditionalFormats": [
+        { "range": "B3:G8", "scale": [{ "color": "#ffffff" }, { "color": "teal" }] }
+      ],
+      "charts": [
+        {
+          "id": "saturday",
+          "title": "Saturday peaks at noon",
+          "x": "B2:G2",
+          "series": [
+            { "values": "B8:G8", "color": "teal" },
+            { "name": "All days", "values": "B9:G9", "color": "gray" }
+          ],
+          "at": "A11:G18"
+        }
+      ]
+    }
+  ]
+}`,
+    "rows.json": `{
+  "budget": [
+    { "head": true, "cells": { "month": "Harbor Coffee, first half of 2027" }, "merged": { "month": { "columns": 5 } }, "style": { "fill": "#1d4f4a", "color": "#ffffff" } },
+    { "head": true, "cells": { "month": "Month", "planned": "Planned", "actual": "Actual", "left": "Left", "books": "Books" } },
+    { "cells": { "month": "Jan", "planned": 4200, "actual": 3980, "left": { "formula": "=B3-C3", "value": 220 }, "books": "Closed" } },
+    { "cells": { "month": "Feb", "planned": 4200, "actual": 4510, "left": { "formula": "=B4-C4", "value": -310 }, "books": "Closed" } },
+    { "cells": { "month": "Mar", "planned": 4600, "actual": 4390, "left": { "formula": "=B5-C5", "value": 210 }, "books": "Closed" } },
+    { "cells": { "month": "Apr", "planned": 4600, "actual": 5120, "left": { "formula": "=B6-C6", "value": -520 }, "books": "Closed" } },
+    { "cells": { "month": "May", "planned": 5000, "actual": 4870, "left": { "formula": "=B7-C7", "value": 130 }, "books": "Closed" } },
+    { "cells": { "month": "Jun", "planned": 5000, "actual": 3100, "left": { "formula": "=B8-C8", "value": 1900 }, "books": "Open" } },
+    { "cells": { "month": "Total", "planned": { "formula": "=SUM(B3:B8)", "value": 27600 }, "actual": { "formula": "=SUM(C3:C8)", "value": 25970 }, "left": { "formula": "=SUM(D3:D8)", "value": 1630 } }, "style": { "fill": "gray" }, "styles": { "left": { "color": "green" } } }
+  ],
+  "hours": [
+    { "head": true, "cells": { "day": "Day", "h8": "Morning", "h12": "Afternoon" }, "merged": { "day": { "rows": 2 }, "h8": { "columns": 2 }, "h12": { "columns": 4 } } },
+    { "head": true, "cells": { "h8": "8 am", "h10": "10 am", "h12": "12 pm", "h14": "2 pm", "h16": "4 pm", "h18": "6 pm" } },
+    { "cells": { "day": "Monday", "h8": 42, "h10": 31, "h12": 38, "h14": 22, "h16": 27, "h18": 18 } },
+    { "cells": { "day": "Tuesday", "h8": 45, "h10": 33, "h12": 41, "h14": 24, "h16": 29, "h18": 21 } },
+    { "cells": { "day": "Wednesday", "h8": 44, "h10": 36, "h12": 40, "h14": 26, "h16": 31, "h18": 20 } },
+    { "cells": { "day": "Thursday", "h8": 47, "h10": 35, "h12": 44, "h14": 28, "h16": 33, "h18": 25 } },
+    { "cells": { "day": "Friday", "h8": 52, "h10": 41, "h12": 49, "h14": 35, "h16": 46, "h18": 38 } },
+    { "cells": { "day": "Saturday", "h8": 28, "h10": 57, "h12": 63, "h14": 59, "h16": 48, "h18": 31 } },
+    { "cells": { "day": "Average", "h8": { "formula": "=AVERAGE(B3:B8)", "value": 43 }, "h10": { "formula": "=AVERAGE(C3:C8)", "value": 38.833333333333336 }, "h12": { "formula": "=AVERAGE(D3:D8)", "value": 45.833333333333336 }, "h14": { "formula": "=AVERAGE(E3:E8)", "value": 32.333333333333336 }, "h16": { "formula": "=AVERAGE(F3:F8)", "value": 35.666666666666664 }, "h18": { "formula": "=AVERAGE(G3:G8)", "value": 25.5 } } }
   ]
 }`,
   } },
@@ -3072,9 +3289,9 @@ R.model = R["model-room"] = (files, out) => {
 
 /* ---------- playground ---------- */
 const mounted = [];
-function playground(id) {
+function playground(id, wide) {
   const ex = EX[id];
-  return `<div class="pg" id="pg-${id}"><div class="pg-files" role="group" aria-label="Files">${Object.keys(ex.files).map((p) => `<button type="button" class="pf" data-p="${esc(p)}">${esc(p)}${p === ex.marker ? "<i>marker</i>" : ""}</button>`).join("")}</div><div class="pg-edit"><div class="pg-bar"><b class="pg-name"></b><button type="button" class="sbtn pg-reset">Reset</button></div><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="File text"></textarea><ul class="pg-probs" aria-live="polite"></ul></div><div class="pg-view"><div class="pg-out"></div></div></div>`;
+  return `<div class="pg${wide ? " pg-w" : ""}" id="pg-${id}"><div class="pg-files" role="group" aria-label="Files">${Object.keys(ex.files).map((p) => `<button type="button" class="pf" data-p="${esc(p)}">${esc(p)}${p === ex.marker ? "<i>marker</i>" : ""}</button>`).join("")}</div><div class="pg-edit"><div class="pg-bar"><b class="pg-name"></b><button type="button" class="sbtn pg-reset">Reset</button></div><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="File text"></textarea><ul class="pg-probs" aria-live="polite"></ul></div><div class="pg-view"><div class="pg-out"></div></div></div>`;
 }
 function mountPlayground(id) {
   const ex = EX[id], root = $("#pg-" + id); if (!root) return;
@@ -3314,6 +3531,16 @@ const DETAIL = {
     fields: [["sheet.json", "Is"], [["<code>locale</code>, <code>timeZone</code>", "How numbers and dates are read and shown."], ["<code>tabs[]</code>", "{ id, name, columns, frozen?: { rows, columns } }"], ["<code>columns[]</code>", "{ id, width?, type?, options?, several?, format? }"], ["<code>type</code>", "text, number, checkbox, dropdown, date, time, dateTime or person."], ["<code>options</code>", "A dropdown's: [{ label, color }]; color is gray, red, orange, yellow, green, teal, blue, purple, pink or #rrggbb."], ["<code>format</code>", "How numbers show: \"$#,##0.00\", \"0%\"."]]],
     fields2: [["A cell", "Holds"], [["<code>12</code>, <code>true</code>, <code>\"text\"</code>", "A number, a checkbox, words"], ["<code>{ \"date\": \"2027-01-08\" }</code>", "A date; also time, dateTime"], ["<code>{ \"number\": 0.25, \"shown\": \"25%\" }</code>", "A number as shown"], ["<code>{ \"markdown\": \"**bold**\" }</code>", "Words with marks"], ["<code>{ \"user\": \"ana\", \"name\": \"Ana\" }</code>", "A person, or a list of them"], ["<code>{ \"formula\": \"=SUM(C2:C4)\", \"value\": 9100 }</code>", "A formula and what it came to"], ["<code>{ \"spill\": \"D2\", \"value\": 3 }</code>", "Filled by D2's formula"], ["<code>{ \"error\": \"#DIV/0!\" }</code>", "An error"]]],
     limits: [["25,000", "rows over its tabs"], ["702", "columns a tab (ZZ)"], ["200", "tabs"], ["32,767", "characters a cell"]],
+    drafts: () => {
+      mounted.push(() => mountPlayground("sheet-charts"));
+      return `<section class="band"><div class="wrap"><h2>Colors, merged cells and charts ${DTAG}</h2><p class="intro">Not part of 1.0: these fields can still change. A reader that doesn't know them draws the cells and keeps the fields.</p>${playground("sheet-charts", true)}</div></section>
+  <section class="band alt"><div class="wrap two"><div>${tbl(["The new fields", "Are"], [["<code>style</code> of a column or a row", "{ fill?, color? }: the colors behind the cells and of their text. Each is a hue, as a dropdown's, or #rrggbb. A column's isn't for its header rows."], ["<code>styles</code> of a row", "{ column id: style }, for single cells."], ["<code>merged</code> of a row", "{ column id: { columns?, rows? } }: how many that cell takes up."], ["<code>conditionalFormats[]</code> of a tab", "{ range, when, style } or { range, scale }"], ["<code>charts[]</code> of a tab", "{ id, title?, kind?, x?, series, at }"]])}
+  <h3 style="margin-top:28px">A conditional format</h3>${tbl(["Has", "Which is"], [["<code>range</code>", "The cells it's for: <code>C3:C8</code>, or <code>C3:C</code> down to the last row."], ["<code>when</code>", "A test, <code>{ \">\": 100 }</code>, or a list of up to 5 that must all hold."], ["<code>=</code> <code>&lt;&gt;</code> <code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code>", "Against a number, words, true or false, { date }, { time }, { dateTime }, { today: 7 } for a week from today, or { column } for that column's cell in the same row. A date and a dateTime are compared by their days."], ["<code>contains</code>, <code>starts</code>, <code>ends</code>", "Against part of the cell's words, whatever their capitals. A person's are their name; numbers, dates, times and checkboxes have none."], ["<code>empty</code>", "true or false."], ["<code>column</code>", "Tests that column's cell of the same row, so one cell can color its whole row."], ["<code>scale</code>", "2 or 3 { color, at? }: a fill for each number, mixed from the two colors around it. They stand at the numbers in <code>at</code>, or at the least, halfway and the greatest. A number past the last color takes it whole, and one before the first takes that."]])}
+  <h3 style="margin-top:28px">A chart</h3>${tbl(["Has", "Which is"], [["<code>kind</code>", "line, bar, stacked or scatter."], ["<code>x</code>", "The cells with its labels: <code>A3:A8</code>."], ["<code>series[]</code>", "{ values, name?, color? }. No name: what the cell before the values says, or the merged cell there."], ["<code>at</code>", "The empty cells it lies over: <code>F1:I9</code>. They may be past the last column and the last row. About 5 columns by 12 rows is a good size."]])}<p class="small muted">Cells of another tab are <code>Costs!B2:B9</code> or <code>'Next year'!B2:B9</code>, as in a formula.</p></div>
+  <div><h2>Rules</h2>${rules(["A cell takes its column's colors, then its row's, then its own, then a conditional format's. Each gives what it says and leaves the rest. Of two conditional formats, the first in the list wins.", "With a <code>fill</code> and no <code>color</code>, a Reader MUST pick text that reads on it.", "A merged cell's first cell holds what it says. The cells it covers MUST be left out of the file, so nothing is hidden.", "Colors and merged cells sit on their columns and rows, by id. Ranges MUST follow their cells when rows and columns move, as formulas do.", "A test goes by the cell's value: a formula's is its last one. An empty cell passes only <code>empty: true</code>.", "A Reader MUST leave out a conditional format with a test it doesn't know, and keep it in the file.", "A chart's numbers are the cells', so it changes with them. A cell with no number MUST leave a gap, not a zero.", "A Reader with no room for a chart at its place, or too little for it to be read, SHOULD draw it after the cells.", "A chart's axis MUST NOT round its numbers to others: with the cells' format <code>0</code> it goes by whole numbers."])}
+  <h3 style="margin-top:28px">Limits</h3>${limits([["100", "conditional formats a tab"], ["20", "charts a tab"], ["8", "series a chart"], ["1,000", "cells a series"]])}
+  <h3 style="margin-top:28px">Before it's final</h3>${tbl(["Needs", "Today"], [["A schema", "<code>schemas/sheet.schema.json</code> and <code>sheet-row.schema.json</code>, where each of these fields says it's a draft"], ["An example", "<code>examples/sheet-charts/</code>, above"], ["A conformance test", "Not written"], ["Two hosts that don't share code", "None yet: the React package and this page each draw them with their own code, and agentbook keeps the fields without drawing them."]])}</div></div></section>`;
+    },
   },
   whiteboard: {
     files: `import-flow/
@@ -3321,7 +3548,7 @@ const DETAIL = {
 ├─ rows.json         <span class="c">elements/&lt;id&gt;, board/pages</span>
 └─ _blob/9f2c41.png  <span class="c">its pictures</span>`,
     rules: ["Elements are rows at <code>elements/&lt;id&gt;</code>; pages after the first at <code>board/pages</code>. board.json's order is back to front.", "Readers MUST keep an element of a type they don't draw, whole, and SHOULD show it as a box with its type's name.", "An edit sends only the fields that change, merged into the row, so two people on two fields of one element both keep what they did.", "An arrow's ends are an element's id or a place <code>[x, y]</code>; an end on an element follows it.", "A locked element MUST NOT change, by people or agents, until someone unlocks it.", "A picture is a file at <code>_blob/&lt;id&gt;.&lt;ext&gt;</code>, named by src <code>\"/_blob/&lt;id&gt;\"</code>, or a small data: URL."],
-    fields: [["Element", "Fields"], [["every one", "type, page, locked, groups (innermost first), turn (degrees)"], ["<code>shape</code>", "x, y, w, h, kind, color, text, size, textAlign, ink, stroke, hollow. Kinds: rect, rounded, ellipse, diamond, pill, hexagon, parallelogram, database, queue, document, cloud, person."], ["<code>note</code>", "x, y, w, h, color, text, size, author, tilt: a sticky note, which stays people's"], ["<code>text</code>", "x, y, text, size, color, wrap, textAlign"], ["<code>container</code>", "x, y, w, h, color, text: a section"], ["<code>arrow</code>", "from, to, fromSide, toSide, heads ([none|arrow|circle] × 2), dash, color, label, bends, bow, weight"], ["<code>table</code>", "x, y, cols { id: { w, at } }, rows { id: { at, &lt;col&gt;: text } }, head, fills, aligns"], ["<code>image</code>", "x, y, w, h, src, alt, href, crop { zoom, x, y }"], ["<code>stroke</code>", "points [[x, y], …], color, width, brush: a pen line"]]],
+    fields: [["Element", "Fields"], [["every one", "type, page, locked, groups (innermost first), turn (degrees)"], ["<code>shape</code>", "x, y, w, h, kind, color, text, size, textAlign, ink, stroke, hollow. Kinds: rect, rounded, ellipse, diamond, pill, hexagon, parallelogram, database, queue, document, cloud, person."], ["<code>note</code>", "x, y, w, h, color, text, size, author, tilt: a sticky note, which stays people's"], ["<code>text</code>", "x, y, text, size, color, wrap, textAlign"], ["<code>container</code>", "x, y, w, h, color, text: a section"], ["<code>arrow</code>", "from, to, fromSide, toSide, heads ([none|arrow|circle] × 2), dash, color, label, bends, bow, weight"], ["<code>table</code>", "x, y, cols { id: { w, at } }, rows { id: { at, &lt;col&gt;: text } }, head, fills, aligns"], ["<code>image</code>", "x, y, w, h, src, alt, href, crop { zoom, x, y }"], ["<code>stroke</code>", "x, y, points [0, 0, 40, 12, …], color, width, brush: a pen line. Its points are one list, two by two, from its x, y"]]],
     fields2: [["Values", "Are"], [["fills", "yellow, peach, pink, green, blue, purple, white, or #rrggbb"], ["inks", "ink, terracotta, blue, green, purple, or #rrggbb"], ["sizes", "small 14, body 16, large 28, title 48, huge 96, or px"], ["text", "Markdown: **bold**, *italic*, `code`, links, lists"]]],
     limits: [["3,000", "elements"], ["3.5 MB", "a board"], ["400", "pictures, 40 MB"], ["4,000", "points a pen line"]],
   },
@@ -3332,7 +3559,7 @@ const DETAIL = {
 └─ data/hosts.csv   <span class="c">a file dataset</span>`,
     rules: ["dashboard.json names its datasets and its filters (<code>params</code>). Layout <code>grid</code> draws <code>panels</code>; layout <code>html</code> draws index.html, whose scripts read datasets through <code>dash</code>.", "A query never leaves the page as text: the frame asks for a dataset by name with filter values, and the host checks each value against its rule before asking the connector as the dashboard's owner.", "Each <code>$name</code> a query uses MUST have a rule that limits it: <code>enum</code>, <code>pattern</code>, a number range or boolean. A dashboard with one that doesn't is refused when written.", "A <code>call</code> dataset (another product's connector) shows the answer saved with it, and its date, until someone gives it a query here.", "Elements marked <code>data-source=\"&lt;dataset&gt;\"</code> open the dataset behind them. Filters go in the address, so a link opens the same view.", "Whoever sees a dashboard can ask its queries for any value its rules allow, with its owner's access: owners write rules with that in mind."],
     fields: [["dashboard.json", "Is"], [["<code>layout</code>", "\"grid\" or \"html\" (the default with an index.html and no panels)."], ["<code>params</code>", "Each filter's first value. <code>range</code> is the time: \"7d\", or \"2026-01-01/2026-02-01\"."], ["<code>datasets.&lt;id&gt;</code>", "{ title, description?, link?, source, saved?, updated?, fixed? }"], ["source <code>query</code>", "{ source, lang, text, rules }: asked through the owner's connector"], ["source <code>widget</code>", "{ page, widget }: another dashboard's saved widget, as the viewer may see it"], ["source <code>file</code>", "{ path, format: csv, tsv, json or text }"], ["source <code>store</code>", "{ path }: rows kept on the dashboard"], ["source <code>call</code>", "{ connector, tool, args }: shown from <code>saved</code>"], ["<code>panels[]</code>", "{ id, type, title?, width?, data?, dataset? or query?, shape?, thresholds?, markers?, stack? }. A filter panel's id is the param it sets."]]],
-    fields2: [["In the page (html)", "Does"], [["<code>dash.data(id)</code>", "A dataset now: { status, data, message, refreshing, truncated, meta }"], ["<code>dash.draw(name, fn)</code>", "Fills each element with data-draw=\"name\", again on new data, a filter or a width"], ["<code>dash.calc</code>, <code>dash.loader</code>", "A value worked out from datasets; an answer into rows"], ["<code>dash.params()</code>, <code>setParams</code>, <code>resetParams</code>", "The filters"], ["<code>dash.refresh(id)</code>, <code>setLink</code>, <code>colors</code>", "Ask again, link a view, the palette"]]],
+    fields2: [["In the page (html)", "Does"], [["<code>dash.data(id)</code>", "A dataset now: { status, data, message, refreshing, truncated, meta }. data is a list of rows, each an object by column name, with the names in data.columns. A CSV's cells are text, and an empty one is null. Until status is ok, the list is empty"], ["<code>dash.draw(name, fn)</code>", "Fills each element with data-draw=\"name\", again on new data, a filter or a width"], ["<code>dash.calc</code>, <code>dash.loader</code>", "A value worked out from datasets; an answer into rows"], ["<code>dash.params()</code>, <code>setParams</code>, <code>resetParams</code>", "The filters"], ["<code>dash.refresh(id)</code>, <code>setLink</code>, <code>colors</code>", "Ask again, link a view, the palette"]]],
     limits: [["60", "datasets"], ["12", "panel types"], ["5,000", "rows to an html panel"], ["200 KB", "a panel's data"]],
   },
   live: {
@@ -3488,7 +3715,7 @@ function typePage(id) {
   <section class="band"><div class="wrap"><h2>${id === "page" ? "Two people, one page" : id === "live" ? "An editor and a reader" : "Edit the package"}</h2><p class="intro">${id === "page" ? "A poll kept in rows. Each pane is a viewer with a level; the log is every message between the frame and the host." : id === "live" ? "The same block open twice. Ana can edit the doc; Ben only reads it." : "Change any file and the reader beside it draws the package again, with what's wrong underneath."}</p>${sim}</div></section>
   <section class="band alt"><div class="wrap two">${d.files ? `<div><h2>Files</h2><div class="tree">${d.files}</div>${d.fields ? `<h3 style="margin-top:28px">${d.fields[0][0]}</h3>${tbl(d.fields[0], d.fields[1])}` : ""}</div>` : `<div><h2>Where it lives</h2>${tbl(["Inside", "As"], [["a doc", "<code>![Opens](files/opens.html)</code>: an HTML file of the doc's, shown as a figure"], ["a grid dashboard", "a panel of type <code>html</code>: { html, css, js, data, height }"], ["a page", "not used: a page fills its own frame"]])}<h3 style="margin-top:28px">Members of <code>relic</code></h3>${tbl(["Member", "Is"], LIVE_API)}</div>`}
   <div><h2>Rules</h2>${rules(d.rules)}${d.fields2 ? `<h3 style="margin-top:28px">${d.fields2[0][0]}</h3>${tbl(d.fields2[0], d.fields2[1])}` : ""}</div></div></section>
-  <section class="band"><div class="wrap two"><div><h2>Limits</h2>${limits(d.limits)}${id === "dashboard" ? `<h3 style="margin-top:32px">Try a filter rule</h3><div class="form"><label>Rule<textarea id="frRule" spellcheck="false" style="min-height:90px">{ "enum": ["prod", "staging"] }</textarea></label><label>Value someone asks for<input id="frVal" value="&quot;dev&quot;" spellcheck="false" autocomplete="off"></label><div id="frOut"></div></div>` : ""}${id === "page" ? `<h3 style="margin-top:32px">Abilities</h3><p class="muted">The <a href="#bridge">bridge</a> lists what <code>relic.use()</code> gives and how a host answers.</p>` : ""}</div>
+  ${d.drafts ? d.drafts() : ""}<section class="band"><div class="wrap two"><div><h2>Limits</h2>${limits(d.limits)}${id === "dashboard" ? `<h3 style="margin-top:32px">Try a filter rule</h3><div class="form"><label>Rule<textarea id="frRule" spellcheck="false" style="min-height:90px">{ "enum": ["prod", "staging"] }</textarea></label><label>Value someone asks for<input id="frVal" value="&quot;dev&quot;" spellcheck="false" autocomplete="off"></label><div id="frOut"></div></div>` : ""}${id === "page" ? `<h3 style="margin-top:32px">Abilities</h3><p class="muted">The <a href="#bridge">bridge</a> lists what <code>relic.use()</code> gives and how a host answers.</p>` : ""}</div>
   <div><h2>Reference code</h2><p class="muted">Taken from agentbook, where the type runs today. Line counts are of the source as of December 21, 2026.</p>${tbl(["Package", "From", "Lines", "Tests"], impl.map((r) => [`<code>@open-relics/${r[0]}</code>`, `<span class="small">${r[2]}</span>`, r[3].toLocaleString("en-US"), `<span class="small">${r[4]}</span>`]))}</div></div></section>`;
 }
 const LIVE_API = [["<code>state</code>", "What readers set, or null; one JSON value"], ["<code>setState(v)</code>, <code>onState(fn)</code>", "Set it; hear each change"], ["<code>data</code>, <code>on(fn)</code>", "The block's own data, and each new one from a live routine"], ["<code>query(params)</code>", "Ask the live routine again; answers with the new data"], ["<code>filters</code>, <code>filter(id, v)</code>", "A dashboard's filters as picked; narrow them"], ["<code>widgets</code>", "The other panels' data, not their code"], ["<code>ask(text)</code>", "Fill a message for the person to send"], ["<code>open(url)</code>", "Open a web page, after a click"]];
@@ -3904,13 +4131,13 @@ P.impl = () => {
 
 P.interop = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>Interop</h1><p class="lede">What comes in from other products and files today, through agentbook's importers and this repository's, and what doesn't yet.</p></div><div class="th-art">${DRAW.whiteboard()}</div></div></section>
   <section class="band"><div class="wrap"><h2>In</h2>${tbl(["From", "Becomes", "Comes", "Doesn't come"], [["claude.ai Docs", '<a href="#doc">Doc</a>', "Tabs, pictures, charts, comments under the names of who made them", "Changes made there later: an import is a copy"], ["claude.ai web pages", '<a href="#page">Page</a>', "Files, fonts, the rows the importer can read; <code>use()</code> calls work as they did", "Other people's private rows"], ["claude.ai Design", '<a href="#canvas">Canvas</a>', "Whole, with its files and fonts; the .zip too", "Nothing kept apart"], ["claude.ai Slides", '<a href="#slides">Slides</a>', "Pictures, fonts, notes, steps, transitions", "Comments"], ["claude.ai Sheets", '<a href="#sheet">Sheet</a>', "Tabs, header rows, dropdowns, checkboxes, people, formats, formulas", "Charts, pivot tables, merged cells, comments"], ["claude.ai Whiteboards", '<a href="#whiteboard">Whiteboard</a>', "Pages, groups, stacking order, pictures, pen lines (textured brushes as plain ones)", "Comments. Stickers, embeds, timers and link cards are kept and drawn as named boxes"], ["claude.ai dashboards", '<a href="#dashboard">Dashboard</a>', "The page, filters, files, typed rows, each query's answer with its date", "Live calls to claude.ai's connectors"], ["ChatGPT pages", '<a href="#doc">Doc</a>', "Callouts, tables, formulas, pictures, live figures, prompts as ask blocks, comments, instructions as the guide, pages inside as docs inside", "Videos, sounds, PDFs and Office files stay linked"], ["ChatGPT sites", '<a href="#page">Page</a>', "Built files", "A server of its own: an agent rebuilds that where the code is"], ["ChatGPT slides", '<a href="#slides">Slides</a>', "Through PowerPoint: download the deck as .pptx there", "As for PowerPoint, below"], ["PowerPoint (.pptx)", '<a href="#slides">Slides</a>', "Text, pictures, shapes, lines, tables, charts, notes, hidden slides, links", "Animations, transitions, sound, video, SmartArt with no picture"], ["Excel (.xlsx), CSV", '<a href="#sheet">Sheet</a>', "Tabs, formulas, number formats, dates, dropdowns, checkboxes, widths, header rows, what's frozen", "Colours, fonts, merged cells, charts, pivot tables, comments, macros"], ["claude.ai 3D Builds (.3mf)", '<a href="#model">3D model</a>, a draft', "Printed parts with their names, colors, copies, walls and infill; with the design's STL file, where each part goes and the shapes of the rest. By <code>scripts/model-import.mjs</code>", "Sizes, joints, tests and steps, which the files leave out; the colors of a part printed in several"], ["Blender (.blend)", '<a href="#model">3D model</a>, a draft', "Shapes with their modifiers, materials and textures, every light with its size, the World, cameras with their focus and the cuts between them, what shows when, exposure, view transform and contrast, keyframes, shape keys and skins; bumps and tinted pictures, baked on the way. By <code>scripts/model-import.mjs</code>, with Blender", "Patterns made by nodes, until they're baked; keys on a light or a material; hair, volumes, physics; the compositor"], ["three.js pages", '<a href="#model">3D model</a>, a draft', "The scene the page draws: meshes, materials, textures, lights, surroundings, background, fog, tone, exposure, camera, clips", "Shaders and code of its own: a scene like that is a <a href=\"#page\">Page</a>, with three.js inside"], ["glTF (.glb)", '<a href="#model">3D model</a>, a draft', "Whole", "What needs Draco or KTX2: export without"], ["Open Artifacts whiteboards", '<a href="#whiteboard">Whiteboard</a>', "board meta and each element, as they are", "Nothing: the board format is the same"]], "matrix")}</div></section>
-  <section class="band alt"><div class="wrap two"><div><h2>Out</h2>${tbl(["Type", "Goes out as"], [["Every type", "Its package, as a folder or a ZIP"], ["Sheet", "Excel (.xlsx) with its formulas; a CSV per tab"], ["Slides", "One HTML file that pages and presents with no network"], ["Doc", "Markdown, readable anywhere"]])}</div>
-  <div><h2>Not yet</h2>${rules(["Slides out as PowerPoint.", "Sheets and whiteboards from ChatGPT.", "Design systems from claude.ai and DESIGN.md, in and out: drafted in <a href=\"#design-system\">Design system</a>.", "A tool's screen in from a chat, and a relic out into one: drafted in <a href=\"#mcp\">MCP Apps</a>."])}</div></div></section>`;
+  <section class="band alt"><div class="wrap two"><div><h2>Out</h2>${tbl(["Type", "Goes out as"], [["Every type", "Its package, as a folder or a ZIP"], ["Sheet", "Excel (.xlsx) with its formulas; a CSV per tab"], ["Slides", "PowerPoint (.pptx) with its text, shapes, tables, drawings, notes and steps, all to edit there, by <code>@open-relics/react</code>; one HTML file that pages and presents with no network"], ["Doc", "Word (.docx) with its headings, lists, tables, footnotes and formulas, by <code>@open-relics/react</code>; Markdown, readable anywhere"]])}</div>
+  <div><h2>Not yet</h2>${rules(["A doc's comments out to Word.", "Sheets and whiteboards from ChatGPT.", "Design systems from claude.ai and DESIGN.md, in and out: drafted in <a href=\"#design-system\">Design system</a>.", "A tool's screen in from a chat, and a relic out into one: drafted in <a href=\"#mcp\">MCP Apps</a>."])}</div></div></section>`;
 
 P.license = () => `<section class="thead"><div class="wrap th"><div><p class="crumb"><a href="#home">Open Relics</a></p><h1>License and governance</h1><p class="lede">The text, the schemas and the examples are under the MIT License, for any product, open or closed. The reference packages follow as they ship.</p></div><div class="th-art">${DRAW.marker()}</div></div></section>
   <section class="band"><div class="wrap two"><div><h2>MIT License</h2>${tbl(["You", "What"], [["Can", "Read, change, ship and sell it, in open or closed products"], ["Keep", "The LICENSE file, with a copy of the text, the schemas or the examples"], ["Don't need", "An account, a fee or a permission"], ["Get", "It as it is, with no warranty"]])}<p class="muted">The whole text is <code>LICENSE</code> in the repository. A product that only reads and writes relics copies none of this, and keeps nothing.</p></div>
-  <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test. Until then it's a draft, as Quiz, Motion, Design system, 3D model and <a href=\"#mcp\">MCP Apps</a> are, and can change in any release.", "agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
-  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, two more 3D models (furniture to build, and a room to look at), a page that follows a design system, and a screen kept from a chat"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>scripts/tokens-css.mjs</code>", "Writes a design system's tokens.css from its tokens"], ["<code>scripts/claude-tokens.mjs</code>", "Turns the tokens of a claude.ai Design System into the W3C format"], ["<code>scripts/agents-md.mjs</code>", "Writes the AGENTS.md of a design system, or of a relic that follows one"], ["<code>scripts/model-build.mjs</code>", "Makes a 3D model's meshes from its recipes, and gives the package its viewer"], ["<code>scripts/model-stress.mjs</code>", "Estimates how a part bends under a load, for a 3D model's tests"], ["<code>scripts/model-import.mjs</code>", "Makes a 3D model: parts from 3MF files, such as those of claude.ai's 3D Builds; a scene from a .glb, a Blender file or a page made with three.js"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
+  <div><h2>How it changes</h2>${rules(["Versions: 1.0 now. A minor version only adds; a 1.x reader opens every 1.y package and keeps what it doesn't know. A 2.0 comes with a converter from 1.", "A change is a pull request with three parts: the schema, an example package, and a conformance test.", "A change is final once two hosts that don't share code pass its test. Until then it's a draft, as Quiz, Motion, Design system, 3D model, <a href=\"#mcp\">MCP Apps</a> and a sheet's <a href=\"#sheet\">colors, merged cells and charts</a> are, and can change in any release.", "agentbook and Telepatia are the first hosts. Anyone may propose; anyone may implement."])}
+  <h2 style="margin-top:32px">In the repository</h2>${tbl(["Path", "Has"], [["<code>spec/index.html</code>", "This page"], ["<code>schemas/</code>", "JSON Schema for each marker, the manifest, rows, comments and state"], ["<code>examples/</code>", "One small package for each type, a sheet with charts, two more 3D models (furniture to build, and a room to look at), a page that follows a design system, and a screen kept from a chat"], ["<code>skills/</code>", "A skill for each type, for agents that write relics: npx skills add herval/open-relics"], ["<code>scripts/validate.mjs</code>", "Checks the examples against the schemas"], ["<code>scripts/dash-preview.mjs</code>", "Writes a page to look at a dashboard's own page with, where there's no host"], ["<code>scripts/tokens-css.mjs</code>", "Writes a design system's tokens.css from its tokens"], ["<code>scripts/claude-tokens.mjs</code>", "Turns the tokens of a claude.ai Design System into the W3C format"], ["<code>scripts/agents-md.mjs</code>", "Writes the AGENTS.md of a design system, or of a relic that follows one"], ["<code>scripts/model-build.mjs</code>", "Makes a 3D model's meshes from its recipes, and gives the package its viewer"], ["<code>scripts/model-stress.mjs</code>", "Estimates how a part bends under a load, for a 3D model's tests"], ["<code>scripts/model-import.mjs</code>", "Makes a 3D model: parts from 3MF files, such as those of claude.ai's 3D Builds; a scene from a .glb, a Blender file or a page made with three.js"], ["<code>LICENSE</code>", "The MIT License"]])}</div></div></section>`;
 
 /* ---------- routing ---------- */
 function route() {

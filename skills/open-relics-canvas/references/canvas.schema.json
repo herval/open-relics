@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "canvas.schema.json",
+  "title": "canvas.json — a Canvas: screens laid out side by side",
+  "description": "Marks a package as a Canvas. Each screen is an HTML file of the package, drawn in a sandboxed frame of its own; the host supplies the viewer (pan, zoom, open one screen, ← → between them). Two shapes are read: the live one (boards by file, order, notes by id) and the export one (artboards, annotations as lists). Screens without a place are set in a row, 80 px apart.",
+  "type": "object",
+  "properties": {
+    "title": { "type": "string", "maxLength": 120 },
+    "boards": {
+      "description": "Each screen by its file's path in the package.",
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 400 },
+      "additionalProperties": { "$ref": "#/$defs/board" }
+    },
+    "order": {
+      "description": "The screens' files in reading order; ← and → follow it. Boards not named come after.",
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "notes": {
+      "description": "Words, boxes, sections and pictures on the canvas around the screens, by id.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/note" }
+    },
+    "artboards": {
+      "description": "Export shape: the screens as a list, each with its file.",
+      "type": "array",
+      "items": { "allOf": [{ "$ref": "#/$defs/board" }], "required": ["file"], "properties": { "file": { "type": "string", "minLength": 1 } } }
+    },
+    "annotations": {
+      "description": "Export shape: notes as a list.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/note" }
+    },
+    "pages": {
+      "description": "Pages of screens; a viewer with two or more shows a page picker. The first is shown unless launch.page says otherwise.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 64 }, "name": { "type": "string", "maxLength": 120 } }
+      }
+    },
+    "launch": {
+      "description": "What opens first: the whole canvas, or one screen focused.",
+      "type": "object",
+      "properties": {
+        "view": { "enum": ["canvas", "focused"] },
+        "file": { "type": "string" },
+        "page": { "type": "string" }
+      }
+    }
+  },
+  "anyOf": [{ "required": ["boards"] }, { "required": ["artboards"] }],
+  "$defs": {
+    "board": {
+      "type": "object",
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "description": "Width in px. Default 1280.", "type": "number", "exclusiveMinimum": 0 },
+        "h": { "description": "Height in px. Default 800.", "type": "number", "exclusiveMinimum": 0 },
+        "title": { "description": "Default: the file's name, dashes as spaces, capitalised.", "type": "string", "maxLength": 120 },
+        "page": { "type": "string" },
+        "expand": { "description": "fill: opened alone, the screen fills the window.", "enum": ["fill"] },
+        "radius": { "description": "Corner radius in px. Default 2.", "type": "number", "minimum": 0 },
+        "frameless": { "type": "boolean" }
+      }
+    },
+    "note": {
+      "type": "object",
+      "properties": {
+        "kind": { "description": "None: a sticky note. title1: a one-line title. rect, oval, section: a box (section is dashed and sits behind the screens). image: a picture.", "enum": ["title1", "rect", "oval", "section", "image"] },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number" },
+        "h": { "type": "number" },
+        "maxW": { "description": "A title shrinks to fit this width.", "type": "number" },
+        "text": { "type": "string" },
+        "fill": { "description": "A sticky's background: a hue name or #hex.", "type": "string" },
+        "color": { "description": "A box's border or a text's colour: a hue name or #hex.", "type": "string" },
+        "size": { "description": "Font size: px, or s, m, l, xl, xxl.", "type": ["number", "string"] },
+        "bold": { "type": "boolean" },
+        "italic": { "type": "boolean" },
+        "src": { "description": "An image's file path.", "type": "string" },
+        "alt": { "type": "string" },
+        "page": { "type": "string" }
+      }
+    }
+  }
+}

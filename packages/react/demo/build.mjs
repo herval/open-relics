@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 // Keep the demo usable from file:// and include only the repository fixtures.
@@ -11,7 +12,7 @@ function readFiles(dir, prefix = "") {
   }
   return files;
 }
-const examples = ["dashboard-grid", "dashboard-html", "doc", "page", "canvas", "slides", "sheet", "whiteboard", "quiz"];
+const examples = ["dashboard-grid", "dashboard-html", "doc", "page", "canvas", "slides", "sheet", "sheet-charts", "whiteboard", "quiz"];
 const files = Object.fromEntries(examples.map((name) => [name, readFiles("../../examples/" + name)]));
 await build({
   entryPoints: ["demo/main.jsx"],
@@ -21,3 +22,7 @@ await build({
   outdir: "demo/build",
   define: { EXAMPLES: JSON.stringify(files) },
 });
+// A page at file:// can't fetch a file, but it can run one: what calculates a sheet's formulas is in a script of its own,
+// which the page asks for when a sheet is edited.
+const engine = readFileSync(fileURLToPath(import.meta.resolve("@open-relics/formulas/engine.wasm")));
+writeFileSync("demo/build/engine.js", `window.ENGINE = "data:application/wasm;base64,${engine.toString("base64")}";\n`);

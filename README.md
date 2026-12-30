@@ -13,8 +13,11 @@ Spec 1.0 · MIT licensed. [agentbook](https://useagentbook.com) is the reference
 - **Schemas:** [`schemas/`](schemas), JSON Schema 2020-12, one per file the spec defines.
 - **Examples:** [`examples/`](examples), one small valid package per type.
 - **React readers** for the seven 1.0 types live in [`packages/react`](packages/react). Run `npm ci` and `npm run demo`, then open [the local demo](packages/react/demo/index.html) for every type, both dashboard layouts and an opt-in draft quiz.
+- **Editors** for sheets, whiteboards and slides come in the same package. An app shows [`RelicEditor`](packages/react/README.md#let-people-edit-it) in place of the reader and saves the files it hands back. What calculates a sheet's formulas is large, so it's in a package of its own, [`@open-relics/formulas`](packages/formulas/README.md).
+- **Word and PowerPoint:** `npm run export -- path/to/package` turns a doc into a `.docx` and slides into a `.pptx`, both to be edited there. An app can [call the same code](packages/react/README.md#save-as-word-or-powerpoint).
 - **npm package** [`@open-relics/react`](packages/react/README.md#install) works with React 19. Run `npm run test:package` after `npm ci` to build and verify a local tarball. See [the release guide](RELEASING.md) for the public npm release steps.
-- **Validator:** `npm install`, then `npm run validate` for every example, or `node scripts/validate.mjs [package …]` for your own. Checks packages against the schemas and the rules a schema can't say. What 1.0 doesn't know, like a widget of a new type, is named and not refused. `npm test` checks the validator and React readers.
+- **Validator:** `npm install`, then `npm run validate` for every example, or `node scripts/validate.mjs [package …]` for your own. `npx --yes github:herval/open-relics path/to/package` does the same from anywhere, with nothing to clone. Checks packages against the schemas and the rules a schema can't say. What 1.0 doesn't know, like a widget of a new type, is named and not refused. `npm test` checks the validator and React readers.
+- **Agent skills:** [`skills/`](skills), one per type, that teach an agent to write it. `npx skills add herval/open-relics` [installs them](#agent-skills).
 
 ## In agentbook
 
@@ -62,6 +65,10 @@ A 3D model's parts need nothing but their STL files to be drawn. Where a part ha
 
 `node scripts/model-import.mjs path/to/package thing.blend` makes a scene from a Blender file, with your own Blender and the file's scripts off; `thing.glb` and `page.html`, a page made with three.js, work too. In a package that has parts, the scene goes beside them. A film keeps its cuts: each shot is a view, at its second of the one animation. The importer says what didn't come along: patterns made by nodes have to be baked first, and a page with shaders of its own stays a page.
 
+### Colors, merged cells and charts in a sheet (draft)
+
+Also outside 1.0: what a sheet shows beyond its values. A column, a row or a single cell can have a fill and a text color (`style`, `styles`), a cell can take up several columns and rows (`merged`), a tab can color its cells by what they hold (`conditionalFormats`), and it can have charts whose labels and numbers are cells (`charts`). A reader that doesn't know these fields draws the cells and keeps the fields. [`examples/sheet-charts/`](examples/sheet-charts) has all of them, the Sheet page of the spec has their rules, and the React reader draws them.
+
 ### MCP Apps (draft)
 
 Also outside 1.0: how a screen that an MCP tool shows in a chat ([MCP Apps](https://github.com/modelcontextprotocol/ext-apps), 2026-01-26) is kept as a relic, and how a relic is shown in a chat.
@@ -75,6 +82,19 @@ A kept screen is a page with two more files: `mcp-app.html`, the screen as the s
 - No network at run time. Web pieces (a CDN script, a Google font) are fetched once when the package is written and kept under `_web/<host>/…`.
 - Reserved names: `relic.json` (optional manifest: title, icon, capabilities, row rules, provenance; hosts also read a legacy `agentbook.json`), `rows.json` (initial rows), `comments.json` (optional comments module), `_blob/<id>.<ext>` (uploads), `_web/`.
 - Rows: JSON objects at paths that alternate collection and id (`votes/ana`). 256 KB a row, 25,000 rows, 64 MB in all. Who reads and writes where is set by rules on four levels, `view < interact < admin < owner`, and `{self}` for each viewer's own part.
+
+## Agent skills
+
+[`skills/`](skills) has a skill for each type, the drafts and the live block included, in the open [Agent Skills](https://agentskills.io) format that Claude Code, Codex, Cursor and others read. Each says how to write the type, its limits and what goes wrong, and has the type's schemas and a small package to start from. With Node.js 22.20 or later:
+
+```sh
+npx skills add herval/open-relics                               # pick from the list
+npx skills add herval/open-relics --skill open-relics-slides    # one of them
+```
+
+Or copy a folder of `skills/` into your agent's own, such as `~/.claude/skills/`. An agent uses one when someone asks for a relic, or when it finds a package's marker file. Asking for a PowerPoint file doesn't start the slides skill.
+
+An installed skill stands by itself, so it carries copies of its schemas. `npm run skills` writes them again after a change to `schemas/`. `npm test` says when one is out of step, and validates the package each skill shows.
 
 ## Conformance
 

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion</title>
+<!-- Plays what motion.json has, in a host that doesn't play motions itself. From the open-relics-motion skill, MIT License. -->
+<style>
+  :root { color-scheme: light dark; --ground: light-dark(#ffffff, #14181f); --ink: light-dark(#1b2230, #e8ecf3); --accent: light-dark(#2459c9, #8fb2ff); }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  #stage { position: relative; overflow: hidden; border-radius: 10px; background: #fff; cursor: pointer; }
+  #scenes { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  #scenes > div { position: absolute; inset: 0; overflow: hidden; contain: strict; }
+  #words { min-height: 3em; margin: 12px 0 4px; text-align: center; text-wrap: balance; }
+  .bar { display: flex; align-items: center; gap: 12px; }
+  button { min-width: 84px; min-height: 44px; border: 0; border-radius: 10px; background: var(--accent); color: var(--ground); font: 600 16px system-ui, sans-serif; cursor: pointer; }
+  input { flex: 1; min-width: 0; accent-color: var(--accent); }
+  :is(button, input):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  output { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <div id="stage"><div id="scenes"></div></div>
+  <p id="words"></p>
+  <div class="bar">
+    <button type="button" id="play">Play</button>
+    <input type="range" id="at" min="0" step="0.01" aria-label="Where it is">
+    <output id="time"></output>
+  </div>
+</main>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const motion = await (await fetch("motion.json")).json();
+  const [W, H] = motion.size || [1280, 720], end = motion.duration;
+  document.title = motion.title || "Motion";
+  $("stage").setAttribute("role", "img");
+  $("stage").setAttribute("aria-label", document.title);
+  $("stage").style.aspectRatio = `${W} / ${H}`;
+  $("scenes").style.cssText = `width:${W}px;height:${H}px`;
+  $("at").max = end;
+  new ResizeObserver(() => ($("scenes").style.transform = `scale(${$("stage").clientWidth / W})`)).observe($("stage"));
+
+  // A path in a scene is from its own folder; in here it's from this page's.
+  const from = (p) => (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(p) ? p : `scenes/${p}`.replace(/^scenes\/\.\.\//, ""));
+  async function load(scene) {
+    const place = document.createElement("div"), root = place.attachShadow({ mode: "open" });
+    $("scenes").append(place);
+    const svg = await fetch(`scenes/${scene.id}.svg`).catch(() => null);
+    if (svg?.ok) {
+      const drawn = new DOMParser().parseFromString(await svg.text(), "image/svg+xml").documentElement;
+      drawn.setAttribute("width", W);
+      drawn.setAttribute("height", H);
+      drawn.style.display = "block";
+      root.append(document.importNode(drawn, true));
+    } else {
+      // Its styles and what they draw. A script in a scene doesn't run here.
+      const page = new DOMParser().parseFromString(await (await fetch(`scenes/${scene.id}.html`)).text(), "text/html");
+      const body = document.createElement("div");
+      body.className = "scene-body";
+      body.append(...document.importNode(page.body, true).childNodes);
+      for (const style of page.querySelectorAll("style")) {
+        const copy = document.createElement("style");
+        copy.textContent = style.textContent.replace(/(^|[\s,}])(?:html|body|:root)(?=[\s,{.:>[])/g, "$1.scene-body");
+        root.append(copy);
+      }
+      body.querySelectorAll("style, script").forEach((x) => x.remove());
+      body.style.cssText = `width:${W}px;height:${H}px`;
+      root.append(body);
+    }
+    for (const x of root.querySelectorAll("[href], [src]")) for (const a of ["href", "src"]) if (x.hasAttribute(a)) x.setAttribute(a, from(x.getAttribute(a)));
+    // Held from the start, since a finished animation is no longer listed.
+    const moves = root.getAnimations();
+    for (const m of moves) m.pause();
+    return { ...scene, place, moves };
+  }
+  const scenes = [];
+  for (const scene of motion.scenes) scenes.push(await load(scene));
+
+  const seconds = (s) => s.replace(",", ".").split(":").reduce((n, part) => n * 60 + Number(part), 0);
+  const cues = !motion.captions ? [] : (await (await fetch(motion.captions)).text()).split(/\r?\n\r?\n/).flatMap((block) => {
+    const m = /(\S+) --> (\S+)[^\n]*\n([\s\S]+)/.exec(block);
+    return m ? [{ from: seconds(m[1]), to: seconds(m[2]), words: m[3].replace(/<[^>]+>/g, "").trim() }] : [];
+  });
+  if (!cues.length) $("words").remove();
+  const sound = motion.audio ? new Audio(motion.audio) : null;
+
+  const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  let now = motion.poster || 0, playing = false, begun = false, before = 0;
+  function draw() {
+    const t = Math.min(now, end - 0.001);
+    for (const s of scenes) {
+      const on = t >= s.at && t < s.at + s.for;
+      s.place.style.visibility = on ? "visible" : "hidden";
+      if (on) for (const m of s.moves) m.currentTime = (t - s.at) * 1000;
+    }
+    if (cues.length) $("words").textContent = begun ? cues.find((c) => now >= c.from && now < c.to)?.words || "" : motion.title || "";
+    $("at").value = begun ? now : 0;
+    $("time").textContent = `${clock(begun ? now : 0)} / ${clock(end)}`;
+  }
+  function tick(stamp) {
+    if (!playing) return;
+    const useSound = sound && !sound.paused && !sound.ended;
+    now = useSound ? sound.currentTime : now + (stamp - before) / 1000;
+    before = stamp;
+    if (now >= end) { now = end; stop(); }
+    draw();
+    if (playing) requestAnimationFrame(tick);
+  }
+  function stop() {
+    playing = false;
+    sound?.pause();
+    $("play").textContent = now >= end ? "Again" : "Play";
+  }
+  function start() {
+    if (!begun || now >= end) now = 0;
+    begun = playing = true;
+    $("play").textContent = "Pause";
+    if (sound) { sound.currentTime = now; sound.play().catch(() => {}); }
+    before = performance.now();
+    requestAnimationFrame(tick);
+  }
+  $("play").onclick = $("stage").onclick = () => (playing ? stop() : start());
+  $("at").oninput = () => {
+    begun = true;
+    now = Number($("at").value);
+    if (sound) sound.currentTime = now;
+    if (!playing) $("play").textContent = now >= end ? "Again" : "Play";
+    draw();
+  };
+  draw();
+</script>
+</body>
+</html>
