@@ -1,0 +1,21 @@
+{
+  "type": "doc",
+  "rule": "A system that has nothing under relic changes nothing in a doc, neither its colors nor its fonts, whatever else it has.",
+  "drawn": { "light": {}, "dark": {} },
+  "absent": [
+    "Go by sea",
+    "Departures every hour",
+    "#d9f0e3",
+    "#f6dfae",
+    "#3b1466",
+    "#6e4a1f",
+    "#8fb7d4",
+    "#0a5c8f",
+    "#0e1f33",
+    "#1d3a2c",
+    "#ffe3a8",
+    "#c9b3e6",
+    "#55708c",
+    "#8fd6ff"
+  ]
+}

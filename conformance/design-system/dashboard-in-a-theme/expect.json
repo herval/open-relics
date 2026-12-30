@@ -1,0 +1,16 @@
+{
+  "type": "dashboard",
+  "rule": "design.theme in relic.json keeps a dashboard in that theme too. The system has no color for what went well or badly, so those are the host's own, that read on this ground and not on the host's.",
+  "drawn": {
+    "light": {
+      "Reservations": { "on": "#4a1c40", "most": 60 },
+      "+8.5%": { "on": "#4a1c40", "most": 60 },
+      "-9%": { "on": "#4a1c40", "most": 60 }
+    },
+    "dark": {
+      "Reservations": { "on": "#4a1c40", "most": 60 },
+      "+8.5%": { "on": "#4a1c40", "most": 60 },
+      "-9%": { "on": "#4a1c40", "most": 60 }
+    }
+  }
+}

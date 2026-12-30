@@ -14,15 +14,17 @@ import {
 import { boxOf } from "./board-model.js";
 import { drawn, type Path } from "./board-route.js";
 import { outline, room, strokeLine } from "./board-shape.js";
-import { color, hues, inks, lightness } from "./colors.js";
+import { color, hues, inkOn, inks, readable } from "./colors.js";
 import { asset, Link } from "./files.js";
 import type { Files, Host } from "./registry.js";
 import { place } from "./viewport.js";
 
-const fill = (name: string) => color(name, hues.green);
-const ink = (name: string) => color(name, inks.ink, true);
+// An element that says no color of its own, where the reader draws it, is in those of the design system that it follows.
+const fill = (name: string, usual = hues.green) => (name ? color(name, usual) : `var(--or-own-fill, ${usual})`);
+const ink = (name: string) => (name ? inkOn(name, inks.ink) : `var(--or-own-ink, ${inks.ink})`);
 // What words are in on a fill, when they don't say.
-const on = (name: string) => (name.startsWith("#") && lightness(name) <= 0.32 ? "#fff" : inks.ink);
+const on = (name: string) => (name ? readable(color(name, hues.green), inks.ink) : ink(""));
+const filled = (own: unknown) => (own ? "" : undefined);
 /** What the board's words and pictures are from. Not a prop of each: a full board has 3,000 elements. */
 export const Around = createContext<{ files: Files; host?: Host }>({ files: {} });
 
@@ -69,7 +71,7 @@ function Shape({ el }: { el: ShapeEl }) {
         viewBox={`0 0 ${el.w} ${el.h}`}
         aria-hidden="true"
         fill={el.hollow ? "none" : fill(el.color)}
-        stroke={el.stroke ? ink(el.stroke) : "#425258"}
+        stroke={el.stroke ? ink(el.stroke) : "var(--or-own-edge, #425258)"}
         strokeWidth={1.8}
         strokeLinejoin="round"
       >
@@ -98,14 +100,14 @@ function Table({ el }: { el: TableEl }) {
             <tr key={row.id}>
               {el.cols.map(({ id }) => {
                 const own = el.fills[row.id]?.[id];
-                const name = own ?? (Cell === "th" ? el.color : "white");
+                const name = own ?? (Cell === "th" && el.color !== "white" ? el.color : "");
                 const style: CSSProperties = {
-                  background: Cell === "th" && name === "white" && !own ? "#e5edea" : fill(name),
+                  background: Cell === "th" && !name ? "var(--or-own-head, #e5edea)" : fill(name, hues.white),
                   color: on(name),
                   textAlign: el.aligns[id] ?? el.align,
                 };
                 return (
-                  <Cell key={id} style={style}>
+                  <Cell key={id} style={style} data-filled={filled(name)}>
                     <Words text={row.cells[id]} />
                   </Cell>
                 );
@@ -147,7 +149,7 @@ export function PenLine({ el }: { el: StrokeEl }) {
         strokeLinecap="round"
         strokeLinejoin="round"
         opacity={PAINT[el.brush]}
-        style={el.brush === "highlighter" ? { mixBlendMode: "multiply" } : undefined}
+        style={el.brush === "highlighter" ? { mixBlendMode: "var(--or-marked, multiply)" as "multiply" } : undefined}
       />
     </svg>
   );
@@ -188,8 +190,10 @@ export function Element({ el }: { el: Exclude<El, ArrowEl | StrokeEl> }) {
     const weights = { fontWeight: weightOf(el.size), "--or-bold": weightOf(el.size, true) };
     Object.assign(style, { fontSize: el.size, textAlign: el.align, ...weights });
   }
+  // With nothing behind them, words are on the board.
+  const under = (el.type === "shape" && !el.hollow) || el.type === "note" ? el.color : "";
   if (el.type === "shape" || el.type === "note")
-    style.color = el.ink ? ink(el.ink) : on(el.type === "shape" && el.hollow ? "white" : el.color);
+    style.color = !el.ink ? on(under) : under ? color(el.ink, inks.ink, true) : ink(el.ink);
   switch (el.type) {
     case "shape":
       body = <Shape el={el} />;
@@ -214,7 +218,7 @@ export function Element({ el }: { el: Exclude<El, ArrowEl | StrokeEl> }) {
       break;
     case "container":
       // What's under it shows through.
-      style.background = `color-mix(in srgb, ${fill(el.color)} 25%, transparent)`;
+      style.background = `color-mix(in srgb, ${fill(el.color, hues.white)} 25%, transparent)`;
       body = el.text && <strong>{el.text}</strong>;
       break;
     case "table":
@@ -228,7 +232,7 @@ export function Element({ el }: { el: Exclude<El, ArrowEl | StrokeEl> }) {
       body = <div className="or-unknown">{el.name}</div>;
   }
   return (
-    <div className="or-element" data-element={el.type} style={style}>
+    <div className="or-element" data-element={el.type} style={style} data-filled={filled(under)}>
       {body}
     </div>
   );

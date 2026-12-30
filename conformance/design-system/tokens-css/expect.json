@@ -1,0 +1,14 @@
+{
+  "rule": "Where tokens.css and the tokens say two things, a reader draws with tokens.css and says what differs. A value that's only written another way doesn't.",
+  "title": "Two things said",
+  "problems": ["color.accent", "color.late"],
+  "looks": {
+    "light": {
+      "--color-accent": "background-color: #ff7a45",
+      "--space-m": "width: 16px",
+      "--color-late": "background-color: #c9d3cf",
+      "--color-same": "background-color: #0b6e75",
+      "--font-same": "font-family: Georgia, serif"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "color": {
+    "$type": "color",
+    "ink": { "$value": { "colorSpace": "srgb", "components": [0.1098, 0.1373, 0.1294], "hex": "#1c2321" } },
+    "link": { "$value": "{color.ink}" },
+    "accent": { "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#0b6e75" } }
+  },
+  "font": { "$type": "fontFamily", "box": { "$value": ["Harbor Box", "monospace"] } },
+  "type": {
+    "$type": "typography",
+    "title": {
+      "$value": {
+        "fontFamily": "Georgia",
+        "fontSize": { "value": 40, "unit": "px" },
+        "fontWeight": 700,
+        "letterSpacing": { "value": -1, "unit": "px" },
+        "lineHeight": 1.1
+      }
+    }
+  }
+}

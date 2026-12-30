@@ -13,6 +13,8 @@ const titles = {
   canvas: ["Canvas", "Checkout redesign"],
   slides: ["Slides", "Q3 plan"],
   "design-system-slides": ["Slides with a brand", "A later boat home"],
+  "design-system-doc": ["Doc with a brand", "Winter timetable"],
+  "design-system-dashboard": ["Dashboard with a brand", "Harbor today"],
   sheet: ["Sheet", "Project budget"],
   "sheet-charts": ["Sheet with charts", "Harbor Coffee"],
   whiteboard: ["Whiteboard", "Checkout flow"],

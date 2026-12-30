@@ -8,14 +8,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { agentsMdOf } from "./agents-md.mjs";
+import { cssSays } from "./tokens-css.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "open-relics-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 let n = 0;
+const script = (name, dir) => spawnSync(process.execPath, [join(root, "scripts", name), dir], { encoding: "utf8" });
 // An example with `file` changed by `edit`, or written as `edit` when that's text: whether it's valid, and what was said.
-function said(example, file, edit) {
+function said(example, file, edit, then) {
   const dir = join(tmp, `${example}-${n++}`);
   cpSync(join(root, "examples", example), dir, { recursive: true });
   const at = join(dir, file);
@@ -25,8 +28,9 @@ function said(example, file, edit) {
     edit(v);
     writeFileSync(at, JSON.stringify(v));
   }
-  const r = spawnSync(process.execPath, [join(root, "scripts/validate.mjs"), dir], { encoding: "utf8" });
-  return { valid: r.status === 0, text: r.stdout + r.stderr };
+  then?.(dir);
+  const r = script("validate.mjs", dir);
+  return { valid: r.status === 0, text: r.stdout + r.stderr, dir };
 }
 const keeps = (what, example, file, edit, names) =>
   test(`keeps ${what}`, () => {
@@ -113,4 +117,88 @@ test("the spec page shows the sheet with charts as examples/ has it", () => {
   const page = readFileSync(join(root, "spec/index.html"), "utf8");
   for (const name of ["sheet.json", "rows.json"])
     assert.ok(page.includes("`" + readFileSync(join(root, "examples/sheet-charts", name), "utf8").trimEnd() + "`"), `${name} differs`);
+});
+
+test("the spec page makes tokens.css with the script's own code", () => {
+  const page = readFileSync(join(root, "spec/index.html"), "utf8"), script = readFileSync(join(root, "scripts/tokens-css.mjs"), "utf8");
+  const code = script.slice(script.indexOf("const isObj ="), script.indexOf("\nif (existsSync(process.argv[1]")).replace(/^export /gm, "").trim();
+  assert.ok(code.length > 9000 && page.includes(code), "copy it to the page again, without the word export");
+});
+
+test("a hex that isn't what a color's components come to is told of, and the components are the color", () => {
+  const { valid, text } = said("design-system", "design.tokens.json", (tokens) => (tokens.color.ink.$value.hex = "#ff0000"));
+  assert.ok(!valid && text.includes("color.ink has the hex #ff0000, and components that come to #0f2a2e, which is what's drawn"), text);
+  assert.ok(!/tokens\.css .*says/.test(text), text);
+});
+
+test("a tokens.css by another hand is compared by what it says", () => {
+  const css = readFileSync(join(root, "examples/design-system/tokens.css"), "utf8") + '@font-face { font-family: "Deck"; src: url("fonts/deck.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }\n';
+  const due = cssSays(css), off = (text) => { const said = cssSays(text); return Object.keys(due).filter((k) => said[k] !== due[k]); };
+  assert.equal(due['[data-theme="dark"] --color-deck'], "#0c1a1c");
+  const dark = (as) => css.replaceAll('[data-theme="dark"]', as);
+  for (const [name, text] of Object.entries({
+    "with no spaces": css.replace(/\/\*[^]*?\*\//g, "").replace(/\s*([{};:,])\s*/g, "$1").replace(/;}/g, "}"),
+    "its hex in capitals": css.replace(/#[0-9a-f]{6}/g, (hex) => hex.toUpperCase()),
+    "a theme without quotes": dark("[data-theme=dark]"),
+    "a theme on the page alone": dark(":root[data-theme='dark']"),
+    "in a layer": `@layer tokens {\n${css}}`,
+    "a font said in another order": css.replace(/font-family: "Deck"; src: (.*?); font-weight: 700; .*? }/, "src: $1; font-weight: bold; font-family: Deck }"),
+    "dark where the window is, too": `${css}@media (prefers-color-scheme: dark) { :root { --color-deck: #000 } }`,
+  })) assert.deepEqual(off(text), [], name);
+  const same = (...ways) => assert.equal(new Set(ways.map((value) => cssSays(`a { b: ${value} }`)["a b"])).size, 1, ways.join(" and "));
+  same("#0f2a2e", "rgb(15, 42, 46)", "rgb(15 42 46 / 100%)", "color(srgb 0.05882 0.16471 0.18039)");
+  same("hsl(210 50% 40% / 0.5)", "hsla(210deg, 50%, 40%, 50%)");
+  same("oklch(0.62 0.1 250)", "oklch(62% .10 250deg)");
+  same("0 1px 2px #0003", "0px 1px 2.0px rgb(0 0 0 / 20%)");
+  // One that says another thing is told of.
+  assert.deepEqual(off(css.replace("--color-buoy: #ffb81c", "--color-buoy: #ffb81d")), [":root --color-buoy"]);
+  assert.deepEqual(off(css.replace("fonts/deck.woff2", "fonts/other.woff2")), ["@font-face Deck 700 normal"]);
+  // None of these takes longer the more there is to go back over.
+  const start = Date.now();
+  for (const text of [" ".repeat(1e6), '"\\"'.repeat(3e5) + "\\", "/*".repeat(5e5), "@layer a{".repeat(1e5), `a{b:${"1".repeat(1e6)}x}`, `a{b:c${" ".repeat(1e6)}d}`, "url(".repeat(2e5)]) cssSays(text);
+  assert.ok(Date.now() - start < 5000);
+});
+
+// Draft: which of a design system's values a doc, a sheet, a whiteboard and a dashboard's grid are drawn in.
+for (const [example, at] of [["design-system", ""], ["design-system-doc", "ds/harbor/"]])
+  test(`what a design system gives a doc is checked in ${example}`, () => {
+    // The tokens changed, and what's made from them made again.
+    const given = (edit) => said(example, `${at}design.tokens.json`, (tokens) => edit(tokens.relic, tokens), (dir) => { script("tokens-css.mjs", join(dir, at)); script("agents-md.mjs", dir); });
+    const keeps = (edit, why) => { const { valid, text } = given(edit); assert.ok(valid, text); if (why) assert.match(text, why); else assert.doesNotMatch(text, /kept|note/); };
+    const refuses = (edit, why) => { const { valid, text } = given(edit); assert.ok(!valid, text); assert.match(text, why); };
+    keeps(() => {});
+    keeps((relic) => { for (const name of ["ground", "text", "card", "muted", "line", "action", "on-action", "negative"]) delete relic[name]; });
+    keeps((relic) => (relic.series = { 1: { $value: "{color.buoy}" }, 2: { $value: "{color.late}" } }));
+    keeps((relic) => (relic.glow = { $value: "{color.buoy}" }), /kept, unknown: .*design\.tokens\.json: relic\.glow, which nothing is drawn with/);
+    refuses((relic) => (relic.radius = { $value: "{color.buoy}" }), /relic\.radius is a color, where a dimension goes/);
+    refuses((relic) => (relic.body = { $value: "{font.board}" }), /relic\.body is a fontFamily, where a typography goes/);
+    refuses((relic) => delete relic.text, /relic has ground, card, muted and no text\. A reader takes no color without both/);
+    refuses((relic) => (relic.series = { 1: { $value: "{color.buoy}" }, 3: { $value: "{color.late}" } }), /relic\.series\.3 has no 2 before it, so a chart ends there/);
+    if (at) keeps((_, tokens) => delete tokens.relic, /note: ds\/harbor has no tokens called relic, so this doc is drawn as one that follows no system/);
+    else keeps((_, tokens) => delete tokens.relic);
+  });
+
+test("a relic that has no CSS says its theme in relic.json, by a name that the system has", () => {
+  const themed = (example, theme) => said(example, "relic.json", (relic) => (relic.design.theme = theme));
+  for (const theme of ["light", "dark"]) assert.match(themed("design-system-doc", theme).text, /^✓ [^\n]*\n\nAll 1 packages/);
+  assert.match(themed("design-system-dashboard", "dusk").text, /design\.theme is "dusk", and ds\/harbor has light, dark/);
+  const page = themed("design-system-page", "dark");
+  assert.ok(page.valid, page.text);
+  assert.match(page.text, /note: relic\.json's design\.theme is for a doc, a sheet, a whiteboard and a dashboard's grid\. A page, a canvas and a deck say it with data-theme/);
+});
+
+test("AGENTS.md says who draws what follows a system", () => {
+  const copy = "examples/design-system-doc/ds/harbor", names = ["README.md", "design.tokens.json", "design.resolver.json", "tokens.css"].map((name) => `ds/harbor/${name}`);
+  const says = (marker, more = {}, tokens = {}) => {
+    const all = { "relic.json": { title: "Sailings", design: { files: "ds/harbor" } }, [marker]: more };
+    return agentsMdOf([...Object.keys(all), ...names], (p) => all[p] ?? { ...JSON.parse(readFileSync(join(root, copy, p.slice("ds/harbor/".length)), "utf8")), ...(p.endsWith("tokens.json") && tokens) });
+  };
+  for (const [marker, it] of [["doc.md", "doc"], ["sheet.json", "sheet"], ["board.json", "whiteboard"], ["dashboard.json", "dashboard"]]) {
+    assert.match(says(marker), new RegExp(`The app draws this ${it} in them by itself\\.`));
+    assert.doesNotMatch(says(marker), /data-theme|var\(/);
+    assert.match(says(marker, {}, { relic: {} }), new RegExp(`doesn't say which of them a ${it} is drawn in`));
+  }
+  assert.match(says("board.json"), /This whiteboard is in the first, unless `design\.theme` in `relic\.json` names another/);
+  // These load the system's file themselves.
+  for (const [marker, more] of [["deck.json"], ["canvas.json"], ["index.html"], ["dashboard.json", { layout: "html" }]]) assert.match(says(marker, more), /Load it, and use its names, such as `var\(--[\w-]+\)`.*\n- Themes: light, dark\. `data-theme`/);
 });

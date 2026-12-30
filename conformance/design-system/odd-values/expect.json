@@ -1,0 +1,23 @@
+{
+  "type": "doc",
+  "rule": "Only what's under relic is taken, from tokens.css and not from the tokens, and each value only where it's what it should be. A color that's an address isn't one, so no color is taken, and nothing is asked of the web.",
+  "drawn": { "light": {}, "dark": {} },
+  "absent": [
+    "#ff00c8",
+    "#00ff48",
+    "#c8ff00",
+    "#8a00d4",
+    "#d9f0e3",
+    "#f6dfae",
+    "#3b1466",
+    "#6e4a1f",
+    "#8fb7d4",
+    "#0a5c8f",
+    "#0e1f33",
+    "#1d3a2c",
+    "#ffe3a8",
+    "#c9b3e6",
+    "#55708c",
+    "#8fd6ff"
+  ]
+}

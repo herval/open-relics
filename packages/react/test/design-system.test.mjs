@@ -185,6 +185,7 @@ test("names, first words, themes and grounds", () => {
   const color = (...path) => ({ path, type: "color", name: path.join("-") });
   const is = (token) => token.name;
   assert.equal(groundOf([color("color", "ink"), color("color", "surface"), color("color", "background")], is, "light"), "color-background");
+  assert.equal(groundOf([color("color", "background"), color("color", "deck"), color("relic", "ground")], is, "light"), "relic-ground");
   assert.equal(groundOf([color("color", "ink")], is, "dark"), "#16181d");
   assert.equal(groundOf([color("color", "button", "bg")], is, "light"), "#fff");
   assert.equal(groundOf([color("color", "button", "bg"), color("color", "semantic", "surface", "bg")], is, "light"), "color-semantic-surface-bg");

@@ -1,0 +1,53 @@
+{
+  "color": {
+    "$type": "color",
+    "sea": {
+      "$root": { "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#0b6e75" } },
+      "warm": { "$value": { "colorSpace": "srgb", "components": [1, 0.4784, 0.2706], "hex": "#ff7a45" } }
+    },
+    "accent": { "$value": "{color.sea.$root}" },
+    "link": { "$value": "{color.accent}", "$description": "An alias of an alias." },
+    "pointed": { "$ref": "#/color/sea/warm" },
+    "told": { "$ref": "#/color/sea/warm/$value" },
+    "mixed": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          { "$ref": "#/color/sea/warm/$value/components/0" },
+          0,
+          { "$ref": "#/color/sea/warm/$value/components/1" }
+        ]
+      }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "l": { "$value": { "value": 40, "unit": "px" } },
+    "hair": { "$value": { "value": 3, "unit": "px" } },
+    "ground": { "$value": "{color.sea.warm}", "$description": "A color, in a group of lengths." }
+  },
+  "untyped": { "gap": { "$value": "{space.l}", "$description": "Its type is that of the token it names." } },
+  "edge": {
+    "$type": "border",
+    "focus": { "$value": { "color": "{color.accent}", "width": "{space.hair}", "style": "solid" } }
+  },
+  "loud": {
+    "$type": "color",
+    "ground": { "$value": "{color.accent}" },
+    "text": { "$value": { "colorSpace": "srgb", "components": [0.1098, 0.1373, 0.1294], "hex": "#1c2321" } }
+  },
+  "quiet": { "$extends": "{loud}", "ground": { "$value": "{color.sea.warm}" } },
+  "font": { "$type": "fontFamily", "text": { "$value": ["Georgia", "serif"] } },
+  "type": {
+    "$type": "typography",
+    "body": {
+      "$value": {
+        "fontFamily": "{font.text}",
+        "fontSize": "{space.l}",
+        "fontWeight": 400,
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1
+      }
+    }
+  }
+}

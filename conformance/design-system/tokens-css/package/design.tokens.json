@@ -1,0 +1,10 @@
+{
+  "color": {
+    "$type": "color",
+    "accent": { "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#0b6e75" } },
+    "late": { "$value": { "colorSpace": "srgb", "components": [1, 0.4784, 0.2706], "hex": "#ff7a45" } },
+    "same": { "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4314, 0.4588], "hex": "#0b6e75" } }
+  },
+  "space": { "$type": "dimension", "m": { "$value": { "value": 16, "unit": "px" } } },
+  "font": { "$type": "fontFamily", "same": { "$value": ["Georgia", "serif"] } }
+}

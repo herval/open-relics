@@ -285,7 +285,7 @@ export async function docToDocx(files: Files, options: DocxOptions = {}): Promis
       return control(
         `<w:alias w:val="${esc(group.slice(0, -1))}"/><w:dropDownList>${choice.map((key) => `<w:listItem w:displayText="${esc(key)}" w:value="${esc(key)}"/>`).join("")}</w:dropDownList>`,
         value,
-        hex(colors.get(value)!),
+        hex(color(colors.get(value), "#e7eff1")),
       );
     }
 

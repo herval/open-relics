@@ -1,0 +1,22 @@
+<!-- @dsCard group="Checks" height=508 -->
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111 }
+  p { display: flex; align-items: center; gap: 12px; height: 24px; margin: 0 0 8px; font: 14px/1.4 sans-serif }
+  i { flex: none; box-sizing: border-box; min-width: 48px; height: 20px; font-style: normal }
+  .bar i { min-width: 0; background: #111 }
+</style>
+<p>In each line the two samples look the same.</p>
+<p><i class="check --color-ink" style="background-color: var(--color-ink)"></i><i style="background-color: #1c2321"></i>--color-ink</p>
+<p><i class="check --color-a-b" style="background-color: var(--color-a-b)"></i><i style="background-color: #0b6e75"></i>--color-a-b</p>
+<p><i class="check --color-gone" style="background-color: var(--color-gone, #c9d3cf)"></i><i style="background-color: #c9d3cf"></i>--color-gone</p>
+<p><i class="check --color-round" style="background-color: var(--color-round, #c9d3cf)"></i><i style="background-color: #c9d3cf"></i>--color-round</p>
+<p><i class="check --color-short" style="background-color: var(--color-short, #c9d3cf)"></i><i style="background-color: #c9d3cf"></i>--color-short</p>
+<p><i class="check --color-hex" style="background-color: var(--color-hex, #c9d3cf)"></i><i style="background-color: #c9d3cf"></i>--color-hex</p>
+<p><i class="check --color-outside" style="background-color: var(--color-outside, #c9d3cf)"></i><i style="background-color: #c9d3cf"></i>--color-outside</p>
+<p><i class="check --color-web" style="background-color: var(--color-web, #c9d3cf)"></i><i style="background-color: #c9d3cf"></i>--color-web</p>
+<p class="bar"><i class="check --space-em" style="width: var(--space-em, 33px)"></i><i style="width: 33px"></i>--space-em</p>
+<p class="bar"><i class="check --space-bare" style="width: var(--space-bare, 33px)"></i><i style="width: 33px"></i>--space-bare</p>
+<p class="bar"><i class="check --size-hue" style="width: var(--size-hue, 33px)"></i><i style="width: 33px"></i>--size-hue</p>
+<p class="bar"><i class="check --nameless-thing" style="width: calc(var(--nameless-thing, 33) * 1px)"></i><i style="width: 33px"></i>--nameless-thing</p>
+<p><i class="check --weight-Bold" style="font-weight: var(--weight-Bold, 321)">Aa Bb</i><i style="font-weight: 321">Aa Bb</i>--weight-Bold</p>
+<p><i class="check --font-trick" style="font-family: var(--font-trick, serif)">Aa Bb</i><i style="font-family: serif">Aa Bb</i>--font-trick</p>

@@ -1,0 +1,9 @@
+{
+  "boats": [
+    { "cells": { "b": "Cancelled" }, "styles": { "b": { "fill": "#10243d" } } },
+    { "cells": { "a": "Reservations" }, "styles": { "a": { "fill": "#cfe0ff" } } },
+    { "cells": { "b": "Departures" }, "styles": { "b": { "fill": "#cfe0ff", "color": "#7a0026" } } },
+    { "cells": { "a": "Ferries" }, "styles": { "a": { "fill": "#c2701c" } } },
+    { "cells": { "a": "Punctual" } }
+  ]
+}

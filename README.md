@@ -55,7 +55,7 @@ These four types are outside 1.0 and their fields can change in any release. A 1
 | Design system | `design-system.json` | A brand's colors, type, spacing and radius in the [W3C community group's token format](https://www.designtokens.org/tr/2025.10/format/) (`design.tokens.json`, `design.resolver.json` for a second theme, and the same as `tokens.css`), how it's used (`README.md`), components with previews, fonts and logos |
 | 3D model | `model.json` | Something to make: parts, each an STL file with the recipe it was made by; where they go, what turns, what changes size, stress tests and build steps. Something to look at: a scene in a glTF 2.0 file (`.glb`) with its textures, materials, cameras and animations, and beside it the light glTF has no field for: surroundings, area lights, soft shadows, exposure, tone, fog, day and evening. Or both |
 
-A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page) and [`examples/design-system-slides/`](examples/design-system-slides). A page links the copy's `tokens.css`; a deck has it under its `deck.css` because `relic.json` names it. `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
+A relic that follows a design system carries a copy of what it uses in `ds/<name>/` and names it in `relic.json` under `design`, so it looks the same with no network: [`examples/design-system-page/`](examples/design-system-page) and [`examples/design-system-slides/`](examples/design-system-slides). A page links the copy's `tokens.css`; a deck has it under its `deck.css` because `relic.json` names it. A doc, a sheet, a whiteboard and a dashboard have no CSS, so a host draws them in what the system's tokens called `relic` name: [`examples/design-system-doc/`](examples/design-system-doc) and [`examples/design-system-dashboard/`](examples/design-system-dashboard). `node scripts/tokens-css.mjs path/to/system` writes a system's `tokens.css` from its tokens, and `node scripts/claude-tokens.mjs path/to/system` turns the tokens of a claude.ai Design System into that format.
 
 Codex and other coding agents read an [`AGENTS.md`](https://agents.md) by themselves, so a system carries one that points at its rules, values and components, and a relic that follows a system has one that points at its copy. `node scripts/agents-md.mjs path/to/package` writes either.
 
@@ -105,6 +105,13 @@ An installed skill stands by itself, so it carries copies of its schemas. `npm r
 | Host | Also runs the sandbox (no network, no cookies, `localStorage` per viewer), the bridge (`relic.use`: `db`, `user`, `self`, `assets`, `downloads`), rows with their rules, live-block state and the theme. |
 
 A host may implement some types and not others; it says which.
+
+[`conformance/`](conformance) has the tests: packages, what each has to come to, and a command that holds a host against them, written in JavaScript or not. There's one type's so far, the draft design system's, with the decks, pages, canvases, docs, sheets, whiteboards and dashboards that follow one:
+
+```sh
+npm ci && npm run build
+node conformance/run.mjs conformance/hosts/react.mjs
+```
 
 ## License
 

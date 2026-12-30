@@ -1,0 +1,18 @@
+{
+  "type": "dashboard",
+  "rule": "What a system leaves out comes from what it names. A panel lies on the ground, words on a button are whichever of ground and text reads there, a chart begins with accent, and a heading has the font of body.",
+  "drawn": {
+    "light": {
+      "846": { "in": "#3b1466", "on": "#d9f0e3", "least": 8, "most": 60 },
+      "Departures": { "on": "#de7c0a", "most": 28 },
+      "Reservations": { "on": "#d9f0e3", "most": 60 },
+      "the first series": { "fill": "#0a5c8f", "on": "#d9f0e3" }
+    },
+    "dark": {
+      "846": { "in": "#ffe3a8", "on": "#0e1f33", "least": 8, "most": 60 },
+      "Departures": { "on": "#de7c0a", "most": 28 },
+      "Reservations": { "on": "#0e1f33", "most": 60 },
+      "the first series": { "fill": "#8fd6ff", "on": "#0e1f33" }
+    }
+  }
+}

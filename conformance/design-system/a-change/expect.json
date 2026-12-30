@@ -1,0 +1,23 @@
+{
+  "rule": "An editor that changes a token writes tokens.css in the same change, and leaves everything else as it was.",
+  "keeps": true,
+  "change": {
+    "token": "color.accent",
+    "theme": "light",
+    "value": { "colorSpace": "srgb", "components": [0.4157, 0.2471, 0.8196], "hex": "#6a3fd1" },
+    "preview": "components/Values/preview.html",
+    "looks": {
+      "light": {
+        "--color-accent": "background-color: #6a3fd1",
+        "--color-link": "background-color: #6a3fd1",
+        "--color-ink": "background-color: #1c2321",
+        "--space-m": "width: 16px"
+      },
+      "dark": {
+        "--color-accent": "background-color: #ff7a45",
+        "--color-link": "background-color: #ff7a45",
+        "--color-ink": "background-color: #e6f0ec"
+      }
+    }
+  }
+}

@@ -6,6 +6,14 @@
 
 - **Sheets.** People can color cells and their words, merge cells, and make charts, with buttons in the bar and in the menus. A chart is dragged and resized on the sheet, and a pane beside it changes its kind, title, series and colors. The README has [what people can do in each editor](README.md#let-people-edit-it).
 
+This is a draft, so its fields can change in any release:
+
+- **Docs, sheets, whiteboards and dashboards that follow a design system** are drawn in its colors, fonts and corners. The system says which are for what in its tokens, under `relic`. None of its CSS goes into your page, and `host.theme` says whether your app is light or dark. A design system's own page lists what it gives them.
+
+### What looks different from 0.3.0
+
+- **Words on a color that the file gives** read there. In a doc's cells they had the app's text color on any fill, so they were light on pale ones in a dark app. In its labels they were dark on any color, and on a whiteboard's shapes in a middle tone they were white.
+
 ### Fixed
 
 - **Rows and columns dragged inside a table** stay in the sums, charts and conditional formats that have all of them. Dragging January below March made `SUM(B2:B4)` into `SUM(B2:B3)`, which left January out.

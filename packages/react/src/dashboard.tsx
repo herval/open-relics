@@ -5,6 +5,7 @@ import { defineReader, type Files, type Host, type PanelData, type Params } from
 import { Page } from "./page.js";
 import { savedCall, Snapshot } from "./snapshot.js";
 
+import { Designed } from "./designed.js";
 import { DashboardGrid, Filter } from "./layout.js";
 import { DateRange } from "./range.js";
 
@@ -79,7 +80,11 @@ function GridFilter({
 
 export function Dashboard({ model, host, files = {} }: { model: Grid | HtmlDashboard; host?: Host; files?: Files }) {
   if (model.layout === "html" || !model.panels) return <Page files={files} host={host} kind="dashboard" />;
-  return <GridView model={model} files={files} host={host} />;
+  return (
+    <Designed files={files} host={host}>
+      <GridView model={model} files={files} host={host} />
+    </Designed>
+  );
 }
 
 function GridView({ model, host, files }: { model: Grid; host?: Host; files: Files }) {

@@ -1,0 +1,39 @@
+{
+  "title": "As it is",
+  "layout": "grid",
+  "params": { "way": "Departures" },
+  "datasets": {},
+  "panels": [
+    {
+      "id": "way",
+      "type": "filter",
+      "width": "full",
+      "data": { "values": ["Departures", "Crossings"], "all": "Whichever" }
+    },
+    {
+      "id": "count",
+      "type": "metric",
+      "title": "Boarded",
+      "width": "third",
+      "data": { "good": "up", "value": "846", "change": "+12.5%" }
+    },
+    {
+      "id": "late",
+      "type": "metric",
+      "title": "Punctuality",
+      "width": "third",
+      "data": { "good": "up", "value": "91", "change": "-7.5%" }
+    },
+    {
+      "id": "days",
+      "type": "chart",
+      "title": "Daily",
+      "width": "third",
+      "data": {
+        "kind": "bar",
+        "x": ["Wednesday", "Friday"],
+        "series": [{ "name": "Out", "values": [50, 60] }, { "name": "Back", "values": [15, 20] }]
+      }
+    }
+  ]
+}

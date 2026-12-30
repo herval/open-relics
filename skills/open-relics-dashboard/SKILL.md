@@ -113,6 +113,22 @@ node scripts/dash-preview.mjs path/to/package look.html
 
 `look.html?dark` has the dark theme, `look.html?loading` and `look.html?error` show what the page says then, and `look.html?class=Bread` sets a filter. A query has no rows there, so give it some you made up, by the dataset's name: `errors=rows.csv` at the end of the command.
 
+## In a brand's design system
+
+When whoever asks has a design system, an Open Relics package with a `design-system.json`, the dashboard carries a copy of what it uses and names it in `relic.json`:
+
+```json
+{
+  "spec": "1.0",
+  "title": "Harbor today",
+  "design": { "files": "ds/harbor", "title": "Harbor", "version": "4", "at": "2026-12-30T12:00:00Z" }
+}
+```
+
+- `ds/harbor/` has the system's `tokens.css`, the fonts it names and its `README.md`, which you read first. Nothing in it changes: a newer version replaces the whole folder.
+- A `grid` is drawn in the system's colors and fonts by the host, light or dark as the host is, so there's nothing to link. `"theme": "dark"` beside `files` keeps it in that theme. This goes by the system's tokens called `relic`. A system that has none changes nothing in a grid. Say so to whoever asked: the people who keep the system can add them.
+- With the `html` layout the page does it: link `ds/harbor/tokens.css`, and use its names, never the values: `var(--color-ink)`, `class="type-title"`. It follows the `data-theme` that the host sets.
+
 ## A small dashboard
 
 `dashboard.json`:

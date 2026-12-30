@@ -62,6 +62,10 @@ const MARKERS = [
   ["model.json", "model"],
 ];
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// Draft: these have no CSS of their own, and are drawn with what a design system's group of tokens `relic` gives.
+const DESIGNED = ["sheet", "whiteboard", "dashboard", "doc"];
+const COLORS = ["ground", "text", "card", "muted", "line", "accent", "action", "on-action", "positive", "negative", "warning", "series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "series-7", "series-8"];
+const GIVEN = { ...Object.fromEntries(COLORS.map((name) => [name, "color"])), title: "typography", heading: "typography", body: "typography", code: "fontFamily", radius: "dimension" };
 const FILES_MAX = 512;
 const BYTES_MAX = 48 * 1024 * 1024;
 
@@ -87,7 +91,7 @@ function filesOf(dir) {
   return out.sort();
 }
 
-function validate(dir, kept) {
+function validate(dir, kept, notes) {
   const problems = [];
   const files = filesOf(dir);
   const has = (p) => files.includes(p);
@@ -125,6 +129,17 @@ function validate(dir, kept) {
     if (isWritten(text("AGENTS.md"))) { if (due !== null && text("AGENTS.md") !== due) problems.push("AGENTS.md is out of step with the package: node scripts/agents-md.mjs writes it again"); }
     else if (type !== "design-system" && at && !text("AGENTS.md").includes(at)) problems.push(`AGENTS.md doesn't name ${at}, which the package follows`);
   };
+  // Draft: what a design system gives a doc, a sheet, a whiteboard and a dashboard's grid, in its group of tokens `relic`.
+  const givenIn = (at, tokens) => {
+    const given = new Map(tokens.filter((t) => t.name?.startsWith("relic-")).map((t) => [t.name.slice(6), t]));
+    for (const [name, t] of given) {
+      if (!Object.hasOwn(GIVEN, name)) kept.push(`${at}design.tokens.json: ${t.id}, which nothing is drawn with`);
+      else if (t.type !== GIVEN[name]) problems.push(`${at}${t.id} is a ${t.type}, where a ${GIVEN[name]} goes`);
+    }
+    const colors = COLORS.filter((name) => given.has(name)), lacks = ["ground", "text"].filter((name) => !given.has(name));
+    if (colors.length && lacks.length) problems.push(`${at}design.tokens.json: relic has ${colors.slice(0, 3).join(", ")} and no ${lacks.join(" or ")}. A reader takes no color without both`);
+    for (let n = 2; n <= 8; n++) if (given.has(`series-${n}`) && !given.has(`series-${n - 1}`)) problems.push(`${at}design.tokens.json: relic.series.${n} has no ${n - 1} before it, so a chart ends there`);
+  };
   // Draft: a design system's tokens, at the package's top or in the copy a relic follows. tokens.css says what they do.
   const tokensIn = (at, marker) => {
     const from = (p) => `${at}${p}`, css = from("tokens.css");
@@ -137,8 +152,9 @@ function validate(dir, kept) {
     const before = problems.length, tokens = json(from("design.tokens.json")), resolver = has(from("design.resolver.json")) ? json(from("design.resolver.json")) : null;
     if (problems.length > before) return;
     const made = tokensCss({ tokens, resolver, read: (p) => (has(from(p)) ? json(from(p)) : undefined), fonts: marker?.fonts });
-    for (const w of made.problems) problems.push(`${at}${w}`);
+    for (const w of [...made.problems, ...made.hints]) problems.push(`${at}${w}`);
     if (made.problems.length) return;
+    givenIn(at, made.tokens);
     if (!has(css)) return problems.push(`${from("design.tokens.json")} has no tokens.css beside it: node scripts/tokens-css.mjs writes one`);
     const said = cssSays(text(css)), due = cssSays(made.css);
     const off = Object.keys(due).filter((k) => said[k] !== due[k] && !(at && k.startsWith("@font-face")));
@@ -152,6 +168,14 @@ function validate(dir, kept) {
     else {
       if (!has(`${at}/tokens.css`)) problems.push(`relic.json's design names ${at}, with no ${at}/tokens.css`);
       tokensIn(`${at}/`);
+      const css = has(`${at}/tokens.css`) ? text(`${at}/tokens.css`) : "", { theme } = manifest.design;
+      const themes = [...new Set([...css.matchAll(/\[data-theme=["']?([\w-]+)/g)].map(([, name]) => name))];
+      if (!DESIGNED.includes(type) || (type === "dashboard" && json("dashboard.json")?.layout === "html")) {
+        if (theme !== undefined) notes.push("relic.json's design.theme is for a doc, a sheet, a whiteboard and a dashboard's grid. A page, a canvas and a deck say it with data-theme");
+      } else if (css) {
+        if (!/--relic-|\.relic-/.test(css)) notes.push(`${at} has no tokens called relic, so this ${type} is drawn as one that follows no system`);
+        if (theme !== undefined && !themes.includes(theme)) problems.push(`relic.json's design.theme is ${JSON.stringify(theme)}, and ${at} has ${themes.join(", ") || "one theme, with no name"}`);
+      }
     }
   }
   if (has("comments.json")) against("comments.json", "comments.schema.json");
@@ -194,7 +218,8 @@ function validate(dir, kept) {
 
   if (type === "sheet") {
     const s = against("sheet.json", "sheet.schema.json");
-    const other = files.filter((p) => !["sheet.json", "rows.json", "index.html", "relic.json", "agentbook.json", "comments.json"].includes(p));
+    const design = manifest?.design?.files, follows = (p) => typeof design === "string" && (p === "AGENTS.md" || p.startsWith(`${design}/`));
+    const other = files.filter((p) => !["sheet.json", "rows.json", "index.html", "relic.json", "agentbook.json", "comments.json"].includes(p) && !follows(p));
     for (const p of other) kept.push(`${p}, a file a Sheet has no use for`);
     let rows = null;
     if (s && has("rows.json")) {
@@ -572,12 +597,13 @@ for (const dir of dirs) {
     failed++;
     continue;
   }
-  const kept = [];
-  const { type, files, problems } = validate(dir, kept);
+  const [kept, notes] = [[], []];
+  const { type, files, problems } = validate(dir, kept, notes);
   const name = relative(process.cwd(), dir) || dir;
   console.log(`${problems.length ? "✗" : "✓"} ${name} — ${type}, ${files} file${files === 1 ? "" : "s"}`);
   for (const p of problems) console.log(`    ${p}`);
   for (const k of kept) console.log(`    kept, unknown: ${k}`);
+  for (const n of notes) console.log(`    note: ${n}`);
   if (problems.length) failed++;
 }
 console.log(failed ? `\n${failed} of ${dirs.length} packages have problems.` : `\nAll ${dirs.length} packages are valid.`);

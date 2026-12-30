@@ -1,0 +1,14 @@
+{
+  "type": "doc",
+  "rule": "Where the system has no theme called light or dark, a doc is in the first one it has.",
+  "drawn": {
+    "light": {
+      "Winter": { "in": "#ffe6f2", "on": "#4a1c40", "high": 45, "wide": 295 },
+      "Departures": { "in": "#ffe6f2", "on": "#4a1c40", "high": 14 }
+    },
+    "dark": {
+      "Winter": { "in": "#ffe6f2", "on": "#4a1c40", "high": 45, "wide": 295 },
+      "Departures": { "in": "#ffe6f2", "on": "#4a1c40", "high": 14 }
+    }
+  }
+}

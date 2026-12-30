@@ -45,6 +45,7 @@
       "required": ["files"],
       "properties": {
         "files": { "description": "The folder with its copy: tokens.css, and what else the relic uses of design.tokens.json, design.resolver.json, README.md, components/ and fonts/.", "type": "string", "pattern": "^ds/[A-Za-z0-9_-]{1,64}$", "examples": ["ds/harbor"] },
+        "theme": { "description": "The system's theme that a doc, a sheet, a whiteboard or a dashboard's grid stays in. With none, a whiteboard is in the first, and the others are light or dark as their host is. A page, a canvas and a deck say it with data-theme.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", "examples": ["dark"] },
         "title": { "description": "The system's name when it was copied.", "type": "string", "maxLength": 120 },
         "url": { "description": "Where the system is.", "type": "string", "format": "uri", "maxLength": 2000 },
         "version": { "description": "Its version there, when it was copied.", "type": ["string", "integer"] },
