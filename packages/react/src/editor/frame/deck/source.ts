@@ -3,13 +3,13 @@
 // left open, the slide is written anew.
 
 type Tag = { name: string; from: number; to: number; ends: boolean };
-type Range = [from: number, to: number];
+export type Range = [from: number, to: number];
 
 // What the browser reads as text, tags and all.
 const RAW = new Set(["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes"]);
 const VOID = new Set("area base br col embed hr img input link meta source track wbr".split(" "));
 
-function* tagsIn(html: string): Generator<Tag> {
+export function* tagsIn(html: string): Generator<Tag> {
   const starts = /<(\/?)([a-z][^\s/>]*)/iy;
   let kept = 0; // templates it's in: what's in one isn't in the slide
   for (let at = html.indexOf("<"); at >= 0; at = html.indexOf("<", at)) {
@@ -58,14 +58,14 @@ export function sectionOf(html: string): HTMLElement | null {
 
 // Where an element of the slide is in its text: its start tag, what's in it, and where its end tag ends. One that's left
 // open ends before some tag or other: `may` has the first of those.
-interface Place {
+export interface Place {
   tag: Range;
   inner: Range;
   to: number;
   may?: number[];
 }
 const OPEN = 60; // tags to look at
-function placeOf(html: string, section: Element, el: Element): Place | null {
+export function placeOf(html: string, section: Element, el: Element): Place | null {
   const name = el.localName.toLowerCase();
   const like = [section, ...section.querySelectorAll("*")].filter((x) => x.localName.toLowerCase() === name);
   let before = like.indexOf(el);
@@ -89,7 +89,7 @@ function placeOf(html: string, section: Element, el: Element): Place | null {
 }
 // `section`, whose text was `html`, as `change` leaves it. `at` says where in the text that is, and what's there then: the
 // first that makes the same slide.
-function written(html: string, section: HTMLElement, at: Iterable<[Range, string]>, change: () => void): string {
+export function written(html: string, section: HTMLElement, at: Iterable<[Range, string]>, change: () => void): string {
   change();
   section.normalize();
   for (const [[from, to], words] of at) {

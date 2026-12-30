@@ -1,0 +1,263 @@
+// A part of a slide changed in the slide's file: what its tag says, its looks, and where it is among the others. The rest of
+// the file stays as it's written (source.ts). Each of these takes the file, its <section> and an element of that, and changes
+// those two as well, so that they can go one after another.
+
+import { placeOf, tagsIn, written } from "./source.js";
+import type { Place, Range } from "./source.js";
+
+/* ---------- what a tag says ---------- */
+
+// Something that it says, with the space before it. What it says may be in quotes, or not, or there's only the name.
+const SAYS = /[\t\n\f\r /]+([^\s"'<>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>]+))?/y;
+const SIGNS: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const quoted = (value: string, by = '"'): string =>
+  `${by}${value.replace(by === '"' ? /[&<>"]/g : /[&<>']/g, (sign) => SIGNS[sign])}${by}`;
+/** A start tag that says `value` by a name, or (null) nothing by it. */
+export function tagWith(tag: string, name: string, value: string | null): string {
+  SAYS.lastIndex = /^<[^\s/>]+/.exec(tag)![0].length;
+  let end = SAYS.lastIndex;
+  for (let said = SAYS.exec(tag); said; said = SAYS.exec(tag)) {
+    const from = end;
+    end = SAYS.lastIndex;
+    if (said[1].toLowerCase() !== name) continue;
+    // Only the first counts, where there's more than one: they all go.
+    if (value === null) return tagWith(tag.slice(0, from) + tag.slice(end), name, null);
+    const by = said[2]?.[0] === "'" && !value.includes("'") ? "'" : '"';
+    const upTo = said[2] === undefined ? said[0] : said[0].slice(0, -said[2].length);
+    return `${tag.slice(0, from)}${upTo}${said[2] === undefined ? "=" : ""}${quoted(value, by)}${tag.slice(end)}`;
+  }
+  return value === null ? tag : `${tag.slice(0, end)} ${name}=${quoted(value)}${tag.slice(end)}`;
+}
+// Or only the name.
+const tagNamed = (tag: string, name: string): string => tagWith(tag, name, "").replace(` ${name}=""`, ` ${name}`);
+type Says = Readonly<Record<string, string | null>>;
+export function withAttrs(html: string, section: HTMLElement, el: Element, to: Says): string {
+  const place = placeOf(html, section, el);
+  const all = Object.entries(to);
+  const tag = place && all.reduce((tag, [name, value]) => tagWith(tag, name, value), html.slice(...place.tag));
+  return written(html, section, place ? [[place.tag, tag!]] : [], () => {
+    for (const [name, value] of all)
+      if (value === null) el.removeAttribute(name);
+      else el.setAttribute(name, value);
+  });
+}
+
+/* ---------- its looks ---------- */
+
+/** By name, as css has them. Null: nothing by that name. */
+export type Style = Record<string, string | null>;
+// "a: b; c: url(;)" says two things.
+function sayings(style: string): string[] {
+  const out: string[] = [];
+  let [from, quote, deep] = [0, "", 0];
+  for (let i = 0; i < style.length; i++) {
+    const c = style[i];
+    if (c === "\\") i++;
+    else if (quote) quote = c === quote ? "" : quote;
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === "(") deep++;
+    else if (c === ")") deep = Math.max(0, deep - 1);
+    else if (c === ";" && !deep) {
+      out.push(style.slice(from, i));
+      from = i + 1;
+    }
+  }
+  return [...out, style.slice(from)];
+}
+const named = (saying: string): string => /^\s*([\w-]+)\s*:/.exec(saying)?.[1].toLowerCase() ?? "";
+/** A style that says these, after what else it says. Null: it says nothing. */
+export function styleWith(style: string, to: Style): string | null {
+  const had = sayings(style);
+  const kept = had.filter((saying) => saying.trim() && !Object.hasOwn(to, named(saying)));
+  // The first one has no gap before it, unless it had one.
+  if (kept.length && kept[0] !== had[0]) kept[0] = kept[0].trimStart();
+  const gap = !style.trim() || /:\s/.test(style) ? " " : "";
+  const more = Object.entries(to).flatMap(([name, value]) => (value === null ? [] : [`${name}:${gap}${value}`]));
+  const [first, ...rest] = more;
+  const all = [...kept, ...(first ? [`${kept.length ? gap : ""}${first}`, ...rest.map((x) => gap + x)] : [])];
+  if (!all.length) return null;
+  return all.join(";") + (had.length > 1 && !had.at(-1)!.trim() ? ";" : "");
+}
+export const withStyle = (html: string, section: HTMLElement, el: Element, to: Style): string =>
+  withAttrs(html, section, el, { style: styleWith(el.getAttribute("style") ?? "", to) });
+
+/** Its style for as long as it's laid out another way. The one that it had goes by another name meanwhile, as it's written. */
+export const WAS = "data-layout-was";
+const renamed = (tag: string, from: string, to: string): string => {
+  SAYS.lastIndex = /^<[^\s/>]+/.exec(tag)![0].length;
+  for (let said = SAYS.exec(tag); said; said = SAYS.exec(tag)) {
+    if (said[1].toLowerCase() !== from) continue;
+    const at = said.index + said[0].indexOf(said[1]);
+    return tag.slice(0, at) + to + tag.slice(at + said[1].length);
+  }
+  return tag;
+};
+export function setAside(html: string, section: HTMLElement, el: Element, style: string | null): string {
+  const place = placeOf(html, section, el);
+  const was = el.getAttribute("style");
+  const tag = place && html.slice(...place.tag);
+  const kept = tag && (was === null ? tagNamed(tag, WAS) : renamed(tag, "style", WAS));
+  return written(html, section, place ? [[place.tag, tagWith(kept!, "style", style)]] : [], () => {
+    el.setAttribute(WAS, was ?? "");
+    if (style === null) el.removeAttribute("style");
+    else el.setAttribute("style", style);
+  });
+}
+export function takenBack(html: string, section: HTMLElement, el: Element): string {
+  const place = placeOf(html, section, el);
+  const was = el.getAttribute(WAS);
+  const tag = place && tagWith(html.slice(...place.tag), "style", null);
+  // It had none, where there's only the name.
+  const had = !!was || !!tag?.includes(`${WAS}=`);
+  const back = tag && (had ? renamed(tag, WAS, "style") : tagWith(tag, WAS, null));
+  return written(html, section, place ? [[place.tag, back!]] : [], () => {
+    el.removeAttribute(WAS);
+    if (had) el.setAttribute("style", was!);
+    else el.removeAttribute("style");
+  });
+}
+
+/* ---------- where it is ---------- */
+
+// The line break before something, and how far in it is.
+const LINE = /\n[ \t]*$/;
+const lineIn = (html: string, from: number): number => html.slice(0, from).replace(/\r?\n[ \t]*$/, "").length;
+const lineOf = (el: Element): string =>
+  (el.previousSibling instanceof Text && LINE.exec(el.previousSibling.data)?.[0]) || "";
+function unlined(el: Element): void {
+  const { previousSibling: before } = el;
+  if (before instanceof Text) before.data = before.data.replace(LINE, "");
+}
+/** It has its line to itself, which goes where it goes. */
+const isAlone = (el: Element): boolean => {
+  const { nextSibling: after } = el;
+  return !!lineOf(el) && (!after || (after instanceof Text && /^[ \t]*(\n|$)/.test(after.data)));
+};
+const nodesIn = (html: string): ChildNode[] => {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  return [...t.content.childNodes];
+};
+const textOf = (html: string, place: Place): string => html.slice(place.tag[0], place.to);
+/** An element as it's written. */
+export function markupOf(html: string, section: HTMLElement, el: Element): string {
+  const place = placeOf(html, section, el);
+  return place ? textOf(html, place) : el.outerHTML;
+}
+
+/** `made` in the place of an element. */
+export function instead(html: string, section: HTMLElement, el: Element, made: string): string {
+  const place = placeOf(html, section, el);
+  return written(html, section, place ? [[[place.tag[0], place.to], made]] : [], () =>
+    el.replaceWith(...nodesIn(made)),
+  );
+}
+export function without(html: string, section: HTMLElement, el: Element): string {
+  const [place, alone] = [placeOf(html, section, el), isAlone(el)];
+  const at: Range[] = place ? [[alone ? lineIn(html, place.tag[0]) : place.tag[0], place.to]] : [];
+  return written(
+    html,
+    section,
+    at.map((range) => [range, ""]),
+    () => {
+      if (alone) unlined(el);
+      el.remove();
+    },
+  );
+}
+// An id is one element's, and what a layout did to one it did to that.
+const isOwn = (name: string): boolean => name === "id" || name.startsWith("data-layout");
+/** Some of a slide's file, as something new. */
+export function anew(html: string): string {
+  let out = html;
+  for (const { from, to, ends } of [...tagsIn(html)].reverse()) {
+    if (ends) continue;
+    const names = [...html.slice(from, to).matchAll(/[\t\n\f\r /](id|data-layout[\w-]*)(?=[\s=/>])/gi)].map(
+      ([, name]) => name,
+    );
+    const tag = names.reduce((tag, name) => tagWith(tag, name.toLowerCase(), null), html.slice(from, to));
+    out = out.slice(0, from) + tag + out.slice(to);
+  }
+  return out;
+}
+/** With one more like it after it. */
+export function twice(html: string, section: HTMLElement, el: Element): string {
+  const place = placeOf(html, section, el);
+  const line = lineOf(el);
+  const text = place && html.slice(lineIn(html, place.tag[0]), place.tag[0]) + anew(textOf(html, place));
+  return written(html, section, place ? [[[place.to, place.to], text!]] : [], () => {
+    const copy = el.cloneNode(true) as Element;
+    for (const x of [copy, ...copy.querySelectorAll("*")])
+      for (const { name } of [...x.attributes]) if (isOwn(name)) x.removeAttribute(name);
+    el.after(line, copy);
+  });
+}
+/** Each in the other's place: `a` comes first, and they're in the same box. */
+export function traded(html: string, section: HTMLElement, a: Element, b: Element): string {
+  const [one, other] = [placeOf(html, section, a), placeOf(html, section, b)];
+  const at: [Range, string][] =
+    one && other
+      ? [[[one.tag[0], other.to], textOf(html, other) + html.slice(one.to, other.tag[0]) + textOf(html, one)]]
+      : [];
+  return written(html, section, at, () => {
+    const hole = document.createComment("");
+    a.replaceWith(hole);
+    b.replaceWith(a);
+    hole.replaceWith(b);
+  });
+}
+/** `made` put in after an element, or first of all in `box`. */
+export function withMore(
+  html: string,
+  section: HTMLElement,
+  made: string,
+  after: Element | null,
+  box: Element = section,
+): string {
+  const place = placeOf(html, section, after ?? box);
+  const at = place && (after ? place.to : place.inner[0]);
+  // On a line of its own, but not among others that have none: it's gone with its line, and nothing else, once it's taken out.
+  const next = after ? after.nextSibling : box.firstChild;
+  const isLast = !next || (next instanceof Text && /^[ \t]*(\n|$)/.test(next.data));
+  const line = isLast ? (after && lineOf(after)) || lineOf(box.firstElementChild ?? box) || "\n  " : "";
+  return written(html, section, at === null ? [] : [[[at, at], line + made]], () => {
+    if (after) after.after(line, ...nodesIn(made));
+    else box.prepend(line, ...nodesIn(made));
+  });
+}
+/** Those from `first` to `last`, which are in one box, in a box of their own: `open` is its start tag. */
+export function boxed(html: string, section: HTMLElement, first: Element, last: Element, open: string): string {
+  const [one, other] = [placeOf(html, section, first), placeOf(html, section, last)];
+  const line = lineOf(first);
+  const at: [Range, string][] = [];
+  if (one && other) {
+    const [from, start] = [line ? lineIn(html, one.tag[0]) : one.tag[0], one.tag[0]];
+    const gap = html.slice(from, start);
+    at.push([[from, other.to], `${gap}${open}${html.slice(from, other.to)}${gap}</div>`]);
+  }
+  return written(html, section, at, () => {
+    unlined(first);
+    const [box] = nodesIn(`${open}</div>`) as Element[];
+    const { parentNode: around } = first;
+    const all: ChildNode[] = [];
+    for (let on: ChildNode | null = first; on; on = on === last ? null : on.nextSibling) all.push(on);
+    around!.insertBefore(box, first);
+    box.before(line);
+    box.append(line, ...all, line);
+  });
+}
+/** Without the box: what's in it is there in its place. */
+export function unboxed(html: string, section: HTMLElement, box: Element): string {
+  const place = placeOf(html, section, box);
+  const at: [Range, string][] = [];
+  if (place) {
+    const [from, to] = [lineIn(html, place.tag[0]), lineIn(html, place.inner[1])];
+    at.push([[from, place.to], html.slice(place.inner[0], Math.max(place.inner[0], to))]);
+  }
+  return written(html, section, at, () => {
+    unlined(box);
+    const { lastChild: last } = box;
+    if (last instanceof Text) last.data = last.data.replace(LINE, "");
+    box.replaceWith(...box.childNodes);
+  });
+}
