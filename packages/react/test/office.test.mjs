@@ -163,6 +163,14 @@ test("merged cells that overlap share the room, first come first served", async 
   ]);
 });
 
+test("a label keeps its color, by name or its own, and has a light one where it says none", async () => {
+  const { find } = await word(
+    "```choices\nState: Late:red | Own:#3b1466 | Plain\n```\n\n[[State: Late]]\n\n[[State: Own]]\n\n[[State: Plain]]",
+  );
+  const shade = (label) => /<w:shd [^>]*w:fill="([^"]*)"/.exec(find("State: " + label))?.[1];
+  assert.deepEqual(["Late", "Own", "Plain"].map(shade), ["FFD5CE", "3B1466", "E7EFF1"]);
+});
+
 test("a note in a note is said there, since Word has none, and a note doesn't take a space away", async () => {
   const { xml, parts, find } = await word(
     "One [^1] and two.\n\n[^1]: See [^2] and [^1] here.\n[^2]: The second, with [^2] itself.\n[^3]: Nothing points here.\n",
