@@ -13,8 +13,12 @@ export const kind = editors.find(({ name }) => name === "sheet");
 
 /** Why a change can't be made. */
 class Said extends Error {}
-/** A sheet that's open: `edit` makes edits, and `files` is the package after them. `calculator`: calculator.mjs's `hear`. */
-export function open(files, { app, calculator } = {}) {
+const ENGINE = { script: "", wasm: new ArrayBuffer(0) };
+/**
+ * A sheet that's open: `edit` makes edits, and `files` is the package after them. `calculator`: calculator.mjs's `hear`,
+ * and `engine` loads it.
+ */
+export function open(files, { app, calculator, engine = async () => ENGINE } = {}) {
   let now = { files, rows: app };
   const session = new Session(kind, files, app, {
     change(files, change) {
@@ -24,7 +28,7 @@ export function open(files, { app, calculator } = {}) {
     open() {},
     full() {},
     save() {},
-    engine: async () => ({ script: "", wasm: new ArrayBuffer(0) }),
+    engine: async () => ENGINE,
     url: () => undefined,
     there: () => true,
   });
@@ -48,10 +52,15 @@ export function open(files, { app, calculator } = {}) {
       if (!undo) throw new Said(message);
       said.push(message);
     },
-    engine: () => (calculator ? Promise.resolve({ script: "", wasm: new ArrayBuffer(0) }) : new Promise(() => {})),
+    engine: () => (calculator ? engine() : new Promise(() => {})),
     // It answers when it's told to.
     worker: () =>
-      (worker = { onmessage: null, onerror: null, terminate() {}, postMessage: (m) => "wasm" in m || asked.push(m) }),
+      (worker = {
+        onmessage: null,
+        onerror: null,
+        terminate: () => asked.splice(0),
+        postMessage: (m) => "wasm" in m || asked.push(m),
+      }),
   });
   let worker;
   const asked = [];

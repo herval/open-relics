@@ -106,7 +106,7 @@ import engineUrl from "@open-relics/react/editor/engine.wasm?url"
 <RelicEditor files={files} onChange={setFiles} engineUrl={engineUrl} />
 ```
 
-Your page fetches it, so a `connect-src` in your policy has to allow that address. Where it can't be loaded, the editor says so, formulas keep the values they have, and nobody can add one. A formula with a function that it doesn't know, such as `IMPORTRANGE`, keeps its value too. `SPARKLINE` draws no line yet.
+Your page fetches it, so a `connect-src` in your policy has to allow that address. Where it can't be loaded, the editor says so, and tries again as somebody goes on editing. Until then formulas keep the values they have, and nobody can add another. A formula with a function that the calculator doesn't know, such as `IMPORTRANGE`, keeps its value too. So does one that it makes an error of where the file has a value, until something that the formula names changes. `SPARKLINE` draws no line yet.
 
 ### Save it
 
@@ -143,7 +143,7 @@ function show(saved) {
 
 An app that keeps rows in a database and passes them as `host.rows` finds the changed ones in `change.rows`, by path. `mergeRow(row, change)` gives a row with its change in it, or undefined when it's gone: `null` deletes a row, `{ put }` is a whole one, and the fields in `{ set }` go into the one that's there. Objects in it merge into objects, all the way in, and `{ "__delete__": true }` takes a field out. `mergeRows(rows, changes)` does that for all of them.
 
-Save rows and files together, in one transaction and over one version, and have the rows in what's saved: `rows: mergeRows(newest.current.rows, change.rows)` beside `files` above, and in what `server.load` gives. This matters most for a sheet, where a formula, a chart or a merged cell names the cells of other rows: a change that goes into other rows than it was made of may name the wrong ones. A whiteboard's and slides' rows stand on their own, so an app may also put those into the rows as they are by then, whatever the version. What somebody typed in a sheet and what its formulas come to are one change, which comes up to a quarter of a second later.
+Save rows and files together, in one transaction and over one version, and have the rows in what's saved: `rows: mergeRows(newest.current.rows, change.rows)` beside `files` above, and in what `server.load` gives. This matters most for a sheet, where a formula, a chart or a merged cell names the cells of other rows: a change that goes into other rows than it was made of may name the wrong ones, or leave an old value beside a formula. A whiteboard's and slides' rows stand on their own, so an app may also put those into the rows as they are by then, whatever the version. What somebody typed in a sheet and what its formulas come to are one change, which comes up to a quarter of a second later. Where formulas take longer than that, as while what calculates them is loading, their values come as a second change. A page that's closed before then leaves the old ones in the file, and they're put right with the next change that somebody makes in the editor.
 
 The host decides who may edit: show `RelicView` to somebody who may not, and check it again on the server.
 

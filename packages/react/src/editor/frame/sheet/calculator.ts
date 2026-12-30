@@ -4,6 +4,7 @@
 
 import type { ToCalculator, Worked } from "../../calc/keeper.js";
 import type { Engine } from "../../messages.js";
+import { changesIn } from "../../rows.js";
 import type { RowChanges, Rows } from "../../rows.js";
 
 export interface Port {
@@ -15,68 +16,69 @@ export interface Port {
 export interface Of {
   engine(): Promise<Engine>;
   worker(script: string): Port;
+  /** The sheet as it is now, with what its formulas were said to come to. */
+  rows(): Rows;
   /** `last`: it has heard of everything by then. */
   worked(w: Worked, last: boolean): void;
-  /** Nothing is calculated from here on. */
-  failed(): void;
+  /** It can't calculate any more, or can again: `failed`. */
+  turned(): void;
 }
 // One that hasn't answered by then never will.
 const STUCK = 30_000; // ms
+// One that couldn't be loaded is tried again with a change that's made this long after, and each time twice as long.
+const AGAIN = 30_000;
+const LONGEST = 16 * 60_000;
 const MINUTE = 60_000;
 
 export class Calculator {
   #of: Of;
   #port: Port | null = null;
-  // `off`: there's no formula. `on` may still be loading.
-  #state: "off" | "on" | "failed" = "off";
-  #asked = false;
+  #on = false; // there's a formula, or was
+  #loads = false;
+  #fails = 0; // how often it has, one after another
+  #later = 0; // when to try again
   #n = 0;
   #from = 0; // the first that's about the sheet there is now
-  #again = false; // it's to start with the next change, whatever that is
-  // What it has to hear: all of the sheet, or what's changed since it did.
-  #rows: Rows | null = null;
-  #patches: RowChanges[] = [];
+  // The sheet as it was when all of it was calculated: as its file has it, at first. Each that starts hears of that, and
+  // then of what's changed since. So it knows whose values say nothing any more, however long it took to load.
+  #right: Rows = new Map();
+  #told = false; // the one there is has heard of that
+  #patches: RowChanges[] = []; // and has to hear of these
   #busy: ReturnType<typeof setTimeout> | undefined;
   #clock: ReturnType<typeof setTimeout> | undefined;
   constructor(of: Of) {
     this.#of = of;
   }
   get failed(): boolean {
-    return this.#state === "failed";
+    return this.#fails > 0;
   }
   /** A sheet, from the start. `on`: it has formulas. */
   start(rows: Rows, on: boolean): void {
     clearTimeout(this.#clock);
+    this.#right = rows;
+    this.#told = false;
     this.#patches = [];
-    this.#rows = null;
     this.#from = this.#n + 1;
-    this.#again = false;
-    if (this.#state === "failed") return;
-    this.#state = on || this.#port ? "on" : "off";
-    if (this.#state === "off") return;
-    this.#rows = rows;
-    this.#next();
+    this.#on = on || !!this.#port;
+    if (this.#on) this.#next();
   }
-  /** It's changed. `rows`: as they are now. `formula`: there's one in it. -> whether it's going to say what comes of it. */
-  hear(patch: RowChanges, rows: Rows, formula: boolean): boolean {
-    if (this.#state === "off" && (formula || this.#again)) this.start(rows, true);
-    else if (this.#state === "on") {
-      if (!this.#rows) this.#patches.push(patch);
-      else this.#rows = rows;
-      this.#next();
-    }
-    return this.#state === "on";
+  /** It's changed. `formula`: there's one in it. -> whether it's going to say what comes of it. */
+  hear(patch: RowChanges, formula: boolean): boolean {
+    this.#on ||= formula;
+    if (!this.#on) return false;
+    if (this.#told) this.#patches.push(patch);
+    this.#next();
+    return !this.failed;
   }
   #next(): void {
     if (this.#busy) return;
     if (!this.#port) return this.#load();
-    let m: ToCalculator;
-    if (this.#rows) m = { n: ++this.#n, rows: [...this.#rows] };
-    else if (this.#patches.length) m = { n: ++this.#n, patches: this.#patches };
-    else return;
-    this.#rows = null;
-    this.#patches = [];
-    this.#ask(m);
+    if (!this.#told) {
+      const since = changesIn(this.#right, this.#of.rows());
+      this.#patches = Object.keys(since).length ? [since] : [];
+      this.#told = true;
+      this.#ask({ n: ++this.#n, rows: [...this.#right] });
+    } else if (this.#patches.length) this.#ask({ n: ++this.#n, patches: this.#patches.splice(0) });
   }
   #ask(m: ToCalculator): void {
     clearTimeout(this.#clock);
@@ -84,8 +86,8 @@ export class Calculator {
     this.#port!.postMessage(m);
   }
   #load(): void {
-    if (this.#asked) return;
-    this.#asked = true;
+    if (this.#loads || Date.now() < this.#later) return;
+    this.#loads = true;
     this.#of
       .engine()
       .then(({ script, wasm }) => {
@@ -95,14 +97,21 @@ export class Calculator {
           clearTimeout(this.#busy);
           this.#busy = undefined;
           if ("failed" in data) return this.#fail();
-          if (data.n >= this.#from) this.#of.worked(data, !this.#rows && !this.#patches.length);
+          if (this.failed) {
+            this.#fails = 0;
+            this.#of.turned();
+          }
+          if (data.n >= this.#from) {
+            this.#of.worked(data, !this.#patches.length);
+            if (!data.slow && !this.#patches.length && !this.#busy) this.#right = this.#of.rows();
+          }
           this.#next();
           if (data.clock && !this.#busy) this.#tick();
         };
         port.onerror = () => this.#port === port && this.#fail();
         port.postMessage({ wasm }, [wasm]);
         this.#port = port;
-        this.#asked = false;
+        this.#loads = false;
         this.#next();
       })
       .catch(() => this.#fail());
@@ -118,9 +127,15 @@ export class Calculator {
     );
   }
   #fail(): void {
-    this.#state = "failed";
     this.#end();
-    this.#of.failed();
+    this.#loads = false;
+    this.#later = Date.now() + Math.min(AGAIN * 2 ** this.#fails++, LONGEST);
+    this.#of.turned();
+  }
+  // Another one starts with the next change.
+  #stuck(): void {
+    this.#end();
+    this.#of.worked({ n: this.#n, cells: [], needs: [], clock: false, slow: true }, true);
   }
   #end(): void {
     clearTimeout(this.#busy);
@@ -128,14 +143,7 @@ export class Calculator {
     this.#busy = undefined;
     this.#port?.terminate();
     this.#port = null;
-    this.#rows = null;
+    this.#told = false;
     this.#patches = [];
-  }
-  // Another one starts with the next change.
-  #stuck(): void {
-    this.#end();
-    this.#state = "off";
-    this.#again = true;
-    this.#of.worked({ n: this.#n, cells: [], needs: [], clock: false, slow: true }, true);
   }
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applied } from "../dist/editor/rows.js";
+import { rowsIn } from "../dist/editor/workbook/book.js";
+import { cellOf, valueOf } from "../dist/editor/workbook/cells.js";
 import { sortable, sortedBy } from "../dist/editor/workbook/edits.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
@@ -122,6 +124,28 @@ test("formulas, charts, conditional formats and merged cells go with their cells
   assert.equal(fewer.formulas[0], "Jan left =#REF!-B3");
   // The title goes on when its first column goes.
   assert.deepEqual(after(budget("deleteColumns", { columns: ["month"] })).merged, [[1, "planned", { columns: 4 }]]);
+});
+
+test("a range that goes on to the last row names the same cells still when they're moved", () => {
+  const files = {
+    "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "T", columns: [{ id: "a" }, { id: "b" }] }] }),
+    "rows.json": JSON.stringify({
+      t: ["=SUM(A4:A)", "=SUM(A5:A20)", "=SUM(A:A2)", "=SUM(A3:A)", "=SUM(A:A)"].map((formula, i) => ({
+        cells: { a: i + 1, b: { formula, value: 1 } },
+      })),
+    }),
+  };
+  const moved = (rows, after) => {
+    const sheet = open(files);
+    sheet.edit({ kind: "moveRows", tab: "t", rows, after });
+    const formulas = Object.fromEntries(rowsOf(sheet.files()).t.map(({ cells }) => [cells.a, cells.b.formula]));
+    sheet.undo();
+    assert.deepEqual(sheet.files(), files);
+    return Object.values(formulas);
+  };
+  assert.deepEqual(moved(["r4", "r5"], "r1"), ["=SUM(A2:A3)", "=SUM(A3:A3)", "=SUM(A:A4)", "=SUM(A5:A)", "=SUM(A:A)"]);
+  assert.deepEqual(moved(["r1", "r2"], null), ["=SUM(A4:A)", "=SUM(A5:A20)", "=SUM(A:A2)", "=SUM(A3:A)", "=SUM(A:A)"]);
+  assert.deepEqual(moved(["r1", "r2"], "r4"), ["=SUM(A2:A)", "=SUM(A5:A20)", "=SUM(A3:A4)", "=SUM(A1:A)", "=SUM(A:A)"]);
 });
 
 test("a sort leaves headers where they are, and what sums up the rest at the end", () => {
@@ -362,6 +386,119 @@ test("what formulas come to goes to the app with what made it so", async (t) => 
   while (sheet.live.undoes) sheet.undo();
   sheet.calculate();
   assert.deepEqual(sheet.files(), charts);
+});
+
+// A few cells whose formulas have values that nothing here comes to, beside others.
+const held = {
+  "sheet.json": '{ "tabs": [{ "id": "t", "name": "T", "columns": [{ "id": "a" }, { "id": "b" }, { "id": "c" }] }] }',
+  "rows.json": `{ "t": [
+    { "cells": { "a": 1, "b": { "formula": "=VALUE(\\"x\\")+A1", "value": 10 }, "c": { "formula": "=A1*2", "value": 2 } } },
+    { "cells": { "a": 2, "b": { "formula": "=VALUE(\\"x\\")+A2", "value": 20 }, "c": { "formula": "=A2*2", "value": 4 } } }
+  ] }`,
+};
+const typeIn = (sheet, row, column, cell) => sheet.edit({ kind: "writeCells", tab: "t", cells: [[row, column, cell]] });
+const all = (sheet) =>
+  rowsIn(sheet.book(), "t").map((r) => ["a", "b", "c"].map((id) => valueOf(cellOf(r, id)) ?? null));
+const no = { error: "#VALUE!" };
+
+test("what's changed before formulas can be calculated is worked out once they can", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let load;
+  const sheet = open(held, { calculator: hear, engine: () => new Promise((done) => (load = done)) });
+  typeIn(sheet, "r1", "a", 5);
+  t.mock.timers.tick(250);
+  assert.deepEqual([sheet.sent.length, valuesIn(sheet.files(), "t", 0)], [1, { a: 5, b: 10, c: 2 }]);
+  load({ script: "", wasm: new ArrayBuffer(0) });
+  await sheet.ready();
+  sheet.calculate();
+  // One of those that can't be calculated names what's changed, and the other doesn't.
+  assert.deepEqual(all(sheet), [
+    [5, no, 10],
+    [2, 20, 4],
+  ]);
+  assert.deepEqual([sheet.sent.length, valuesIn(sheet.files(), "t", 0)], [2, { a: 5, b: no, c: 10 }]);
+  sheet.undo();
+  sheet.calculate();
+  assert.deepEqual(all(sheet)[0], [1, no, 2]);
+});
+
+test("what calculates formulas is loaded again after it couldn't be, and after it got stuck", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_800_000_000_000 });
+  let [asked, there] = [0, false];
+  const engine = async () => {
+    asked++;
+    if (!there) throw new Error("Offline");
+    return { script: "", wasm: new ArrayBuffer(0) };
+  };
+  const plain = { ...held, "rows.json": '{ "t": [{ "cells": { "a": 1 } }, { "cells": { "a": 2 } }] }' };
+  const sheet = open(plain, { calculator: hear, engine });
+  // Nobody knows before there's a formula.
+  typeIn(sheet, "r1", "b", { formula: "=A1+A2", value: null });
+  await sheet.ready();
+  assert.deepEqual([asked, sheet.live.stuck, all(sheet)[0]], [1, true, [1, null, null]]);
+  const another = () => typeIn(sheet, "r2", "b", { formula: "=A2*2", value: null });
+  assert.throws(another, /couldn't be loaded, so there can't be new ones yet/);
+  const later = async (ms, n) => {
+    t.mock.timers.tick(ms);
+    const said = sheet.sent.length;
+    typeIn(sheet, "r1", "a", n);
+    await sheet.ready();
+    assert.equal(sheet.sent.length, said + 1, "Nothing waits for it");
+  };
+  await later(29_000, 5);
+  assert.equal(asked, 1);
+  await later(1000, 6);
+  assert.equal(asked, 2);
+  await later(59_000, 7);
+  assert.equal(asked, 2);
+  there = true;
+  t.mock.timers.tick(1000);
+  assert.throws(another, /couldn't be loaded/);
+  await sheet.ready();
+  assert.equal(asked, 3);
+  // What was changed meanwhile is saved with what comes of it.
+  const said = sheet.sent.length;
+  sheet.calculate();
+  assert.deepEqual([sheet.live.stuck, sheet.sent.length], [false, said + 1]);
+  assert.deepEqual(valuesIn(sheet.files(), "t", 0), { a: 7, b: 9 });
+  another();
+  sheet.calculate();
+  assert.deepEqual(all(sheet)[1], [2, 4, null]);
+
+  // One that says nothing for half a minute.
+  const stuck = await calculated(held);
+  typeIn(stuck, "r1", "a", 5);
+  t.mock.timers.tick(30_000);
+  const slow = "That takes too long to calculate, so formulas have the values they had.";
+  assert.deepEqual([stuck.said(), all(stuck)[0]], [[slow], [5, 10, 2]]);
+  typeIn(stuck, "r2", "c", "Words");
+  await stuck.ready();
+  stuck.calculate();
+  assert.deepEqual(all(stuck), [
+    [5, no, 10],
+    [2, 20, "Words"],
+  ]);
+});
+
+test("a cell that a formula filled is filled again when what was typed over it is undone", async () => {
+  const sheet = await calculated({
+    ...held,
+    "rows.json": '{ "t": [{ "cells": {} }, { "cells": {} }, { "cells": {} }] }',
+  });
+  typeIn(sheet, "r1", "a", { formula: "=SEQUENCE(3)", value: null });
+  await sheet.ready();
+  sheet.calculate();
+  const files = sheet.files();
+  assert.deepEqual(rowsOf(files).t[1].cells, { a: { spill: "A1", value: 2 } });
+  for (const cell of [{ formula: "=1+1", value: null }, { formula: "=1+2", value: null }, 2, "Words"]) {
+    typeIn(sheet, "r2", "a", cell);
+    sheet.calculate();
+    assert.deepEqual(all(sheet)[0][0], { error: "#SPILL!" });
+    sheet.undo();
+    sheet.calculate();
+    assert.deepEqual(sheet.files(), files, JSON.stringify(cell));
+  }
+  validate(files);
 });
 
 test("a sheet that was saved with other values shows what they come to, and is changed by nobody who looks at it", async () => {

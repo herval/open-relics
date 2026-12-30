@@ -58,6 +58,22 @@ function emptied(patch: RowChanges, was: Rows): RowChanges | undefined {
   }
   return Object.keys(out).length ? out : undefined;
 }
+// Each of those is put there whole then, and not just what's other than it was.
+function filled(patch: RowChanges, first: RowChanges, now: Rows): RowChanges {
+  const out: Record<string, RowChange> = { ...patch };
+  for (const [path, change] of Object.entries(first)) {
+    const [has, to] = [now.get(path), out[path]];
+    if (!to || !("set" in to) || !isObj(has) || !isObj(has.cells)) continue;
+    const cells: Row = { ...cellsIn(to) };
+    for (const column of Object.keys(cellsIn(change)!)) {
+      const cell = own(has.cells, column);
+      // In the order that one's written in.
+      put(cells, column, isSpill(cell) ? Object.assign({ spill: cell.spill }, cell) : cell);
+    }
+    out[path] = { ...to, set: { ...to.set, cells } };
+  }
+  return out;
+}
 // What undoes a change, with each cell as it was then: what its formula has come to since isn't part of it.
 function wholeCells(rows: Rows, patch: RowChanges): RowChanges {
   const out: Record<string, RowChange> = { ...patch };
@@ -136,6 +152,7 @@ export class Store extends Live<OfSheet> {
   #waits = false; // the page does, for more
   // Something was changed here that isn't calculated yet.
   #owes = false;
+  #late = false; // or that waits for a calculator that couldn't be loaded
   #made = false; // and the last of it wasn't undone
   #turns = 0; // values that were saved as others' came
   #went = 0; // the last of ours that the app had then
@@ -146,9 +163,16 @@ export class Store extends Live<OfSheet> {
     this.#calculator = new Calculator({
       engine: () => of.engine(),
       worker: (script) => of.worker(script),
+      rows: () => {
+        void this.book;
+        return this.#shown;
+      },
       worked: (w, last) => this.#answer(w, last),
-      failed: () => {
-        this.#settled();
+      turned: () => {
+        if (this.stuck) {
+          this.#late ||= this.#owes;
+          this.#settled();
+        } else if (this.#late) [this.#owes, this.#late] = [true, false];
         of.changed(); // to say so, for as long as it's so: `stuck`
       },
     });
@@ -174,7 +198,7 @@ export class Store extends Live<OfSheet> {
   override start(rows: Rows): void {
     this.#worked.clear();
     this.#spare.clear();
-    this.#owes = this.#waits = this.#made = false;
+    this.#owes = this.#late = this.#waits = this.#made = false;
     this.#news = true;
     super.start(rows);
     const { rows: tabs } = this.book;
@@ -196,7 +220,8 @@ export class Store extends Live<OfSheet> {
     }
     const patch = followed(patchOf(was, done.book), this.rows, writtenIn(edits));
     if (this.stuck && newFormula(patch)) {
-      this.of.say("What calculates formulas couldn't be loaded, so there can't be new ones.");
+      this.#calculator.hear({}, false); // which has it tried again, if that's a while ago
+      this.of.say("What calculates formulas couldn't be loaded, so there can't be new ones yet.");
       return null;
     }
     if (!Object.keys(patch).length) return done;
@@ -221,7 +246,7 @@ export class Store extends Live<OfSheet> {
     super.take(patch, n);
     const change = changesIn(was, this.rows);
     if (!Object.keys(change).length) return;
-    const comes = this.#calculator.hear(change, this.rows, formulaIn(change));
+    const comes = this.#calculator.hear(change, formulaIn(change));
     // What formulas come to with two people's changes is saved by whoever puts those together. For values alone only some
     // times: with those that go by the clock, two editors would go on for ever. While ours don't get out, nobody answers them.
     if (isMore(change)) this.#turns = 0;
@@ -266,10 +291,14 @@ export class Store extends Live<OfSheet> {
   }
   protected override send(n: number, patch: RowChanges, was: Rows): void {
     this.#n = n;
-    if (!this.#fixing) this.#turns = 0;
-    if (!this.#fixing) this.#owes = this.#calculator.hear(patch, this.rows, formulaIn(patch));
+    if (!this.#fixing) {
+      this.#turns = 0;
+      this.#owes = this.#calculator.hear(patch, formulaIn(patch));
+      this.#late ||= this.stuck;
+    }
     this.#waits = this.#fixing?.more ?? this.#owes;
-    this.of.send(n, patch, emptied(patch, was), this.#waits);
+    const first = emptied(patch, was);
+    this.of.send(n, first ? filled(patch, first, this.rows) : patch, first, this.#waits);
   }
 
   /* ---------- what formulas come to ---------- */
