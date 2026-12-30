@@ -1,4 +1,4 @@
-// These two tiny adapters are only for the checked-in poll and signups examples.
+// These two tiny adapters are only for the poll and signups examples, as they are or edited here.
 // A real host serves authorized packages from the host's own isolated runtime.
 export const examples = EXAMPLES;
 function poll(rows) {
@@ -64,14 +64,13 @@ function signups(csv) {
 const policy =
   "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'\">";
 export function demoFrame({ files, kind, title }) {
-  const page = kind === "page" && files === examples.page;
-  const dashboard = kind === "dashboard" && files === examples["dashboard-html"];
-  if (!page && !dashboard) return null;
-  const setup = page ? poll : signups;
-  const input = page ? JSON.parse(files["rows.json"]) : files["data/signups.csv"];
+  if (kind !== "page" && kind !== "dashboard") return null;
+  const [setup, input] = kind === "page" ? [poll, JSON.parse(files["rows.json"])] : [signups, files["data/signups.csv"] ?? ""];
   const script =
     "<script>(" + setup.toString() + ")(" + JSON.stringify(input).replaceAll("<", "\\u003c") + ")</script>";
-  const html = files["index.html"].replace("<head>", () => "<head>" + policy + script);
+  // Somebody may have changed the page, its head too.
+  const [, before, rest] = /^([^]*?<head>)?([^]*)$/.exec(files["index.html"]);
+  const html = (before ?? "<!doctype html>") + policy + script + rest;
   return (
     <iframe title={title} sandbox="allow-scripts" referrerPolicy="no-referrer" className="sample-frame" srcDoc={html} />
   );

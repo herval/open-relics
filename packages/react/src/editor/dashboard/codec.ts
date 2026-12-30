@@ -6,6 +6,7 @@ import { readDashboard, type Panel } from "../../data.js";
 import type { Files, Rows as AppRows } from "../../registry.js";
 import { objectIn, Plain, type Form, type Writer } from "../form.js";
 import { isObj, ordered, orderIn as orderAt, own, type Row, type RowChanges, type Rows } from "../rows.js";
+import type { Kind } from "../session.js";
 import { both } from "./both.js";
 
 export const MARKER = "dashboard.json";
@@ -86,11 +87,14 @@ export class Panels implements Form {
     if (paths.some((path) => path !== HEAD)) file.set("panels", panelsIn(rows));
   }
 }
-/** One that draws itself: its files are a page's, with the datasets that those ask for. */
+/** One that draws itself: its files are a page's, each as it stands. */
 class Pages extends Plain {
+  constructor(kind: Kind, app: AppRows | undefined) {
+    super({ ...kind, file: (path) => (path === MARKER ? "text" : kind.file(path)) }, app);
+  }
   override fits(files: Files, app: AppRows | undefined): boolean {
     return super.fits(files, app) && !isGrid(files);
   }
 }
-export const formOf = (kind: ConstructorParameters<typeof Plain>[0], files: Files, app: AppRows | undefined): Form =>
+export const formOf = (kind: Kind, files: Files, app: AppRows | undefined): Form =>
   isGrid(files) ? new Panels() : new Pages(kind, app);

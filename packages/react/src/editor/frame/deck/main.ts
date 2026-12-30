@@ -5,15 +5,15 @@
 import { arrived, forget } from "../files.js";
 import { listen, openLink, send } from "../page.js";
 import { draws, homeBy, iconButton, isOpen, keyOf, menu, say, el } from "../ui.js";
+import { editWords, type Words } from "../../html/words.js";
 import { LOST } from "../../live.js";
-import { again, editWords, freshId, newSlide, wordsAt } from "./edit.js";
-import type { Words } from "./edit.js";
+import { again, freshId, newSlide, wordsAt } from "./edit.js";
 import { linked, present, presenting } from "./show.js";
 import { dress, drawSlide, lookOf } from "./slide.js";
 import type { Drawn, Look } from "./slide.js";
 import { slideName } from "./rules.js";
 import type { Deck, Slide } from "./rules.js";
-import { notesOf, sectionOf, withId, withNotes } from "./source.js";
+import { notesOf, sectionOf, SLIDE, withId, withNotes } from "./source.js";
 import { Store, added, moved, removed, rewritten } from "./store.js";
 
 draws({
@@ -321,14 +321,14 @@ function type(on: HTMLElement, x: number, y: number): void {
   let latest = of.html;
   let others = false; // somebody else changed something in the slide meanwhile
   words = editWords(
-    drawn,
+    { root: drawn.section, tree: drawn.host.shadowRoot!, as: SLIDE },
     box,
     { x, y },
     {
       html: () => htmlOf(of.id),
-      write(html) {
+      write(html, as) {
         others ||= htmlOf(of.id) !== latest;
-        const kept = store.edit(rewritten(of.id, html), join);
+        const kept = store.edit(rewritten(of.id, html), join, { undone: as === "undone" });
         if (kept) latest = html;
         return kept;
       },

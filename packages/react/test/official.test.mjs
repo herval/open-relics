@@ -133,6 +133,21 @@ test("static HTML leaves scripts, executable attributes, external resources and 
   assert.doesNotMatch(html, /secret|unsafe|run\(\)|example.org|<iframe|<script|onclick|onerror/i);
   assert.deepEqual(calls, ["images/a.png"]);
 });
+test("a link in a page has the look that its rules give it, wherever it goes", () => {
+  const links = ["https://example.org/order", "about.html", "#menu", "files/menu.pdf", "javascript:run()"]
+    .map((href, i) => `<a class="go" id="l${i}" style="color:red" href="${href}">Go ${i}</a>`)
+    .join("");
+  const files = { "index.html": `<style>a.go{padding:14px}</style>${links}`, "about.html": "<h1>About</h1>", "files/menu.pdf": "data:application/pdf;base64,JVBERg==" };
+  for (const host of [{}, { openLink() {} }]) {
+    const html = draw(files, host);
+    const all = [...html.matchAll(/<a ([^>]*)>Go (\d)<\/a>/g)].map(([, looks]) => looks);
+    assert.equal(all.length, 5, html);
+    all.forEach((looks, i) => assert.match(looks, new RegExp(`class="go" id="l${i}" data-or-node=`)));
+    // One that goes nowhere from here isn't one to press.
+    assert.deepEqual(all.map((looks) => /href="([^"]*)"/.exec(looks)?.[1].slice(0, 20)), [host.openLink && "#", "#", undefined, "data:application/pdf", undefined]);
+    assert.doesNotMatch(html, /example\.org|run\(\)/);
+  }
+});
 test("the host receives distinct page, HTML dashboard and canvas frame requests", () => {
   const frames = [];
   const host = {
