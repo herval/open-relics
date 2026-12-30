@@ -179,6 +179,6 @@ textarea {
 }
 @media (pointer: coarse) {
   .mi {
-    min-height: 42px;
+    min-height: 44px;
   }
 }

@@ -334,6 +334,7 @@ async function chooseLayout(): Promise<void> {
 function addText(): void {
   words?.end();
   draw();
+  hands.pick(null);
   if (!shown?.slide) return;
   const { id, html } = shown.of;
   const section = sectionOf(html)!;
@@ -452,6 +453,8 @@ function type(on: HTMLElement, to?: { x: number; y: number }): void {
       setTimeout(drawLater, 300);
     },
   });
+  // The frame is round them at once. As the browser says how large they are, it would be too late for that.
+  hands.placed();
 }
 // Nothing was typed in words that aren't a layout's.
 function unwritten(id: string, path: number[], join: string): void {

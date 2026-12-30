@@ -224,7 +224,6 @@ export class Hands {
   #type(words: HTMLElement, at?: { x: number; y: number }): void {
     this.#set(null, null);
     this.#a.type(words, at);
-    this.placed();
   }
   pick(el: Part | null, focus = true): void {
     this.#stop?.();

@@ -287,19 +287,24 @@ export async function layoutTest(browser) {
     await on.done();
   }
 
-  // With a finger: everything is 44 pixels high.
+  // Each of them is large enough for a finger, and on the phone.
+  const forFinger = (on, what, wide = 390) =>
+    on.until(async () => {
+      const all = await what.all();
+      assert.ok(all.length, "There are none");
+      for (const one of all) {
+        const { x, width, height } = (await one.boundingBox()) ?? {};
+        assert.ok(height >= 44 && width >= 44 && x >= 0 && x + width <= wide, `${width} by ${height} at ${x}`);
+      }
+    }, "For a finger");
+
   async function phone() {
     const on = await open("phone-pages", flow, { theme: "dark" }, { width: 390, height: 800, hasTouch: true });
     const { page, frame, until, undo } = on;
     const list = frame.getByRole("menu", { name: "Pages" });
     await frame.locator('[data-id="cart"]').waitFor();
     const was = await on.now();
-    const large = async () => {
-      for (const one of await list.locator("button, input").all()) {
-        const { x, width, height } = await one.boundingBox();
-        assert.ok(height >= 42 && width >= 44 && x >= 0 && x + width <= 390, `${width} by ${height} at ${x}`);
-      }
-    };
+    const large = () => forFinger(on, list.locator("button, input"));
     await frame.locator("#pages").tap();
     await large();
     await list.getByRole("menuitem", { name: "Add page" }).tap();
@@ -767,12 +772,7 @@ export async function layoutTest(browser) {
       for (let i = 1; i <= 5; i++) await touch("touchMove", { x: left + (dx * i) / 5, y: top + (dy * i) / 5 });
       await touch("touchEnd");
     };
-    const large = async (what) => {
-      for (const one of await what.all()) {
-        const { x, width, height } = await one.boundingBox();
-        assert.ok(height >= 42 && width >= 42 && x >= 0 && x + width <= 390, `${width} by ${height} at ${x}`);
-      }
-    };
+    const large = (what, wide) => forFinger(on, what, wide);
     await words("Four things").tap();
     await page.keyboard.type("x");
     await until((now) => assert.match(now[TEXT], /<h2>[^<]*x[^<]*<\/h2>/), "Typed");
@@ -813,6 +813,10 @@ export async function layoutTest(browser) {
     await frame.getByRole("menuitem", { name: "New slide with a layout" }).tap();
     await large(frame.getByRole("group", { name: "New slide" }).locator("button"));
     await page.keyboard.press("Escape");
+    // The narrowest there are have room for all the buttons too.
+    await large(frame.locator("#bar button:visible"));
+    await page.setViewportSize({ width: 320, height: 800 });
+    await large(frame.locator("#bar button:visible"), 320);
     await undo(10);
     await until((now) => assert.deepEqual(now, was), "All of it undone");
     await on.done();

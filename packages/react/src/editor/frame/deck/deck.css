@@ -439,10 +439,19 @@ body {
     margin: 0 12px 12px;
   }
 }
+/* All the buttons, and which slide it is only down below. */
+@media (max-width: 350px) {
+  #bar {
+    padding-inline: 4px;
+  }
+  #at {
+    display: none;
+  }
+}
 @media (pointer: coarse) {
   #bar :is(.ib, .go) {
-    height: 42px;
-    min-width: 42px;
+    height: 44px;
+    min-width: 44px;
   }
   #bar .is-more {
     min-width: 32px;
