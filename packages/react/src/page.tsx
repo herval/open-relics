@@ -14,12 +14,16 @@ export function StaticHtml({
   navigate?: (path: string) => void;
 }) {
   const source = files[path];
-  const { body, styles } = useMemo(
+  const { body, styles, faces } = useMemo(
     () => project(parseHtml(source ?? ""), { files, host, from: path, navigate }),
     [source, files, host, path, navigate],
   );
   if (typeof source !== "string") return <p role="alert">Missing {path}.</p>;
-  return <Shadow css={styles}>{body}</Shadow>;
+  return (
+    <Shadow css={styles} faces={faces}>
+      {body}
+    </Shadow>
+  );
 }
 
 export function Page({ files, host, kind = "page" }: { files: Files; host?: Host; kind?: "page" | "dashboard" }) {

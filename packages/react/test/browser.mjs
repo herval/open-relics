@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { designTest } from "./design-browser.mjs";
 import { build } from "esbuild";
 import { officeTest } from "./office-browser.mjs";
 
@@ -94,6 +95,11 @@ try {
       assert.equal(await button("Next step").isDisabled(), true);
       await check("steps");
 
+      await click("Slides with a brand");
+      // Its logo is a file of the design system's copy.
+      await page.getByRole("img", { name: "Harbor" }).evaluate((img) => img.decode());
+      await check("branded");
+
       await click("Sheet");
       await click("Show formula E4");
       assert.equal(await page.locator(".or-formula").textContent(), "E4 =SUM(E2:E3)");
@@ -147,6 +153,7 @@ try {
   await hostTest(browser);
   await officeTest(browser);
   await drawTest(browser);
+  await designTest(browser);
   await chartTest(browser);
 } finally {
   await browser.close();

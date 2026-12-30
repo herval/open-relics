@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { record } from "./data.js";
+import { designStyles } from "./design.js";
+import type { Face } from "./faces.js";
 import { jsonObject, natural, text } from "./files.js";
 import { contents, inner, isTag, parseHtml, project, Shadow, tags, type Tag } from "./html.js";
 import { Live } from "./blocks.js";
@@ -71,32 +73,22 @@ function slide(id: string, files: Files) {
       .join("\n"),
   };
 }
-function fontStyles(deck: Deck, files: Files, host?: Host) {
-  if (!record(deck.raw.faces)) return "";
-  const styles: string[] = [];
+function deckFaces(deck: Deck, files: Files, host?: Host) {
+  const faces: Face[] = [];
+  if (!record(deck.raw.faces)) return faces;
   for (const face of Object.values(deck.raw.faces)) {
-    if (!record(face) || !/^[\p{L}\p{N} _-]+$/u.test(text(face.family))) continue;
+    if (!record(face)) continue;
+    const family = text(face.family);
+    if (!/^[^"\\;{}<>()\n]{1,100}$/.test(family)) continue;
     const fonts = Array.isArray(face.files) ? face.files : [face];
     for (const font of fonts) {
       if (!record(font)) continue;
       const url = cssAsset(text(font.src), { files, host });
-      if (!url) continue;
-      const weight = /^[\d ]+$/.test(text(font.weight)) ? font.weight : "normal";
-      const style = font.style === "italic" ? "italic" : "normal";
-      styles.push(
-        '@font-face{font-family:"' +
-          face.family +
-          '";font-weight:' +
-          weight +
-          ";font-style:" +
-          style +
-          ';src:url("' +
-          url +
-          '")}',
-      );
+      const weight = /^[\d ]+$/.exec(text(font.weight))?.[0] ?? "normal";
+      faces.push({ family, url, weight, style: font.style === "italic" ? "italic" : "normal" });
     }
   }
-  return styles.join("");
+  return faces;
 }
 const icons = new Map([
   ["check", "✓"],
@@ -119,6 +111,7 @@ export function Slides({ model, files, host }: { model: Deck; files: Files; host
   const index = Math.min(at, ids.length - 1);
   const id = ids[index];
   const current = useMemo(() => (id ? slide(id, files) : undefined), [id, files]);
+  const design = useMemo(() => designStyles(files, host), [files, host]);
   const count = current?.groups.length ?? 0;
   const position = Math.min(step, count);
   const first = index === 0 && !position,
@@ -143,7 +136,7 @@ export function Slides({ model, files, host }: { model: Deck; files: Files; host
         if (i < position) visible.set(tag, !out);
       }),
     );
-    const { body, styles } = project([section], {
+    const { body, styles, faces } = project([section], {
       files,
       host,
       css: files["deck.css"],
@@ -195,7 +188,10 @@ export function Slides({ model, files, host }: { model: Deck; files: Files; host
     });
     return (
       <Fit width={model.width} height={1080}>
-        <Shadow css={baseCss + fontStyles(model, files, host) + styles}>
+        <Shadow
+          css={baseCss + design.css + styles}
+          faces={[...deckFaces(model, files, host), ...design.faces, ...faces]}
+        >
           <div className="or-body">{body}</div>
         </Shadow>
       </Fit>
@@ -256,4 +252,4 @@ export function Slides({ model, files, host }: { model: Deck; files: Files; host
 
 export const slides = defineReader({ marker: "deck.json", read: readDeck, View: Slides });
 // What a deck is drawn with, for the PowerPoint export.
-export { baseCss, fontStyles, icons, slide as openSlide };
+export { baseCss, deckFaces, icons, slide as openSlide };

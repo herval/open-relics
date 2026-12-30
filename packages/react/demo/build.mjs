@@ -11,7 +11,7 @@ function readFiles(dir, prefix = "") {
   }
   return files;
 }
-const examples = ["dashboard-grid", "dashboard-html", "doc", "page", "canvas", "slides", "sheet", "sheet-charts", "whiteboard", "quiz"];
+const examples = ["dashboard-grid", "dashboard-html", "doc", "page", "canvas", "slides", "design-system-slides", "sheet", "sheet-charts", "whiteboard", "quiz"];
 const files = Object.fromEntries(examples.map((name) => [name, readFiles("../../examples/" + name)]));
 await build({
   entryPoints: ["demo/main.jsx"],

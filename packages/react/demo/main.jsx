@@ -10,6 +10,7 @@ const titles = {
   "dashboard-html": ["HTML dashboard", ""],
   canvas: ["Canvas", "Checkout redesign"],
   slides: ["Slides", "Q3 plan"],
+  "design-system-slides": ["Slides with a brand", "A later boat home"],
   sheet: ["Sheet", "Project budget"],
   "sheet-charts": ["Sheet with charts", "Harbor Coffee"],
   whiteboard: ["Whiteboard", "Checkout flow"],
@@ -24,7 +25,10 @@ const byService = {
   worker: [4, 7, 3, 2, 4, 9],
 };
 
+// Every file here is text, so the one kind of picture is a drawing.
+const packed = Object.assign({}, ...Object.values(examples));
 const host = {
+  assetUrl: (path) => (/\.svg$/.test(path) && packed[path] ? "data:image/svg+xml," + encodeURIComponent(packed[path]) : undefined),
   // The example supplies a fixed series for each service. No connector or network.
   async query({ datasetIds, params }) {
     if (!datasetIds.includes("errors") || !Object.hasOwn(byService, params.service)) return {};
