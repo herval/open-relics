@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { designTest } from "./design-browser.mjs";
+import { designSystemTest } from "./design-system-browser.mjs";
 import { build } from "esbuild";
 import { editorTest } from "./editor-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
@@ -97,6 +99,20 @@ try {
       assert.equal(await button("Next step").isDisabled(), true);
       await check("steps");
 
+      await click("Slides with a brand");
+      // Its logo is a file of the design system's copy.
+      await page.getByRole("img", { name: "Harbor" }).evaluate((img) => img.decode());
+      await check("branded");
+
+      await click("Design system");
+      await click("Pictures");
+      await page.getByRole("img", { name: "wordmark.svg" }).evaluate((img) => img.decode());
+      await click("Actions");
+      await see("Buy ticket");
+      await check("design-system");
+      await click("Dark");
+      await see("#0c1a1c");
+
       await click("Sheet");
       await click("Show formula E4");
       assert.equal(await page.locator(".or-formula").textContent(), "E4 =SUM(E2:E3)");
@@ -174,6 +190,8 @@ try {
   await sheetEditorTest(browser);
   await sheetLooksTest(browser);
   await drawTest(browser);
+  await designTest(browser);
+  await designSystemTest(browser);
   await chartTest(browser);
   await rangeTest(browser);
 } finally {
