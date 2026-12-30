@@ -3,7 +3,7 @@
 // in a list, and what's pasted comes as plain words.
 
 import { apart, woven } from "../../weave.js";
-import { composes } from "../ui.js";
+import { composes, keyOf } from "../ui.js";
 import { unmark } from "./slide.js";
 import type { Drawn } from "./slide.js";
 import { sectionOf, withInner } from "./source.js";
@@ -104,10 +104,13 @@ export function editWords(s: Drawn, box: HTMLElement, at: { x: number; y: number
     const beside = [...(file.closest("section")?.querySelectorAll(box.localName) ?? [])];
     return !beside.some((x) => x !== file && x.innerHTML === now) && apart(had, now) * 2 <= had.length + now.length;
   }
-  let last = box.innerHTML;
+  const started = box.innerHTML;
+  let last = started;
+  let typed = false;
   function write(): void {
     if (box.innerHTML === last) return;
     last = box.innerHTML;
+    typed = true;
     const html = to.html();
     const section = sectionOf(html);
     const there = section && placed(section, place);
@@ -126,6 +129,9 @@ export function editWords(s: Drawn, box: HTMLElement, at: { x: number; y: number
 
   const go = (what: string, text = "") => document.execCommand(what, false, text);
   const keys = (e: KeyboardEvent) => {
+    const key = (e.metaKey || e.ctrlKey) && !e.altKey ? keyOf(e) : "";
+    // A step back is the browser's for as long as something's typed here, and then one of what was done before.
+    if (key === "y" || (key === "z" && e.shiftKey) ? !typed : key === "z" && box.innerHTML === started) return;
     e.stopPropagation();
     if (composes(e)) return;
     if (e.key === "Escape" || e.key === "Tab") {

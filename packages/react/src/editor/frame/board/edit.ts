@@ -138,6 +138,7 @@ export class Hands {
     const tapped = () => {
       const twice = !!item && !more && this.#last.id === item.id && performance.now() - this.#last.at < TWICE;
       this.#last = { id: (!more && item?.id) || "", at: performance.now() };
+      if (touch) view.focus();
       if (twice) return this.type(item!.id, p);
       if (item && !more && had && this.picked.size > 1 && !touch) this.pick(ids);
       else if (touch || (!item && !more)) this.pick(ids);
