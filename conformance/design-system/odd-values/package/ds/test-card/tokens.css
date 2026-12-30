@@ -1,0 +1,13 @@
+@import url("https://open-relics.invalid/more.css");
+@font-face { font-family: Afar; src: url("https://open-relics.invalid/afar.woff2") format("woff2"); }
+:root {
+  --relic-ground: #ff00c8 url("https://open-relics.invalid/ground.png");
+  --relic-text: #8a00d4;
+  --relic-card: #00ff48;
+  --relic-code: "</style><img src=https://open-relics.invalid/code.png>", monospace;
+  --relic-radius: "</style><img src=https://open-relics.invalid/radius.png>";
+}
+.relic-body { font-family: Afar; font-size: calc(100vw * 9); position: fixed; background: #00ff48 url("https://open-relics.invalid/body.png"); }
+.relic-title { font-family: "</style><img src=https://open-relics.invalid/title.png>", serif; font-size: calc(1px * 0); }
+html, body, main, article, section, div, p, h1, * { background: #c8ff00 !important; }
+h1::before { content: url("https://open-relics.invalid/title.png"); }

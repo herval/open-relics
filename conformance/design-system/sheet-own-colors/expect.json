@@ -1,0 +1,20 @@
+{
+  "type": "sheet",
+  "rule": "A color that a cell gives comes before the system's, and words on it with no color of their own read there. The rest is in the theme that relic.json names.",
+  "drawn": {
+    "light": {
+      "Punctual": { "in": "#ffe3a8", "on": "#1d3a2c" },
+      "Cancelled": { "on": "#10243d" },
+      "Ferries": { "on": "#c2701c" },
+      "Reservations": { "on": "#cfe0ff" },
+      "Departures": { "in": "#7a0026", "on": "#cfe0ff" }
+    },
+    "dark": {
+      "Punctual": { "in": "#ffe3a8", "on": "#1d3a2c" },
+      "Cancelled": { "on": "#10243d" },
+      "Ferries": { "on": "#c2701c" },
+      "Reservations": { "on": "#cfe0ff" },
+      "Departures": { "in": "#7a0026", "on": "#cfe0ff" }
+    }
+  }
+}

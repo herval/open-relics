@@ -29,20 +29,39 @@ const ROWS = [
   { cells: { who: "all", n: { formula: "=SUM(B2:B7)", value: 21 } } },
 ];
 for (const [i, name] of FORMULAS.entries()) ROWS[i + 1].cells.of.value = name === "B8" ? 21 : Number(name[1]) - 1;
-const SHAPE = {
-  tabs: [
+const TWO = {
+  ...{ id: "t", name: "Two", frozen: { rows: 1 }, columns },
+  conditionalFormats: [{ range: "B2:B7", when: { ">": 5 }, style: { bold: true } }],
+  charts: [{ id: "c", kind: "line", x: "A2:A7", series: [{ values: "B2:B7" }], at: "G2:K9" }],
+};
+// Another tab, that a chart in the first one has its labels from. One of its own has numbers from there.
+const NAMES = {
+  ...{ id: "n", name: "Names", columns: [{ id: "a" }, { id: "b", type: "number" }] },
+  charts: [
     {
-      ...{ id: "t", name: "Two", frozen: { rows: 1 }, columns },
-      conditionalFormats: [{ range: "B2:B7", when: { ">": 5 }, style: { bold: true } }],
-      charts: [{ id: "c", kind: "line", x: "A2:A7", series: [{ values: "B2:B7" }], at: "G2:K9" }],
+      ...{ id: "own", kind: "bar", title: "Own", x: "A2:A5", at: "G2:K9" },
+      series: [{ values: "Two!B2:B5" }, { values: "B2:B5" }],
     },
   ],
 };
-const FILES = { "sheet.json": JSON.stringify(SHAPE, null, 2), "rows.json": JSON.stringify({ t: ROWS }, null, 2) };
-const HOSTED = {
-  "sheet/shape": SHAPE,
-  ...Object.fromEntries(ROWS.map((row, i) => [`t/r${i + 1}`, { at: `a${i}`, ...row }])),
-};
+const FAR = { id: "far", kind: "bar", title: "Far", x: "Names!A2:A", series: [{ values: "B2:B" }], at: "M2:Q9" };
+const NAMED = [
+  { cells: { a: "Name", b: "Size" } },
+  ...[1, 2, 3, 4, 5].map((n) => ({ cells: { a: `name ${n}`, b: n } })),
+  ...[{ cells: {} }, { cells: {} }],
+];
+/** What they start with: a package, and the rows by path. */
+function started(far) {
+  const shape = { tabs: far ? [{ ...TWO, charts: [...TWO.charts, FAR] }, NAMES] : [TWO] };
+  const rows = far ? { t: ROWS, n: NAMED } : { t: ROWS };
+  const byPath = Object.entries(rows).flatMap(([tab, all]) =>
+    all.map((row, i) => [`${tab}/r${i + 1}`, { at: `a${i}`, ...row }]),
+  );
+  return {
+    files: { "sheet.json": JSON.stringify(shape, null, 2), "rows.json": JSON.stringify(rows, null, 2) },
+    hosted: { "sheet/shape": shape, ...Object.fromEntries(byPath) },
+  };
+}
 
 // What a sheet says of each row with a name: its number, and whose its formula names.
 function saidBy(book) {
@@ -102,18 +121,29 @@ export function namesIn(files) {
  * the other. Some of what's asked and answered gets lost. "saves" does the same with the rows by path. "state" is one page
  * with both of them on it. "rows" keeps the rows by path, puts each change into them as they are then, and tells both.
  * `formulas`: whether what they name and come to has to be right too. `looks`: they pick colors, merge blank cells, and make
- * charts as well, and change those.
+ * charts as well, and change those. `far`: there's another tab, and charts with lines in both. `late`: how many ms what
+ * somebody hands on may wait at most, before the clock goes on. After ten seconds an editor takes it for lost.
  */
-export async function together(seed, app, { steps = 80, formulas = true, looks = false, trace } = {}) {
+export async function together(seed, app, options = {}) {
+  const { steps = 80, formulas = true, looks = false, far = false, late = 5_000, trace } = options;
   const numbers = (n) => () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const chance = numbers(seed * 7919 + 13);
   const pick = (list) => list[Math.floor(chance() * list.length)];
 
   const hosted = app === "rows" || app === "saves";
-  const files = hosted ? { "sheet.json": FILES["sheet.json"] } : FILES;
-  let kept = { files, rows: hosted ? HOSTED : undefined, version: 1 };
-  const queue = []; // the app's
-  const answers = []; // what it says to one who saves: that may come after what it has told both since
+  const begun = started(far);
+  const files = hosted ? { "sheet.json": begun.files["sheet.json"] } : begun.files;
+  let kept = { files, rows: hosted ? begun.hosted : undefined, version: 1 };
+  // Each line of what waits to go on, and since when.
+  const [lines, since] = [[], new WeakMap()];
+  const line = (next = (list) => list.shift()()) => {
+    const list = [];
+    list.push = (one) => (since.set(one, time), Array.prototype.push.call(list, one));
+    lines.push({ list, next });
+    return list;
+  };
+  const queue = line(); // the app's
+  const answers = line(); // what it says to one who saves: that may come after what it has told both since
   const renders = [];
   let timers = [];
   let turn = 10; // names and numbers that nobody has yet
@@ -139,7 +169,7 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
   Date.now = () => time;
   function start(i) {
     const name = PEOPLE[i];
-    const [page, frame, calc] = [[], [], []];
+    const [page, frame, calc] = ["page", "frame", "calc"].map((what) => line(() => me.acts[what]()));
     let version = 1; // the one that the editor has, for sure
     const saved = (now) => ({
       then(done, failed) {
@@ -280,12 +310,18 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
         const list = rowsIn(book, "t");
         const nameOf = (r) => String(valueOf(cellOf(r, "who")) ?? "");
         const own = list.filter((r) => nameOf(r).startsWith(name));
-        const after = () => pick(list.slice(0, -1)).id; // not under the sum
+        const sum = list.findIndex((r) => nameOf(r) === "all");
+        const after = () => pick(list.slice(0, sum)).id; // not under the sum
         const { columns } = book.shape.tabs[0];
         const make = (kind, more) => store.make([{ kind, tab: "t", ...more }]);
         const write = (...cells) => make("writeCells", { cells });
         const blank = list.find((r) => r.id.startsWith(`${name}new`) && !nameOf(r));
         if (looks && chance() < 0.4) return this.dress(book, make);
+        if (far && chance() < 0.45) return this.label(rowsIn(book, "n"));
+        // Under the sum, where a chart goes on to the last row.
+        const last = list.at(-1).id;
+        if (far && chance() < 0.12) return make("insertRows", { after: last, rows: [{ id: `${name}e${++turn}` }] });
+        if (far && chance() < 0.12 && /^(ann|bob)e/.test(last)) return make("deleteRows", { rows: [last] });
         const what = chance();
         if (what < 0.3 && own.length) return write([pick(own).id, "n", ++turn]);
         if (what < 0.45 && own.length) {
@@ -324,9 +360,22 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
           return its && make("deleteColumns", { columns: [its.id] });
         }
         if (what < 0.84 && sorts)
-          return make("orderRows", { rows: sortedBy(list.slice(1, -1), "n", chance() < 0.5, "en-US") });
+          return make("orderRows", { rows: sortedBy(list.slice(1, sum), "n", chance() < 0.5, "en-US") });
         if (chance() < 0.6) store.undo();
         else store.redo();
+      },
+      // In the other tab: rows come and go, mostly at its end, and get another name, or none.
+      label(rows) {
+        const make = (kind, more) => store.make([{ kind, tab: "n", ...more }]);
+        const [what, last, isAny] = [chance(), rows.at(-1)?.id, rows.length > 1];
+        const one = () => ({ rows: [{ id: `${name}f${++turn}` }] });
+        if (what < 0.3) return make("insertRows", { after: last ?? null, ...one() });
+        if (what < 0.45 && last) return make("insertRows", { after: pick(rows).id, ...one() });
+        if (what < 0.7 && isAny) return make("deleteRows", { rows: [last] });
+        if (what < 0.78 && isAny) return make("deleteRows", { rows: [pick(rows.slice(1)).id] });
+        if (what < 0.86 && last)
+          return isAny && make("writeCells", { cells: [[pick(rows.slice(1)).id, pick(["a", "b"]), null]] });
+        if (last) make("writeCells", { cells: [[chance() < 0.5 ? last : pick(rows).id, "a", `${name} ${++turn}`]] });
       },
       dress(book, make) {
         const [tab] = book.shape.tabs;
@@ -421,6 +470,17 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
   const drawn = () => {
     while (renders.length) renders.shift()();
   };
+  // What has waited for long goes on before the clock does.
+  const hurried = () => {
+    for (;;) {
+      const next = Math.min(...timers.filter(({ ms }) => ms < 30_000).map(({ at }) => at));
+      const from = ({ list }) => since.get(list[0]);
+      const [oldest] = lines.filter(({ list }) => list.length).sort((a, b) => from(a) - from(b));
+      if (!oldest || next === Infinity || next <= from(oldest) + late) return;
+      oldest.next(oldest.list);
+      drawn();
+    }
+  };
   const settle = () => {
     for (let turns = 0; ; turns++) {
       if (turns > 5000) return void problems.push("It goes on and on");
@@ -442,7 +502,10 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
       else if (what < 0.59) who.acts.frame();
       else if (what < 0.74) who.acts.calc();
       else if (what < 0.95) pick([queue, queue, answers]).shift()?.();
-      else tick();
+      else {
+        hurried();
+        tick();
+      }
       drawn();
     }
     settle();
@@ -457,7 +520,7 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
   const end = hosted ? packed(kept.rows) : kept.files;
   const says = (files) => [JSON.parse(files["sheet.json"]), JSON.parse(files["rows.json"])];
   // As the app would have them: how rows and columns are put in order here is nobody's business.
-  const out = (rows) => packed(Object.fromEntries(kind.form(files, HOSTED).out(rows)));
+  const out = (rows) => packed(Object.fromEntries(kind.form(files, begun.hosted).out(rows)));
   const views = people.map(({ session, store }) => says(hosted ? out(store.rows) : session.files));
   if (!equal(views[0], views[1])) problems.push("They see two sheets");
   if (!equal(views[0], says(end))) problems.push("What they see isn't what's kept");
@@ -477,7 +540,7 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
       // One that somebody made of cells with no header has nothing to be called.
       const isBare = names.length === 1 && !names[0] && /^(ann|bob)k/.test(charts[i].id);
       for (const name of isBare ? [] : names)
-        if (!/^(Number|Column [A-Z])$/.test(name)) problems.push(`The chart's line is called "${name}"`);
+        if (!/^(Number|Size|Column [A-Z])$/.test(name)) problems.push(`The chart's line is called "${name}"`);
     });
   }
   return { files: end, problems, views };
@@ -516,9 +579,9 @@ export function mergedIn(rows, changes) {
 }
 function packed(rows) {
   const all = Object.entries(rows).filter(([path]) => path !== "sheet/shape");
-  const t = all.sort(([a, x], [b, y]) => (x.at < y.at ? -1 : x.at > y.at ? 1 : a < b ? -1 : 1));
-  return {
-    "sheet.json": JSON.stringify(rows["sheet/shape"]),
-    "rows.json": JSON.stringify({ t: t.map(([path, { at: _, ...row }]) => ({ id: path.slice(2), ...row })) }),
-  };
+  all.sort(([a, x], [b, y]) => (x.at < y.at ? -1 : x.at > y.at ? 1 : a < b ? -1 : 1));
+  const tabs = {};
+  for (const { id } of rows["sheet/shape"].tabs) tabs[id] = [];
+  for (const [path, { at: _, ...row }] of all) tabs[path[0]].push({ id: path.slice(2), ...row });
+  return { "sheet.json": JSON.stringify(rows["sheet/shape"]), "rows.json": JSON.stringify(tabs) };
 }

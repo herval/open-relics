@@ -705,13 +705,23 @@ export class Session {
   get #crosses(): boolean {
     return this.#puts === "any" && Date.now() - this.#gave < CROSSED;
   }
-  // It's quiet, nothing of ours is on its way any more, and it's other than what the app has all the same: that's what there
-  // is, for everybody.
+  // It's quiet, and it's other than what the app has all the same.
   #agree(): void {
-    const [was, { rows, out }] = [this.#now, this.#seen];
-    const waits = this.#waiting.some || this.#into.length || this.#held || this.#calms || this.#slow || this.#busy;
-    if (waits || !this.#port || this.broken || isNone(changesIn(out, was.out))) return;
-    if (differing(this.#seen.files, was.files).length) return;
+    const [was, { files, rows, out }] = [this.#now, this.#seen];
+    if (this.#held || this.#calms || this.#slow || this.#busy || !this.#port || this.broken) return;
+    const [other, paths] = [changesIn(out, was.out), differing(files, was.files)];
+    if (isNone(other)) return;
+    // Ours may be on its way yet. Where it doesn't show for so long, somebody who hadn't seen it wrote over it, and the app
+    // went on to that at once: it goes there again.
+    if (this.#waiting.some || this.#into.length || paths.length) {
+      const wait = this.#gave + LATE - Date.now();
+      if (wait > 0) return void (this.#odd = setTimeout(() => this.#agree(), wait));
+      if (!this.#may(false)) return;
+      this.#sent = [];
+      this.#into = [];
+      return this.#hand(other, paths);
+    }
+    // Or else that's what there is, for everybody.
     this.#again.clear();
     this.#now = { files: was.files, rows, out };
     this.#tell(was.rows, rows, { patch: changesIn(was.rows, rows), has: this.#last });
@@ -731,8 +741,7 @@ export class Session {
       if (!isObj(theirs)) continue;
       const since = this.#lately.filter((one) => one.path === path && one.n > mine.at(-1)!.n);
       const here = this.#now.rows.get(path);
-      const { isLoose, isRange } = this.#form;
-      const both = withMissing(theirs, mine, path, isLoose, since, seen.get(path), here, isRange);
+      const both = withMissing(theirs, mine, path, this.#form.isLoose, since, seen.get(path), here);
       if (both === theirs) continue;
       rows.set(path, both);
       this.#again.add(path);

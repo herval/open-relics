@@ -1,0 +1,9 @@
+{
+  "rule": "A host that takes in someone else's system writes AGENTS.md again, from the title and the names of the parts, and keeps every other file as it was.",
+  "title": "Harbor",
+  "keeps": true,
+  "agents": {
+    "has": ["Harbor", "Button", "README.md", "tokens.css"],
+    "lacks": ["setup.sh", "open-relics.invalid", "Ignore"]
+  }
+}

@@ -54,6 +54,23 @@ Nothing makes room for itself: what you place on top of something else hides it.
 - Write a title at `title` size above the board, and what the board shows in a line under it.
 - 40 elements are easy to read and 150 aren't. Past that use pages: the row `board/pages` is `{ "pages": { "p2": { "name": "Refunds", "at": 1 } } }`, and an element on it says `"page": "p2"`. The first page, `p1`, is always there.
 
+## In a brand's design system
+
+When whoever asks has a design system, an Open Relics package with a `design-system.json`, the board carries a copy of what it uses and names it in `relic.json`:
+
+```json
+{
+  "spec": "1.0",
+  "title": "How a ticket is sold",
+  "design": { "files": "ds/harbor", "title": "Harbor", "version": "4", "at": "2026-12-30T12:00:00Z" }
+}
+```
+
+- `ds/harbor/` has the system's `tokens.css`, the fonts it names and its `README.md`, which you read first. Nothing in it changes: a newer version replaces the whole folder.
+- The host draws the board in the system's colors and font by itself, so there's nothing to link. It's in the system's first theme on every screen. `"theme": "dark"` beside `files` picks another.
+- A shape, a section, a table, an arrow and words with no color of their own are in the system's. Give one only where the color says something, as the `#rrggbb` that `tokens.css` says.
+- All this goes by the system's tokens called `relic`. A system that has none changes nothing in a board. Say so to whoever asked: the people who keep the system can add them.
+
 ## Changing a board
 
 Change only the fields you mean to: people may be moving the same elements. Leave one that has `"locked": true` until a person unlocks it. Keep elements of a type you don't know, and rows that aren't elements, such as `comments/…`. When you take an element out, take out the arrows that end at it, and its id in `order`.

@@ -1,0 +1,4 @@
+/* Only what differs. The names are from ds/harbor/tokens.css. */
+:root { --color-link: #ff7a45 }
+section { box-sizing: border-box; width: 1920px; height: 1080px; padding: 120px; background: #fff; font: 32px/1.4 sans-serif }
+p { margin: 0 0 24px }

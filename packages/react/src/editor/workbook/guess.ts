@@ -4,7 +4,7 @@ import { cellNumber } from "../../sheet-cells.js";
 import { LINE_MAX } from "../../sheet-chart-data.js";
 import { isObj } from "../rows.js";
 import type { Row } from "../rows.js";
-import { rowsIn, withFields } from "./book.js";
+import { rowsIn, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import { cellOf, isFormula, isHead, SERIES_MAX, valueOf, WIDTH, widthOf } from "./cells.js";
 import type { Area, Cell, SheetRow, Tab } from "./cells.js";
@@ -12,7 +12,8 @@ import { isFilled, isNumber, NAME_MAX, seriesFrom, seriesOf, withMore } from "./
 import type { Kind } from "./chart.js";
 import { sortable } from "./edits.js";
 import { isLabel, isYear, tableAt } from "./filled.js";
-import { lineAt } from "./lines.js";
+import { cellAt, cellsOf, lineAt, partOf, sizeOf } from "./lines.js";
+import type { Line } from "./lines.js";
 import { withSeries } from "./looks.js";
 import { nameFor, nameNow, placeName, titleNow, wordsAt } from "./names.js";
 import { addressed, rangeAt, refsIn } from "./refs.js";
@@ -184,18 +185,50 @@ export function placeBeside(tab: Tab, table: Area, width: number): Area {
 /* ---------- other cells for a line of one ---------- */
 
 /**
+ * The cells that somebody picks for a line, without the header that many pick along with them: a row that's one, or a word
+ * at the top of the table. Over `labels`, which may all be words, that's one where the numbers beside them have a word too,
+ * or where there's one more of them than there are numbers.
+ */
+function pastHeader(
+  book: Book,
+  tab: Tab,
+  picked: string,
+  labels?: { readonly numbers: readonly Line[]; readonly isBeside: (line: Line) => boolean },
+): string {
+  const line = lineAt(picked, tab.id, book);
+  if (!line) return picked;
+  let i = line.first;
+  if (line.along === "rows") while (i < line.last && isHead(rowsIn(book, line.tab)[i])) i++;
+  if (i === line.first && i < line.last && isLabel(cellAt(line, i, book))) {
+    const table = tableAt(book, tabIn(book, line.tab)!, line);
+    const isTop = (line.along === "rows" ? table?.top : table?.left) === i;
+    const beside = labels?.numbers.filter(labels.isBeside) ?? [];
+    const isOver = !labels
+      ? cellsOf(line, book).some(isNumber)
+      : beside.length
+        ? beside.every((one) => isLabel(cellAt(one, i, book)))
+        : labels.numbers.some((one) => sizeOf(line) === sizeOf(one) + 1);
+    if (isTop && isOver) i++;
+  }
+  return i > line.first ? (partOf(line, i - line.first, Infinity, tab.id, book) ?? picked) : picked;
+}
+/**
  * A chart with other cells for one of its lines: its labels ("x"), or a series, by its name. Those that were beside it, from
  * the same row to the same row, go along: a chart of four more months has their labels too. So does what their headers say,
  * where that's what they're called.
  */
-export function withLine(book: Book, tab: Tab, chart: Row, which: string, range: string): Row {
+export function withLine(book: Book, tab: Tab, chart: Row, which: string, picked: string): Row {
   const its = which === "x" ? chart.x : seriesOf(chart).find(([name]) => name === which)?.[1].values;
-  const [was, now] = [its, range].map((r) => lineAt(r, tab.id, book));
+  const was = lineAt(its, tab.id, book);
+  const isBeside = (line: Line | null): line is Line =>
+    !!was && line?.tab === was.tab && line.along === was.along && line.first === was.first && line.last === was.last;
+  const numbers = seriesOf(chart).flatMap(([, { values }]) => lineAt(values, tab.id, book) ?? []);
+  const range = pastHeader(book, tab, picked, which === "x" ? { numbers, isBeside } : undefined);
+  const now = lineAt(range, tab.id, book);
   const isSame = !!was && !!now && now.first === was.first && now.last === was.last && now.open === was.open;
   const along = (other: unknown): unknown => {
     const line = lineAt(other, tab.id, book);
-    if (!was || !now || isSame || !line || line.tab !== was.tab || line.along !== was.along) return other;
-    if (line.first !== was.first || line.last !== was.last || line.open !== was.open) return other;
+    if (!was || !now || isSame || !isBeside(line) || line.open !== was.open) return other;
     if (now.along !== was.along) return other;
     const { left, right, top, bottom } = now;
     const area = now.along === "columns" ? { ...line, left, right } : { ...line, top, bottom };
@@ -217,8 +250,9 @@ export function withLine(book: Book, tab: Tab, chart: Row, which: string, range:
   return withFields(next, { x: which === "x" ? range : along(chart.x), title });
 }
 /** A chart with one more series, of some cells. The one that it had by itself until then may have needed no name. */
-export function withAnother(book: Book, tab: Tab, chart: Row, values: string, name?: string): Row {
+export function withAnother(book: Book, tab: Tab, chart: Row, picked: string, name?: string): Row {
   const had = seriesOf(chart);
+  const values = pastHeader(book, tab, picked);
   return withSeries(withMore(chart, { values }, name), (one, its) => {
     const isOld = had.length > 1 && had.some(([other]) => other === its);
     const says = isOld || one.name ? undefined : nameFor(book, lineAt(one.values, tab.id, book), true);

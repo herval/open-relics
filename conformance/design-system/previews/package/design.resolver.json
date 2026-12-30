@@ -1,0 +1,22 @@
+{
+  "version": "2025.10",
+  "sets": { "base": { "sources": [{ "$ref": "design.tokens.json" }] } },
+  "modifiers": {
+    "theme": {
+      "default": "light",
+      "contexts": {
+        "light": [],
+        "dark": [
+          {
+            "color": {
+              "$type": "color",
+              "accent": { "$value": { "colorSpace": "srgb", "components": [1, 0.4784, 0.2706], "hex": "#ff7a45" } }
+            },
+            "ratio": { "$type": "number", "theme": { "$value": 2 } }
+          }
+        ]
+      }
+    }
+  },
+  "resolutionOrder": [{ "$ref": "#/sets/base" }, { "$ref": "#/modifiers/theme" }]
+}

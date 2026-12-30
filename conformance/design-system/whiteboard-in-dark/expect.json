@@ -1,0 +1,20 @@
+{
+  "type": "whiteboard",
+  "rule": "design.theme in relic.json keeps a whiteboard in that theme, which isn't the first.",
+  "drawn": {
+    "light": {
+      "Timetable": { "in": "#ffe3a8", "on": "#1d3a2c" },
+      "Departures": { "in": "#ffe3a8", "on": "#0e1f33" },
+      "Harbours": { "on": "#10243d" },
+      "Ferries": { "on": "#c2701c" },
+      "Reservations": { "in": "#7a0026", "on": "#cfe0ff" }
+    },
+    "dark": {
+      "Timetable": { "in": "#ffe3a8", "on": "#1d3a2c" },
+      "Departures": { "in": "#ffe3a8", "on": "#0e1f33" },
+      "Harbours": { "on": "#10243d" },
+      "Ferries": { "on": "#c2701c" },
+      "Reservations": { "in": "#7a0026", "on": "#cfe0ff" }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "rule": "A color is right in each color space the W3C's format has, with its alpha.",
+  "title": "Colors",
+  "problems": [],
+  "looks": {
+    "light": {
+      "--color-srgb": "background-color: color(srgb 0.2 0.4 0.6)",
+      "--color-srgb-linear": "background-color: color(srgb-linear 0.2 0.4 0.6)",
+      "--color-hsl": "background-color: hsl(210 50% 40%)",
+      "--color-hwb": "background-color: hwb(30 20% 10%)",
+      "--color-lab": "background-color: lab(52 40 -20)",
+      "--color-lch": "background-color: lch(60 50 120)",
+      "--color-oklab": "background-color: oklab(0.6 0.1 -0.1)",
+      "--color-oklch": "background-color: oklch(0.7 0.15 150)",
+      "--color-display-p3": "background-color: color(display-p3 1 0.2 0.1)",
+      "--color-a98-rgb": "background-color: color(a98-rgb 0.2 0.7 0.3)",
+      "--color-prophoto-rgb": "background-color: color(prophoto-rgb 0.3 0.5 0.4)",
+      "--color-rec2020": "background-color: color(rec2020 0.8 0.3 0.5)",
+      "--color-xyz-d65": "background-color: color(xyz-d65 0.3 0.2 0.6)",
+      "--color-xyz-d50": "background-color: color(xyz-d50 0.3 0.2 0.6)",
+      "--color-half": "background-color: color(srgb 1 0.5 0 / 0.5)",
+      "--color-gray": "background-color: hsl(none 0% 50%)"
+    }
+  }
+}

@@ -106,6 +106,18 @@ function isStill(from: Where, { book, line }: Where): boolean {
     .slice(from.line.first, from.line.last + 1)
     .some(({ id }) => (at.get(id) ?? -1) >= line.first && at.get(id)! <= line.last);
 }
+// The nearest header before a line, and what it says. "": there's none.
+function nearest({ book, line }: Where): string {
+  const i = headBefore(book, line);
+  return i === null ? "" : `${listOf(book, line)[i].id} ${wordsIn(book, line, i)}`;
+}
+// Whether a name says as much of the same numbers in two books: what's right before them is the same, and so is the nearest
+// header, or where they are.
+function isAlike(name: string, from: Where, to: Where): boolean {
+  if (name === placeName(from.line) && name !== placeName(to.line)) return false;
+  const last = ({ book, line }: Where) => listOf(book, line)[line.first - 1]?.id;
+  return last(from) === last(to) && nearest(from) === nearest(to);
+}
 /**
  * The name that a series needs whose numbers were at `from` and are at `to` now, "" for one that had none. One that only said
  * what its header does, or where they were, says that of these, or goes where the cell before them does. Another one is
@@ -129,10 +141,6 @@ export function nameNow(
     // Without its header it's what the numbers were called.
     if (name && isSame) return name;
   }
-  const nearest = ({ book, line }: Where): string => {
-    const i = headBefore(book, line);
-    return i === null ? "" : `${listOf(book, line)[i].id} ${wordsIn(book, line, i)}`;
-  };
   // Nobody has given it a header since.
   if (name && isSame && nearest(from) === nearest(to)) return placeName(to.line);
   return nameFor(to.book, to.line, several);
@@ -187,8 +195,6 @@ function namedAlone(was: readonly Book[], chart: Row, id: string, name: string, 
       const from = old ? lineAt(old.values, id, book) : null;
       // Of two people, one may have picked other cells for it.
       if (!from || (was.length > 1 && !isStill({ book, line: from }, { book: now, line }))) return [];
-      // One with a name of its own isn't called by what's before it.
-      if (ownOf(old)) return [];
       const { head, is } = headOf(book, from);
       const isThere = !!head && !!tabIn(now, from.tab) && indexOf(listOf(now, from)).has(head);
       return [{ is, says: isThere && !isOff(old, id, book) ? asName(namesOf(before!, id, book).get(its) ?? "") : "" }];
@@ -275,9 +281,16 @@ export function called(was: readonly Book[], now: Book): Book {
         });
         const [own, line] = [ownOf(one), lineAt(one.values, id, now)];
         if (own) {
-          for (const { book, old, line: from } of were) {
-            if (!from || !line || ownOf(old) !== own) continue;
-            const next = nameNow(own, { book, line: from }, { book: now, line }, several, was.length < 2 || undefined);
+          const theirs = were.flatMap(({ book, old, line: from }) =>
+            from && line && ownOf(old) === own
+              ? [{ from: { book, line: from }, isThere: old.values === one.values }]
+              : [],
+          );
+          // It's right where one of them has it, too, and with the same before it.
+          const to = { book: now, line: line! };
+          if (theirs.some(({ from, isThere }) => isThere && isAlike(own, from, to))) return one;
+          for (const { from } of theirs) {
+            const next = nameNow(own, from, to, several, true);
             // One that it could do without stays where two people's changes meet: the other may see no reason to drop it.
             const name = next ?? (was.length < 2 ? undefined : headerOf(now, line).says || own);
             if (name !== own) return withFields(one, { name });

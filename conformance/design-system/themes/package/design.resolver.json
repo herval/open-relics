@@ -1,0 +1,40 @@
+{
+  "version": "2025.10",
+  "sets": {
+    "base": { "sources": [{ "$ref": "design.tokens.json" }] },
+    "shape": {
+      "sources": [{ "radius": { "$type": "dimension", "card": { "$value": { "value": 12, "unit": "px" } } } }]
+    }
+  },
+  "modifiers": {
+    "size": {
+      "default": "regular",
+      "contexts": {
+        "compact": [{ "space": { "m": { "$value": { "value": 10, "unit": "px" } } } }],
+        "regular": [{ "space": { "m": { "$value": { "value": 18, "unit": "px" } } } }]
+      }
+    },
+    "theme": {
+      "default": "light",
+      "contexts": {
+        "dark": [
+          {
+            "color": {
+              "$type": "color",
+              "ink": { "$value": { "colorSpace": "srgb", "components": [0.902, 0.9412, 0.9255], "hex": "#e6f0ec" } },
+              "line": { "$value": { "colorSpace": "srgb", "components": [0.2, 0.2549, 0.2392], "hex": "#33413d" } }
+            }
+          }
+        ],
+        "light": [],
+        "contrast": [{ "$ref": "contrast.tokens.json" }]
+      }
+    }
+  },
+  "resolutionOrder": [
+    { "$ref": "#/sets/base" },
+    { "$ref": "#/sets/shape" },
+    { "$ref": "#/modifiers/size" },
+    { "$ref": "#/modifiers/theme" }
+  ]
+}

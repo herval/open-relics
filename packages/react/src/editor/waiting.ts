@@ -87,8 +87,8 @@ interface Field {
  * `ours` then, the oldest first, which the app has shown already. Of the first where everything's as it was before that,
  * and of those since, what they haven't changed themselves is in it again: but for what ours that are still on their way
  * (`since`) change once more, and what somebody wrote over again and again, or has had something else in the place of. It
- * goes in as it is `here` by now: a chart without the rows that are gone since (`isRange`, form.ts). `shown`: the row as the
- * app shows it, which may have ours again by now. -> `theirs` where nothing's missing.
+ * goes in as it is `here` by now: a chart without the rows that are gone since. `shown`: the row as the app shows it, which
+ * may have ours again by now. -> `theirs` where nothing's missing.
  */
 export function withMissing(
   theirs: Row,
@@ -98,7 +98,6 @@ export function withMissing(
   since: readonly Whole[] = [],
   shown: unknown = theirs,
   here: unknown = (since.at(-1) ?? ours.at(-1))?.now,
-  isRange: (value: unknown) => boolean = () => false,
 ): Row {
   // Something that's only there for what's in it goes with the last of that: what was in it by then.
   const goes = (to: string, was: unknown): string[] =>
@@ -154,7 +153,7 @@ export function withMissing(
   const isNone = (value: unknown): boolean => isObj(value) && !isFull(value);
   const isIt = (value: unknown, other: unknown): boolean => same(value, other) || (isNone(value) && isNone(other));
   const isStill = (one: Whole, { keys, made, is, lacks }: Field): boolean => {
-    if (lacks.length < keys.length || isRange(made) || isFull(is)) return true;
+    if (lacks.length < keys.length || isFull(is)) return true;
     let mine = made;
     for (const next of [...ours.slice(ours.indexOf(one) + 1), ...since]) {
       if (!isIt(at(next.was, keys), mine)) return false;

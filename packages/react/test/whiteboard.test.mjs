@@ -124,12 +124,15 @@ test("each element is as large and in the color that the format gives it", () =>
       new RegExp(`data-element="\\w+" style="[^"]*width:${w}px;height:${h}px`),
     );
   const fill = (color) => /<svg[^>]* fill="([^"]+)"/.exec(draw({ a: box(0, 0, { color }) }))[1];
-  assert.equal(fill(undefined), "#c6efd7");
+  // One that says no color, or none that's there, is in the design system's where the board follows one.
+  assert.equal(fill(undefined), "var(--or-own-fill, #c6efd7)");
+  assert.equal(fill("url(x)"), fill(undefined));
+  assert.equal(fill("green"), "#c6efd7");
   assert.equal(fill("grey"), "#ffffff");
   assert.equal(fill("orange"), fill("peach"));
-  assert.equal(fill("url(x)"), fill("green"));
-  // Words that read on a dark fill of its own.
-  assert.match(draw({ a: box(0, 0, { color: "#102030", text: "Hi" }) }), /color:#fff"/);
+  // Words that read on a fill of its own: a dark one, one in the middle and a light one.
+  for (const [color, ink] of [["#102030", "#ffffff"], ["#c2701c", "#000000"], ["#ffe08a", "#243336"]])
+    assert.match(draw({ a: box(0, 0, { color, text: "Hi" }) }), new RegExp(`color:${ink}"`));
   const rows = { r1: { a: "Head" }, r2: { a: "Dark", b: "Light" } };
   const table = {
     type: "table",
@@ -140,6 +143,6 @@ test("each element is as large and in the color that the format gives it", () =>
     fills: { r2: { a: "#102030" } },
   };
   const inks = [...draw({ table }).matchAll(/<t[hd] style="[^"]*;color:([^;"]+)/g)].map(([, ink]) => ink);
-  assert.deepEqual(inks, ["#fff", "#fff", "#fff", "#243336"]);
+  assert.deepEqual(inks, ["#ffffff", "#ffffff", "#ffffff", "var(--or-own-ink, #243336)"]);
   assert.match(draw({ a: { type: "hologram", ...at } }), /or-unknown">Hologram</);
 });

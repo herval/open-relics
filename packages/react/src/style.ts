@@ -75,7 +75,7 @@ function declarations(list: Iterable<CssNode>, opts: Options) {
 }
 
 // For each thing it can't read, the parser goes through all of the file once more. A large file that's full of them isn't CSS.
-function parsed(css: string, context: "stylesheet" | "declarationList") {
+export function parsed(css: string, context: "stylesheet" | "declarationList") {
   let cost = 0;
   function onParseError() {
     if ((cost += css.length) > 3e9) throw Error("Not CSS.");

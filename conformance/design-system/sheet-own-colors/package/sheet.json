@@ -1,0 +1,3 @@
+{
+  "tabs": [{ "id": "boats", "name": "Boats", "columns": [{ "id": "a", "width": 260 }, { "id": "b", "width": 260 }] }]
+}

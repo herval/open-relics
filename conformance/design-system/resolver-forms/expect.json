@@ -1,0 +1,14 @@
+{
+  "rule": "A resolver may write a set in its place, name a part of a file, use a set in a theme, and change a modifier where it names one.",
+  "title": "Forms",
+  "themes": ["light", "dark"],
+  "problems": [],
+  "looks": {
+    "light": {
+      "--color-ink": "background-color: #1c2321",
+      "--quiet-ground": "background-color: #1c2321",
+      "--space-m": "width: 18px"
+    },
+    "dark": { "--color-ink": "background-color: #e6f0ec", "--quiet-ground": "background-color: #e6f0ec" }
+  }
+}

@@ -16,6 +16,16 @@ import { tokensCss } from "./tokens-css.mjs";
 const WRITTEN = "<!-- Written by scripts/agents-md.mjs. What to say about the design goes in README.md. -->";
 export const isWritten = (text) => String(text).includes(WRITTEN);
 
+// Those that have no CSS: the app draws them, in what the system's group of tokens called relic gives.
+const DRAWN = { "canvas.json": "", "deck.json": "", "sheet.json": "sheet", "board.json": "whiteboard", "dashboard.json": "dashboard", "doc.md": "doc" };
+function drawnBy(files, read) {
+  const marker = Object.keys(DRAWN).find((name) => files.includes(name));
+  return marker === "dashboard.json" && read(marker)?.layout === "html" ? "" : DRAWN[marker] ?? "";
+}
+// The colors such a relic gives itself. A doc names one of nine, and a dashboard has none to give.
+const VALUE = " Give a color only to what has to stand out, and then one of these, by its value.";
+const COLORS = { doc: " Leave `look.font` out of `doc.json`, and give a color only to what has to stand out.", sheet: VALUE, whiteboard: VALUE, dashboard: "" };
+
 // files: the package's paths. read(path): a JSON file of it. at: "" for a system, "ds/harbor/" for a relic's copy of one.
 export function agentsMd({ files, read, at = "", title }) {
   const has = (p) => files.includes(at + p), under = (dir) => files.some((f) => f.startsWith(`${at}${dir}/`));
@@ -24,11 +34,18 @@ export function agentsMd({ files, read, at = "", title }) {
   const made = has("design.tokens.json") ? tokensCss({ tokens: read(`${at}design.tokens.json`), resolver: has("design.resolver.json") ? read(`${at}design.resolver.json`) : null, read: (p) => (has(p) ? read(at + p) : undefined) }) : null;
   const plain = (t) => /^[A-Za-z0-9_-]+$/.test(t.name), color = made?.tokens.find((t) => t.type === "color" && t.says && plain(t)), style = made?.tokens.find((t) => t.type === "typography" && t.says && plain(t));
   const such = [color && `\`var(--${color.name})\``, style && `\`class="${style.name}"\``].filter(Boolean).join(" and ");
+  const it = at && drawnBy(files, read), themes = made?.themes.length > 1 && made.themes.filter((t) => /^[A-Za-z0-9_-]+$/.test(t)).join(", ");
+  // A system says which of its values a doc is drawn in by its group of tokens called relic.
+  const given = made?.tokens.some((t) => t.name.startsWith("relic-"));
   const lines = [
     has("README.md") && `- \`${at}README.md\` says how the design is used. Read it first.`,
-    has("tokens.css") && `- \`${at}tokens.css\` has every color, size and type style. Load it, and use its names${such ? `, such as ${such}` : ""}, never the values.`,
-    made?.themes.length > 1 && `- Themes: ${made.themes.filter((t) => /^[A-Za-z0-9_-]+$/.test(t)).join(", ")}. \`data-theme\` on the page's \`<html>\` picks one. Check your work in each.`,
-    parts.length && `- \`${at}components/\` has ${parts.length > 40 ? `${parts.length} components, a folder for each` : parts.join(", ")}. Read a component's README.md and start from its preview.html. Don't draw another one like it.`,
+    has("tokens.css") && (it
+      ? `- \`${at}tokens.css\` has every color and type style. ${made && !given ? `The system doesn't say which of them a ${it} is drawn in, so the app draws this one as any other.` : `The app draws this ${it} in them by itself.`}${COLORS[it]}`
+      : `- \`${at}tokens.css\` has every color, size and type style. Load it, and use its names${such ? `, such as ${such}` : ""}, never the values.`),
+    themes && (it
+      ? `- Themes: ${themes}. ${it === "whiteboard" ? "This whiteboard is in the first, unless `design.theme` in `relic.json` names another." : `The app picks one of them for this ${it}, unless \`design.theme\` in \`relic.json\` names one.${it === "sheet" ? " A text color you give is the same in each, so pick one that reads in all of them." : ""}`}`
+      : `- Themes: ${themes}. \`data-theme\` on the page's \`<html>\` picks one. Check your work in each.`),
+    parts.length && !it && `- \`${at}components/\` has ${parts.length > 40 ? `${parts.length} components, a folder for each` : parts.join(", ")}. Read a component's README.md and start from its preview.html. Don't draw another one like it.`,
     under("assets") && `- \`${at}assets/\` has the logos and pictures. Use the files as they are.`,
   ].filter(Boolean);
   const own = at

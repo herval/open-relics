@@ -1,0 +1,19 @@
+{
+  "color": {
+    "$type": "color",
+    "ink": { "$value": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" } },
+    "line": { "$value": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" } }
+  },
+  "type": {
+    "$type": "typography",
+    "title": {
+      "$value": {
+        "fontFamily": ["Georgia", "serif"],
+        "fontSize": { "value": 24, "unit": "px" },
+        "fontWeight": 700,
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1
+      }
+    }
+  }
+}

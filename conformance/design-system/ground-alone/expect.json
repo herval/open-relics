@@ -1,0 +1,22 @@
+{
+  "type": "doc",
+  "rule": "A system that names a ground and no text gives a doc no color at all, since the host's own words may not read there. Its fonts are taken, and the words read.",
+  "drawn": {
+    "light": { "Winter": { "high": 45, "wide": 295 }, "Departures": { "high": 14 } },
+    "dark": { "Winter": { "high": 45, "wide": 295 }, "Departures": { "high": 14 } }
+  },
+  "absent": [
+    "#d9f0e3",
+    "#f6dfae",
+    "#3b1466",
+    "#6e4a1f",
+    "#8fb7d4",
+    "#0a5c8f",
+    "#0e1f33",
+    "#1d3a2c",
+    "#ffe3a8",
+    "#c9b3e6",
+    "#55708c",
+    "#8fd6ff"
+  ]
+}

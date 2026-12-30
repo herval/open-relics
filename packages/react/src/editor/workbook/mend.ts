@@ -25,14 +25,15 @@ import {
   mended,
   shifted,
 } from "./refs.js";
-import type { Count, Ends, Moved, Names } from "./refs.js";
+import type { Count, Ends, Holder, Moved, Names } from "./refs.js";
 import { tidied } from "./tidy.js";
 
 /**
- * How these rows came to be. `both`: two people's changes were put together, on the page, for good. `for now`: they were in
- * the editor's frame, until the page has done that. `back`: something is undone, or done again.
+ * How these rows came to be. `both`: two people's changes were put together, on the page, for good. `crossed`: so were they,
+ * but the second one's may be what the app made of the two, as nobody has seen it. `for now`: they were in the editor's
+ * frame, until the page has done that. `back`: something is undone, or done again.
  */
-export type Mending = "both" | "for now" | "back";
+export type Mending = "both" | "crossed" | "for now" | "back";
 /**
  * `had`: what each had before: whoever's change is in these rows already first, then whoever's came on top, where that's a
  * whole sheet too. `before`: what isn't right in these stays. With `back` nobody's came on top: these are as `had[1]` was,
@@ -56,9 +57,10 @@ export function mendedRows(rows: Rows, had: readonly Rows[], before: readonly Ro
   now = { ...now, rows: new Map([...now.rows].map(([tab, list]) => [tab, cellsMended(list, tab, was, now)])) };
   now = refsMended(now, was, how === "back");
   const stays = [...new Set(before)].map((one) => bookOf(one, had[0]));
-  if (how !== "for now") now = even(stays, now, how === "both");
+  if (how !== "for now") now = even(stays, now, how !== "back");
   // Whoever changes something has their charts' headers right already.
-  now = tidied(stays, now, had.length > 1 ? was : [], how === "for now");
+  const right = how === "crossed" ? stays : was;
+  now = tidied(stays, now, had.length > 1 ? right : [], how === "for now");
   const more = patchOf(book, now);
   return Object.keys(more).length ? applied(start, more) : start === rows ? rows : start;
 }
@@ -82,7 +84,7 @@ export function fitted(patch: RowChanges, had: Rows, now: Rows, ours: Rows): Row
     if (!isFormula(before) || !isObj(cell) || isGone(cell)) return true;
     if (isFormula(mine) && mine.formula === before.formula) return true;
     if (typeof cell.formula !== "string") return false; // it comes to something else
-    return !follows(before.formula, cell.formula, path);
+    return !follows(before.formula, cell.formula, path, column);
   };
   // What's left of a tab's change, or undefined for none of it.
   const picked = (set: Row, before: unknown, mine: unknown, tab: string): Row | undefined => {
@@ -138,7 +140,10 @@ export function fitted(patch: RowChanges, had: Rows, now: Rows, ours: Rows): Row
   return out;
 }
 /** Whether one formula is what comes of another one as its cells went, or are somewhere else. */
-export function followsIn(was: Book, now: Book): (before: string, formula: string, path: string) => boolean {
+export function followsIn(
+  was: Book,
+  now: Book,
+): (before: string, formula: string, path: string, column?: string) => boolean {
   const moves = movesBetween(was, now);
   // One that a sort moves names the cells beside where it is then.
   const beside = (formula: string, tab: string, id: string): string => {
@@ -161,14 +166,15 @@ export function followsIn(was: Book, now: Book): (before: string, formula: strin
     }
     return yes > no ? { tab, rows } : undefined;
   });
-  return (before, formula, path) => {
+  return (before, formula, path, column) => {
     if (before === formula || alikeButBlank(before, formula)) return true;
     const [tab, id] = cutPath(path);
+    const cell = column === undefined ? undefined : { row: id, column };
     // What it named went, or is back.
     if (formula.includes(LOST) !== before.includes(LOST))
       return formula.includes(LOST) || mended(formula, tab, now, was).includes(LOST);
     if (mended(before, tab, was, now) === formula) return true;
-    if (moves.length && mended(before, tab, was, now, moves) === formula) return true;
+    if (moves.length && mended(before, tab, was, now, moves, undefined, cell) === formula) return true;
     return sorts.some((one) => one?.tab === tab && one.rows.has(id)) && beside(before, tab, id) === formula;
   };
 }
@@ -416,12 +422,12 @@ function refsMended(book: Book, was: readonly Book[], back: boolean): Book {
   // A merged cell goes with its rows, however those went.
   const together = moves.map((all) => all.map(({ ends: _, ...one }): Moved => one));
   // `past`: it may go on past the last row, and the last column. `by`: which of them the numbers in it go by, if they do.
-  const say = (ref: string, own: string, mine: boolean, how = moves, past = true, by = -1): string => {
+  const say = (ref: string, own: string, mine: boolean, how = moves, past = true, by = -1, cell?: Holder): string => {
     if (!hasIds(ref)) return ref;
     const from = (n: number, moved?: readonly Moved[]): string => {
       const { names, before } = ends[n];
       const to = past && (names.size || by >= 0) ? called(ref, own, names, ends[by]?.more) : ref;
-      return mended(to, own, was[n], book, moved, before);
+      return mended(to, own, was[n], book, moved, before, cell);
     };
     let best = from(mine ? first : other, how[mine ? first : other]);
     for (const n of [first, other]) {
@@ -441,7 +447,7 @@ function refsMended(book: Book, was: readonly Book[], back: boolean): Book {
       const had = ours[at.get(r.id) ?? -1];
       if (had === r && !all) return r;
       const formula = (one: string, mine: boolean, column: string) =>
-        say(one, tab, mine, moves, true, whose(one, tab, r.id, column));
+        say(one, tab, mine, moves, true, whose(one, tab, r.id, column), { row: r.id, column });
       return rowWith(r, had, formula, (kept, mine) => range(kept, tab, mine, together));
     });
     rows.set(tab, next.some((r, y) => r !== list[y]) ? next : list);

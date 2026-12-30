@@ -1,0 +1,19 @@
+{
+  "rule": "A token's path is its name in CSS, unless its open-relics extension gives another.",
+  "title": "Names",
+  "problems": [],
+  "looks": {
+    "light": {
+      "--color-ink": "background-color: #1c2321",
+      "--color-ink-soft": "background-color: #0b6e75",
+      "--color-Brand-Blue": "background-color: #1f4fd8",
+      "--color-brand-blue": "background-color: #9db4f5",
+      "--color-on-dark-text": "background-color: #e6f0ec",
+      "--color-_own": "background-color: #ff7a45",
+      "space-1.5": "width: 6px",
+      "--old-ground": "background-color: #c9d3cf",
+      "type-2xl": "font-family: serif; font-size: 11px; font-weight: 400; letter-spacing: 0px; line-height: 1",
+      "huge": "font-family: serif; font-size: 11px; font-weight: 400; letter-spacing: 0px; line-height: 1"
+    }
+  }
+}

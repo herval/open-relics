@@ -1,0 +1,5 @@
+{
+  "type": "slides",
+  "rule": "A design's files are a folder ds/<name> of the package. Anything else that relic.json names isn't drawn with.",
+  "looks": { "light": { "ink": "color: #0b6e75" } }
+}

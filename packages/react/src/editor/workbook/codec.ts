@@ -115,13 +115,12 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[], fi
     to: readonly number[];
     hits: number;
     said: number;
+    stay?: number;
   }
   let best: Found | undefined;
   // Of two that have the same rows, it's made of the one that has them in this order. Blank ones say little of that.
-  const stay = ({ base, to }: Found, all: boolean) =>
-    staying(to.flatMap((i, j) => (all || now[j] ? [base[i]?.at] : [])));
-  const isLikelier = (a: Found, b: Found) =>
-    a.said - b.said || stay(a, false) - stay(b, false) || a.hits - b.hits || stay(a, true) - stay(b, true);
+  const stay = (one: Found) => (one.stay ??= staying(one.to.map((i) => one.base[i]?.at)));
+  const isLikelier = (a: Found, b: Found) => a.said - b.said || a.hits - b.hits || stay(a) - stay(b);
   const known = [...new Set(bases)].map((base) => ({ base, ids: undefined as Set<string> | undefined }));
   const isIn = (one: (typeof known)[number], id: string) => (one.ids ??= new Set(one.base.map((r) => r.id))).has(id);
   const isOut = (id: string) => known.some((one) => !isIn(one, id));
@@ -146,7 +145,7 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[], fi
       });
       const found: Found = { base, to, hits, said };
       if (!best || isLikelier(found, best) > 0) best = found;
-      if (hits === now.length && now.length === was.length && stay(found, true) === hits) break;
+      if (hits === now.length && now.length === was.length && stay(found) === hits) break;
     }
   let n = 0;
   const fresh = (): string => {
@@ -282,9 +281,8 @@ export class SheetForm implements Form {
     return path !== SHAPE && group === "cells" && field === "value";
   }
   isLoose = isLoose;
-  isRange = isKept;
   mend(rows: Rows, had: readonly Rows[], before?: readonly Rows[], crossed = false): Rows {
-    if (crossed) return mendedRows(rows, had, [had[0], ...this.#came.slice(0, 1)]);
+    if (crossed) return mendedRows(rows, had, [had[0], ...this.#came.slice(0, 1)], "crossed");
     // What the app shows is as whoever changed it left it. The editor's frame may have what's only right for now, which it
     // puts right itself.
     if (!before && had[1] && !Object.keys(changesIn(had[1], rows)).length) return rows;
@@ -520,7 +518,7 @@ export class SheetForm implements Form {
         is.formula !== was.formula &&
         field(says, "formula") === field(said, "formula");
       if (isGuess) follows ??= followsIn(bookOf(had.rows), bookOf(now.rows, had.rows));
-      if (!isGuess || follows!(was.formula, is.formula, path)) {
+      if (!isGuess || follows!(was.formula, is.formula, path, id)) {
         if (theirs !== undefined) this.#doubts.delete(at);
         if (old) this.#fresh.delete(at);
         continue;

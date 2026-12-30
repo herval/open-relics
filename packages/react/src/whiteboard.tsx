@@ -1,10 +1,23 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BOARD_JSON, boardFrom, elementFrom, pageOf, pagesOf, stacked, type Board, type El } from "./board.js";
+import {
+  BOARD_JSON,
+  boardFrom,
+  elementFrom,
+  fillOf,
+  inkOf,
+  pageOf,
+  pagesOf,
+  stacked,
+  type Board,
+  type El,
+} from "./board.js";
 import { arrowsOf } from "./board-arrows.js";
 import { Around, Arrow, Element, PenLine } from "./board-drawing.js";
 import { boxOf, readBoard } from "./board-model.js";
 import type { Path, Rect } from "./board-route.js";
 import { strokeBox } from "./board-shape.js";
+import { field } from "./data.js";
+import { Designed } from "./designed.js";
 import { text, useRows } from "./files.js";
 import { defineReader, type Files, type Host } from "./registry.js";
 import { Picker, Viewport } from "./viewport.js";
@@ -19,11 +32,20 @@ function pagesNamed(board: Board) {
     return { id, name: "› ".repeat(deep.get(id)!) + name };
   });
 }
+// An element that says no color of its own has none here, so that it's drawn in the design system's where the board
+// follows one. The board's plain ink is no color of an element's own.
+function own(el: El, data: unknown): El {
+  if (el.type === "image" || el.type === "other" || el.type === "note") return el;
+  const color = field(data, "color");
+  const said = ["shape", "container", "table"].includes(el.type) ? fillOf(color) : inkOf(color).replace(/^ink$/, "");
+  return said ? el : { ...el, color: "" };
+}
 // A page's elements back to front.
 const elementsOn = (board: Board, page: string): El[] =>
   stacked(board).flatMap((id) => {
     const data = board.elements.get(id);
-    return (pageOf(board, id, data) === page && elementFrom(id, data)) || [];
+    const el = pageOf(board, id, data) === page && elementFrom(id, data);
+    return el ? own(el, data) : [];
   });
 
 type Sizes = ReadonlyMap<string, { w: number; h: number }>;
@@ -85,22 +107,24 @@ export function Whiteboard({ model, files, host }: { model: Record<string, unkno
   const around = useMemo(() => ({ files, host }), [files, host]);
   if (!board) return <p role="alert">Cannot open rows.json.</p>;
   return (
-    <section className="or-reader or-board" ref={ref}>
-      <Picker items={pages} current={current} select={set} label="Board pages" />
-      {!items.length ? (
-        <p>No elements.</p>
-      ) : (
-        <Viewport label={text(model.title, "Whiteboard")} key={current} boxes={items.map(({ box }) => box)}>
-          <Around value={around}>
-            {items.map(({ el, path }) => {
-              if (el.type === "arrow") return path && <Arrow key={el.id} el={el} path={path} />;
-              if (el.type === "stroke") return <PenLine key={el.id} el={el} />;
-              return <Element key={el.id} el={el} />;
-            })}
-          </Around>
-        </Viewport>
-      )}
-    </section>
+    <Designed files={files} host={host} still>
+      <section className="or-reader or-board" ref={ref}>
+        <Picker items={pages} current={current} select={set} label="Board pages" />
+        {!items.length ? (
+          <p>No elements.</p>
+        ) : (
+          <Viewport label={text(model.title, "Whiteboard")} key={current} boxes={items.map(({ box }) => box)}>
+            <Around value={around}>
+              {items.map(({ el, path }) => {
+                if (el.type === "arrow") return path && <Arrow key={el.id} el={el} path={path} />;
+                if (el.type === "stroke") return <PenLine key={el.id} el={el} />;
+                return <Element key={el.id} el={el} />;
+              })}
+            </Around>
+          </Viewport>
+        )}
+      </section>
+    </Designed>
   );
 }
 

@@ -261,6 +261,11 @@ export function addressed(formula: string, own: string, book: Places, ended = fa
 
 /** The ends that a range has now, by where its first and its last one were, or null when nothing's left of it. */
 export type Ends = (first: number, last: number) => readonly [string, string] | null;
+/** The cell that a formula is in, by its row's id and its column's. */
+export interface Holder {
+  readonly row: string;
+  readonly column: string;
+}
 /** Rows and columns of one tab that were moved, by their ids. */
 export interface Moved {
   tab: string;
@@ -269,10 +274,46 @@ export interface Moved {
   /** Those weren't moved together but sorted, say: a range is where it was then. */
   ends?: { readonly rows?: Ends; readonly columns?: Ends };
 }
+const besides = new WeakMap<ReadonlySet<string>, { was: readonly Named[]; now: readonly Named[]; of: Ends }>();
+/**
+ * The ends of a range that some of `ids` were moved in, or right beside what's left of it, as somebody puts a table's rows in
+ * another order: all of its cells are side by side still, but for new ones. null: they aren't, or either none or all of them
+ * were moved.
+ */
+function besideIn(was: readonly Named[], now: readonly Named[], ids: ReadonlySet<string>): Ends {
+  const known = besides.get(ids);
+  if (known?.was === was && known.now === now) return known.of;
+  const before = indexOf(was);
+  const both = now.filter(({ id }) => before.has(id));
+  const at = indexOf(both);
+  const moved = [...ids].filter((id) => at.has(id)).map((id) => before.get(id)!);
+  const count = [0]; // of those that are there still, before each
+  for (const { id } of was) count.push(count.at(-1)! + (at.has(id) ? 1 : 0));
+  const of: Ends = (a, b) => {
+    const its = moved.filter((i) => i >= a && i <= b);
+    if (!its.length) return null;
+    // The others are in the order that they were in.
+    const stays = (i: number): boolean => at.has(was[i].id) && !ids.has(was[i].id);
+    let [first, last] = [a, b];
+    while (first <= b && !stays(first)) first++;
+    if (first > b) return null;
+    while (!stays(last)) last--;
+    its.push(first, last);
+    let [top, bottom] = [Infinity, -1];
+    for (const i of its) {
+      const place = at.get(was[i].id)!;
+      [top, bottom] = [Math.min(top, place), Math.max(bottom, place)];
+    }
+    return bottom - top === count[b + 1] - count[a] - 1 ? [both[top].id, both[bottom].id] : null;
+  };
+  besides.set(ids, { was, now, of });
+  return of;
+}
 /**
  * A formula whose rows, columns or tabs aren't all where they were: a range whose end was deleted, or was moved away, ends
  * at what's left of it, and one with nothing left is #REF!. Blank ones past the last keep the numbers that they have here:
  * those that they had (`placed` comes next), or by `counts` those with that many rows and columns of a tab before them.
+ * `cell`: the one that the formula is in.
  */
 export function mended(
   formula: string,
@@ -281,6 +322,7 @@ export function mended(
   now: Places,
   moves: readonly Moved[] = [],
   counts?: ReadonlyMap<string, Count>,
+  cell?: Holder,
 ): string {
   if (!hasIds(formula)) return formula;
   return eachOf(formula, (k, as) => {
@@ -288,17 +330,38 @@ export function mended(
     const [tab, before] = [tabOf(now, id), tabOf(was, id)];
     if (!tab) return LOST;
     const from = { rows: rowsOf(before ? was : now, id), columns: (before ?? tab).columns };
-    const to = { rows: indexOf(rowsOf(now, id)), columns: indexOf(tab.columns) };
+    const lists = { rows: rowsOf(now, id), columns: tab.columns };
+    const to = { rows: indexOf(lists.rows), columns: indexOf(lists.columns) };
     const moved = moves.find((one) => one.tab === id);
+    // The first and the last that there were in it, along one of the two.
+    const span = (what: "rows" | "columns", first: string, last: string): [number, number] => {
+      const place = (x: string, otherwise: number) =>
+        !x || blankAt(x) ? otherwise : (indexOf(from[what]).get(x) ?? -1);
+      return [place(first, 0), place(last, from[what].length - 1)];
+    };
+    const isIn = (what: "rows" | "columns", x: string, first: string, last: string): boolean => {
+      const [i, [a, b]] = [indexOf(from[what]).get(x) ?? -1, span(what, first, last)];
+      return a >= 0 && i >= a && i <= b;
+    };
+    // A formula that came among the cells that it names is out of them again once it's moved right beside them.
+    const isOwn = (): boolean =>
+      !!cell &&
+      id === own &&
+      isIn("rows", cell.row, k.a.row, (k.b ?? k.a).row) &&
+      isIn("columns", cell.column, k.a.col, (k.b ?? k.a).col);
     // Along one of the two: where a range starts and ends now, or null when nothing's left of it.
     const along = (what: "rows" | "columns", first: string, last: string): [string, string] | null => {
       const list = from[what];
       const has = (x: string) => !x || !!blankAt(x) || to[what].has(x);
       const away = (x: string) => !!moved?.[what]?.has(x);
-      if (has(first) && has(last) && ((!away(first) && !away(last)) || first === last)) return [first, last];
-      const place = (x: string, otherwise: number) => (!x || blankAt(x) ? otherwise : (indexOf(list).get(x) ?? -1));
-      const [a, b] = [place(first, 0), place(last, list.length - 1)];
-      const ends = a < 0 || b < 0 ? null : moved?.ends?.[what]?.(a, b);
+      if (first === last && has(first)) return [first, last];
+      const [a, b] = span(what, first, last);
+      // One that was sorted is in its place: those rows may be side by side again somewhere else.
+      const isSorted = !!moved?.ends?.[what] && (away(first) || away(last));
+      const ids = a < 0 || b < 0 || isSorted ? undefined : moved?.[what];
+      const beside = ids && !isOwn() ? besideIn(list, lists[what], ids)(a, b) : null;
+      if (!beside && has(first) && has(last) && !away(first) && !away(last)) return [first, last];
+      const ends = beside ?? (a < 0 || b < 0 ? null : moved?.ends?.[what]?.(a, b));
       if (ends) return [first && !blankAt(first) ? ends[0] : first, last && !blankAt(last) ? ends[1] : last];
       const left = a < 0 || b < 0 ? [] : list.slice(a, b + 1).filter((x) => to[what].has(x.id) && !away(x.id));
       if (left.length)

@@ -1,0 +1,6 @@
+{
+  "spec": "1.0",
+  "title": "Winter timetable",
+  "icon": "❄️",
+  "design": { "files": "ds/harbor", "title": "Harbor", "url": "https://example.com/harbor", "version": "4", "at": "2026-12-30T12:00:00Z" }
+}

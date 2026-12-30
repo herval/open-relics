@@ -1,0 +1,5 @@
+{
+  "title": "A canvas that follows a system",
+  "boards": { "screens/one.html": { "x": 0, "y": 0, "w": 480, "h": 480, "title": "One" } },
+  "order": ["screens/one.html"]
+}

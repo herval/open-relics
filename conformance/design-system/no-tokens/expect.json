@@ -1,0 +1,8 @@
+{
+  "rule": "A system may be words and previews alone.",
+  "title": "Words alone",
+  "components": [{ "name": "Note" }],
+  "problems": [],
+  "words": ["One idea to a note", "Say when the boat leaves"],
+  "looks": { "light": { "drawn": "background-color: #0b6e75" } }
+}

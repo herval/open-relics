@@ -1,0 +1,30 @@
+<!-- @dsCard group="Checks" height=764 -->
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111 }
+  p { display: flex; align-items: center; gap: 12px; height: 24px; margin: 0 0 8px; font: 14px/1.4 sans-serif }
+  i { flex: none; box-sizing: border-box; min-width: 48px; height: 20px; font-style: normal }
+  .bar i { min-width: 0; background: #111 }
+</style>
+<p>In each line the two samples look the same.</p>
+<p><i class="check --color-ink" style="background-color: var(--color-ink)"></i><i style="background-color: #1c2321"></i>--color-ink</p>
+<p class="bar"><i class="check --space-s" style="width: var(--space-s)"></i><i style="width: 8px"></i>--space-s</p>
+<p class="bar"><i class="check --space-m" style="width: var(--space-m)"></i><i style="width: 1.25rem"></i>--space-m</p>
+<p class="bar"><i class="check --space-none" style="width: var(--space-none)"></i><i style="width: 0px"></i>--space-none</p>
+<p><i class="check --font-one" style="font-family: var(--font-one)">Aa Bb</i><i style="font-family: Georgia">Aa Bb</i>--font-one</p>
+<p><i class="check --font-list" style="font-family: var(--font-list)">Aa Bb</i><i style="font-family: &quot;Avenir Next&quot;, &quot;Segoe UI&quot;, sans-serif">Aa Bb</i>--font-list</p>
+<p><i class="check --weight-exact" style="font-weight: var(--weight-exact)">Aa Bb</i><i style="font-weight: 350">Aa Bb</i>--weight-exact</p>
+<p><i class="check --weight-word" style="font-weight: var(--weight-word)">Aa Bb</i><i style="font-weight: 600">Aa Bb</i>--weight-word</p>
+<p class="bar"><i class="check --ratio-golden" style="width: calc(var(--ratio-golden) * 40px)"></i><i style="width: 64.72px"></i>--ratio-golden</p>
+<p><i class="check --time-quick" style="transition-duration: var(--time-quick)"></i><i style="transition-duration: 120ms"></i>--time-quick</p>
+<p><i class="check --time-slow" style="transition-duration: var(--time-slow)"></i><i style="transition-duration: 1.5s"></i>--time-slow</p>
+<p><i class="check --curve-out" style="transition-timing-function: var(--curve-out)"></i><i style="transition-timing-function: cubic-bezier(0.2, 0, 0, 1)"></i>--curve-out</p>
+<p><i class="check --line-dots" style="border-top: 3px var(--line-dots) #1c2321"></i><i style="border-top: 3px dotted #1c2321"></i>--line-dots</p>
+<p><i class="check --line-own" style="border-top: 3px var(--line-own) #1c2321"></i><i style="border-top: 3px dashed #1c2321"></i>--line-own</p>
+<p><i class="check --edge-soft" style="border: var(--edge-soft)"></i><i style="border: 2px solid #1c2321"></i>--edge-soft</p>
+<p><i class="check --shadow-card" style="box-shadow: var(--shadow-card)"></i><i style="box-shadow: 0 4px 12px 1px rgb(28 35 33 / 0.25)"></i>--shadow-card</p>
+<p><i class="check --shadow-two" style="box-shadow: var(--shadow-two)"></i><i style="box-shadow: 0 1px 2px 0 #1c2321, inset 0 0 0 2px #ff7a45"></i>--shadow-two</p>
+<p><i class="check --motion-fade" style="transition: opacity var(--motion-fade)"></i><i style="transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1) 50ms"></i>--motion-fade</p>
+<p><i class="check --sky-dusk" style="background-image: linear-gradient(90deg, var(--sky-dusk))"></i><i style="background-image: linear-gradient(90deg, #1c2321 0%, #ff7a45 60%, #ffffff 100%)"></i>--sky-dusk</p>
+<p><i class="check --sky-over" style="background-image: linear-gradient(90deg, var(--sky-over))"></i><i style="background-image: linear-gradient(90deg, #1c2321 0%, #ffffff 100%)"></i>--sky-over</p>
+<p><i class="check type-body">Aa Bb</i><i style="font-family: &quot;Avenir Next&quot;, serif; font-size: 17px; font-weight: 400; letter-spacing: 0px; line-height: 1.5; font-style: normal">Aa Bb</i>type-body</p>
+<p><i class="check type-title">Aa Bb</i><i style="font-family: Georgia; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.5px; line-height: 1.2; font-style: italic">Aa Bb</i>type-title</p>

@@ -1,0 +1,14 @@
+<!-- @dsCard group="Checks" height=252 -->
+<style>
+  body { margin: 0; padding: 16px; background: #fff; color: #111 }
+  p { display: flex; align-items: center; gap: 12px; height: 24px; margin: 0 0 8px; font: 14px/1.4 sans-serif }
+  i { flex: none; box-sizing: border-box; min-width: 48px; height: 20px; font-style: normal }
+  .bar i { min-width: 0; background: #111 }
+</style>
+<p>In each line the two samples look the same.</p>
+<p><i class="check --color-two" style="background-color: var(--color-two)"></i><i style="background-color: #0b6e75"></i>--color-two</p>
+<p><i class="check --color-past" style="background-color: var(--color-past, #c9d3cf)"></i><i style="background-color: #c9d3cf"></i>--color-past</p>
+<p><i class="check --color-turn" style="background-color: var(--color-turn, #c9d3cf)"></i><i style="background-color: #c9d3cf"></i>--color-turn</p>
+<p><i class="check --sky-back" style="background-image: linear-gradient(90deg, var(--sky-back))"></i><i style="background-image: linear-gradient(90deg, #000000 0%, #ffffff 100%)"></i>--sky-back</p>
+<p><i class="check --sky-over" style="background-image: linear-gradient(90deg, var(--sky-over))"></i><i style="background-image: linear-gradient(90deg, #000000 0%, #ffffff 100%)"></i>--sky-over</p>
+<p><i class="check --sky-whole" style="background-image: linear-gradient(90deg, var(--sky-whole))"></i><i style="background-image: linear-gradient(90deg, #ffffff 0%, #c9d3cf 40%, #000000 100%)"></i>--sky-whole</p>

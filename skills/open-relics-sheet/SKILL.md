@@ -87,6 +87,23 @@ These are a draft, not yet part of Open Relics 1.0: their fields may change, and
 
 Values are one row or one column with no header or total in it, up to 1,000 cells. They may be on another tab, `Costs!B2:B9`, and `B2:B` goes on to the last row, for a list that grows.
 
+## In a brand's design system
+
+When whoever asks has a design system, an Open Relics package with a `design-system.json`, the sheet carries a copy of what it uses and names it in `relic.json`:
+
+```json
+{
+  "spec": "1.0",
+  "title": "Sailings in January",
+  "design": { "files": "ds/harbor", "title": "Harbor", "version": "4", "at": "2026-12-30T12:00:00Z" }
+}
+```
+
+- `ds/harbor/` has the system's `tokens.css`, the fonts it names and its `README.md`, which you read first. Nothing in it changes: a newer version replaces the whole folder.
+- The host draws the sheet in the system's colors and font by itself, light or dark as the host is, so there's nothing to link. `"theme": "dark"` beside `files` keeps it in that theme.
+- So leave out colors that only decorate, such as a gray header row. Where something has to stand out, give it one of the system's, as the `#rrggbb` that `tokens.css` says. A text color is the same in light and in dark, so pick one that reads in both.
+- All this goes by the system's tokens called `relic`. A system that has none changes nothing in a sheet. Say so to whoever asked: the people who keep the system can add them.
+
 ## Changing a sheet
 
 Read both files first. When a row or a column goes in or out, every address after it moves: change the formulas, ranges and charts that name them, and work the values out again. Keep `"kept": true` on a formula, and the ids of tabs and columns.

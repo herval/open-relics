@@ -5,7 +5,6 @@ import { test } from "node:test";
 import { GONE } from "../dist/editor/rows.js";
 import { Waiting, withMissing, withoutOld } from "../dist/editor/waiting.js";
 import { isLoose, SHAPE } from "../dist/editor/workbook/book.js";
-import { isKept } from "../dist/editor/workbook/refs.js";
 
 const series = { s1: { "#": "a0", values: "B3:B8", color: "blue" } };
 const one = { "#": "a0", id: "one", title: "One", kind: "bar", at: "F1:I9", series };
@@ -13,8 +12,7 @@ const shape = (charts) => ({ tabs: { t: { "#": "a0", name: "T", ...(charts && { 
 const was = shape({ one });
 const as = (to) => shape({ one: { ...one, ...to } });
 const ours = (before, now) => ({ was: before, now, again: new Map() });
-const missing = (theirs, list, since, shown, here) =>
-  withMissing(theirs, list, SHAPE, isLoose, since, shown, here, isKept);
+const missing = (theirs, list, since, shown, here) => withMissing(theirs, list, SHAPE, isLoose, since, shown, here);
 
 test("what somebody wrote over who hadn't seen it is there again, beside what they changed", () => {
   const mine = ours(was, as({ title: "Mine" }));
@@ -104,11 +102,6 @@ test("what somebody has had something else in the place of isn't back once they 
   assert.equal(missing(was, [ours(was, mine)], [], was, theirs), was);
   assert.equal(missing(was, [ours(was, mine), ours(mine, next)], [], was, theirs), was);
   assert.deepEqual(missing(was, [ours(was, mine), ours(mine, next)], [], was, next), next);
-  // Which cells a chart is of says so in other words as rows go: that's still ours.
-  const [some, fewer] = ["\u00abb.r3:b.r8\u00bb", "\u00abb.r3:b.r7\u00bb"].map((values) =>
-    as({ series: { s1: { ...series.s1, values } } }),
-  );
-  assert.deepEqual(missing(was, [ours(was, some)], [], was, fewer), fewer);
 });
 
 test("what an app shows from before one of ours that's on its way is no news", () => {

@@ -216,8 +216,9 @@ class Work {
   // Rows or columns went from a tab, `less` of them, or away to another place in it.
   #mended(was: Book, tab: string, less: { rows?: number; columns?: number }, moved?: Moved): void {
     const now = this.now;
-    this.#refs((ref, own, _, what) => {
-      const left = mended(ref, own, was, now, moved && [moved]);
+    this.#refs((ref, own, row, what, column) => {
+      const cell = what === "formula" && row ? { row: row.id, column } : undefined;
+      const left = mended(ref, own, was, now, moved && [moved], undefined, cell);
       // A chart stays where it was when all of its cells are gone.
       if (what === "place" && left.includes(LOST)) return inPlace(ref, own, was, now);
       return placed(left, own, now, tab, -(less.rows ?? 0), -(less.columns ?? 0));
@@ -591,7 +592,6 @@ class Work {
       const by = what === "formula" && own === tab ? (down.get(row!.id) ?? 0) : 0;
       return ref.includes("«") ? kept(shifted(addressed(ref, own, was), by, 0), own, now) : ref;
     });
-    this.had = this.now;
   }
 
   // A block goes over another: its cells, how they look, and the merged ones among them. Formulas and charts go on naming

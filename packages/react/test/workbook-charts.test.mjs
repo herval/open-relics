@@ -2,10 +2,12 @@
 // and two at once in each kind of app.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changesIn } from "../dist/editor/rows.js";
-import { rowsIn, tabIn } from "../dist/editor/workbook/book.js";
+import { applied, changesIn } from "../dist/editor/rows.js";
+import { bookOf, rowsIn, tabIn } from "../dist/editor/workbook/book.js";
+import { idFor } from "../dist/editor/workbook/cells.js";
 import { chartOf, withLine } from "../dist/editor/workbook/guess.js";
 import { chartsOf } from "../dist/editor/workbook/looks.js";
+import { mendedRows } from "../dist/editor/workbook/mend.js";
 import { rangeAt } from "../dist/editor/workbook/refs.js";
 import { Room } from "../dist/editor/workbook/tidy.js";
 import { validate } from "./packages.mjs";
@@ -18,7 +20,12 @@ const NUMBERS = MONTHS.map((month, i) => [month, i + 1]);
 const TABLE = [{ head: true, cells: ["Month", "Rent", "Food"] }, ...MONTHS.map((month, i) => [month, i + 1, i + 11])];
 /** The labels of a chart, on a tab of their own. */
 const labels = (names = MONTHS) => ({ id: "n", name: "Names", rows: names.map((name) => [name]) });
-const chart = (x, ...values) => ({ id: "c", x, series: values.map((values) => ({ values })), at: "G1:K9" });
+const chart = (x, ...values) => ({
+  id: "c",
+  ...(x && { x }),
+  series: values.map((values) => ({ values })),
+  at: "G1:K9",
+});
 
 const inT = (kind, more) => ({ kind, tab: "t", ...more });
 const idAt = (sheet, y, tab = "t") => rowsIn(sheet.book(), tab).at(y).id;
@@ -73,6 +80,53 @@ test("a line is called what the header of its cells says, whichever ones somebod
   const one = open(sheetOf({ id: "t", rows: years, charts: [chart("Names!A1:A3", "B2:B4")] }, labels()));
   pick(one, "s1", "B7:B9");
   assert.deepEqual(namesIn(one.files()), [["In 2025"]]);
+  // A title that only says what the header does goes along.
+  const titled = open(sheetOf({ id: "t", rows: years, charts: [{ ...chart("A2:A4", "B2:B4"), title: "In 2026" }] }));
+  pick(titled, "s1", "B12:B14");
+  assert.equal(chartIn(titled.files()).title, "In 2024");
+  // Without its header, it's what the numbers were called.
+  const cleared = open(sheetOf({ id: "t", rows: TABLE, charts: [chart("Names!A1:A3", "B2:B4")] }, labels()));
+  cleared.edit(row(cleared, 0, "new", { a: "Dec", b: 9 }), type(cleared, 0, "b", null));
+  assert.deepEqual([shown(cleared.files())[0].charts, namesIn(cleared.files())], [["Names!A1:A3 B3:B5"], [["Rent"]]]);
+});
+
+test("a header that somebody picks along with a line's cells isn't one of them", () => {
+  // A row that's a header, and words at the top of a table that nobody has made one.
+  for (const rows of [TABLE, [TABLE[0].cells, ...TABLE.slice(1)]])
+    for (const [its, line, cells, is, name = "Rent"] of [
+      [chart("Names!A1:A3", "B2:B4"), "x", "A1:A4", "A2:A4 B2:B4"],
+      [chart(undefined, "B2:B4"), "x", "A1:A4", "A2:A4 B2:B4"],
+      [chart("A2:A4", "B2:B4"), "x", "A1:A4", "A2:A4 B2:B4"],
+      [chart("A3:A4", "B3:B4"), "x", "A2:A4", "A2:A4 B2:B4"],
+      [chart("A2:A4", "B2:B4"), "s1", "C1:C4", "A2:A4 C2:C4", "Food"],
+      [chart("Names!A1:A3", "B2:B4"), "s1", "C1:C4", "Names!A1:A3 C2:C4", "Food"],
+    ]) {
+      const sheet = open(sheetOf({ id: "t", rows, charts: [its] }, labels()));
+      pick(sheet, line, cells);
+      assert.deepEqual(
+        [shown(sheet.files())[0].charts, namesIn(sheet.files())],
+        [[is], [[name]]],
+        `${line} = ${cells}`,
+      );
+      validate(sheet.files());
+    }
+  // Words are what's there where they aren't at the top of a table, and among numbers one may be missing.
+  const missing = open(sheetOf({ id: "t", rows: [...TABLE, ["Apr", "?", 4]], charts: [chart("A2:A4", "C2:C4")] }));
+  pick(missing, "s1", "B4:B5");
+  assert.deepEqual(shown(missing.files())[0].charts, ["A4:A5 B4:B5"]);
+  const across = open(
+    sheetOf({
+      id: "t",
+      rows: [
+        ["", ...MONTHS],
+        ["Rent", 1, 2, 3],
+        ["Food", 4, 5, 6],
+      ],
+      charts: [chart("B1:D1", "B2:D2")],
+    }),
+  );
+  pick(across, "s1", "A3:D3");
+  assert.deepEqual([shown(across.files())[0].charts, namesIn(across.files())], [["B1:D1 B3:D3"], [["Food"]]]);
 });
 
 test("a chart of a table without a header has the letters of its columns, until somebody types that header", () => {
@@ -92,18 +146,68 @@ test("a chart of a table without a header has the letters of its columns, until 
   typed.edit(row(typed, null, "head", { b: "Rent", c: "Food" }));
   assert.deepEqual(namesIn(typed.files()), [["Rent", "Food"]]);
   assert.ok(chartIn(typed.files()).series.every((one) => !("name" in one)));
+  // It isn't called what a number says that comes right before its own, and one with such a letter keeps to it by itself.
+  const alone = open(sheetOf({ id: "t", rows: NUMBERS, charts: [chart("Names!A1:A3", "B1:B3")] }, labels()));
+  assert.deepEqual(namesIn(alone.files()), [[""]]);
+  alone.edit(row(alone, null, "new", { a: "Dec", b: 9 }));
+  assert.deepEqual(namesIn(alone.files()), [["Column B"]]);
+  alone.edit(less(alone, 0), inT("insertColumns", { after: "a", columns: [{ id: "new" }] }));
+  assert.deepEqual(namesIn(alone.files()), [["Column C"]]);
 });
 
 test("a name that a chart gets from its header is as that's shown", () => {
-  const head = { date: "2026-01-31", format: "mmm yyyy" };
-  const files = sheetOf(
-    { id: "t", rows: [[null, head], ...NUMBERS], charts: [chart("Names!A1:A3", "B2:B4")] },
-    labels(),
+  const columns = [{ id: "a" }, { id: "b", format: "$#,##0" }];
+  for (const [head, says] of [
+    [{ cells: [null, { date: "2026-01-31", format: "mmm yyyy" }] }, "Jan 2026"],
+    // Its column's format isn't for the header.
+    [{ head: true, cells: [null, 2026] }, "2026"],
+  ]) {
+    const files = sheetOf(
+      { id: "t", rows: [head, ...NUMBERS], columns, charts: [chart("Names!A1:A3", "B2:B4")] },
+      labels(),
+    );
+    assert.deepEqual(namesIn(files), [[says]]);
+    const sheet = open(files);
+    sheet.edit(row(sheet, 0, "new", { a: "Dec", b: 9 }));
+    assert.deepEqual([namesIn(sheet.files()), chartIn(sheet.files()).series[0].name], [[[says]], says]);
+  }
+});
+
+test("a line goes on being called what its header says as that's moved away, and is what a sort put there", () => {
+  const moved = open(
+    sheetOf({
+      id: "t",
+      rows: [["In 2027"], TABLE[0].cells, ...TABLE.slice(1)],
+      charts: [chart("A3:A5", "B3:B5", "C3:C5")],
+    }),
   );
-  assert.deepEqual(namesIn(files), [["Jan 2026"]]);
-  const sheet = open(files);
-  sheet.edit(row(sheet, 0, "new", { a: "Dec", b: 9 }));
-  assert.deepEqual([namesIn(sheet.files()), chartIn(sheet.files()).series[0].name], [[["Jan 2026"]], "Jan 2026"]);
+  moved.edit(inT("moveRows", { rows: ["r2"], after: null }));
+  assert.deepEqual(shown(moved.files())[0].charts, ["A3:A5 B3:B5 C3:C5"]);
+  assert.deepEqual(namesIn(moved.files()), [["Rent", "Food"]]);
+  // A line for each month, with a column between its name and its numbers.
+  const across = { id: "c", x: "C1:D1", series: [{ values: "C2:D2", name: "Jan" }], at: "G1:K9" };
+  const rows = [["", "Note", "Rent", "Food"], ...MONTHS.map((month, i) => [month, null, i + 1, i + 11])];
+  const sorted = open(sheetOf({ id: "t", rows, charts: [across] }));
+  sorted.edit(inT("orderRows", { rows: ["r4", "r3", "r2"] }));
+  assert.deepEqual([shown(sorted.files())[0].charts, namesIn(sorted.files())], [["C1:D1 C2:D2"], [["Mar"]]]);
+  // Undone and done again, it's what it was.
+  sorted.undo();
+  assert.deepEqual(namesIn(sorted.files()), [["Jan"]]);
+  sorted.redo();
+  assert.deepEqual(namesIn(sorted.files()), [["Mar"]]);
+});
+
+test("what's undone and done again is as it was, with the names that a chart's lines had", () => {
+  // Columns go, and one cell is left of a line that went across: it doesn't say so any more.
+  const across = { id: "c", x: "C1:D1", series: [{ values: "C2:D2", name: "Jan" }], at: "G1:K9" };
+  const rows = [["", "Note", "Rent", "Food"], ...MONTHS.map((month, i) => [month, null, i + 1, i + 11])];
+  const sheet = open(sheetOf({ id: "t", rows, charts: [across] }));
+  sheet.edit(inT("deleteColumns", { columns: ["b", "c"] }));
+  const was = sheet.files();
+  assert.deepEqual([shown(was)[0].charts, namesIn(was)], [["B1:B1 B2:B2"], [["Jan"]]]);
+  sheet.undo();
+  sheet.redo();
+  assert.deepEqual(sheet.files(), was);
 });
 
 test("what's typed under a table is in its chart, whichever of its lines go on to the last row", () => {
@@ -237,6 +341,154 @@ test("a chart has all of its cells when two people put a row each among them at 
         const [{ rows, charts }, names] = shown(both.files());
         assert.deepEqual(rows.filter((one) => one.startsWith("New")).sort(), ["New 5", "New 6"], app);
         assert.deepEqual([...charts, ...(names ? [names.rows.length] : [])], is, app);
+      });
+});
+
+test("what two people change at once is there for both, also where the app has only seen one of them", (t) => {
+  const beside = sheetOf({ id: "t", rows: TABLE, charts: [chart("A2:A4", "B2:B4", "C2:C4")] });
+  // She puts a column in, and he a row, before his page has heard of hers. An app that takes the rows of both of them has his
+  // columns without hers then: they're there again after a while.
+  for (const [files, rows, is] of [
+    [beside, ["Month · Rent Food", "Jan · 1 11", "Apr · 4 14", "Feb · 2 12", "Mar · 3 13"], "A2:A5 C2:C5 D2:D5"],
+    [apart(), ["Jan · 1", "Apr · 4", "Feb · 2", "Mar · 3"], "Names!A1:A C1:C"],
+  ])
+    for (const waits of [0, 1000])
+      inEach(t, files, ([ann, bob], both, app) => {
+        ann.edit(inT("insertColumns", { after: "a", columns: [{ id: "new" }] }));
+        if (waits) both.wait(waits);
+        const cells = files === beside ? { a: "Apr", b: 4, c: 14 } : { a: "Apr", b: 4 };
+        bob.edit(row(bob, files === beside ? 1 : 0, "his", cells));
+        assert.deepEqual(shown(both.files())[0], { rows, charts: [is] }, `${app}, ${waits}`);
+      });
+});
+
+test("a chart has all of its rows, and its names, when somebody else sorts or puts one in at once", (t) => {
+  const beside = sheetOf({ id: "t", rows: TABLE, charts: [chart("A2:A4", "B2:B4", "C2:C4")] });
+  const elsewhere = sheetOf({ id: "t", rows: TABLE, charts: [chart("Names!A1:A3", "B2:B4", "C2:C4")] }, labels());
+  const sorts = () => inT("orderRows", { rows: ["r4", "r3", "r2"] });
+  const new9 = (one) => row(one, 0, "new", { a: "Dec", b: 9 });
+  for (const [files, hers, his, rows, is] of [
+    [beside, sorts, (one) => less(one, -1), ["Feb 2 12", "Jan 1 11"], "A2:A3 B2:B3 C2:C3"],
+    [beside, sorts, (one) => less(one, 2), ["Mar 3 13", "Jan 1 11"], "A2:A3 B2:B3 C2:C3"],
+    [beside, new9, (one) => less(one, -1), ["Dec 9 ·", "Jan 1 11", "Feb 2 12"], "A2:A4 B2:B4 C2:C4"],
+    // One more label: there's a blank number with it.
+    [
+      elsewhere,
+      sorts,
+      (one) => row(one, 0, "new", { a: "Dec" }, "n"),
+      ["Mar 3 13", "Feb 2 12", "Jan 1 11", "· · ·"],
+      "Names!A1:A4 B2:B5 C2:C5",
+    ],
+  ])
+    for (const first of [0, 1])
+      for (const waits of [0, 1000])
+        inEach(t, files, (people, both, app) => {
+          const does = first ? [his, hers] : [hers, his];
+          people.forEach((one, i) => {
+            one.edit(does[i](one));
+            both.wait(waits);
+          });
+          const now = both.files();
+          const said = `${app}, ${is}, ${first}, ${waits}`;
+          assert.deepEqual(shown(now)[0], { rows: ["Month Rent Food", ...rows], charts: [is] }, said);
+          assert.deepEqual(namesIn(now), [["Rent", "Food"]], said);
+        });
+});
+
+test("blank rows that come for two people at once are new ones, whatever a tab's rows are called", (t) => {
+  // Each of them has one blank label left, and both need two. The first of these is called what the next one would be: it came
+  // as one, and was dragged up since.
+  const names = [{ id: idFor("r", "n/end/0"), cells: ["Jan"] }, ["Feb"], ["Mar"], { id: "end", cells: [null] }];
+  const files = sheetOf(
+    { id: "t", rows: NUMBERS, charts: [chart("Names!A1:A3", "B1:B3")] },
+    { id: "n", name: "Names", rows: names },
+  );
+  inEach(t, files, (people, both, app) => {
+    people.forEach((one, i) => one.edit(row(one, i, ["ann", "bob"][i], { a: "New", b: 5 + i })));
+    const [{ charts }, { rows }] = shown(both.files());
+    assert.deepEqual([charts, rows], [["Names!A1:A5 B1:B5"], [...MONTHS, "·", "·"]], app);
+  });
+});
+
+test("until the page has put two people's changes together, no blank rows come for them", () => {
+  const files = sheetOf({ id: "t", rows: NUMBERS, charts: [chart("Names!A1:A3", "B1:B3")] }, labels([...MONTHS, null]));
+  const [ann, bob] = [open(files), open(files)];
+  const was = ann.live.rows;
+  ann.edit(row(ann, 0, "ann", { a: "New", b: 5 }));
+  bob.edit(row(bob, 1, "bob", { a: "New", b: 6 }));
+  const now = applied(ann.live.rows, changesIn(was, bob.live.rows));
+  const many = (how) => rowsIn(bookOf(mendedRows(now, [was, bob.live.rows], [was, bob.live.rows], how)), "n").length;
+  assert.deepEqual([many("for now"), many("both")], [4, 5]);
+});
+
+test("a line that somebody picks other cells for isn't called what its old ones were, whoever puts a row in", (t) => {
+  const files = sheetOf({ id: "t", rows: TABLE, charts: [chart("A2:A4", "B2:B4", "C2:C4")] });
+  inEach(t, files, ([ann, bob], both, app) => {
+    ann.edit(row(ann, 0, "new", { a: "Dec", b: 9 }));
+    pick(bob, "s1", "C2:C4");
+    const now = both.files();
+    // Hers may be what the app keeps.
+    const first = shown(now)[0].charts[0].split(" ")[1];
+    assert.deepEqual(namesIn(now), [[first.startsWith("B") ? "Rent" : "Food", "Food"]], app);
+  });
+});
+
+test("two small changes at once come to one sheet, whichever app has it and whoever hears of the other first", (t) => {
+  const files = {
+    open: apart(),
+    closed: sheetOf({ id: "t", rows: NUMBERS, charts: [chart("Names!A1:A3", "B1:B3")] }, labels()),
+    spare: sheetOf({ id: "t", rows: NUMBERS, charts: [chart("Names!A1:A3", "B1:B3")] }, labels([...MONTHS, null])),
+    away: sheetOf({ id: "t", rows: TABLE, charts: [chart("Names!A1:A3", "B2:B4")] }, labels()),
+  };
+  const blank = (tab) => (one) => row(one, -1, tab ?? "blank", {}, tab);
+  const puts = (y, n) => (one) => row(one, y, `row${n}`, { a: "New", b: n });
+  const takes = (id) => () => inT("deleteRows", { rows: [id] });
+  const labelsIn = (one) => pick(one, "x", "A1:A3");
+  const [three, one] = [
+    ["Jan 1", "Feb 2", "Mar 3"],
+    ["Jan 1", "Mar 3"],
+  ];
+  for (const [its, hers, his, rows, charts, names, called] of [
+    // A line that goes on to the last row still does, and a blank row that somebody may be typing in stays.
+    ["open", blank(), labelsIn, [...three, "· ·"], "A1:A4 B1:B", [...MONTHS, "·"], ""],
+    ["open", takes("r3"), blank("n"), ["Jan 1", "Feb 2", "· ·", "· ·"], "Names!A1:A B1:B", [...MONTHS, "·"], ""],
+    ["open", takes("r2"), blank(), [...one, "· ·", "· ·"], "Names!A1:A B1:B", [...MONTHS, "·"], ""],
+    // Both of them need a blank row for theirs, and get the same one.
+    [
+      ...["spare", puts(0, 5), puts(1, 6), ["Jan 1", "New 5", "Feb 2", "New 6", "Mar 3"]],
+      ...["Names!A1:A5 B1:B5", [...MONTHS, "·", "·"], ""],
+    ],
+    ["closed", takes("r2"), takes("r3"), ["Jan 1", "· ·", "· ·"], "Names!A1:A3 B1:B3", MONTHS, ""],
+    // A chart has all of its cells where one of them sorts these, and the other takes one out.
+    [
+      ...["spare", takes("r2"), () => inT("orderRows", { rows: ["r3", "r2"] })],
+      ...[[...one, "· ·"], "Names!A1:A3 B1:B3", [...MONTHS, "·"], ""],
+    ],
+    // His header goes while a row comes in under it.
+    [
+      ...["away", (one) => row(one, 0, "new", { a: "New", b: 5 }), (one) => type(one, 0, "b", null)],
+      ...[["Month · Food", "New 5 ·", "Jan 1 11", "Feb 2 12", "Mar 3 13"], "Names!A1:A3 B3:B5", MONTHS, "Rent"],
+    ],
+  ])
+    for (const crosses of [false, true])
+      inEach(t, files[its], ([ann, bob], both, app) => {
+        const does = (one, act) => {
+          const edit = act(one);
+          if (edit) one.edit(edit);
+        };
+        does(ann, hers);
+        if (crosses) {
+          both.wait(1000);
+          both.arrive("crosses");
+        }
+        does(bob, his);
+        const now = both.files();
+        const [numbers, labels] = shown(now);
+        assert.deepEqual(
+          [numbers, labels.rows, namesIn(now)],
+          [{ rows, charts: [charts] }, names, [[called]]],
+          `${its}, ${rows}, ${app}, ${crosses ? "crossed" : "at once"}`,
+        );
       });
 });
 
