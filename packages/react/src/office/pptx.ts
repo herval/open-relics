@@ -1,7 +1,7 @@
-import { record } from "../data.js";
+import { designStyles } from "../design.js";
 import { jsonObject, text } from "../files.js";
 import type { Files, Host } from "../registry.js";
-import { openSlide, readDeck, slideOrder } from "../slides.js";
+import { deckFaces, openSlide, readDeck, slideOrder } from "../slides.js";
 import { px } from "./css.js";
 import { createFonts } from "./fonts.js";
 import { isPatterned, measure, picturesOf, type Ready } from "./measure.js";
@@ -27,8 +27,9 @@ export async function deckToPptx(files: Files, options: ExportOptions = {}): Pro
   const deck = readDeck(files["deck.json"]);
   const lost = lostList();
   const host: Host = { assetUrl: options.assetUrl };
-  const faces = record(deck.raw.faces) ? Object.values(deck.raw.faces).filter(record) : [];
-  const fonts = createFonts(faces.map((face) => text(face.family)).filter(Boolean));
+  const design = designStyles(files, host);
+  const faces = [...deckFaces(deck, files, host), ...design.faces];
+  const fonts = createFonts(faces.map((face) => face.family));
   const read = new Map<string, Promise<Picture | undefined>>();
   const load = (url: string) => {
     if (!read.has(url)) read.set(url, readPicture(url));
@@ -39,7 +40,7 @@ export async function deckToPptx(files: Files, options: ExportOptions = {}): Pro
     return path ?? (url.startsWith("data:") ? "a picture" : url.split(/[?#]/)[0]);
   };
 
-  const page = createPage(deck, files, host, fonts, lost.add);
+  const page = createPage(deck, files, host, faces, design.css, fonts, lost.add);
   const drawn: Drawn[] = [];
   try {
     for (const id of slideOrder(deck, files)) {
@@ -102,7 +103,8 @@ export async function deckToPptx(files: Files, options: ExportOptions = {}): Pro
   }
 
   const look = looks(drawn, deck.width);
-  for (const name of look.fonts) if (isWebFont(name)) lost.add("font", name);
+  const brought = new Set(faces.filter((face) => face.url).map((face) => face.family));
+  for (const name of look.fonts) if (brought.has(name) || isWebFont(name)) lost.add("font", name);
   let lang = "";
   try {
     lang = Intl.getCanonicalLocales(text(jsonObject(files["relic.json"] ?? "{}").lang).replace(/_/g, "-"))[0] ?? "";

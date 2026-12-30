@@ -82,11 +82,20 @@ export function Markdown({
   files,
   host,
   inline = false,
+  from,
+  level = 1,
+  open,
 }: {
   source: string;
   files: Files;
   host?: Host;
   inline?: boolean;
+  /** Its own path, which its links and pictures start from. */
+  from?: string;
+  /** What its largest heading is, in a page with headings of its own. */
+  level?: number;
+  /** What a link to a file of the package does, where there's a place for that file. */
+  open?: (path: string) => (() => void) | undefined;
 }) {
   const id = useId();
   const nodes = useMemo(() => parse(source, inline), [source, inline]);
@@ -97,6 +106,7 @@ export function Markdown({
   const { body } = project(nodes, {
     files,
     host,
+    from,
     markdown: true,
     transform(tag, children, props) {
       const { name, attribs: a } = tag;
@@ -108,6 +118,13 @@ export function Markdown({
           <a id={props.id as string} href={"#" + id + "-" + a.href.slice(1)}>
             {children}
           </a>
+        );
+      const go = name === "a" && open?.(resolvePath(a.href ?? "", from) ?? "");
+      if (go)
+        return (
+          <button type="button" className="or-text-link" onClick={go}>
+            {children}
+          </button>
         );
       if (name === "td" || name === "th") {
         const align = /text-align:(center|right|left)/.exec(a.style ?? "")?.[1];
@@ -146,7 +163,7 @@ export function Markdown({
         return <summary>{children}</summary>;
       if (name === "blockquote" && /^\s*\p{Extended_Pictographic}/u.test(contents(tag))) props.className = "or-callout";
       if (name === "img") {
-        const path = resolvePath(a.src ?? "");
+        const path = resolvePath(a.src ?? "", from);
         const align = a["data-align"];
         props.style = {
           width: Number(a["data-width"]) || undefined,
@@ -157,10 +174,14 @@ export function Markdown({
         if (path?.startsWith("files/") && /\.html?$/i.test(path) && Object.hasOwn(files, path))
           return <Live host={host} frame={{ kind: "live", path, files, html: files[path], title: a.alt || path }} />;
         if (path && /\.(?:mp4|webm|mov|mp3|wav|ogg|m4a)$/i.test(path)) {
-          const url = asset(a.src, files, host);
+          const url = asset(a.src, files, host, from);
           const Media = /\.(?:mp4|webm|mov)$/i.test(path) ? "video" : "audio";
           return url ? <Media controls src={url} aria-label={a.alt} /> : a.alt;
         }
+      }
+      if (level > 1 && urls.has(tag)) {
+        const Heading = `h${Math.min(6, Number(name[1]) + level - 1)}` as "h1";
+        return <Heading {...props}>{children}</Heading>;
       }
       if (name !== "pre") return;
       const { kind, body } = fenced(tag);

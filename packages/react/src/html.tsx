@@ -1,6 +1,8 @@
-import { createElement, Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createElement, Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode, Ref } from "react";
 import { createPortal } from "react-dom";
 import { DomUtils, parseDocument } from "htmlparser2";
+import { faceNames, loadFaces, withFaces, type Face } from "./faces.js";
 import { asset, Link, resolvePath } from "./files.js";
 import type { Files, Host } from "./registry.js";
 import { rootCss } from "./shadow-css.js";
@@ -59,15 +61,21 @@ type HtmlOptions = {
   markdown?: boolean;
   css?: string;
   counters?: boolean;
+  faces?: Face[];
   transform?: (tag: Tag, children: ReactNode, props: Record<string, unknown>) => ReactNode | undefined;
 };
+/** What a page says on its <html>: its classes, its styles, the theme it picks. */
+export type PageRoot = { className?: string; ref?: Ref<HTMLDivElement>; [name: string]: unknown };
 
 // Parse inert data, then construct React elements from a positive list. No
 // package-supplied event handlers, action URLs, raw HTML or executable tags.
 export function project(nodes: Node[], options: HtmlOptions) {
   const { host, files, navigate, from, markdown } = options;
+  const faces: Face[] = [];
+  options = { ...options, faces };
   let styles = "";
   let serial = 0;
+  let page: PageRoot | undefined;
   if (!markdown) {
     styles = safeCss(options.css ?? "", options);
     for (const tag of tags(nodes, (t) => (t.name === "style" || t.name === "link") && !embedded(t))) {
@@ -89,6 +97,7 @@ export function project(nodes: Node[], options: HtmlOptions) {
     if (!markdown) {
       if (a.class) props.className = a.class;
       if (a.id) props.id = a.id;
+      if (/^[\w-]{1,64}$/.test(a["data-theme"] ?? "")) props["data-theme"] = a["data-theme"];
       if (a.style) {
         const rules = safeCss(a.style, options, true);
         if (rules) {
@@ -117,6 +126,11 @@ export function project(nodes: Node[], options: HtmlOptions) {
           {children}
         </div>
       );
+    // A page picks its theme on <html>, which a shadow tree doesn't have. Shadow draws an element in its place.
+    if (name === "html") {
+      page = props;
+      return children;
+    }
     if (svg) {
       if (!vectors.has(name)) return null;
       for (const [key, value] of Object.entries(a)) {
@@ -149,11 +163,13 @@ export function project(nodes: Node[], options: HtmlOptions) {
     return children;
   }
   const body = nodes.map((node, i) => <Fragment key={i}>{render(node, 0)}</Fragment>);
-  return { body, styles };
+  return { body, page, styles, faces };
 }
 
 const subscribe = () => () => {};
-export function Shadow({ children, css }: { children: ReactNode; css: string }) {
+type ShadowProps = { children: ReactNode; css: string; faces?: readonly Face[]; page?: PageRoot };
+/** `css` calls its fonts by the names in `faces`, which the document loads. */
+export function Shadow({ children, css: own, faces = [], page }: ShadowProps) {
   // Keep SSR markup available for indexing, but mount interactive children only
   // once in the browser, after the shadow root exists.
   const server = useSyncExternalStore(
@@ -161,8 +177,12 @@ export function Shadow({ children, css }: { children: ReactNode; css: string }) 
     () => false,
     () => true,
   );
+  const names = faceNames(faces);
+  const css = withFaces(own, names);
+  const fonts = [...names.values()].join();
   const ref = useRef<HTMLDivElement>(null);
   const [root, setRoot] = useState<ShadowRoot | null>(null);
+  useEffect(() => loadFaces(ref.current!.ownerDocument, faces), [fonts]);
   useEffect(() => {
     const element = ref.current!;
     setRoot(element.shadowRoot ?? element.attachShadow({ mode: "open" }));
@@ -173,7 +193,9 @@ export function Shadow({ children, css }: { children: ReactNode; css: string }) 
         createPortal(
           <>
             <style>{":host{display:block;contain:layout paint} " + rootCss + css}</style>
-            <div className="or-root">{children}</div>
+            <div {...page} className={page?.className ? "or-root " + page.className : "or-root"}>
+              {children}
+            </div>
           </>,
           root,
         )
