@@ -3,16 +3,19 @@
 
 import { applied, isObj, merged, own, same } from "../rows.js";
 import type { Row, RowChanges, Rows } from "../rows.js";
-import { bookOf, rowsIn } from "../workbook/book.js";
+import { bookOf, rowsIn, tabIn } from "../workbook/book.js";
 import type { Book } from "../workbook/book.js";
-import { cellOf, isFormula, isSpill } from "../workbook/cells.js";
+import { cellOf, isFormula, isSpill, valueOf } from "../workbook/cells.js";
 import type { Cell } from "../workbook/cells.js";
+import { indexOf } from "../workbook/refs.js";
 import { valued } from "../workbook/values.js";
-import { Calc, hasFormulas, heldStill, TooSlow } from "./calc.js";
-import type { Hold, Short } from "./calc.js";
+import { Calc, hasFormulas, heldStill, isAsItWas, TooSlow } from "./calc.js";
+import type { Hold, News, Short } from "./calc.js";
 import type { Came } from "./came.js";
 import type { Engine } from "./engine.js";
+import { keyOf } from "./places.js";
 import type { Place } from "./places.js";
+import { isError, isWorded } from "./values.js";
 
 /**
  * `rows`: all of a sheet's, with its formulas' values as they were last worked out, by whoever that was. `patches`: what's
@@ -101,38 +104,52 @@ export class Keeper {
   }
   #work(now: Book): Came {
     const { book: was, held, short } = this.#right;
-    const [touched, sure] = was === now ? [[], []] : this.#touched(was, now);
-    if (this.#calc && alike(was, now)) return this.#calc.set(now, touched, sure);
+    const news = this.#news(was, now);
+    if (this.#calc && alike(was, now)) return this.#calc.set(now, news);
     this.#drop();
     if (!hasFormulas(now)) return { cells: [], needs: [] };
     const still = held === "all" ? held : heldStill(this.#engine, held, was, now);
     this.#calc = new Calc(this.#engine, now, short);
-    return this.#calc.load(now, sure, still, touched);
+    return this.#calc.load(now, news, still);
   }
   #drop(): void {
     this.#calc?.free();
     this.#calc = null;
   }
-  // The cells that changed: those that the engine has to hear of, and those whose value to say whatever it is, as whoever
-  // changed them may have another one than was here.
-  #touched(was: Book, now: Book): [touched: Place[], sure: Place[]] {
-    const [touched, sure]: Place[][] = [[], []];
+  // What was changed in it. A formula that came with a value was moved, brought back, or written by a program that worked it
+  // out. And one that names other cells than it did, which say what those did, has its value still.
+  #news(was: Book, now: Book): News {
+    const [touched, other, sure]: Place[][] = [[], [], []];
+    const came = new Set<string>();
+    if (was === now) return { touched, other, sure, came };
+    const { held } = this.#right;
     for (const { id: tab, columns } of now.shape.tabs) {
       const [before, after] = [rowsIn(was, tab), rowsIn(now, tab)];
       if (before === after) continue;
-      const had = new Map(before.map((r) => [r.id, r]));
+      const [down, across] = [indexOf(before), indexOf(tabIn(was, tab)?.columns ?? [])];
       after.forEach((r, y) => {
-        const old = had.get(r.id);
+        const old = before[down.get(r.id) ?? -1];
         if (old === r) return;
         columns.forEach(({ id }, x) => {
           const [a, b] = [cellOf(old, id), cellOf(r, id)];
           if (a === b || same(a, b)) return;
-          if (b === undefined || isFormula(b) || isSpill(b)) sure.push({ tab, y, x });
-          if (isFormula(a) && isFormula(b) && a.formula === b.formula && same(a.value, b.value)) return;
-          if (!same(typedIn(a), typedIn(b))) touched.push({ tab, y, x });
+          const at = { tab, y, x };
+          if (b === undefined || isFormula(b) || isSpill(b)) sure.push(at);
+          const [had, value] = [valueOf(a), valueOf(b)];
+          const says = same(had, value);
+          if (says && isFormula(a) && isFormula(b) && a.formula === b.formula) return;
+          if (!same(typedIn(a), typedIn(b))) touched.push(at);
+          if (!says || (isFormula(b) && value === null)) other.push(at);
+          if (!isFormula(b) || value === null || isError(value)) return;
+          // What another formula there came to says nothing of this one.
+          const isIts = (): boolean => {
+            if (!isWorded(value) && !(held !== "all" && held.has(`${tab}/${r.id}/${id}`))) return false;
+            return isAsItWas(this.#engine, was, { tab, y: down.get(r.id)!, x: across.get(id)! }, now, at);
+          };
+          if (!says || !isFormula(a) || isIts()) came.add(keyOf(tab, y, x));
         });
       });
     }
-    return [touched, sure];
+    return { touched, other, sure, came };
   }
 }

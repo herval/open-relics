@@ -6,7 +6,7 @@
 // A function gets its arguments by value: a range as rows of cells, a date as its number of days, an error as its code. One
 // that takes a single text gives an answer for each cell of a range, as ARRAYFORMULA has it.
 
-import { CELLS, NOTHING } from "./dialect.js";
+import { CELL, CELLS, NOTHING } from "./dialect.js";
 
 type Scalar = number | string | boolean | Date | null | undefined | { type: "Error"; value: string };
 type Arg = Scalar | Scalar[][] | Scalar[];
@@ -316,8 +316,16 @@ const FUNCTIONS: Record<string, [least: number, most: number | null, fn: Fn]> = 
   ],
   // A small drawing, which isn't a value.
   SPARKLINE: [1, 2, () => null],
-  // Ours: a blank, and what it's given with "" where a cell is blank.
+  // Ours: a blank, what it's given with "" where a cell is blank, and that the other way round.
   [NOTHING]: [0, 0, () => null],
+  [CELL]: [
+    1,
+    1,
+    (v) => {
+      const own = (x: Scalar): Scalar => (x === "" ? null : isError(x) ? fail(x) : x);
+      return Array.isArray(v) ? rowsOf(v).map((r) => r.map(own)) : own(v);
+    },
+  ],
   [CELLS]: [
     1,
     1,

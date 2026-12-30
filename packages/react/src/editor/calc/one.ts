@@ -18,8 +18,15 @@ import { isWorded } from "./values.js";
 export interface One extends Place {
   /** Its place in one (`keyOf`). */
   key: string;
-  /** In the engine's words. */
+  /** In the engine's words, and in their parts, where it's one that can be read. */
   text: string;
+  fit: Parts | null;
+  /** Cells that a formula filled with a blank are so to it (dialect.ts, `blankly`). */
+  soft: boolean;
+  /** It may name others, in a text that it works out. */
+  others: boolean;
+  /** It keeps the value it came with because there's no room for what it fills, until there is. */
+  crowded: boolean;
   /** What it names, where that's in the sheet. */
   names: readonly Where[];
   /** Where what it gives may be a date, whatever the engine says. */
@@ -85,6 +92,10 @@ export function read(engine: Engine, book: Book, { tab, y, x }: Place, { formula
   return {
     ...{ tab, y, x, key: keyOf(tab, y, x) },
     text: fit ? `=${textOf(fit)}` : said,
+    fit,
+    soft: false,
+    others: calls.has("INDIRECT") || calls.has("OFFSET"),
+    crowded: false,
     names: fit ? refsOf(fit).flatMap((r) => whereIs(book, tab, r) ?? []) : [],
     dated: parts && mayBeDate(parts) ? parts : null,
     fills,

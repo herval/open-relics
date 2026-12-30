@@ -8,6 +8,7 @@ import { applyEdits } from "../dist/editor/workbook/edits.js";
 import { kept } from "../dist/editor/workbook/refs.js";
 import { valued } from "../dist/editor/workbook/values.js";
 import { calculator } from "./calculator.mjs";
+import { moving } from "./workbook-random.mjs";
 
 const hear = calculator();
 /** A sheet by its tabs' rows, each cell as it's typed, calculated. `is("B2")` is what a cell comes to. */
@@ -51,12 +52,15 @@ function keeping(now, by = hear) {
     },
     book: () => bookOf(now),
     said: () => said,
+    /** Hears of a change to its rows. */
+    hear(patch) {
+      now = applied(now, patch);
+      take({ n: 2, patches: [patch] });
+    },
     /** Makes edits, which it hears of. */
     edit(...edits) {
       const was = bookOf(now);
-      const patch = patchOf(was, applyEdits(was, edits).book);
-      now = applied(now, patch);
-      take({ n: 2, patches: [patch] });
+      this.hear(patchOf(was, applyEdits(was, edits).book));
     },
     /** Types in cells, by their addresses. */
     type(cells, tab = 0) {
@@ -72,6 +76,11 @@ function keeping(now, by = hear) {
         ];
       });
       this.edit({ kind: "writeCells", tab: id, cells: written });
+    },
+    /** Cuts cells, and pastes them at another place. */
+    move(cells, to) {
+      const book = bookOf(now);
+      this.edit(...moving(book, book.shape.tabs[0].id, cells, to));
     },
     tick: () => take({ n: 3, patches: [] }),
   };
@@ -457,6 +466,126 @@ test("a blank cell stays blank where a formula fills others with it", () => {
   );
 });
 
+test("a cell that a formula fills with a blank is blank to those that name it", () => {
+  const names = [
+    ["=D2", 0],
+    ["=D2*C2", 0],
+    ["=C2+D2", 7],
+    ["=-D2", 0],
+    ['=D2&"!"', "!"],
+    ['=IF(D2="","None",D2)', "None"],
+    ["=IF(D2>1,1,2)", 2],
+    ["=ROUND(D2,1)", 0],
+    ["=ISBLANK(D2)", true],
+    ["=(D2+D3)/2", 4.5],
+    ["=COUNT(D1:D3)", 2],
+    ["=COUNTA(D1:D3)", 2],
+    ["=COUNTBLANK(D1:D3)", 1],
+    ["=AVERAGE(D1:D3)", 6],
+    ["=SUM(D1:D3*2)", 24],
+    ["=SUMPRODUCT(C1:C3*D1:D3)", 105],
+    ["=VLOOKUP(7,C1:D3,2,FALSE)+1", 1],
+    ["=INDEX(D1:D3,2)*2", 0],
+    ["=ROW(D2)+ROWS(D1:D3)", 5],
+    ["=SUMIF(D1:D3,9,C1:C3)", 10],
+    ["=SUMPRODUCT((D1:D3>5)*C1:C3)", 10],
+    ['=COUNTIF(D1:D3,"<>")', 2],
+    ["=AVERAGE(D2,4)", 4],
+    ['=INDIRECT("D2")+1', 1],
+    ["=LET(x,D1:D3,SUM(x*2))", 24],
+  ];
+  // Beside a table that's sorted, whose second row has a blank.
+  const cells = (formula) =>
+    [[7, null], [5, 3], [10, 9], ...Array.from({ length: names.length - 3 }, () => [])].map((r, i) => [
+      r[0] ?? null,
+      r[1] ?? null,
+      i ? null : formula,
+      null,
+      null,
+      names[i][0],
+    ]);
+  const all = (s) => names.map((_, i) => s.is(`F${i + 1}`));
+  const wanted = names.map(([, want]) => want);
+  const check = (s, what) => names.forEach(([formula], i) => near(all(s)[i], wanted[i], `${formula} ${what}`));
+  const fills = "=SORT(A1:B3,1,TRUE)";
+  const s = sheet({ Data: cells(fills) });
+  assert.deepEqual(s.area("C1", 3, 2), [
+    [5, 3],
+    [7, null],
+    [10, 9],
+  ]);
+  check(s, "at first");
+  // One comes, and goes again.
+  s.type({ B1: 4 });
+  assert.deepEqual([s.is("F1"), s.is("F2"), s.is("F5"), s.is("F9"), s.is("F15")], [4, 28, "4!", false, 32]);
+  s.type({ B1: null });
+  check(s, "once it's blank again");
+  // They're there before what fills it.
+  const after = sheet({ Data: cells(null) });
+  after.type({ C1: fills });
+  check(after, "before");
+  // And typed over, it's what's typed.
+  s.type({ C1: null });
+  s.type({ C2: 7, D2: 2 });
+  assert.deepEqual([s.is("F1"), s.is("F2")], [2, 14]);
+  // A blank isn't more than a number.
+  const more = sheet({
+    Data: [
+      ["=UNIQUE(C1:C3)", null, 1, "=FILTER(E1:E2,A1:A2>5)", "one"],
+      [null, null, null, null, "two"],
+      [null, null, 1, null, null],
+    ],
+  });
+  assert.deepEqual(more.is("D1"), { error: "#CALC!" });
+});
+
+test("a cell that another formula filled goes when that one does, whatever comes in its place", () => {
+  const s = sheet({ Data: [[1, null, "=A1:A3"], [2], [3], ["Last"]] });
+  assert.deepEqual(s.area("C1", 3, 1), [[1], [2], [3]]);
+  // As when it's undone with a row that it put in, while somebody else typed in another of those.
+  const [first, , , last] = rowsIn(s.book(), "t0").map(({ id }) => `t0/${id}`);
+  const sum = { formula: kept("=SUM(A1:A3)", "t0", s.book()), value: 6 };
+  s.hear({ [first]: { set: { cells: { c2: sum } } }, [last]: null });
+  assert.deepEqual([s.at("C1").value, s.at("C2"), s.at("C3")], [6, undefined, undefined]);
+});
+
+test("one that kept its value for want of room fills what it does once there is", () => {
+  const came = (cell) => [
+    ["b", { formula: "=SORT(A1:A3)", value: "a" }, null],
+    ["c", null, null],
+    ["a", cell, null],
+  ];
+  const s = sheet({ Data: came("In the way") });
+  assert.equal(s.is("B1"), "a");
+  s.type({ C2: "Beside it" });
+  assert.deepEqual([s.is("B1"), s.is("B2"), s.is("B3")], ["a", null, "In the way"]);
+  s.type({ B3: "Still" });
+  assert.equal(s.is("B1"), "a");
+  s.type({ B3: null });
+  assert.deepEqual(s.area("B1", 3, 1), [["a"], ["b"], ["c"]]);
+  // And said to be so where there's a new one in the way.
+  s.type({ B2: 1 });
+  assert.deepEqual([s.is("B1"), s.is("B2"), s.is("B3")], [{ error: "#SPILL!" }, 1, null]);
+  // With rows that are put in, too.
+  const t = sheet({ Data: came("In the way") });
+  t.edit({ kind: "insertRows", tab: "t0", after: rowsIn(t.book(), "t0")[2].id, rows: [{ id: "new" }] });
+  assert.equal(t.is("B1"), "a");
+  t.type({ B3: null });
+  assert.deepEqual(t.area("B1", 3, 1), [["a"], ["b"], ["c"]]);
+});
+
+test("a formula that came with nothing says that it's an error, whatever names it", () => {
+  const s = sheet({
+    Data: [
+      ["x", { formula: "=ARRAYFORMULA(A1:A3*2)", value: null }, { formula: "=IFERROR(B1/0,$B1)", value: 0 }],
+      [null, null, null],
+      [null, null, null],
+    ],
+  });
+  assert.deepEqual(s.is("B1"), { error: "#VALUE!" });
+  assert.deepEqual([s.is("B2"), s.is("B3")], [0, 0]);
+});
+
 test("a date is one wherever it goes, and a number isn't", () => {
   const cells = [
     ["Ana", day("2027-05-01"), 45000, { time: "09:30" }],
@@ -540,6 +669,63 @@ test("a value that a sheet came with stays where nothing here comes to one, unti
   const over = file();
   over.type({ A4: "Mine" });
   assert.deepEqual([over.is("A3"), over.is("A4"), over.is("B2")], [{ error: "#SPILL!" }, "Mine", 11]);
+});
+
+test("a value goes along with its formula, and stays with one that names what has moved", () => {
+  const kg = { number: 5, shown: "5 kg" };
+  const file = () =>
+    opened([
+      [1, { formula: '=VALUE("one")+A1', value: 11 }, { formula: "=B1+1", value: 12 }, null],
+      [kg, { formula: "=A2", value: kg }, { formula: "=B2", value: kg }, null],
+      [
+        { formula: '=SORT(VALUE({"b";"a"}))', value: 1 },
+        { formula: '=VALUE("one")+SUM(A3:A4)', value: 13 },
+      ],
+      [
+        { spill: "A3", value: 2 },
+        { formula: '=VALUE("one")+SUM(A1:A2)', value: 16 },
+      ],
+    ]);
+  const all = (s) => ["B1", "C1", "B2", "C2", "B3", "B4"].map((address) => s.is(address));
+  const as = [11, 12, kg, kg, 13, 16];
+  // The formulas that name what's moved say where that is, and what it comes to is what it did.
+  for (const [cells, to] of [
+    ["A1:A2", "D1"],
+    ["A3:A4", "C3"],
+    ["A1:A4", "D1"],
+    ["A1:A4", "E8"],
+  ]) {
+    const s = file();
+    assert.deepEqual(all(s), as);
+    s.move(cells, to);
+    assert.deepEqual(all(s), as, `${cells} to ${to}`);
+    if (cells === "A3:A4") assert.deepEqual([s.is("C3"), s.is("C4"), s.at("C4").spill.includes("c2")], [1, 2, true]);
+    // Once something that they name says something else, it isn't that any more.
+    s.type({ [cells === "A3:A4" ? "A1" : to]: 2 });
+    assert.deepEqual([s.is("B1"), s.is("C1")], [{ error: "#VALUE!" }, { error: "#VALUE!" }]);
+  }
+  // They're moved themselves.
+  const s = file();
+  s.move("B1:C4", "D3");
+  assert.deepEqual([s.is("D3"), s.is("E3"), s.is("D4"), s.is("E4"), s.is("D5"), s.is("D6")], as);
+  assert.equal(s.is("B1"), null);
+  // Only some of what one names is somewhere else, so it names other cells than it did.
+  const some = file();
+  some.move("A1", "D1");
+  assert.deepEqual([some.is("B1"), some.is("B4")], [11, { error: "#VALUE!" }]);
+
+  // A program that writes a formula with its value has worked that out. One that leaves the value that was there hasn't.
+  const written = file();
+  const { id, columns } = written.book().shape.tabs[0];
+  const write = (row, cell) => {
+    const r = rowsIn(written.book(), id)[row - 1].id;
+    written.edit({ kind: "writeCells", tab: id, cells: [[r, columns[1].id, cell]] });
+    return written.is(`B${row}`);
+  };
+  assert.equal(write(1, { formula: '=VALUE("two")+1', value: 3 }), 3);
+  assert.equal(written.is("C1"), 4);
+  assert.deepEqual(write(1, { formula: '=VALUE("three")+1', value: 3 }), { error: "#VALUE!" });
+  assert.equal(write(2, { formula: "=1+1", value: 7 }), 2);
 });
 
 test("a value that says the same in other words stays as it was", () => {

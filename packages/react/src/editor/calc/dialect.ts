@@ -5,12 +5,15 @@
 import { COLUMNS_MAX } from "../workbook/cells.js";
 import { LOST } from "../workbook/refs.js";
 import type { Ref } from "../workbook/refs.js";
-import { call, isCall, isRef, only } from "./formula.js";
+import { call, isCall, isRef, only, textOf } from "./formula.js";
 import type { Call, Part, Parts } from "./formula.js";
 
-/** Ours, in the engine (functions.ts): a blank, and what it's given with its blank cells blank, where the engine has 0. */
+/** Ours, in the engine (functions.ts): a blank, */
 export const NOTHING = "RELIC.NOTHING";
+/** what it's given to fill cells with, where a blank one stays blank, as "": the engine has 0, */
 export const CELLS = "RELIC.CELLS";
+/** and what's in cells that were filled so, where that's a blank again. */
+export const CELL = "RELIC.CELL";
 
 /** Which of a function's arguments, from 0. */
 type Which = (i: number) => boolean;
@@ -20,6 +23,7 @@ const at =
     places.includes(i);
 const all: Which = () => true;
 const odd: Which = (i) => i % 2 === 1;
+const even: Which = (i) => i % 2 === 0;
 const thirdOn: Which = (i) => i > 1 && i % 2 === 0;
 const table = (...lines: readonly [names: string, which: Which][]): ReadonlyMap<string, Which> =>
   new Map(lines.flatMap(([names, which]) => names.split(" ").map((name) => [name, which] as const)));
@@ -58,8 +62,31 @@ const ASKED = table(
   ["INDEX", at(1, 2)],
   ["MAXIFS MINIFS", thirdOn],
 );
+// Those that want the cells they're given as they are, for which they are or to leave out the ones that hold no number.
+const PLAIN = table(
+  ["ROW COLUMN ROWS COLUMNS CELL ISREF AREAS FORMULATEXT ISFORMULA SHEET COUNTBLANK SUBTOTAL AGGREGATE", all],
+  [
+    "SUM AVERAGE COUNT MAX MIN PRODUCT MEDIAN MODE MODE.SNGL STDEV STDEV.S STDEV.P STDEVP VAR VAR.S VAR.P VARP AND OR " +
+      "XOR SUMSQ GEOMEAN HARMEAN DEVSQ AVEDEV",
+    all,
+  ],
+  ["OFFSET INDEX COUNTIF LARGE SMALL", at(0)],
+  ["SUMIF AVERAGEIF", at(0, 2)],
+  ["COUNTIFS", even],
+  ["SUMIFS AVERAGEIFS MAXIFS MINIFS", (i) => !i || odd(i)],
+);
+// Those that tell a blank cell from one with no words in it, in a range too,
+const BLANKS = table(["COUNTA ISBLANK AVERAGEA MAXA MINA", all], ["BYROW BYCOL", at(0)], ["REDUCE SCAN", at(1)]);
+// and those that do where they're asked for the cells that aren't blank.
+const FILLED = table(
+  ["COUNTIF SUMIF AVERAGEIF", at(0)],
+  ["COUNTIFS", even],
+  ["SUMIFS AVERAGEIFS MAXIFS MINIFS", odd],
+  ["SUBTOTAL AGGREGATE", (i) => i > 0],
+);
+const FOR_FILLED = /^\s*(?:"(?:<>|\*)"|3|103)\s*$/;
 // What these choose by: where that's one, they give what they're given.
-const CHOOSES = table(["IFS", (i) => i % 2 === 0], ["SWITCH", (i) => !i || odd(i)], ["CHOOSE", at(0)]);
+const CHOOSES = table(["IFS", even], ["SWITCH", (i) => !i || odd(i)], ["CHOOSE", at(0)]);
 /** Those whose answer is some of what they're given, in these arguments. */
 export const GIVES = table(
   ["", all], // parentheses
@@ -106,6 +133,7 @@ export function many(parts: Parts): boolean {
     if (typeof p === "string") return false;
     if (isRef(p)) return !!p.b && (p.a.row !== p.b.row || p.a.col !== p.b.col);
     if (ARRAYS.has(p.name) || (p.name === "{" && p.args.length > 1)) return true;
+    if (p.name === "INDIRECT") return p.args[0].some((a) => typeof a === "string" && a.includes(":"));
     const isThem = !p.name || p.name === "{" || p.name === "ARRAYFORMULA" || p.name === CELLS;
     const which = isThem ? all : (ANSWERED.get(p.name) ?? ASKED.get(p.name));
     return !!which && p.args.some((a, i) => which(i) && many(a));
@@ -115,7 +143,7 @@ export function many(parts: Parts): boolean {
 function hasCells(parts: Parts): boolean {
   const p = only(parts);
   if (!isCall(p)) return isRef(p);
-  if (p.name === NOTHING) return true;
+  if (p.name === NOTHING || p.name === "INDIRECT") return true;
   const which = GIVES.get(p.name);
   return !!which && p.args.some((a, i) => which(i) && hasCells(a));
 }
@@ -289,6 +317,26 @@ class Fitting {
     const given = c.args.filter((_, i) => some[i]);
     return call("MAP", ...given, [call("LAMBDA", ...names, [dated(call(c.name, ...args))])]);
   }
+}
+/** What's `fitted`, where cells that a formula filled with a blank are blank: a number times one is 0, and not an error. */
+export function blankly(parts: Parts, as: Wanted = "one"): Parts {
+  const isAlone = !!only(parts);
+  const beside = (i: number) => /:\s*$/.test(String(parts[i - 1])) || /^\s*:/.test(String(parts[i + 1]));
+  return parts.map((p, i) => {
+    if (typeof p === "string") return p;
+    const how = isAlone ? as : beside(i) ? "cells" : "each";
+    const out = isCall(p) ? { ...p, args: p.args.map((a, n) => blankly(a, wanted(p, n))) } : p;
+    const isBlank = how !== "cells" && hasCells([p]) && (how === "each" || !many([p]));
+    return isBlank ? call(CELL, [out]) : out;
+  });
+}
+// What's wanted of the cells that something is given: what one holds, or what each of them does, or those as they are.
+type Wanted = "one" | "each" | "cells";
+function wanted({ name, args }: Call, i: number): Wanted {
+  if (FILLED.get(name)?.(i) && args.some((a) => FOR_FILLED.test(textOf(a)))) return "each";
+  if (PLAIN.get(name)?.(i)) return "cells";
+  if (name === "LET" ? odd(i) : name === "MAP") return i < args.length - 1 ? "each" : "one";
+  return (ANSWERED.get(name) ?? ASKED.get(name) ?? BLANKS.get(name))?.(i) ? "each" : "one";
 }
 /** The parts of a formula as the engine wants them. Its ranges have an end each (`addressed`). */
 export function fitted(parts: Parts, own: Own): Parts {

@@ -6,7 +6,7 @@
 //   kept      one that uses a function that nothing here knows has the value it came with, marked; and a random number
 //             stays the one it was
 //   held      one that the engine makes an error of, though the sheet came with its value: that stays until something
-//             that the formula names changes
+//             that the formula names changes, or there's room for what it fills
 //   blocked   one that would fill a cell where there's another that goes by it: #SPILL!
 //   endless   one that would fill more cells than there are however many there are, =A2:A in B5: #REF!
 //   unread    one that isn't a formula, =SUM(
@@ -25,13 +25,15 @@ import {
   valueOf,
   zoneOf,
 } from "../workbook/cells.js";
-import type { Cell, Formula, Value } from "../workbook/cells.js";
-import { addressed, isKept, LOST } from "../workbook/refs.js";
+import type { Area, Cell, Formula, Value } from "../workbook/cells.js";
+import { addressed, alikeButPlaces, isKept, LOST } from "../workbook/refs.js";
 import { Out, Seen } from "./came.js";
 import type { Came, Numbered } from "./came.js";
 import { isDate, momentOf } from "./dates.js";
+import { blankly } from "./dialect.js";
 import { LIMIT, workbook } from "./engine.js";
 import type { Engine, SheetOf, Workbook } from "./engine.js";
+import { textOf } from "./formula.js";
 import { register } from "./functions.js";
 import { read, SAYS, withRoom } from "./one.js";
 import type { One } from "./one.js";
@@ -45,9 +47,24 @@ const ROUNDS = 20;
 const OFTEN = 5;
 
 export class TooSlow extends Error {}
+const NONE: ReadonlySet<string> = new Set();
 
 /** The formulas to hold, by their cells' ids: all of them in a sheet that's as its file has it. And where they are. */
-export type Hold = "all" | ReadonlyMap<string, Place>;
+export type Hold = "all" | ReadonlyMap<string, Held>;
+export interface Held extends Place {
+  crowded: boolean;
+}
+/** What's other in a sheet than when it was last worked out. */
+export interface News {
+  /** The cells that have something else in them, for the engine to hear of, */
+  touched: readonly Place[];
+  /** and those that say something else, so that the value of a formula that names one says nothing any more. */
+  other: readonly Place[];
+  /** Those to say whatever they come to: whoever changed them may have another value than was here. */
+  sure: readonly Place[];
+  /** The formulas that have a value of their own still, or came with one: it stays where the engine makes an error of them. */
+  came: ReadonlySet<string>;
+}
 /** Those that asked for more rows or columns, by their cells' ids: what there was then, and how often there was more. */
 export type Short = ReadonlyMap<string, Size & { often: number }>;
 
@@ -63,6 +80,8 @@ export class Calc {
   #short: Map<string, Size & { often: number }>;
   // The places of the formulas that fill cells, as those cells say it.
   #anchors = new Map<string, string>();
+  // The cells that one fills with a blank: the engine has "" there.
+  #blanks = new Map<string, Place>();
   /** Whether a formula goes by the clock. */
   clock = false;
 
@@ -95,11 +114,8 @@ export class Calc {
     return sheet;
   }
 
-  /**
-   * Every cell, for the first time. `sure`: those to say whatever they come to. `touched`: those that aren't as they were
-   * when the values of what goes by them were worked out.
-   */
-  load(book: Book, sure: readonly Place[] = [], hold: Hold = new Map(), touched: readonly Place[] = []): Came {
+  /** Every cell, for the first time. */
+  load(book: Book, { touched, other, sure, came }: News, hold: Hold): Came {
     const look = new Map<string, Place>();
     const filled = new Map<string, Place[]>(); // by the formula that fills them
     for (const { id: tab, columns } of book.shape.tabs) {
@@ -121,22 +137,30 @@ export class Calc {
       const name = this.#names.get(tab)!;
       for (let y = 0; y < values.length; y += 5000) this.#b.setValues(name, y + 1, 1, values.slice(y, y + 5000));
     }
-    const changed = new Spots(touched);
+    const [changed, says] = [new Spots(touched), new Spots(other)];
     for (const one of this.#formulas.values()) {
+      const held = hold === "all" ? undefined : hold.get(idOf(book, one));
+      const isHeld = !!held;
+      one.crowded = !!held?.crowded;
       one.filled = filled.get(one.key) ?? [];
       one.worded ||= one.filled.some((at) => isWorded(valueOf(cellAt(book, at))));
-      one.free = !changed.none && (changed.has(one) || one.names.some((where) => changed.in(where)));
+      one.free = !isHeld && !came.has(one.key) && (changed.has(one) || one.names.some((where) => says.in(where)));
       if (this.#stays(book, one)) this.#asIs(book, one, "kept");
-      else if (hold !== "all" && !one.free && hold.has(idOf(book, one))) this.#asIs(book, one, "held");
+      else if (isHeld && !one.crowded) this.#asIs(book, one, "held");
       else this.#tell(book, one);
     }
-    return this.#settle(book, look, sure, hold === "all");
+    return this.#settle(book, look, sure, hold === "all" ? hold : came);
   }
   /** Some cells, as they are in `book` now, with its rows and columns where they were. */
-  set(book: Book, cells: readonly Place[], sure: readonly Place[] = []): Came {
+  set(book: Book, { touched, other, sure, came }: News): Came {
     const look = new Map(sure.map((at) => [keyOf(at.tab, at.y, at.x), at]));
     let others = false; // there are other formulas than there were
-    for (const at of cells) {
+    const filled = new Map<string, Map<string, Place[]>>(); // by tab, and by the formula that fills them
+    const filledBy = ({ tab, key }: One): Place[] => {
+      if (!filled.has(tab)) filled.set(tab, this.#filledIn(book, tab));
+      return filled.get(tab)!.get(key) ?? [];
+    };
+    for (const at of touched) {
       const [cell, key, name] = [cellAt(book, at), keyOf(at.tab, at.y, at.x), this.#names.get(at.tab)];
       if (name === undefined) continue;
       const was = this.#formulas.get(key);
@@ -148,23 +172,26 @@ export class Calc {
       }
       if (isFormula(cell)) {
         const one = read(this.#engine, book, at, cell);
-        one.free = true;
+        one.free = !came.has(key);
         this.#formulas.set(key, one);
         look.set(key, at);
-        if (this.#stays(book, one)) {
-          one.filled = this.#filledBy(book, one);
-          this.#asIs(book, one, "kept");
-        } else this.#tell(book, one);
+        const stays = this.#stays(book, one);
+        // Those that it fills came with it.
+        if (stays || (one.fills && !one.free)) one.filled = filledBy(one);
+        if (stays) this.#asIs(book, one, "kept");
+        else this.#tell(book, one);
       } else this.#b.setValue(name, at.y + 1, at.x + 1, isSpill(cell) ? null : toEngine(cell));
     }
-    this.#letGo(book, new Spots(cells), look, others);
-    return this.#settle(book, look, sure, false);
+    this.#letGo(book, new Spots(other), look, { typed: new Spots(touched), others, came });
+    return this.#settle(book, look, sure, came);
   }
   /** Those that are held. */
-  held(book: Book): Map<string, Place> {
-    const out = new Map<string, Place>();
-    for (const one of this.#formulas.values())
-      if (one.as === "held") out.set(idOf(book, one), { tab: one.tab, y: one.y, x: one.x });
+  held(book: Book): Map<string, Held> {
+    const out = new Map<string, Held>();
+    for (const one of this.#formulas.values()) {
+      const { tab, y, x, crowded } = one;
+      if (one.as === "held") out.set(idOf(book, one), { tab, y, x, crowded });
+    }
     return out;
   }
 
@@ -175,7 +202,8 @@ export class Calc {
     if (one.as === "held" || one.as === "kept") this.#clear(book, one);
     one.as = "itself";
     this.clock ||= one.ticks;
-    for (const text of [one.text, addressed((cellAt(book, one) as Formula).formula, tab, book, true)])
+    const own = one.soft && one.fit ? `=${textOf(blankly(one.fit))}` : one.text;
+    for (const text of [own, addressed((cellAt(book, one) as Formula).formula, tab, book, true)])
       try {
         this.#b.setFormula(this.#names.get(tab)!, y + 1, x + 1, text);
         this.#fresh.add(one);
@@ -217,24 +245,45 @@ export class Calc {
     const value = valueOf(cellAt(book, one));
     return value !== null && !(isError(value) && value.error === "#NAME?") && (one.random || one.lacks);
   }
-  // Those that are in as something else and name a cell that has changed, or would fill it, are worked out again. And one
-  // whose value says more than the engine does has the engine's. `others`: there are other formulas, so what one was in the
-  // way of may be gone.
-  #letGo(book: Book, changed: Spots, look: Map<string, Place>, others = false): boolean {
+  // Those that are in as something else and name a cell that says something else, or would fill one of `typed`, are worked
+  // out again. And one whose value says more than the engine does has the engine's. `others`: there are other formulas, so
+  // what one was in the way of may be gone. `came`: those that have their value all the same. What had no room is tried
+  // again where something else is in one of the cells after it, and has the value it had where there's none still.
+  #letGo(
+    book: Book,
+    changed: Spots,
+    look: Map<string, Place>,
+    { typed = changed, others = false, came = NONE }: { typed?: Spots; others?: boolean; came?: News["came"] } = {},
+  ): boolean {
     let some = false;
-    if (changed.none) return some;
+    if (changed.none && typed.none) return some;
     for (const one of this.#formulas.values()) {
+      if (came.has(one.key)) continue;
       const isIn = one.as === "itself";
       if (isIn ? one.free || !one.worded : one.as === "kept" || one.as === "unread") continue;
       const isNamed = one.names.some((where) => changed.in(where));
-      const isFreed = (others && one.as === "blocked") || (!isIn && one.filled.some((at) => changed.has(at)));
-      if (!isNamed && !isFreed) continue;
+      const isFreed = (others && one.as === "blocked") || (!isIn && one.filled.some((at) => typed.has(at)));
+      const isTried = !isIn && one.crowded && typed.in({ tab: one.tab, area: areaFrom(one, sizeOf(book, one.tab)) });
+      if (!isNamed && !isFreed && !isTried) continue;
       if (!isIn) {
         this.#leave(book, one, look);
         this.#tell(book, one);
       }
       for (const at of [one, ...one.filled]) look.set(keyOf(at.tab, at.y, at.x), at);
-      one.free = some = true;
+      one.free = isNamed || isFreed;
+      some = true;
+    }
+    return some;
+  }
+  // Those that name a cell that another fills with a blank have it as one.
+  #soften(book: Book): boolean {
+    let some = false;
+    if (!this.#blanks.size) return some;
+    const blanks = new Spots(this.#blanks.values());
+    for (const one of this.#formulas.values()) {
+      if (one.as !== "itself" || one.soft || !(one.others || one.names.some((where) => blanks.in(where)))) continue;
+      this.#tell(book, Object.assign(one, { soft: true }));
+      some = true;
     }
     return some;
   }
@@ -249,24 +298,33 @@ export class Calc {
     }
     return key;
   }
-  #filledBy(book: Book, { tab, key }: One): Place[] {
-    const columns = tabIn(book, tab)!.columns;
-    return rowsIn(book, tab).flatMap((r, y) =>
-      columns.flatMap((c, x) => {
+  // The cells of a tab that formulas fill, by the formula's place.
+  #filledIn(book: Book, tab: string): Map<string, Place[]> {
+    const out = new Map<string, Place[]>();
+    const { columns } = tabIn(book, tab)!;
+    rowsIn(book, tab).forEach((r, y) =>
+      columns.forEach((c, x) => {
         const cell = cellOf(r, c.id);
-        return isSpill(cell) && this.#anchor(book, tab, cell.spill) === key ? [{ tab, y, x }] : [];
+        if (!isSpill(cell)) return;
+        const by = this.#anchor(book, tab, cell.spill);
+        const some = out.get(by);
+        if (some) some.push({ tab, y, x });
+        else out.set(by, [{ tab, y, x }]);
       }),
     );
+    return out;
   }
 
   /* ---------- running it ---------- */
 
-  // Runs it until everything's right, and says what came of that. `holds`: a value that the engine makes an error of stays.
-  #settle(book: Book, look: Map<string, Place>, sure: readonly Place[], holds: boolean): Came {
+  // Runs it until everything's right, and says what came of that. `came`: the formulas whose value stays where the engine
+  // makes an error of them.
+  #settle(book: Book, look: Map<string, Place>, sure: readonly Place[], came: "all" | News["came"]): Came {
+    const holds = (one: One) => (came === "all" || came.has(one.key) || one.crowded) && !one.free;
     const heard = new Map<string, Cell | null>();
     for (let round = 0; ; round++) {
       for (const at of this.#run(book)) look.set(keyOf(at.tab, at.y, at.x), at);
-      const out = new Out(book, sure, holds);
+      const out = new Out(book, sure, came === "all");
       const amiss: Amiss[] = [];
       for (const at of look.values()) this.#look(book, at, out, holds, amiss);
       if (round < ROUNDS) {
@@ -275,12 +333,13 @@ export class Calc {
           if (as === "held") this.#asIs(book, one, as);
           else if (as === "endless") this.#aside(one, as);
           else {
-            const { text, names } = read(this.#engine, withRoom(book, one.tab, as), one, cellAt(book, one) as Formula);
-            this.#tell(book, Object.assign(one, { text, names, given: as }));
+            const room = withRoom(book, one.tab, as);
+            const { text, fit, names } = read(this.#engine, room, one, cellAt(book, one) as Formula);
+            this.#tell(book, Object.assign(one, { text, fit, names, given: as }));
           }
         }
         // What those came to says nothing of what they fill.
-        if (amiss.length || this.#letGo(book, out.changed(heard), look)) continue;
+        if (amiss.length || this.#soften(book) || this.#letGo(book, out.changed(heard), look)) continue;
       }
       this.#dates(book, out);
       return out.came;
@@ -386,10 +445,11 @@ export class Calc {
   /* ---------- what came of it ---------- */
 
   // What a cell comes to now.
-  #look(book: Book, at: Place, out: Out, holds: boolean, amiss: Amiss[]): void {
+  #look(book: Book, at: Place, out: Out, holds: (one: One) => boolean, amiss: Amiss[]): void {
     const { tab, y, x } = at;
     const key = keyOf(tab, y, x);
     if (out.has(key)) return;
+    this.#blanks.delete(key);
     const [had, one] = [cellAt(book, at), this.#formulas.get(key)];
     if (had != null && !isFormula(had) && !isSpill(had)) return;
     if (one && isFormula(had)) {
@@ -397,7 +457,7 @@ export class Calc {
       if (one.as === "held") return out.stay(key);
       if (one.as === "kept") return out.say(at, one.lacks ? { ...had, kept: true } : rest, false);
       if (one.as !== "itself") {
-        if (one.as === "unread" && holds && !one.free && isLost(had, one.filled, { error: SAYS.unread }, one))
+        if (one.as === "unread" && holds(one) && isLost(book, had, one.filled, { error: SAYS.unread }, one))
           amiss.push([one, "held"]);
         out.say(at, { ...rest, value: { error: SAYS[one.as] } }, one.free);
         for (const to of one.filled) this.#look(book, to, out, holds, amiss);
@@ -408,8 +468,9 @@ export class Calc {
       const was = one.filled;
       const area = cell.spill?.role === "anchor" ? areaOf(cell.spill.extent) : { top: y, left: x, bottom: y, right: x };
       one.filled = [...placesOf({ tab, area })].filter((to) => to.y !== y || to.x !== x);
-      const isHeld = holds && !one.free && isLost(had, was, value, one);
+      const isHeld = holds(one) && isLost(book, had, was, value, one);
       const aside = isHeld ? "held" : this.#roomFor(book, one, { rows: area.bottom + 1, columns: area.right + 1 });
+      one.crowded = isHeld && isError(value) && value.error === SAYS.blocked;
       if (aside) {
         one.filled = was;
         amiss.push([one, aside]);
@@ -431,6 +492,7 @@ export class Calc {
     const spill = `«${id(tabIn(book, tab)!.columns, column)}.${id(rowsIn(book, tab), row)}»`;
     const by = this.#formulas.get(keyOf(tab, row - 1, column - 1));
     // A cell that's blank there shows as one here.
+    if (value === null) this.#blanks.set(key, at);
     out.say(at, value === null ? null : { spill, value }, !!by?.free);
     if (by) out.count(at, by, value);
   }
@@ -509,22 +571,31 @@ export class Calc {
     }
   }
 }
+// All that's after a cell, below it or beside it.
+const areaFrom = ({ y, x }: Place, { rows, columns }: Size): Area => ({
+  ...{ top: y, left: x, bottom: rows - 1, right: columns - 1 },
+});
 // Of an error in the engine.
 const codeOf = (inspected: unknown): string | undefined =>
   isObj(inspected) && "code" in inspected ? String(inspected.code) : undefined;
 // It ran out of tries, and not of time.
 const goesRound = (e: unknown): boolean =>
   (e as { resource_reason?: unknown } | null)?.resource_reason === "work_units";
-// Whether the engine can't work out what the sheet came with: it's an error now, or fills nothing.
+// Whether the engine can't work out what the sheet came with: it's an error now, or fills nothing. `was`: what it filled
+// until now, in the sheet or since that was looked at. That's another's that was there before, where it's one that fills
+// nothing.
 function isLost(
+  book: Book,
   { formula, value: had = null }: Formula,
   was: readonly Place[],
   value: Value | null,
   one: One,
 ): boolean {
-  if (isError(had) || (had === null && !was.length) || formula.includes(LOST)) return false;
+  if (isError(had) || formula.includes(LOST)) return false;
+  const filled = one.fills && was.some((at) => isSpill(cellAt(book, at)));
+  if (had === null && !filled) return false;
   if (isError(value)) return value.error !== "#DIV/0!";
-  return was.length > 0 && !one.filled.length && !one.sized;
+  return filled && !one.filled.length && !one.sized;
 }
 
 // One that has to be in the engine as something else, or as if there were more rows and columns.
@@ -537,26 +608,31 @@ function firstOf(amiss: readonly Amiss[]): readonly Amiss[] {
     : amiss.filter(([one, as]) => as !== "held" || !one.names.some((where) => held.in(where)));
   return first.length ? first : amiss;
 }
-/** Of those that were held in `was`, those that are in `now`, where what they name says what it did. */
+/** Whether a formula is what it was, wherever the cells are that it names, and those say what they did. */
+export function isAsItWas(engine: Engine, was: Book, at: Place, now: Book, to: Place): boolean {
+  const [cell, is] = [cellAt(was, at), cellAt(now, to)];
+  if (!isFormula(cell) || !isFormula(is) || !alikeButPlaces(cell.formula, is.formula)) return false;
+  if (!same({ ...cell, formula: "" }, { ...is, formula: "" })) return false;
+  const named = (book: Book, own: Place, one: Formula) =>
+    read(engine, book, own, one).names.map((where) =>
+      [...placesIn(book, where)].map((place) => valueOf(cellAt(book, place))).filter((v) => v !== null),
+    );
+  return same(named(was, at, cell), named(now, to, is));
+}
+/** Of those that were held in `was`, those that are in `now` as they were. */
 export function heldStill(
   engine: Engine,
-  held: ReadonlyMap<string, Place>,
+  held: ReadonlyMap<string, Held>,
   was: Book,
   now: Book,
-): ReadonlyMap<string, Place> {
-  const out = new Map<string, Place>();
-  const named = (book: Book, at: Place, cell: Formula) =>
-    read(engine, book, at, cell).names.map((where) =>
-      [...placesIn(book, where)].map((to) => valueOf(cellAt(book, to))).filter((v) => v !== null),
-    );
+): ReadonlyMap<string, Held> {
+  const out = new Map<string, Held>();
   for (const [id, at] of held) {
-    const { tab } = at;
+    const { tab, crowded } = at;
     const [row, column] = [rowsIn(was, tab)[at.y].id, tabIn(was, tab)!.columns[at.x].id];
     const y = rowsIn(now, tab).findIndex((r) => r.id === row);
     const x = tabIn(now, tab)?.columns.findIndex((c) => c.id === column) ?? -1;
-    const [cell, is] = [cellAt(was, at), cellAt(now, { tab, y, x })];
-    if (!isFormula(cell) || !isFormula(is) || !same(cell, is)) continue;
-    if (same(named(was, at, cell), named(now, { tab, y, x }, is))) out.set(id, { tab, y, x });
+    if (isAsItWas(engine, was, at, now, { tab, y, x })) out.set(id, { tab, y, x, crowded });
   }
   return out;
 }
