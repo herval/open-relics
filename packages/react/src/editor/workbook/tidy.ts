@@ -10,7 +10,7 @@ import { cellOf, CHARTS_MAX, COLUMNS_MAX, isHead, isSpill, meet, SERIES_MAX, sho
 import type { Area, Tab } from "./cells.js";
 import { isNumber } from "./chart.js";
 import { Filled, headerOf, isYear } from "./filled.js";
-import { CELLS, chartsOf, chartWith, mergedOf, overlapsOf, seriesOf, withSeries } from "./looks.js";
+import { CELLS, chartsOf, chartWith, mergedOf, overlapsOf, seriesOf, tabWith, withSeries } from "./looks.js";
 import type { Merged } from "./looks.js";
 import { without } from "./merge.js";
 import { areaIn, indexOf, isKept, rangeAt, startingAt } from "./refs.js";
@@ -28,10 +28,40 @@ export function tidied(was: readonly Book[], now: Book, had = was): Book {
   );
   for (const { id } of changed) out = unmerged(was, out, id);
   if (changed.length) {
-    out = called(had, named(had, out));
+    out = called(had, named(had, upright(was, out)));
     for (const { id, charts } of now.shape.tabs) if (isKeyed(charts)) out = fitting(was, out, id);
   }
   for (const { id, charts } of changed) if (isKeyed(charts)) out = apart(was, out, id);
+  return out;
+}
+
+// Ranges go from their top left to their bottom right. Where two people changed a sheet, one may have moved the last row of
+// one before its first, or the last column.
+function upright(was: readonly Book[], now: Book): Book {
+  const turned = (range: string, id: string, book: Book): string => {
+    const at = areaIn(range, id, book);
+    if (!at || at.open || (at.area.top <= at.area.bottom && at.area.left <= at.area.right)) return range;
+    const [top, bottom] = [at.area.top, at.area.bottom].sort((a, b) => a - b);
+    const [left, right] = [at.area.left, at.area.right].sort((a, b) => a - b);
+    return rangeAt({ top, bottom, left, right }, at.tab, book, at.tab !== id);
+  };
+  let out = now;
+  for (const tab of now.shape.tabs) {
+    const next = tabWith(tab, (range) => turned(range, tab.id, now));
+    if (next === tab) continue;
+    // One that the file came with stays, too.
+    const came = was.map((book) => {
+      const all = new Set<string>();
+      const before = tabIn(book, tab.id);
+      if (before) tabWith(before, (range) => (turned(range, tab.id, book) === range || all.add(range), range));
+      return all;
+    });
+    const isNew = (range: string) => !came.every((all) => all.has(range));
+    out = withTab(
+      out,
+      tabWith(tab, (range) => (isNew(range) ? turned(range, tab.id, now) : range)),
+    );
+  }
   return out;
 }
 

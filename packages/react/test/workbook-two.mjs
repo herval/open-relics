@@ -250,8 +250,14 @@ export async function together(seed, app, { steps = 80, formulas = true, looks =
           me.edit();
           const [after, has] = [new Set(Object.keys(saidBy(store.book))), picksIn(store.book)];
           for (const who of before) if (!after.has(who)) gone.add(who);
-          for (const what of new Set([...Object.keys(had), ...Object.keys(has)]))
-            if (had[what] !== has[what]) picked.set(what, { ...picked.get(what), [name]: has[what] });
+          for (const what of new Set([...Object.keys(had), ...Object.keys(has)])) {
+            if (had[what] === has[what]) continue;
+            // With one series more, or one less, nobody picked another color. With the chart taken out, or put back, they did.
+            const kind = what.replace("the color of chart", "the kind of chart");
+            const isThere = [had, has].every((all) => all[kind] !== undefined);
+            if (kind !== what && isThere && [had, has].some((all) => all[what] === undefined)) continue;
+            picked.set(what, { ...picked.get(what), [name]: has[what] });
+          }
           left = mine();
         },
       },

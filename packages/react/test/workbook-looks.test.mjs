@@ -1,13 +1,14 @@
 // What somebody does to how a sheet looks: colors, merged cells, and charts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rowsIn, tabIn } from "../dist/editor/workbook/book.js";
-import { rangeOf } from "../dist/editor/workbook/cells.js";
+import { applied } from "../dist/editor/rows.js";
+import { bookOf, rowsIn, SHAPE, tabIn } from "../dist/editor/workbook/book.js";
+import { keyBetween, rangeOf } from "../dist/editor/workbook/cells.js";
 import { nextLine, seriesFrom, seriesOf, withKind, withMore, withOne } from "../dist/editor/workbook/chart.js";
 import { chartOf, placeBeside, withLine } from "../dist/editor/workbook/guess.js";
 import { chartsOf } from "../dist/editor/workbook/looks.js";
 import { rangeAt, rangeSaid } from "../dist/editor/workbook/refs.js";
-import { Room } from "../dist/editor/workbook/tidy.js";
+import { Room, tidied } from "../dist/editor/workbook/tidy.js";
 import { styleOf } from "../dist/sheet-looks.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
@@ -574,9 +575,11 @@ test("whatever somebody does with colors, merged cells and charts, its files are
 test("what two people do with colors, merged cells and charts at once is there, and both see the same", async () => {
   // Where something went wrong once.
   const odd = [25, 27, 42, 44, 72, 74, 103, 134, 152, 186];
+  // And where half a chart was left of one, in an app that takes a tab whole.
+  const half = [78, 191, 290, 319, 364, 394, 397, 437, 473, 545, 651, 695, 723, 1051, 1500, 1512, 1588, 1760];
   for (const app of ["server", "saves", "state", "rows"]) {
     const packages = [];
-    for (const seed of [...Array.from({ length: 12 }, (_, i) => i + 1), ...odd]) {
+    for (const seed of [...Array.from({ length: 12 }, (_, i) => i + 1), ...odd, ...(app === "rows" ? half : [])]) {
       const { files, problems } = await together(seed, app, { formulas: app !== "rows", looks: true });
       assert.deepEqual(problems, [], `${app}, ${seed}`);
       packages.push(files);
@@ -769,4 +772,26 @@ test("a chart that somebody changes while somebody else takes rows out names tho
   assert.deepEqual(said(both(start.files(), [last(start)], [less(["r7", "r8"])])), [["A6:A6", "B6:B6"]]);
   assert.deepEqual(said(both(start.files(), [less(["r7", "r8"])], [last(start)])), [["A6:A6", "B6:B6"]]);
   assert.equal(said(both(start.files(), [last(start)], [less(["r6", "r7", "r8"])])), undefined, "Nothing's left of it");
+});
+
+test("a chart's range goes from its first cell to its last, though somebody else moved that before the first", () => {
+  const sheet = open(blank);
+  const values = (cells) => lineOf(sheet, cells);
+  const chart = { kind: "bar", series: seriesFrom([{ values: values("B2:B6"), name: "N" }]), at: values("F1:I9") };
+  sheet.edit(inT("addChart", { id: "c", chart }));
+  const was = sheet.live.rows;
+  // An app that keeps rows puts them together itself: one's chart of two cells, and the other's place for the second.
+  const now = applied(was, {
+    [SHAPE]: { set: { tabs: { t: { charts: { c: { series: { s1: { values: values("B3:B4") } } } } } } } },
+    "t/r4": { set: { at: keyBetween(was.get("t/r2").at, was.get("t/r3").at) } },
+  });
+  const book = tidied([bookOf(was)], bookOf(now));
+  const [{ chart: its }] = chartsOf(book, tabIn(book, "t"));
+  assert.equal(rangeSaid(its.series.s1.values, "t", book), "B3:B4");
+  assert.deepEqual(
+    rowsIn(book, "t")
+      .slice(2, 4)
+      .map(({ cells }) => cells.b),
+    [3, 2],
+  );
 });
