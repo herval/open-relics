@@ -10,7 +10,7 @@ This is a draft, so its fields can change in any release:
 
 ### What looks different from 0.3.0
 
-- **Words on a color that the file gives** read there: in the cells and labels of a doc in a dark app, and on a whiteboard's shapes in a middle tone, where they were white.
+- **Words on a color that the file gives** read there. In a doc's cells they had the app's text color on any fill, so they were light on pale ones in a dark app. In its labels they were dark on any color, and on a whiteboard's shapes in a middle tone they were white.
 
 ## 0.3.0
 
