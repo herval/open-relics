@@ -1,0 +1,772 @@
+// What somebody does to how a sheet looks: colors, merged cells, and charts.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { rowsIn, tabIn } from "../dist/editor/workbook/book.js";
+import { rangeOf } from "../dist/editor/workbook/cells.js";
+import { nextLine, seriesFrom, seriesOf, withKind, withMore, withOne } from "../dist/editor/workbook/chart.js";
+import { chartOf, placeBeside, withLine } from "../dist/editor/workbook/guess.js";
+import { chartsOf } from "../dist/editor/workbook/looks.js";
+import { rangeAt, rangeSaid } from "../dist/editor/workbook/refs.js";
+import { Room } from "../dist/editor/workbook/tidy.js";
+import { styleOf } from "../dist/sheet-looks.js";
+import { calculator } from "./calculator.mjs";
+import { example, validate, validateBut } from "./packages.mjs";
+import { areaIn, hands, open } from "./workbook-random.mjs";
+import { together } from "./workbook-two.mjs";
+
+const charts = example("sheet-charts", "sheet.json", "rows.json");
+const shapeOf = (files) => JSON.parse(files["sheet.json"]);
+const rowsOf = (files) => JSON.parse(files["rows.json"]);
+const budget = (kind, more) => ({ kind, tab: "budget", ...more });
+const rows = (from, to = from) => Array.from({ length: to - from + 1 }, (_, i) => `r${from + i}`);
+const COLUMNS = ["month", "planned", "actual", "left", "books"];
+
+/** What color each cell of a tab has, by its address: "red" behind it, or "red/blue" with blue words. */
+function colorsOf(files, tab = 0) {
+  const { id, columns } = shapeOf(files).tabs[tab];
+  return Object.fromEntries(
+    rowsOf(files)[id].flatMap((row, y) =>
+      columns.flatMap((column, x) => {
+        const { fill = "", color } = styleOf(row, column);
+        const said = color ? `${fill}/${color}` : fill;
+        return said ? [[`${String.fromCharCode(65 + x)}${y + 1}`, said]] : [];
+      }),
+    ),
+  );
+}
+/** The cells whose colors are others than they were. */
+function changed(was, now) {
+  const [before, after] = [colorsOf(was), colorsOf(now)];
+  const all = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return Object.fromEntries([...all].flatMap((at) => (before[at] === after[at] ? [] : [[at, after[at] ?? ""]])));
+}
+const each = (cells, color) => Object.fromEntries(cells.split(" ").map((at) => [at, color]));
+
+test("cells, whole rows and whole columns have the colors that somebody picks", () => {
+  const sheet = open(charts);
+  const style = (rows, columns, to) => sheet.edit(budget("setStyle", { rows, columns, to }));
+  const undone = (what) => {
+    validate(sheet.files());
+    while (sheet.live.undoes) sheet.undo();
+    assert.deepEqual(sheet.files(), charts, what);
+  };
+  // Some cells: each has its own.
+  style(rows(4, 5), ["planned", "actual"], { fill: "blue" });
+  assert.deepEqual(changed(charts, sheet.files()), each("B4 C4 B5 C5", "blue"));
+  assert.deepEqual(rowsOf(sheet.files()).budget[3].styles, { planned: { fill: "blue" }, actual: { fill: "blue" } });
+  // The words of one of them, over that.
+  style(["r4"], ["planned"], { color: "#7a1f1f" });
+  assert.deepEqual(changed(charts, sheet.files()), { ...each("C4 B5 C5", "blue"), B4: "blue/#7a1f1f" });
+  style(rows(4, 5), ["planned", "actual"], { fill: null, color: null });
+  assert.deepEqual(rowsOf(sheet.files()), rowsOf(charts));
+  undone("Cells");
+
+  // A whole column: what's in it now, headers too, and what comes. The title starts in another one.
+  style(null, ["books"], { fill: "teal" });
+  assert.deepEqual(changed(charts, sheet.files()), each("E2 E3 E4 E5 E6 E7 E8 E9", "teal"));
+  assert.deepEqual(shapeOf(sheet.files()).tabs[0].columns[4].style, { fill: "teal" });
+  assert.deepEqual(
+    rowsOf(sheet.files()).budget.map(({ styles }) => styles?.books),
+    [undefined, { fill: "teal" }, ...Array(6).fill(undefined), { fill: "teal" }],
+  );
+  sheet.edit(budget("insertRows", { after: "r5", rows: [{ id: "new" }] }));
+  assert.equal(colorsOf(sheet.files()).E6, "teal");
+  sheet.edit(budget("deleteRows", { rows: ["new"] }));
+  // In another color, none of that one is left.
+  style(null, ["books"], { fill: "#ffeecc" });
+  assert.deepEqual(changed(charts, sheet.files()), each("E2 E3 E4 E5 E6 E7 E8 E9", "#ffeecc"));
+  style(null, ["books"], { fill: null });
+  // Its total was gray, as its row says.
+  assert.deepEqual(changed(charts, sheet.files()), { E9: "" });
+  undone("A column");
+  style(null, ["month"], { fill: "teal" });
+  assert.equal(colorsOf(sheet.files()).A1, "teal/#ffffff");
+  undone("The title's column");
+
+  // A whole row, which its cells' own go with.
+  style(["r9"], null, { fill: "green" });
+  assert.deepEqual(changed(charts, sheet.files()), { ...each("A9 B9 C9 E9", "green"), D9: "green/green" });
+  assert.deepEqual(rowsOf(sheet.files()).budget[8].style, { fill: "green" });
+  style(["r9"], null, { color: "red" });
+  assert.deepEqual(rowsOf(sheet.files()).budget[8].styles, undefined);
+  undone("A row");
+
+  // Everything.
+  style(null, null, { fill: "pink" });
+  assert.deepEqual(new Set(Object.values(colorsOf(sheet.files()))), new Set(["pink", "pink/#ffffff", "pink/green"]));
+  // The rows that come have it too, so it's the columns', and the two headers'.
+  assert.equal(rowsOf(sheet.files()).budget.filter(({ style }) => style).length, 2);
+  style(null, null, { fill: null, color: null });
+  assert.deepEqual(colorsOf(sheet.files()), {});
+  assert.ok(!JSON.stringify(sheet.files()).includes('\\"styles\\"'));
+  undone("Everything");
+});
+
+test("a cell without a color has none, whatever its row and its column have, and the others keep theirs", () => {
+  const sheet = open(charts);
+  const style = (rows, columns, to) => sheet.edit(budget("setStyle", { rows, columns, to }));
+  // The row of totals is gray.
+  style(["r9"], ["actual"], { fill: null });
+  assert.deepEqual(changed(charts, sheet.files()), { C9: "" });
+  assert.equal(rowsOf(sheet.files()).budget[8].style, undefined);
+  style(["r9"], ["actual"], { fill: "gray" });
+  assert.deepEqual(changed(charts, sheet.files()), {});
+  while (sheet.live.undoes) sheet.undo();
+
+  style(null, ["planned"], { fill: "yellow" });
+  const was = sheet.files();
+  style(rows(4, 5), ["planned", "actual"], { fill: null });
+  assert.deepEqual(changed(was, sheet.files()), each("B4 B5", ""));
+  validate(sheet.files());
+  assert.equal(shapeOf(sheet.files()).tabs[0].columns[1].style, undefined);
+  sheet.undo();
+  assert.deepEqual(sheet.files(), was);
+
+  // A row without any, over a column that has one.
+  style(["r4"], null, { fill: null });
+  assert.deepEqual(changed(was, sheet.files()), { B4: "" });
+  // What isn't there, or is no color.
+  assert.throws(() => style(["r4"], ["planned"], { fill: "crimson" }), /isn't a color/);
+  assert.throws(() => style(["gone"], ["planned"], { fill: "red" }), /row is gone/);
+  assert.throws(() => style(["r4"], ["gone"], { fill: "red" }), /column is gone/);
+});
+
+test("what a style says beside its colors stays, and so does what's no color", () => {
+  const files = {
+    "sheet.json": JSON.stringify({
+      tabs: [
+        {
+          ...{ id: "t", name: "T" },
+          columns: [
+            { id: "a", style: { fill: "red", bold: true } },
+            { id: "b", style: { color: "later" } },
+          ],
+        },
+      ],
+    }),
+    "rows.json": JSON.stringify({
+      t: [
+        {
+          cells: { a: 1, b: 2 },
+          style: { size: 12 },
+          styles: { a: { fill: "blue", border: 1 }, gone: { fill: "red" } },
+        },
+        { cells: { a: 1 } },
+      ],
+    }),
+  };
+  const sheet = open(files);
+  const style = (rows, columns, to) => sheet.edit({ kind: "setStyle", tab: "t", rows, columns, to });
+  style(["r1"], ["a"], { fill: null });
+  assert.deepEqual(rowsOf(sheet.files()).t, [
+    { cells: { a: 1, b: 2 }, style: { size: 12 }, styles: { a: { border: 1 }, gone: { fill: "red" } } },
+    { cells: { a: 1 }, styles: { a: { fill: "red" } } },
+  ]);
+  assert.deepEqual(shapeOf(sheet.files()).tabs[0].columns, [
+    { id: "a", style: { bold: true } },
+    { id: "b", style: { color: "later" } },
+  ]);
+  style(["r1"], null, { fill: "green", color: "pink" });
+  assert.deepEqual(rowsOf(sheet.files()).t[0], {
+    ...{ cells: { a: 1, b: 2 }, style: { size: 12, fill: "green", color: "pink" } },
+    styles: { a: { border: 1 }, gone: { fill: "red" } },
+  });
+  while (sheet.live.undoes) sheet.undo();
+  assert.deepEqual(sheet.files(), files);
+});
+
+test("cells next to each other are merged into one, which keeps the first thing they held, and come apart again", () => {
+  const sheet = open(charts);
+  const at = (kind, rows, columns) => sheet.edit(budget(kind, { rows, columns }));
+  const cells = (y) => rowsOf(sheet.files()).budget[y - 1];
+  const undone = (what) => {
+    validate(sheet.files());
+    while (sheet.live.undoes) sheet.undo();
+    assert.deepEqual(sheet.files(), charts, what);
+    assert.deepEqual(
+      sheet.said().filter((text) => !text.startsWith("The merged cell keeps")),
+      [],
+    );
+  };
+  // What only one of them holds is all there is to keep.
+  at("mergeCells", ["r9"], ["left", "books"]);
+  assert.deepEqual(cells(9).merged, { left: { columns: 2 } });
+  assert.deepEqual(sheet.said(), []);
+  undone("Two cells");
+
+  // The first of them that holds something is in the first place then, and what names it goes there.
+  sheet.edit(budget("insertRows", { after: "r9", rows: [{ id: "n1" }, { id: "n2" }] }));
+  sheet.edit(
+    budget("writeCells", {
+      cells: [
+        ["n1", "planned", "All of it"],
+        ["n2", "month", { formula: "=«planned.n1»", value: "All of it" }],
+      ],
+    }),
+  );
+  at("mergeCells", ["n1"], ["month", "planned", "actual"]);
+  assert.deepEqual(
+    [cells(10), cells(11).cells.month.formula],
+    [{ cells: { month: "All of it" }, merged: { month: { columns: 3 } } }, "=A10"],
+  );
+  assert.deepEqual(sheet.said(), []);
+  undone("One that's moved");
+
+  // The others' are cleared, and that's said.
+  at("mergeCells", rows(4, 5), ["planned", "actual"]);
+  assert.deepEqual(cells(4).merged, { planned: { columns: 2, rows: 2 } });
+  assert.deepEqual(sheet.said(), ["The merged cell keeps “4200”, and 3 others were cleared."]);
+  assert.deepEqual(
+    [cells(4).cells.actual, cells(5).cells.planned, cells(5).cells.actual],
+    [undefined, undefined, undefined],
+  );
+  assert.equal(cells(4).cells.left.formula, "=B4-C4", "What named them still does");
+  // With more around it, it's one with those.
+  at("mergeCells", rows(4, 6), ["planned", "actual", "left"]);
+  assert.deepEqual(
+    [cells(4).merged, cells(6).cells],
+    [{ planned: { columns: 3, rows: 3 } }, { month: "Apr", books: "Closed" }],
+  );
+  at("mergeCells", rows(5), ["actual", "left"]);
+  assert.deepEqual(cells(4).merged, { planned: { columns: 3, rows: 3 } }, "They're one already");
+  assert.throws(() => at("mergeCells", rows(6, 7), ["planned", "actual", "left"]), /part of a merged cell/);
+  assert.throws(() => at("mergeCells", ["r4", "r6"], ["month"]), /next to each other/);
+  assert.throws(() => at("mergeCells", ["r8"], ["month"]), /two cells or more/);
+  at("splitCells", ["r5"], ["actual"]);
+  assert.deepEqual([cells(4).merged, cells(4).cells.planned], [undefined, 4200]);
+  undone("A block");
+});
+
+test("the cells of a merged one have its colors once it's taken apart", () => {
+  const sheet = open(charts);
+  const style = (rows, columns, to) => sheet.edit(budget("setStyle", { rows, columns, to }));
+  const at = (kind, rows, columns) => sheet.edit(budget(kind, { rows, columns }));
+  style(["r4"], ["actual"], { fill: "red" });
+  style(["r4"], ["planned"], { fill: "blue", color: "blue" });
+  at("mergeCells", rows(4, 5), ["planned", "actual"]);
+  assert.deepEqual(rowsOf(sheet.files()).budget[3].styles, { planned: { fill: "blue", color: "blue" } });
+  // Only its first cell's is seen.
+  style(rows(4, 5), ["planned", "actual"], { fill: "teal" });
+  assert.deepEqual(
+    rowsOf(sheet.files())
+      .budget.slice(3, 5)
+      .map(({ styles }) => styles),
+    [{ planned: { fill: "teal", color: "blue" } }, undefined],
+  );
+  at("splitCells", rows(4, 5), ["planned", "actual"]);
+  assert.deepEqual(changed(charts, sheet.files()), each("B4 C4 B5 C5", "teal/blue"));
+  validate(sheet.files());
+  while (sheet.live.undoes) sheet.undo();
+  assert.deepEqual(sheet.files(), charts);
+  // The title's are its row's, which its cells have anyway.
+  at("splitCells", ["r1"], ["left"]);
+  assert.deepEqual([changed(charts, sheet.files()), rowsOf(sheet.files()).budget[0].styles], [{}, undefined]);
+});
+
+/* ---------- charts ---------- */
+
+const areaAt = (text) => {
+  const [a, b = a] = text.split(":").map((one) => /^([A-Z])(\d*)$/.exec(one).slice(1));
+  return { top: a[1] - 1, bottom: b[1] - 1, left: a[0].charCodeAt() - 65, right: b[0].charCodeAt() - 65 };
+};
+// A chart as a file has it, but for its place in the list.
+function chartSaid(book, tab, { "#": _, id: __, ...chart }) {
+  const said = (range) => range && rangeSaid(range, tab.id, book);
+  const series = seriesOf(chart).map(([, { "#": _, ...one }]) => ({ ...one, values: said(one.values) }));
+  return { ...chart, ...(chart.x ? { x: said(chart.x) } : {}), series, ...(chart.at ? { at: said(chart.at) } : {}) };
+}
+/** What a chart of some of a tab's cells is. A tab's columns are a, b, c …, and `head` says how many rows are headers. */
+function guessed(lines, cells, { head = 1, ...more } = {}) {
+  const ids = lines[0].map((_, x) => String.fromCharCode(97 + x));
+  const files = {
+    "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "T", columns: ids.map((id) => ({ id })) }] }),
+    "rows.json": JSON.stringify({
+      t: lines.map((line, y) => ({
+        ...(y < head ? { head: true } : {}),
+        cells: Object.fromEntries(line.flatMap((v, x) => (v === null ? [] : [[ids[x], v]]))),
+      })),
+    }),
+  };
+  const book = open(files).book();
+  const tab = book.shape.tabs[0];
+  const area =
+    cells.includes(":") && !/\d/.test(cells) ? { ...areaAt(cells), top: 0, bottom: lines.length - 1 } : areaAt(cells);
+  const made = chartOf(book, tab, area, { alone: !cells.includes(":"), open: !/\d/.test(cells), ...more });
+  return (
+    made && { ...chartSaid(book, tab, made.chart), table: rangeOf(made.table), ...(made.cut ? { cut: true } : {}) }
+  );
+}
+
+test("a chart of what's selected has its labels, its numbers and what they're called", () => {
+  const month = [
+    ["Month", "Rent", "Food", "Note"],
+    ["Jan", 900, 310, "x"],
+    ["Feb", 900, 280, null],
+    ["Mar", 950, 335, null],
+    ["Apr", 950, 300, null],
+  ];
+  const both = { kind: "bar", x: "A2:A5", series: [{ values: "B2:B5" }, { values: "C2:C5" }], table: "A1:D5" };
+  // One cell stands for its table, wherever it is in there.
+  for (const cell of ["A1", "B3", "D5"]) assert.deepEqual(guessed(month, cell), both, cell);
+  assert.deepEqual(guessed(month, "A1:C5"), both);
+  assert.deepEqual(guessed(month, "B1:C5"), both, "The words beside the numbers are their labels");
+  assert.deepEqual(guessed(month, "B2:C5"), both);
+  assert.deepEqual(guessed(month, "C2:C5"), { ...both, title: "Food", series: [{ values: "C2:C5" }] });
+  // Some rows in the middle are called what the header says still.
+  assert.deepEqual(guessed(month, "A3:C5"), {
+    ...{ ...both, x: "A3:A5" },
+    series: [
+      { name: "Rent", values: "B3:B5" },
+      { name: "Food", values: "C3:C5" },
+    ],
+  });
+  assert.equal(guessed(month, "A2:A5"), null, "There are no numbers");
+  assert.equal(guessed(month, "D2:D5"), null);
+  // Whole columns go on to the last row, but for what sums them up.
+  assert.deepEqual(guessed(month, "A:C"), { ...both, x: "A2:A", series: [{ values: "B2:B" }, { values: "C2:C" }] });
+  const total = [
+    ...month,
+    ["All", { formula: "=SUM(B2:B5)", value: 3700 }, { formula: "=SUM(C2:C5)", value: 1225 }, null],
+  ];
+  assert.deepEqual(guessed(total, "A:C"), { ...both, table: "A1:D6" });
+  assert.deepEqual(guessed(total, "B2"), { ...both, table: "A1:D6" });
+  assert.equal(guessed(total, "A1:C6").x, "A2:A6", "Whoever selects the total has it");
+
+  // Along dates or years it's a line, and so is more than anybody can count.
+  const dated = month.map(([, ...rest], i) => [i ? { date: `2027-0${i}-01` } : "Day", ...rest]);
+  assert.deepEqual(guessed(dated, "A1"), { ...both, kind: "line" });
+  const years = month.map(([, ...rest], i) => [i ? 2020 + i : "Year", ...rest]);
+  assert.deepEqual(guessed(years, "A1"), { ...both, kind: "line" });
+  const numbered = month.map((row, i) => [i || "No.", ...row]);
+  assert.deepEqual(guessed(numbered, "A1").series, [{ values: "C2:C5" }, { values: "D2:D5" }], "1, 2, 3 is no series");
+  const many = [["Day", "N"], ...Array.from({ length: 30 }, (_, i) => [`Day ${i}`, i])];
+  assert.equal(guessed(many, "A1").kind, "line");
+  const more = [["Day", "N"], ...Array.from({ length: 1200 }, (_, i) => [`Day ${i}`, i * i])];
+  assert.deepEqual(guessed(more, "A:B"), {
+    ...{ kind: "line", title: "N", x: "A2:A1001", series: [{ values: "B2:B1001" }] },
+    ...{ table: "A1:B1201", cut: true },
+  });
+
+  // More across than down: each row is a series.
+  const wide = [
+    ["", "Jan", "Feb", "Mar", "Apr"],
+    ["Rent", 900, 900, 950, 950],
+    ["Food", 310, 280, 335, 300],
+  ];
+  assert.deepEqual(guessed(wide, "A1"), {
+    ...{ kind: "bar", x: "B1:E1", series: [{ values: "B2:E2" }, { values: "B3:E3" }] },
+    table: "A1:E3",
+  });
+  assert.deepEqual(
+    guessed(
+      [
+        ["", 2024, 2025, 2026],
+        ["Rent", 900, 910, 990],
+      ],
+      "A1",
+    ),
+    {
+      ...{ kind: "line", title: "Rent", x: "B1:D1", series: [{ values: "B2:D2" }] },
+      table: "A1:D2",
+    },
+  );
+  // Those of a table without a header aren't called what the row before them holds.
+  assert.deepEqual(
+    guessed(
+      [
+        ["Jan", 4],
+        ["Feb", 8],
+        ["Mar", 15],
+        ["Apr", 16],
+      ],
+      "A2:B4",
+      { head: 0 },
+    ),
+    {
+      ...{ kind: "bar", x: "A2:A4", series: [{ name: "Column B", values: "B2:B4" }] },
+      table: "A1:B4",
+    },
+  );
+  // Numbers without a word.
+  assert.deepEqual(guessed([[4], [8], [15]], "A2", { head: 0 }), {
+    ...{ kind: "bar", series: [{ values: "A1:A3" }] },
+    table: "A1:A3",
+  });
+  // What sums up a row isn't one more series.
+  const sums = month
+    .slice(0, 5)
+    .map(([a, b, c], i) => [a, b, c, i ? { formula: `=SUM(B${i + 1}:C${i + 1})`, value: 1 } : "Both"]);
+  assert.deepEqual(guessed(sums, "A1").series, both.series);
+  assert.equal(guessed(sums, "A1:D5").series.length, 3);
+  // Up to eight.
+  const long = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((y) =>
+    Array.from({ length: 11 }, (_, x) => (y && x ? y * x : `${y}${x}`)),
+  );
+  assert.equal(guessed(long, "A1").series.length, 8);
+  assert.equal(guessed([["A", "B"]], "A1"), null);
+  assert.equal(guessed(month, "H20:J30"), null);
+});
+
+test("a chart is made, changed, moved and taken out, and its file is right all the while", () => {
+  const sheet = open(charts);
+  const chartsIn = (tab = 0) => shapeOf(sheet.files()).tabs[tab].charts;
+  const tab = () => tabIn(sheet.book(), "budget");
+  const set = (to, chart = "new") => sheet.edit(budget("setChart", { chart, to }));
+  const range = (cells) => rangeAt(areaAt(cells), "budget", sheet.book());
+  const chart = () => chartsOf(sheet.book(), tab()).find(({ chart }) => chart.id === "new").chart;
+
+  const { chart: made, table } = chartOf(sheet.book(), tab(), areaAt("B3:C8"));
+  const at = new Room(sheet.book(), tab()).near(placeBeside(tab(), table, 1400));
+  sheet.edit(budget("addChart", { id: "new", chart: { ...made, at: rangeAt(at, "budget", sheet.book()) } }));
+  const start = {
+    ...{ id: "new", kind: "bar", x: "A3:A8", series: [{ values: "B3:B8" }, { values: "C3:C8" }] },
+    at: "G10:J19", // the other one is right of the table
+  };
+  assert.deepEqual(chartsIn(), [shapeOf(charts).tabs[0].charts[0], start]);
+  validate(sheet.files());
+  assert.throws(() => sheet.edit(budget("addChart", { id: "new", chart: made })), /there already/);
+
+  set({ title: "Both", kind: "stacked" });
+  for (const [i, [name]] of seriesOf(made).entries()) set(withOne(chart(), name, { name: `S${i}`, color: "teal" }));
+  assert.deepEqual(chartsIn()[1], {
+    ...{ ...start, kind: "stacked", title: "Both" },
+    series: [
+      { values: "B3:B8", name: "S0", color: "teal" },
+      { values: "C3:C8", name: "S1", color: "teal" },
+    ],
+  });
+  set({ title: null });
+  assert.equal("title" in chartsIn()[1], false);
+  // One line's other rows are the others' too.
+  set(withLine(sheet.book(), tab(), chart(), "s2", range("C4:C6")));
+  assert.deepEqual([chartsIn()[1].x, ...chartsIn()[1].series.map(({ values }) => values)], ["A4:A6", "B4:B6", "C4:C6"]);
+  // Another column is that line's alone.
+  set(withLine(sheet.book(), tab(), chart(), "s1", range("D4:D6")));
+  assert.deepEqual(
+    chartsIn()[1].series.map(({ values }) => values),
+    ["D4:D6", "C4:C6"],
+  );
+  // The numbers next to those.
+  const next = nextLine(sheet.book(), tab(), chart());
+  assert.equal(rangeSaid(next, "budget", sheet.book()), "B4:B6");
+  set(withMore(chart(), { values: next }));
+  assert.equal(nextLine(sheet.book(), tab(), chart()), null);
+  // A scatter's first numbers go along the bottom, where its labels are words.
+  set(withKind(sheet.book(), tab(), chart(), "scatter"));
+  assert.deepEqual([chartsIn()[1].x, chartsIn()[1].series.length], ["D4:D6", 2]);
+  validate(sheet.files());
+  sheet.undo();
+
+  // What it can't be, and why.
+  const wrong = (to, why) => assert.throws(() => set(to), why);
+  wrong({ kind: "scatter" }, /There are no numbers in A4:A6/);
+  wrong({ kind: "scatter", x: null }, /needs numbers for the bottom axis/);
+  wrong({ series: seriesFrom([]) }, /one series at least/);
+  wrong({ series: seriesFrom(Array(9).fill({ values: range("B4:B6") })) }, /up to 8 series/);
+  wrong({ x: range("A4:A8") }, /A4:A8 has 5 cells and D4:D6 has 3/);
+  wrong({ x: range("A3:B8") }, /one row, or one column/);
+  wrong({ series: seriesFrom([{ values: range("E4:E6") }]) }, /There are no numbers in E4:E6/);
+  wrong({ x: range("A9:A30") }, /past the last row, 9/);
+  wrong({ x: null, series: seriesFrom([{ values: range("H4:H6") }]) }, /past the last column, E/);
+  // What was wrong with one before doesn't keep somebody from changing something else.
+  const odd = JSON.parse(charts["sheet.json"]);
+  odd.tabs[0].charts[0].x = "A3:A20";
+  const other = open({ ...charts, "sheet.json": JSON.stringify(odd) });
+  other.edit(budget("setChart", { chart: "spend", to: { title: "Another" } }));
+  assert.deepEqual(
+    [shapeOf(other.files()).tabs[0].charts[0].title, shapeOf(other.files()).tabs[0].charts[0].x],
+    ["Another", "A3:A20"],
+  );
+
+  // Out of the way of the other, of what's typed, and nowhere over the cells.
+  set({ at: range("A2:E9") });
+  assert.notEqual(chartsIn()[1].at, "A2:E9");
+  validate(sheet.files());
+  sheet.edit(budget("deleteChart", { chart: "spend" }), budget("deleteChart", { chart: "new" }));
+  assert.equal(chartsIn(), undefined);
+  assert.throws(() => sheet.edit(budget("deleteChart", { chart: "new" })), /chart is gone/);
+  while (sheet.live.undoes) sheet.undo();
+  assert.deepEqual(sheet.files(), charts);
+});
+
+test("a chart's line is called what its header says, whichever of its cells somebody picks", () => {
+  const sheet = open(charts);
+  const tab = () => tabIn(sheet.book(), "budget");
+  const { chart: made } = chartOf(sheet.book(), tab(), areaAt("B3:B8"));
+  sheet.edit(
+    budget("addChart", { id: "new", chart: { ...made, at: rangeAt(areaAt("G20:J29"), "budget", sheet.book()) } }),
+  );
+  const chart = () => shapeOf(sheet.files()).tabs[0].charts[1];
+  const line = (which, cells) => {
+    const its = chartsOf(sheet.book(), tab()).find(({ chart }) => chart.id === "new").chart;
+    const to = withLine(sheet.book(), tab(), its, which, rangeAt(areaAt(cells), "budget", sheet.book()));
+    sheet.edit(budget("setChart", { chart: "new", to: { x: to.x, series: to.series, title: to.title ?? null } }));
+    validate(sheet.files());
+    const { title, x, series } = chart();
+    return { title, x, series };
+  };
+  assert.deepEqual([chart().title, chart().series], ["Planned", [{ values: "B3:B8" }]]);
+  assert.deepEqual(line("s1", "B5:B7"), {
+    title: "Planned",
+    x: "A5:A7",
+    series: [{ name: "Planned", values: "B5:B7" }],
+  });
+  assert.deepEqual(line("s1", "C5:C7"), { title: "Actual", x: "A5:A7", series: [{ name: "Actual", values: "C5:C7" }] });
+  assert.deepEqual(line("s1", "C3:C8"), { title: "Actual", x: "A3:A8", series: [{ values: "C3:C8" }] });
+  // Its own title and its own name stay.
+  const its = chartsOf(sheet.book(), tab()).find(({ chart }) => chart.id === "new").chart;
+  sheet.edit(
+    budget("setChart", { chart: "new", to: { title: "Spent", series: withOne(its, "s1", { name: "Mine" }).series } }),
+  );
+  assert.deepEqual(line("s1", "B4:B8"), { title: "Spent", x: "A4:A8", series: [{ name: "Mine", values: "B4:B8" }] });
+});
+
+test("a tab has up to twenty charts, and a chart up to a thousand cells of a column", () => {
+  const files = {
+    "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "T", columns: [{ id: "a" }] }] }),
+    "rows.json": JSON.stringify({ t: Array.from({ length: 1100 }, (_, i) => ({ cells: { a: i } })) }),
+  };
+  const sheet = open(files);
+  const book = sheet.book();
+  const chart = (last, i) => ({
+    ...{
+      kind: "line",
+      series: seriesFrom([{ values: rangeAt({ top: 0, bottom: last, left: 0, right: 0 }, "t", book) }]),
+    },
+    at: rangeAt({ top: i * 9, bottom: i * 9 + 8, left: 2, right: 5 }, "t", book),
+  });
+  for (let i = 0; i < 20; i++) sheet.edit({ kind: "addChart", tab: "t", id: `c${i}`, chart: chart(999, i) });
+  assert.throws(() => sheet.edit({ kind: "addChart", tab: "t", id: "more", chart: chart(9, 21) }), /up to 20 charts/);
+  sheet.edit({ kind: "deleteChart", tab: "t", chart: "c3" });
+  assert.throws(
+    () => sheet.edit({ kind: "addChart", tab: "t", id: "more", chart: chart(1000, 21) }),
+    /has 1,001 cells/,
+  );
+  validate(sheet.files());
+});
+
+/* ---------- anything at all, and two people ---------- */
+
+test("whatever somebody does with colors, merged cells and charts, its files are valid, and undone it's as it was", () => {
+  const all = [];
+  for (const [files, first] of [
+    [charts, 1],
+    [example("sheet", "sheet.json", "rows.json"), 101],
+  ])
+    for (let seed = first; seed < first + 12; seed++) {
+      const { sheet, states, wrong } = hands(files, seed, 40, { looks: 0.7 });
+      assert.deepEqual(wrong, [], `Seed ${seed}`);
+      all.push(...states.map(({ files }) => files));
+      const last = sheet.files();
+      while (sheet.live.undoes) sheet.undo();
+      assert.deepEqual(sheet.files(), files, `Seed ${seed}, undone`);
+      while (sheet.live.redoes) sheet.redo();
+      assert.deepEqual(
+        [shapeOf(sheet.files()), rowsOf(sheet.files())],
+        [shapeOf(last), rowsOf(last)],
+        `Seed ${seed}, done again`,
+      );
+    }
+  assert.ok(all.length > 600, `${all.length} sheets`);
+  validateBut(/holds no numbers|has the header row \d+ in it/, ...all.filter((_, i) => i % 3 === 0));
+});
+
+test("what two people do with colors, merged cells and charts at once is there, and both see the same", async () => {
+  // Where something went wrong once.
+  const odd = [25, 27, 42, 44, 72, 74, 103, 134, 152, 186];
+  for (const app of ["server", "saves", "state", "rows"]) {
+    const packages = [];
+    for (const seed of [...Array.from({ length: 12 }, (_, i) => i + 1), ...odd]) {
+      const { files, problems } = await together(seed, app, { formulas: app !== "rows", looks: true });
+      assert.deepEqual(problems, [], `${app}, ${seed}`);
+      packages.push(files);
+    }
+    validate(...packages);
+  }
+});
+
+// Eight rows of a word and a number, and two columns beside them that nothing is in.
+const blank = {
+  "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "T", columns: [..."abcd"].map((id) => ({ id })) }] }),
+  "rows.json": JSON.stringify({
+    t: [
+      { head: true, cells: { a: "What", b: "N" } },
+      ...[1, 2, 3, 4, 5, 6, 7].map((n) => ({ cells: { a: `Row ${n}`, b: n } })),
+    ],
+  }),
+};
+const inT = (kind, more) => ({ kind, tab: "t", ...more });
+/** One of them has made `mine` on `files`, and hears of `theirs`, which was made on them as well. `later`: only once theirs is there. */
+function both(files, mine, theirs) {
+  const [sheet, other] = [open(files), open(files)];
+  sheet.edit(...mine);
+  other.edit(...theirs);
+  sheet.given(other.files());
+  validate(sheet.files());
+  return sheet;
+}
+const lineOf = (sheet, cells) => rangeAt(areaAt(cells), "t", sheet.book());
+
+test("what's taken back leaves what somebody else has put beside it since", () => {
+  const column = (sheet) => shapeOf(sheet.files()).tabs[0].columns[1].style;
+  for (const how of ["given", "crosses"]) {
+    // The first color of a column, a row and a cell, and another one of theirs beside it.
+    const [sheet, other] = [open(blank), open(blank)];
+    const style = (one, to) =>
+      one.edit(
+        inT("setStyle", { rows: null, columns: ["b"], to }),
+        inT("setStyle", { rows: ["r3"], columns: null, to }),
+        inT("setStyle", { rows: ["r5"], columns: ["a"], to }),
+      );
+    style(sheet, { fill: "teal" });
+    other.given(sheet.files());
+    style(other, { color: "red" });
+    sheet[how](other.files());
+    sheet.undo();
+    const rows = rowsOf(sheet.files()).t;
+    assert.deepEqual(
+      [column(sheet), rows[2].style, rows[4].styles],
+      [{ color: "red" }, { color: "red" }, { a: { color: "red" } }],
+      how,
+    );
+
+    // A merged cell in the same row, and a chart in the same tab.
+    const [one, two] = [open(blank), open(blank)];
+    const chart = (sheet, cells, at) => ({
+      kind: "bar",
+      series: seriesFrom([{ values: lineOf(sheet, cells) }]),
+      at: lineOf(sheet, at),
+    });
+    one.edit(
+      inT("mergeCells", { rows: ["r2", "r3"], columns: ["c"] }),
+      inT("addChart", { id: "mine", chart: chart(one, "B2:B4", "F1:I6") }),
+    );
+    two.given(one.files());
+    two.edit(
+      inT("mergeCells", { rows: ["r2", "r3"], columns: ["d"] }),
+      inT("addChart", { id: "theirs", chart: chart(two, "B5:B8", "F8:I13") }),
+    );
+    one[how](two.files());
+    one.undo();
+    assert.deepEqual(rowsOf(one.files()).t[1].merged, { d: { rows: 2 } }, how);
+    assert.deepEqual(
+      shapeOf(one.files()).tabs[0].charts.map(({ id }) => id),
+      ["theirs"],
+      how,
+    );
+    validate(sheet.files(), one.files());
+  }
+});
+
+test("of what two people merge at once, nothing overlaps, and a file says what's on the screen", () => {
+  const merged = (sheet) => rowsOf(sheet.files()).t.flatMap((r, y) => (r.merged ? [[y + 1, r.merged]] : []));
+  const merge = (rows, columns) => inT("mergeCells", { rows, columns });
+  // The one that starts first stays.
+  assert.deepEqual(merged(both(blank, [merge(rows(4, 6), ["c", "d"])], [merge(rows(3, 5), ["c"])])), [
+    [3, { c: { rows: 3 } }],
+  ]);
+  assert.deepEqual(merged(both(blank, [merge(rows(3, 5), ["c"])], [merge(rows(4, 6), ["c", "d"])])), [
+    [3, { c: { rows: 3 } }],
+  ]);
+  // Side by side, both do.
+  assert.deepEqual(merged(both(blank, [merge(rows(3, 5), ["c"])], [merge(rows(4, 6), ["d"])])), [
+    [3, { c: { rows: 3 } }],
+    [4, { d: { rows: 3 } }],
+  ]);
+  // What one typed isn't hidden under what the other merged.
+  const typed = both(blank, [inT("writeCells", { cells: [["r5", "c", "Mine"]] })], [merge(rows(4, 6), ["c"])]);
+  assert.deepEqual([merged(typed), rowsOf(typed.files()).t[4].cells.c], [[], "Mine"]);
+  // Its first row went below the others, and a row from below went between them.
+  const [first, down] = [merge(rows(4, 6), ["c"]), inT("moveRows", { rows: ["r4"], after: "r7" })];
+  assert.deepEqual(merged(both(blank, [first], [down])), []);
+  assert.deepEqual(merged(both(blank, [down], [first])), []);
+  const between = inT("moveRows", { rows: ["r8"], after: "r4" });
+  assert.deepEqual(merged(both(blank, [first], [between])), [[4, { c: { rows: 4 } }]]);
+  assert.deepEqual(merged(both(blank, [between], [first])), [[4, { c: { rows: 4 } }]]);
+});
+
+test("two people change one chart at once, and it has what both did, and no more than the format lets it", () => {
+  const start = open(blank);
+  const line = (sheet, cells, more) => ({ values: lineOf(sheet, cells), ...more });
+  const chart = (sheet, lines, at = "F1:I9") => ({ kind: "bar", series: seriesFrom(lines), at: lineOf(sheet, at) });
+  start.edit(
+    inT("addChart", {
+      id: "c",
+      chart: chart(
+        start,
+        ["B2:B4", "B3:B5", "B4:B6"].map((cells) => line(start, cells)),
+      ),
+    }),
+  );
+  const files = start.files();
+  const its = (sheet) => chartsOf(sheet.book(), tabIn(sheet.book(), "t")).find(({ chart }) => chart.id === "c").chart;
+  const said = (sheet) => shapeOf(sheet.files()).tabs[0].charts.find(({ id }) => id === "c").series;
+  // Whatever each makes of the chart as they have it.
+  const change = (mine, theirs, from = files) => {
+    const [sheet, other] = [open(from), open(from)];
+    const set = (one, to) => one.edit(inT("setChart", { chart: "c", to: to(its(one), one) }));
+    set(sheet, mine);
+    set(other, theirs);
+    sheet.given(other.files());
+    validate(sheet.files());
+    return sheet;
+  };
+  const only = (name, to) => (chart) => ({ series: withOne(chart, name, to).series });
+  assert.deepEqual(said(change(only("s1", { color: "red" }), only("s2", { name: "Two" }))), [
+    { values: "B2:B4", color: "red" },
+    { values: "B3:B5", name: "Two" },
+    { values: "B4:B6" },
+  ]);
+  assert.deepEqual(said(change(only("s1", null), only("s3", null))), [{ values: "B3:B5" }]);
+  // One takes out what the other colors, and each of two takes out another one.
+  assert.deepEqual(said(change(only("s1", null), only("s1", { color: "red" }))), [
+    { values: "B3:B5" },
+    { values: "B4:B6" },
+  ]);
+  const two = open(files);
+  two.edit(inT("setChart", { chart: "c", to: { series: withOne(its(two), "s3", null).series } }));
+  assert.equal(said(change(only("s1", null), only("s2", null), two.files())).length, 1);
+
+  // Each adds the eighth series, and the twentieth chart.
+  const more = (cells) => (chart, sheet) => ({ series: withMore(chart, line(sheet, cells)).series });
+  const seven = open(files);
+  for (let i = 0; i < 4; i++) seven.edit(inT("setChart", { chart: "c", to: more("B5:B7")(its(seven), seven) }));
+  assert.equal(said(change(more("B6:B8"), more("B5:B7"), seven.files())).length, 8);
+  const many = open(files);
+  const at = (i) => `F${i * 10 + 1}:I${i * 10 + 9}`;
+  for (let i = 1; i < 19; i++)
+    many.edit(inT("addChart", { id: `c${i}`, chart: chart(many, [line(many, "B2:B4")], at(i)) }));
+  const [mine, theirs] = ["mine", "theirs"].map((id, i) =>
+    inT("addChart", { id, chart: chart(many, [line(many, "B2:B4")], at(20 + i)) }),
+  );
+  assert.equal(shapeOf(both(many.files(), [mine], [theirs]).files()).tabs[0].charts.length, 20);
+
+  // Two that lie over each other go apart.
+  const [left, right] = ["mine", "theirs"].map((id) =>
+    inT("addChart", { id, chart: chart(start, [line(start, "B2:B4")], "F12:I20") }),
+  );
+  assert.equal(new Set(shapeOf(both(files, [left], [right]).files()).tabs[0].charts.map(({ at }) => at)).size, 3);
+});
+
+test("a chart that somebody changes while somebody else takes rows out names those that are left", () => {
+  const start = open(blank);
+  start.edit(
+    inT("addChart", {
+      id: "c",
+      chart: {
+        ...{ kind: "bar", x: lineOf(start, "A2:A8"), at: lineOf(start, "F1:I9") },
+        series: seriesFrom([{ values: lineOf(start, "B2:B8") }]),
+      },
+    }),
+  );
+  const its = (sheet) => chartsOf(sheet.book(), tabIn(sheet.book(), "t"))[0].chart;
+  const last = (sheet) => {
+    const to = withLine(sheet.book(), tabIn(sheet.book(), "t"), its(sheet), "s1", lineOf(sheet, "B6:B8"));
+    return inT("setChart", { chart: "c", to: { x: to.x, series: to.series } });
+  };
+  const said = (sheet) => shapeOf(sheet.files()).tabs[0].charts?.map(({ x, series }) => [x, series[0].values]);
+  const less = (ids) => inT("deleteRows", { rows: ids });
+  assert.deepEqual(said(both(start.files(), [last(start)], [less(["r7", "r8"])])), [["A6:A6", "B6:B6"]]);
+  assert.deepEqual(said(both(start.files(), [less(["r7", "r8"])], [last(start)])), [["A6:A6", "B6:B6"]]);
+  assert.equal(said(both(start.files(), [last(start)], [less(["r6", "r7", "r8"])])), undefined, "Nothing's left of it");
+});

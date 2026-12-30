@@ -19,19 +19,29 @@ export interface Merged {
   column: string;
   area: Area;
 }
-const merges = new WeakMap<readonly SheetRow[], { columns: readonly Column[]; all: readonly Merged[] }>();
+interface Merges {
+  readonly columns: readonly Column[];
+  readonly all: readonly Merged[];
+  readonly over: readonly Merged[];
+}
+const merges = new WeakMap<readonly SheetRow[], Merges>();
 /** A tab's merged cells, where they are now. Of two that overlap the first counts, as for the reader. */
-export function mergedOf(book: Book, tab: Tab): readonly Merged[] {
+export const mergedOf = (book: Book, tab: Tab): readonly Merged[] => mergesIn(book, tab).all;
+/** Those that don't count, as they lie over one before. */
+export const overlapsOf = (book: Book, tab: Tab): readonly Merged[] => mergesIn(book, tab).over;
+function mergesIn(book: Book, tab: Tab): Merges {
   const list = rowsIn(book, tab.id);
   const known = merges.get(list);
-  if (known?.columns === tab.columns) return known.all;
-  const all: Merged[] = [];
+  if (known?.columns === tab.columns) return known;
+  const [all, over]: Merged[][] = [[], []];
   let open: Merged[] = [];
   const at = new Map(tab.columns.map((c, x) => [c.id, x]));
   list.forEach((r, y) => {
     if (!isObj(r.merged)) return;
     open = open.filter((m) => m.area.bottom >= y);
-    for (const [column, size] of Object.entries(r.merged)) {
+    // From left to right, whoever was first to write theirs.
+    const sizes = Object.entries(r.merged).sort(([a], [b]) => (at.get(a) ?? 0) - (at.get(b) ?? 0));
+    for (const [column, size] of sizes) {
       const x = at.get(column);
       const to = isObj(size) && isKept(size[CELLS]) ? areaIn(size[CELLS], tab.id, book) : null;
       if (x === undefined || !to || to.tab !== tab.id) continue;
@@ -42,14 +52,15 @@ export function mergedOf(book: Book, tab: Tab): readonly Merged[] {
         right: Math.min(to.area.right, tab.columns.length - 1),
       };
       if (area.bottom < y || area.right < x || (area.bottom === y && area.right === x)) continue;
-      if (open.some((m) => meet(m.area, area))) continue;
       const m = { row: r.id, column, area };
-      open.push(m);
-      all.push(m);
+      const isUnder = open.some((one) => meet(one.area, area));
+      (isUnder ? over : all).push(m);
+      if (!isUnder) open.push(m);
     }
   });
-  merges.set(list, { columns: tab.columns, all });
-  return all;
+  const out = { columns: tab.columns, all, over };
+  merges.set(list, out);
+  return out;
 }
 
 /* ---------- a tab's conditional formats and charts ---------- */
@@ -61,31 +72,46 @@ export type Says = (range: string, what: For, of: string) => string | null;
 const saidBy = (say: Says, of: string) => (v: unknown, what: For) =>
   typeof v === "string" ? (say(v, what, of) ?? undefined) : v;
 
+/**
+ * A chart's lines of numbers, in order. While it's edited they're things by name, as a tab's columns are, so that one person
+ * may color one while another adds rows to it. A list that has something else in it stays one.
+ */
+export const seriesOf = (chart: Row): [name: string, one: Row][] =>
+  Array.isArray(chart.series)
+    ? chart.series.flatMap((one: unknown, i): [string, Row][] => (isObj(one) ? [[String(i), one]] : []))
+    : inTurn(chart.series);
+/** A chart with each of its lines as `to` has it: the same one when they all stay. null takes one out. */
+export function withSeries(chart: Row, to: (one: Row, name: string) => Row | null): Row {
+  const { series } = chart;
+  if (!Array.isArray(series)) {
+    const now = eachWith(series, to);
+    return now === series ? chart : withFields(chart, { series: now ?? {} });
+  }
+  const now = series.flatMap((one: unknown, i): unknown[] => {
+    const next = isObj(one) ? to(one, String(i)) : one;
+    return next === null ? [] : [next];
+  });
+  const isSame = now.length === series.length && now.every((one, i) => one === series[i]);
+  return isSame ? chart : withFields(chart, { series: now });
+}
 /** With each of its ranges as `say` has it: the same chart when they all stay, null when it has nothing to show. */
 export function chartWith(chart: Row, say: Says, name = ""): Row | null {
   const said = saidBy(say, name);
   const [x, at] = [said(chart.x, "labels"), said(chart.at, "place")];
-  let { series } = chart;
-  if (Array.isArray(series)) {
-    const now = series.flatMap((one: unknown) => {
-      if (!isObj(one)) return [one];
-      const values = said(one.values, "values");
-      return values === undefined && one.values !== undefined
-        ? []
-        : values === one.values
-          ? [one]
-          : [{ ...one, values }];
-    });
-    if (!now.length && series.length) return null;
-    if (now.length !== series.length || now.some((one, i) => one !== (series as unknown[])[i])) series = now;
-  }
+  const had = seriesOf(chart).length;
+  const next = withSeries(chart, (one) => {
+    const values = said(one.values, "values");
+    if (values === undefined && one.values !== undefined) return null;
+    return values === one.values ? one : { ...one, values };
+  });
+  if (had && !seriesOf(next).length) return null;
   // Where nothing says what's along the bottom of a scatter, it has nothing to draw.
   if (
     (x === undefined && chart.x !== undefined && chart.kind === "scatter") ||
     (at === undefined && chart.at !== undefined)
   )
     return null;
-  return x === chart.x && at === chart.at && series === chart.series ? chart : withFields(chart, { x, series, at });
+  return x === chart.x && at === chart.at ? next : withFields(next, { x, at });
 }
 export const formatWith = (rule: Row, say: Says, name = ""): Row | null => {
   const range = saidBy(say, name)(rule.range, "format");
@@ -152,6 +178,13 @@ const named = (one: Row, to: (key: string) => string): Row => {
 export const taken = (one: Row): Row => named(one, (key) => `${key}#`);
 /** And as the file has it: without the place it has here. */
 export const bare = (one: Row): Row => named(withFields(one, { [PLACE]: undefined }), (key) => key.slice(1));
+/** A chart as the file has it, with its lines as a list. */
+export const chartBare = (chart: Row): Row =>
+  bare(
+    isKeyed(chart.series) && Object.keys(chart.series).length
+      ? { ...chart, series: inTurn(chart.series).map(([, one]) => bare(one)) }
+      : chart,
+  );
 const LISTS: ReadonlySet<string> = new Set(["conditionalFormats", "charts"]);
 /** A tab as a file has it: lists, and addresses, as `say` has them. */
 export function tabSaid(tab: Tab, say: Says): Row {
@@ -168,7 +201,7 @@ export function tabSaid(tab: Tab, say: Says): Row {
       put(
         out,
         key,
-        inTurn(value).map(([, one]) => bare(one)),
+        inTurn(value).map(([, one]) => (key === "charts" ? chartBare(one) : bare(one))),
       );
   }
   return bare(out);

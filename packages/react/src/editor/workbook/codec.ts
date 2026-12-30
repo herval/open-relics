@@ -14,13 +14,13 @@ import { changesIn, isObj, only, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { aligned, AWAY, grouped, placesFor, staying } from "./align.js";
 import { apart, madeOf, withBack, withOurs } from "./apart.js";
-import { bodyOf, bookOf, inTurn, keyed, pathOf, rowsIn, SHAPE } from "./book.js";
+import { bodyOf, bookOf, inTurn, isLoose, keyed, pathOf, rowsIn, SHAPE } from "./book.js";
 import type { Book, Keyed } from "./book.js";
 import { inOrder, isFormula, isSpill, newId, PLACE } from "./cells.js";
 import type { SheetRow } from "./cells.js";
-import { bare, CELLS, chartWith, formatWith, tabSaid, taken } from "./looks.js";
+import { bare, CELLS, chartBare, chartWith, formatWith, tabSaid, taken } from "./looks.js";
 import { fitted, followsIn, mendedRows } from "./mend.js";
-import { addressed, areaIn, isKept, kept, rangeAt, rangeKept, rangeSaid } from "./refs.js";
+import { addressed, areaIn, indexOf, isKept, kept, rangeAt, rangeKept, rangeSaid } from "./refs.js";
 import type { Places } from "./refs.js";
 
 const MARKER = "sheet.json";
@@ -181,15 +181,15 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[], fi
   const ats = placesFor(names.map((id) => places.get(id)));
   return list.map((raw, j) => ({ id: names[j], at: ats[j], raw }));
 }
-// The things of a list by name: their own ids, those that they had, or new ones.
-function thingsOf(list: readonly Row[], prefix: string, bases: readonly unknown[]): Keyed {
+// The things of a list by name: their own ids, those that they had, or new ones. `said`: how a file has one.
+function thingsOf(list: readonly Row[], prefix: string, bases: readonly unknown[], said = bare): Keyed {
   const own = ownIds(list, () => true);
   const says = list.map((one) => JSON.stringify(one));
   let best: { names: string[]; places: (string | undefined)[]; stay: number } | undefined;
   for (const base of bases.length ? new Set(bases) : [undefined]) {
     const had = inTurn(base);
     const taken = new Set(own);
-    const free = had.flatMap(([name, one]) => (taken.has(name) ? [] : [{ name, says: JSON.stringify(bare(one)) }]));
+    const free = had.flatMap(([name, one]) => (taken.has(name) ? [] : [{ name, says: JSON.stringify(said(one)) }]));
     const take = (at: number): string => {
       const [{ name }] = free.splice(at, 1);
       taken.add(name);
@@ -276,7 +276,9 @@ export class SheetForm implements Form {
   follows(path: string, [group, , field]: readonly string[]): boolean {
     return path !== SHAPE && group === "cells" && field === "value";
   }
-  mend(rows: Rows, had: readonly Rows[], before = had): Rows {
+  isLoose = isLoose;
+  mend(rows: Rows, had: readonly Rows[], before = had, crossed = false): Rows {
+    if (crossed) return mendedRows(rows, had, [had[0], ...this.#came.slice(0, 1)]);
     // What the app shows is as whoever changed it left it.
     if (had[1] && !Object.keys(changesIn(had[1], rows)).length) return rows;
     return mendedRows(rows, had, [...before, ...this.#came]);
@@ -438,15 +440,20 @@ export class SheetForm implements Form {
       "c",
       was.map((tab) => tab.columns),
     );
+    const isList = (list: unknown): list is Row[] => Array.isArray(list) && list.length > 0 && list.every(isObj);
     for (const key of ["conditionalFormats", "charts"] as const) {
       const all = said[key];
-      if (!Array.isArray(all) || !all.length || !all.every(isObj)) continue;
+      if (!isList(all)) continue;
       const as = key === "charts" ? chartWith : formatWith;
-      now[key] = thingsOf(
-        all.map((one) => as(one, (range) => this.#range(range, id, places))!),
-        key === "charts" ? "chart" : "format",
-        was.map((tab) => tab[key]),
-      );
+      const bases = was.map((tab) => tab[key]);
+      const known = all.map((one) => as(one, (range) => this.#range(range, id, places))!);
+      const things = key === "charts" ? thingsOf(known, "chart", bases, chartBare) : thingsOf(known, "format", bases);
+      // A chart's lines are things too.
+      const lines = ([name, chart]: [string, Row]): [string, Row] => {
+        const had = bases.map((base) => field(field(base, name), "series"));
+        return [name, isList(chart.series) ? { ...chart, series: thingsOf(chart.series, "s", had) } : chart];
+      };
+      now[key] = key === "charts" ? keyed(inTurn(things).map(lines)) : things;
     }
     return now;
   }
@@ -563,7 +570,7 @@ export class SheetForm implements Form {
     if (isObj(row.merged)) {
       const merged: Row = {};
       for (const [id, size] of Object.entries(row.merged)) {
-        const now = this.#sizeSaid(size, `${path}\nmerged\n${id}`, tab, book);
+        const now = this.#sizeSaid(size, `${path}\nmerged\n${id}`, tab, book, startOf(book, tab, r.id, id));
         if (now !== undefined) put(merged, id, now);
       }
       if (Object.keys(merged).length || !Object.keys(row.merged).length) said.merged = merged;
@@ -574,11 +581,11 @@ export class SheetForm implements Form {
     this.#said.set(row, { said: out, where: goes ? where : null });
     return out;
   }
-  #sizeSaid(size: unknown, at: string, tab: string, book: Book): unknown {
+  #sizeSaid(size: unknown, at: string, tab: string, book: Book, from: readonly number[]): unknown {
     if (!isObj(size) || !isKept(size[CELLS])) return size;
     const ids = size[CELLS];
     const area = areaIn(ids, tab, book)?.area;
-    if (!area) return undefined;
+    if (!area || area.top !== from[0] || area.left !== from[1]) return undefined;
     const [columns, rows] = [area.right - area.left + 1, area.bottom - area.top + 1];
     if (columns < 1 || rows < 1 || (columns === 1 && rows === 1)) return undefined;
     const said = sizeSaid(columns, rows, bare(size));
@@ -720,6 +727,10 @@ function wholly(change: Row, is: Row): Row {
     if (isObj(value) && isObj(change[key])) out[key] = wholly(change[key], value);
   return out;
 }
+const startOf = (book: Book, tab: string, row: string, column: string): readonly number[] => [
+  indexOf(rowsIn(book, tab)).get(row) ?? -1,
+  book.shape.tabs.find((t) => t.id === tab)?.columns.findIndex(({ id }) => id === column) ?? -1,
+];
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
 const sizeSaid = (columns: number, rows: number, rest: Row): Row => ({
   ...(columns > 1 ? { columns } : {}),

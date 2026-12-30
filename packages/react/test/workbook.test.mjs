@@ -428,7 +428,10 @@ test("rows that several people put in at one place at once are sorted like any o
       ["head", ...order, "total", "under"],
     );
     const [{ x, series }] = Object.values(sheet.book().shape.tabs[0].charts);
-    assert.deepEqual([x, series[0].values], [`«a.${order[0]}:a.${order[2]}»`, `«b.${order[0]}:b.${order[2]}»`]);
+    assert.deepEqual(
+      [x, Object.values(series)[0].values],
+      [`«a.${order[0]}:a.${order[2]}»`, `«b.${order[0]}:b.${order[2]}»`],
+    );
     if (sheet.live.undoes) sheet.undo();
     assert.deepEqual(sheet.live.rows, start);
   }
@@ -1678,7 +1681,7 @@ test("a chart's line is called what its header says, though two people's changes
   };
   const linesOf = (book) => {
     const [{ x, series }] = Object.values(book.shape.tabs[0].charts);
-    return [x, series[0].values];
+    return [x, (series[0] ?? Object.values(series)[0]).values];
   };
   // It was below the chart where somebody put it.
   const [mine, theirs] = [bookOf(["r1", "r2", "r3", "r4"], 2), bookOf(["r1", "r2", "r3", "x", "r4"], 2)];

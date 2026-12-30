@@ -1,8 +1,8 @@
 // What was changed here and is on its way to the app: each field's values by themselves, for an app that puts them together
 // with what others change, or makes something else of them. No React and no DOM.
 
-import { GONE, isGone, isObj, merged, same } from "./rows.js";
-import type { Row, RowChange, RowChanges, Rows } from "./rows.js";
+import { applied, difference, GONE, isGone, isObj, leaving, merged, put, same } from "./rows.js";
+import type { Loose, Row, RowChange, RowChanges, Rows } from "./rows.js";
 
 export interface Value {
   readonly n: number; // the change it was in
@@ -31,6 +31,57 @@ export const isMore = (patch: RowChanges, follows: Follows): boolean =>
     for (const [at] of fieldsOf(change.set, path)) if (!follows(path, at.split(INTO).slice(1))) return true;
     return false;
   });
+
+const at = (row: unknown, keys: readonly string[]): unknown =>
+  keys.reduce((now, key) => (isObj(now) && Object.hasOwn(now, key) ? now[key] : GONE), row);
+interface Field {
+  readonly keys: readonly string[];
+  readonly value: unknown;
+  readonly was: unknown;
+}
+/**
+ * What somebody else wrote, of a row that goes to the app whole (form.ts, `lump`): `theirs`. They may not have had all of
+ * `ours` then, the oldest first, which the app has shown already. Of the first where everything's as it was before that,
+ * and of those since, what they haven't changed themselves is in it again. -> `theirs` where nothing's missing.
+ */
+export function withMissing(theirs: Row, ours: readonly { was: Row; now: Row }[], path: string, isLoose?: Loose): Row {
+  const fieldsIn = ({ was, now }: { was: Row; now: Row }, is: Row): Field[] => {
+    const all = leaving({ [path]: { set: difference(was, now) } }, () => was, new Map([[path, is]]), isLoose)[path];
+    const fields = all && "set" in all ? [...fieldsOf(all.set, "")] : [];
+    return fields.flatMap(([to, value]) => {
+      const keys = to.split(INTO).slice(1);
+      const around = keys.slice(0, -1);
+      // They took out what it was in.
+      if (isGone(at(is, around)) && !isGone(at(was, around))) return [];
+      return [{ keys, value, was: at(was, keys) }];
+    });
+  };
+  const isMissing = (one: { was: Row; now: Row }): boolean => {
+    const fields = fieldsIn(one, theirs).map(({ keys, value, was }) => ({ is: at(theirs, keys), value, was }));
+    const isOurs = fields.some(({ is, value }) => (isGone(value) ? isGone(is) : same(is, value)));
+    return !isOurs && fields.some(({ is, value, was }) => isGone(value) || same(is, was));
+  };
+  const first = ours.findIndex(isMissing);
+  if (first < 0) return theirs;
+  let out = theirs;
+  const again = new Set<string>();
+  for (const one of ours.slice(first)) {
+    const set: Row = {};
+    for (const { keys, value, was } of fieldsIn(one, out)) {
+      const name = keys.join(INTO);
+      if (!isGone(value) && !again.has(name) && !same(at(out, keys), was)) continue;
+      again.add(name);
+      let to = set;
+      for (const key of keys.slice(0, -1)) {
+        if (!isObj(to[key])) put(to, key, {});
+        to = to[key] as Row;
+      }
+      put(to, keys.at(-1)!, value);
+    }
+    out = applied(new Map([[path, out]]), { [path]: { set } }).get(path) as Row;
+  }
+  return out;
+}
 
 export class Waiting {
   /** The latest change of ours that something was seen to come from. */

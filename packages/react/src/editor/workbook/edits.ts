@@ -7,19 +7,23 @@
 import { msFrom, serialOf } from "../../sheet-values.js";
 import { isObj, put, same } from "../rows.js";
 import type { Row } from "../rows.js";
-import { rowsIn, tabIn, withFields } from "./book.js";
+import { inTurn, isKeyed, isThing, rowsIn, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import {
   cellOf,
   cellProblem,
+  CHARTS_MAX,
+  colorOf,
   COLUMNS_MAX,
   frozenOf,
   isFormula,
   isHead,
   isSpill,
   inOrder,
+  keyBetween,
   keysBetween,
   letters,
+  meet,
   nameProblem,
   PLACE,
   room,
@@ -27,10 +31,13 @@ import {
   shown,
   TABS_MAX,
   valueOf,
+  within,
 } from "./cells.js";
-import type { Cell, Cells, Column, NewColumn, NewTab, SheetRow, Tab, Value } from "./cells.js";
+import type { Area, Cell, Cells, Column, NewColumn, NewTab, SheetRow, Tab, Value } from "./cells.js";
+import { chartProblem } from "./chart.js";
 import { CELLS, columnsTested, mergedOf, tabWith } from "./looks.js";
 import type { For, Merged } from "./looks.js";
+import { mergedInto, split, without as apartIn } from "./merge.js";
 import { movedCells, movedFormats } from "./move.js";
 import type { BlockAt } from "./move.js";
 import {
@@ -49,7 +56,9 @@ import {
   shifted,
 } from "./refs.js";
 import type { Moved } from "./refs.js";
-import { named, tidied } from "./tidy.js";
+import { styled } from "./style.js";
+import type { Look } from "./style.js";
+import { headless, named, tidied, withChart } from "./tidy.js";
 
 export type CellAt = readonly [row: string, column: string, cell: Cell | null];
 export interface NewRow {
@@ -75,9 +84,18 @@ export type Edit =
   | { kind: "renameTab"; tab: string; name: string }
   | { kind: "moveTabs"; tabs: readonly string[]; after: string | null }
   | { kind: "deleteTab"; tab: string }
-  | { kind: "setFrozen"; tab: string; rows?: number; columns?: number };
+  | { kind: "setFrozen"; tab: string; rows?: number; columns?: number }
+  // Colors. `rows` null: whole columns, with the rows that come. `columns` null: whole rows.
+  | { kind: "setStyle"; tab: string; rows: readonly string[] | null; columns: readonly string[] | null; to: Look }
+  // Cells next to each other are one, which holds the first thing that they did.
+  | { kind: "mergeCells"; tab: string; rows: readonly string[]; columns: readonly string[] }
+  | { kind: "splitCells"; tab: string; rows: readonly string[]; columns: readonly string[] } // the merged ones among them
+  // A chart as the book has it: the cells that it names by ids. null takes a field out.
+  | { kind: "addChart"; tab: string; id: string; chart: Row }
+  | { kind: "setChart"; tab: string; chart: string; to: Row }
+  | { kind: "deleteChart"; tab: string; chart: string };
 
-/** `said`: what somebody may not see right away: that a chart went with its cells. */
+/** `said`: what somebody may not see right away: that a chart went with its cells, or what they held as they were merged. */
 export interface Done {
   readonly book: Book;
   readonly said: readonly string[];
@@ -189,6 +207,10 @@ class Work {
   }
   #after(at: ReadonlyMap<string, number>, after: string | null, what: string): number {
     return after === null ? 0 : (at.get(after) ?? no(`That ${what} is gone.`)) + 1;
+  }
+  #cellsAt(t: Tab, rows: readonly string[], columns: readonly string[]): { ys: number[]; xs: number[] } {
+    const ys = this.#places(indexOf(rowsIn(this.now, t.id)), rows, "row");
+    return { ys, xs: this.#places(indexOf(t.columns), columns, "column") };
   }
 
   /* ---------- what names cells ---------- */
@@ -482,7 +504,106 @@ class Work {
         const held = frozenOf(this.#tab(e.tab));
         return this.#hold(e.tab, e.rows ?? held.rows, e.columns ?? held.columns);
       }
+      case "setStyle":
+        return this.#style(this.#tab(e.tab), e.rows, e.columns, e.to);
+      case "mergeCells":
+        return this.#merge(this.#tab(e.tab), e.rows, e.columns);
+      case "splitCells": {
+        const t = this.#tab(e.tab);
+        const { ys, xs } = this.#cellsAt(t, e.rows, e.columns);
+        const some = this.#merged(e.tab).filter(
+          ({ area }) =>
+            ys.some((y) => y >= area.top && y <= area.bottom) && xs.some((x) => x >= area.left && x <= area.right),
+        );
+        if (some.length) this.now = split(was, t, some);
+        return;
+      }
+      case "addChart": {
+        const t = this.#tab(e.tab);
+        const had = inTurn(t.charts);
+        if (had.length >= CHARTS_MAX) no(`A tab has up to ${CHARTS_MAX} charts.`);
+        if (had.some(([name]) => name === e.id)) no("That chart is there already.");
+        const fresh = headless(e.chart, t.id, was);
+        const wrong = chartProblem(was, t, fresh);
+        if (wrong) no(wrong);
+        const last = had.at(-1)?.[1][PLACE] as string | undefined;
+        const chart = { [PLACE]: keyBetween(last ?? null, null), id: e.id, ...fresh };
+        return this.#change(withChart(t, e.id, chart));
+      }
+      case "setChart": {
+        const [t, chart] = this.#chart(e.tab, e.chart);
+        const to = Object.fromEntries(Object.entries(e.to).map(([key, value]) => [key, value ?? undefined]));
+        const before = chartProblem(was, t, chart);
+        const now = withFields(chart, to);
+        const next = before ? now : headless(now, t.id, was);
+        const wrong = chartProblem(was, t, next);
+        // What was wrong with it before is nobody's fault here.
+        if (wrong && wrong !== before) no(wrong);
+        return this.#change(withChart(t, e.chart, next));
+      }
+      case "deleteChart": {
+        const [t] = this.#chart(e.tab, e.chart);
+        const left = without(t.charts as Row, new Set([e.chart]));
+        return this.#change(withFields(t, { charts: Object.keys(left).length ? left : undefined }));
+      }
     }
+  }
+  #chart(tab: string, name: string): [Tab, Row] {
+    const t = this.#tab(tab);
+    const chart = isKeyed(t.charts) && Object.hasOwn(t.charts, name) ? t.charts[name] : undefined;
+    return [t, isThing(chart) ? chart : no("That chart is gone.")];
+  }
+  #style(t: Tab, rows: readonly string[] | null, columns: readonly string[] | null, to: Look): void {
+    for (const color of [to.fill, to.color]) if (color != null && !colorOf(color)) no("That isn't a color.");
+    const { ys, xs } = this.#cellsAt(t, rows ?? [], columns ?? []);
+    if (rows && columns && (this.#written += ys.length * xs.length) > CELLS_MAX)
+      no(`Up to ${count(CELLS_MAX)} cells change at once.`);
+    const under = new Set<number>();
+    const at = (y: number, x: number) => y * COLUMNS_MAX + x;
+    // Of a merged cell, it's the first one's color that counts.
+    for (const { area } of this.#merged(t.id))
+      for (let y = area.top; y <= area.bottom; y++)
+        for (let x = area.left; x <= area.right; x++) if (y > area.top || x > area.left) under.add(at(y, x));
+    const which = { rows: rows && new Set(ys), columns: columns && new Set(xs) };
+    this.now = styled(this.now, t.id, { ...which, isUnder: (y, x) => under.has(at(y, x)) }, to);
+  }
+  #merge(t: Tab, rows: readonly string[], columns: readonly string[]): void {
+    const { ys, xs } = this.#cellsAt(t, rows, columns);
+    const area: Area = { top: ys[0], bottom: ys.at(-1)!, left: xs[0], right: xs.at(-1)! };
+    if (ys.length * xs.length < 2) no("Select two cells or more to merge them.");
+    if (area.bottom - area.top >= ys.length || area.right - area.left >= xs.length)
+      no("Only cells next to each other can be merged.");
+    if (ys.length * xs.length > CELLS_MAX) no(`Up to ${count(CELLS_MAX)} cells are merged at once.`);
+    const inside = this.#merged(t.id).filter((m) => meet(m.area, area));
+    if (inside.some((m) => within(area, m.area))) return;
+    if (inside.some((m) => !within(m.area, area))) no("Some of them are part of a merged cell: select all of that.");
+    this.now = apartIn(
+      this.now,
+      t.id,
+      inside.map(({ row, column }) => [row, column]),
+    );
+    const list = rowsIn(this.now, t.id);
+    const typed = ys.flatMap((y) =>
+      xs.flatMap((x) => {
+        const cell = cellOf(list[y], t.columns[x].id);
+        return cell == null || isSpill(cell) ? [] : [{ y, x, cell }];
+      }),
+    );
+    const [first, ...others] = typed;
+    // What names the first of them names the merged cell.
+    const block = (y: number, x: number): BlockAt => ({ tab: t.id, rows: [list[y].id], columns: [t.columns[x].id] });
+    if (first && (first.y > area.top || first.x > area.left))
+      this.#moveCells(block(first.y, first.x), block(area.top, area.left), true);
+    this.#write(
+      this.#tab(t.id),
+      others.map(({ y, x }): CellAt => [list[y].id, t.columns[x].id, null]),
+    );
+    this.now = mergedInto(this.now, this.#tab(t.id), area);
+    if (!others.length) return;
+    const words = shown(first.cell).replace(/\s+/g, " ").trim();
+    const said = words.length > 40 ? `${words.slice(0, 40).trimEnd()}…` : words;
+    const cleared = others.length === 1 ? "another one was" : `${count(others.length)} others were`;
+    this.said.push(`The merged cell keeps ${said ? `“${said}”` : "the first of them"}, and ${cleared} cleared.`);
   }
   #hold(tab: string, rows: number, columns: number): void {
     const t = this.#tab(tab);
@@ -526,7 +647,7 @@ class Work {
 
   // A block goes over another: its cells, how they look, and the merged ones among them. Formulas and charts go on naming
   // the cells that they do, wherever those are now, and so does a conditional format that's for cells in it alone.
-  #moveCells(from: BlockAt, to: BlockAt): void {
+  #moveCells(from: BlockAt, to: BlockAt, alone = false): void {
     const [here, there] = [this.#tab(from.tab), this.#tab(to.tab)];
     if (from.columns.length !== to.columns.length) no(`A tab has up to ${COLUMNS_MAX} columns.`);
     if (from.rows.length !== to.rows.length) no("Those aren't as many rows.");
@@ -552,7 +673,7 @@ class Work {
       if (!along.has(ref, own)) return ref;
       return goes ? along.to(ref, own, on) : what === "spill" ? null : ref;
     });
-    this.now = movedCells(was, this.now, from, to, along);
+    this.now = movedCells(was, this.now, from, to, along, alone);
     if (here === there) this.#change(movedFormats(this.#tab(here.id), rows, columns, along));
   }
 

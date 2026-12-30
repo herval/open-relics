@@ -4,7 +4,7 @@
 import type { Files, Rows as AppRows } from "../registry.js";
 import type { JsonFile } from "./json.js";
 import { isObj, only } from "./rows.js";
-import type { Row, RowChanges, Rows } from "./rows.js";
+import type { Loose, Row, RowChanges, Rows } from "./rows.js";
 import type { Kind } from "./session.js";
 
 export const ROWS = "rows.json";
@@ -52,9 +52,10 @@ export interface Form {
   open?(path: string, text: string, rows: Rows): JsonFile;
   /**
    * What's left to put right where two changed something at once. `had`: each one's. `before`: the same, but from before the
-   * change that's put right, where that's in one of those already.
+   * change that's put right, where that's in one of those already. `crossed`: the app may have put the second together of
+   * what two people changed, and neither has seen that.
    */
-  mend?(rows: Rows, had: readonly Rows[], before?: readonly Rows[]): Rows;
+  mend?(rows: Rows, had: readonly Rows[], before?: readonly Rows[], crossed?: boolean): Rows;
   /**
    * What somebody else changed, `had` to `now`, without what only comes of it for a formula that's another one here (`ours`):
    * they took the cells out that it named, say, while somebody typed over it.
@@ -69,6 +70,8 @@ export interface Form {
   lump?(path: string): boolean;
   /** A field of a row that nobody writes: every editor works it out from the others. */
   follows?(path: string, keys: readonly string[]): boolean;
+  /** An object in a row that's there for its fields alone (`leaving`, rows.ts). */
+  isLoose?: Loose;
   /** Something was changed here, as the editor's frame `said`: some of that may only follow from the rest (`when`, rows.ts). */
   took?(change: RowChanges, said: RowChanges): void;
   /** Of a change to the rows in `out`, those that the app gets by path. `had`: what it has in `out`. */

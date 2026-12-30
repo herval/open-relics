@@ -9,9 +9,9 @@ import { Live, Refused } from "../live.js";
 import type { Of } from "../live.js";
 import type { Need } from "../../calc/came.js";
 import type { Worked } from "../../calc/keeper.js";
-import { applied, changesIn, difference, GONE, isGone, isObj, merged, only, own, put } from "../../rows.js";
+import { applied, changesIn, difference, GONE, isGone, isObj, leaving, merged, only, own, put } from "../../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../../rows.js";
-import { bookOf, cutPath, inTurn, pathOf, patchOf, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
+import { bookOf, cutPath, inTurn, isLoose, pathOf, patchOf, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
 import type { Book } from "../../workbook/book.js";
 import { cellOf, COLUMNS_MAX, isFormula, isSpill, newId, PLACE, ROWS_MAX, valueOf } from "../../workbook/cells.js";
 import type { Cell } from "../../workbook/cells.js";
@@ -135,8 +135,8 @@ function writtenIn(edits: readonly Edit[]): Set<string> {
   const out = new Set<string>();
   for (const edit of edits) {
     if (edit.kind === "writeCells") for (const [row, column] of edit.cells) out.add(at(pathOf(edit.tab, row), column));
-    if (edit.kind !== "moveCells") continue;
-    for (const { tab, rows, columns } of [edit.from, edit.to])
+    const blocks = edit.kind === "moveCells" ? [edit.from, edit.to] : edit.kind === "mergeCells" ? [edit] : [];
+    for (const { tab, rows, columns } of blocks)
       for (const row of rows) for (const column of columns) out.add(at(pathOf(tab, row), column));
   }
   return out;
@@ -371,7 +371,10 @@ export class Store extends Live<OfSheet> {
     return goesByPlace(patch) || (putsIn(patch) && this.book.shape.tabs.some(({ charts }) => inTurn(charts).length));
   }
   protected override fit(rows: Rows, patch: RowChanges, back: boolean, had?: Rows): RowChanges {
-    let out = back ? this.#typedIn(rows, stillThere(rows, wholeCells(rows, patch))) : patch;
+    // What it takes out had that in it then: a color that somebody else has picked there since stays.
+    const then = (path: string) => (patch[path] && "set" in patch[path] ? patch[path].over : undefined);
+    const mine = back ? leaving(patch, then, rows, isLoose) : patch;
+    let out = back ? this.#typedIn(rows, stillThere(rows, wholeCells(rows, mine))) : patch;
     let now: Rows = applied(rows, out);
     // What names a row that goes may have come after the step: a chart that made room, or something of somebody else's.
     const isAlone = back && (takesOut(out) || putsIn(out));

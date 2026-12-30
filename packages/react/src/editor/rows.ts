@@ -192,6 +192,48 @@ export function undoing(rows: Rows, patch: RowChanges): RowChanges {
   return goingBy(patch, now, out);
 }
 
+/** Whether there's nothing to an object but its fields, as with a style: an empty one is as good as none. */
+export type Loose = (path: string, keys: readonly string[]) => boolean;
+/**
+ * `patch`, made where a row was what it `had` been, for the rows as they are `now`. Where it takes out all of an object that
+ * `isLoose`, what somebody else has put in there since stays.
+ */
+export function leaving(
+  patch: RowChanges,
+  had: (path: string) => unknown,
+  now: Rows,
+  isLoose: Loose = () => false,
+): RowChanges {
+  const at = (row: unknown, key: string): unknown => (isObj(row) ? own(row, key) : undefined);
+  // What takes out of one that `is` there all that there `was` in it.
+  const less = (was: unknown, is: unknown, path: string, keys: readonly string[]): unknown => {
+    if (!isObj(was) || !isObj(is) || !isLoose(path, keys)) return GONE;
+    const out: Row = {};
+    for (const key of Object.keys(was)) put(out, key, less(was[key], at(is, key), path, [...keys, key]));
+    const stays = Object.keys(is).some((key) => !Object.hasOwn(was, key) || !isGone(out[key]));
+    return stays ? out : GONE;
+  };
+  const within = (set: Row, was: unknown, is: unknown, path: string, keys: readonly string[]): Row => {
+    let out = set;
+    for (const [key, value] of Object.entries(set)) {
+      const [before, here, to] = [at(was, key), at(is, key), [...keys, key]];
+      if (!isObj(value) || !isObj(here)) continue;
+      const fit = isGone(value) ? less(before, here, path, to) : within(value, before, here, path, to);
+      if (fit === value || (isGone(fit) && isGone(value))) continue;
+      if (out === set) out = { ...set };
+      put(out, key, fit);
+    }
+    return out;
+  };
+  let out: Record<string, RowChange> | undefined;
+  for (const [path, change] of Object.entries(patch)) {
+    if (!change || !("set" in change)) continue;
+    const set = within(change.set, had(path), now.get(path), path, []);
+    if (set !== change.set) (out ??= { ...patch })[path] = { ...change, set };
+  }
+  return out ?? patch;
+}
+
 /* ---------- a list of names that says an order ---------- */
 
 // `list` with those that `from` has and it lacks, each where it is there: after the one before it, or last.

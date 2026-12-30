@@ -52,8 +52,11 @@ const lookIn = (t: Tab, column: string, { style, head }: { style?: unknown; head
   return { ...(isObj(its) ? its : {}), ...(isObj(style) ? style : {}) };
 };
 
-/** `now`, with what's in `from` over what's in `to`. `was`: the book before `along` had anything follow. */
-export function movedCells(was: Book, now: Book, from: BlockAt, to: BlockAt, along: Carrier): Book {
+/**
+ * `now`, with what's in `from` over what's in `to`. `was`: the book before `along` had anything follow. `alone`: how a row
+ * looks stays, though all that was in it goes.
+ */
+export function movedCells(was: Book, now: Book, from: BlockAt, to: BlockAt, along: Carrier, alone = false): Book {
   const [here, there] = [tabIn(was, from.tab)!, tabIn(was, to.tab)!];
   const at = new Map([here, there].map(({ id }) => [id, indexOf(rowsIn(was, id))]));
   const before = ({ id: tab }: Tab, id: string): SheetRow => rowsIn(was, tab)[at.get(tab)!.get(id)!];
@@ -92,7 +95,7 @@ export function movedCells(was: Book, now: Book, from: BlockAt, to: BlockAt, alo
       return out;
     });
     // With all that's in a row goes how the row looks.
-    if (!isBlank(r, here, (column) => columns.has(column))) return { cells, look: null };
+    if (alone || !isBlank(r, here, (column) => columns.has(column))) return { cells, look: null };
     const { style, head } = fields;
     fields.style = fields.head = undefined;
     return { cells, look: { style, head } };
