@@ -20,7 +20,7 @@ export interface Likeness {
   out(i: number): boolean;
 }
 const LEAST = 0.3; // of one between the same two still
-const AWAY = 0.5; // and of one that went somewhere else
+export const AWAY = 0.5; // and of one that went somewhere else
 const PAIRS = 40_000; // that are looked at one by one
 const COMMON = 8; // what more than these say doesn't tell them apart
 
@@ -93,6 +93,10 @@ export function aligned(
   for (let j = head; j < ends[1]; j++)
     for (const i of [j, j + was.length - now.length])
       if (to[j] < 0 && !now[j] && was[i] === "" && !taken.has(i)) pair(i, j);
+  // Or it went somewhere else itself, as all do in a sort.
+  const blank: number[] = [];
+  for (let i = head; i < ends[0]; i++) if (was[i] === "" && !taken.has(i) && !likeness.out(i)) blank.push(i);
+  for (let j = head; j < ends[1] && blank.length; j++) if (to[j] < 0 && !now[j]) pair(blank.shift()!, j);
   return { to, ...same };
 }
 // Each run of those that were nowhere before, with the two that it's between: `first` is after the one, and `last` is the

@@ -144,7 +144,7 @@ export class Session {
   #waiting = new Waiting((path) => !this.#form.fileOf(path), this.#follows);
   // Of an app that has the rows itself: what it was handed of them and hasn't shown, and those of them where it may not have
   // put together what two changed at once.
-  #into: (Sent & { n: number; time: number; of: State; more: boolean; failed?: boolean })[] = [];
+  #into: (Sent & { n: number; time: number; more: boolean; failed?: boolean })[] = [];
   #again = new Set<string>();
   // Which rows it puts one into (form.ts, `meant`): as was seen, and as it's meant to.
   #puts: "the same" | "any" | undefined;
@@ -567,7 +567,13 @@ export class Session {
     try {
       seen = this.#read(files, app);
       if (app && (app !== this.#app || anew))
-        meant = this.#form.meant?.(seen, this.#seen, anew ? [] : this.#into, this.#puts ?? this.#should);
+        meant = this.#form.meant?.(
+          seen,
+          this.#seen,
+          anew ? [] : this.#into,
+          this.#now.rows,
+          this.#puts ?? this.#should,
+        );
       if (meant) {
         seen = meant.seen;
         clearTimeout(this.#guess);
@@ -597,7 +603,9 @@ export class Session {
       waiting.keep(({ n, time }, path) => !!this.#form.fileOf(path) || (n > came && (n > this.#went || time > late)));
     waiting.came = 0;
     const others = only(shown, (path) => !back.files.has(this.#form.fileOf(path)));
-    const fit = this.#form.fit?.(others, had, without, was.rows) ?? others;
+    const ours = meant || back.last >= 0 ? [] : this.#sent.filter((one) => !one.over).slice(-8);
+    const of = ours.length ? (this.#form.madeOf?.(seen, this.#seen, ours) ?? had) : had;
+    const fit = this.#form.fit?.(others, of, without, was.rows) ?? others;
     const theirs = waiting.theirs(fit, was.rows, (path, text) => this.#text(path, text));
     // Only now: what else it shows may be from an older one of ours.
     const heard = waiting.came ? this.#sent.findIndex((one) => one.n >= waiting.came) : -1;

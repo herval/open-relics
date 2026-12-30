@@ -60,6 +60,11 @@ export interface Form {
    * they took the cells out that it named, say, while somebody typed over it.
    */
   fit?(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges;
+  /**
+   * The rows that somebody made `now` of, where the app has files: the last of ours that's in it, or what it `had`. `sent`:
+   * ours since that, whole, the oldest first.
+   */
+  madeOf?(now: State, had: State, sent: readonly State[]): Rows;
   /** A row with lists in it, which the app has as the last to change it wrote them. */
   lump?(path: string): boolean;
   /** A field of a row that nobody writes: every editor works it out from the others. */
@@ -70,13 +75,18 @@ export interface Form {
   handed(patch: RowChanges, now: State, had: Rows): RowChanges;
   /**
    * For an app that has the rows itself, where one says something of others: what it shows `now`. `sent`: ours since it
-   * showed `had`. `puts`: into which rows it puts one: "the same" that it was made of, or it doesn't, or maybe "any".
+   * showed `had`, and `here`: the rows as they are here. `puts`: into which rows it puts one: "the same" that it was made
+   * of, or it doesn't, or maybe "any".
    */
-  meant?(now: State, had: State, sent: readonly Sent[], puts?: "the same" | "any"): Meant;
+  meant?(now: State, had: State, sent: readonly Sent[], here: Rows, puts?: "the same" | "any"): Meant;
 }
-/** One of ours, and all the rows with it. `failed`: the app said so, but may have it. The next has all that's in it. */
+/**
+ * One of ours, what the app showed as it went (`of`), and all the rows with it. `failed`: the app said so, but may have it.
+ * The next has all that's in it.
+ */
 export interface Sent {
   readonly rows: RowChanges;
+  readonly of: State;
   readonly to: Rows;
   readonly failed?: boolean;
 }

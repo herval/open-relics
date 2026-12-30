@@ -743,7 +743,7 @@ one
     });
     await strict.done();
     // Where it isn't told of a page that may have a script, it says so, and doesn't stay blank.
-    const allowed = /Content Security Policy|doesn't answer/;
+    const allowed = /Content.Security.Policy|doesn't answer/;
     const none = await open("strict-none", deck, {}, { csp, allowed, soon: true });
     await none.page.getByRole("alert").getByText("Cannot load the editor.").waitFor();
     assert.match(none.said.at(-1), /frameUrl/);

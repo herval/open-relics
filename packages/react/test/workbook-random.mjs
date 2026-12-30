@@ -15,15 +15,16 @@ export const kind = editors.find(({ name }) => name === "sheet");
 class Said extends Error {}
 const ENGINE = { script: "", wasm: new ArrayBuffer(0) };
 /**
- * A sheet that's open: `edit` makes edits, and `files` is the package after them. `calculator`: calculator.mjs's `hear`,
- * and `engine` loads it.
+ * A sheet that's open: `edit` makes edits, and `files` is the package after them. `app`: the rows, of one that keeps those
+ * itself, and `saves` what it says to a change. `calculator`: calculator.mjs's `hear`, and `engine` loads it.
  */
-export function open(files, { app, calculator, engine = async () => ENGINE } = {}) {
+export function open(files, { app, saves, calculator, engine = async () => ENGINE } = {}) {
   let now = { files, rows: app };
   const session = new Session(kind, files, app, {
     change(files, change) {
       now = { files, rows: change.rows };
       sent.push(change);
+      return saves?.(change);
     },
     open() {},
     full() {},

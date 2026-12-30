@@ -12,8 +12,8 @@ import type { Form, Meant, Sent, State, Writer } from "../form.js";
 import { byId, JsonFile } from "../json.js";
 import { changesIn, isObj, only, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
-import { aligned, grouped, placesFor, staying } from "./align.js";
-import { apart, withBack } from "./apart.js";
+import { aligned, AWAY, grouped, placesFor, staying } from "./align.js";
+import { apart, madeOf, withBack, withOurs } from "./apart.js";
 import { bodyOf, bookOf, inTurn, keyed, pathOf, rowsIn, SHAPE } from "./book.js";
 import type { Book, Keyed } from "./book.js";
 import { inOrder, isFormula, isSpill, newId, PLACE } from "./cells.js";
@@ -93,8 +93,17 @@ const ownIds = (list: readonly Row[], fits: (id: string) => boolean): (string | 
     return id;
   });
 };
-// Rows by their names: their own, those that they had, or new ones.
-function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[]): Listed[] {
+// The words in a column that are there once, by the row that they're in: they say which one it is.
+function wordsIn(rows: readonly { readonly cells?: unknown }[], column: string): Map<number, string> {
+  const at = new Map<string, number>();
+  rows.forEach(({ cells }, i) => {
+    const says = field(cells, column);
+    if (typeof says === "string" && /\p{L}/u.test(says)) at.set(says, at.has(says) ? -1 : i);
+  });
+  return new Map([...at].flatMap(([says, i]) => (i < 0 ? [] : [[i, says]])));
+}
+// Rows by their names: their own, those that they had, or new ones. `first`: the column that says what a row is.
+function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[], first = ""): Listed[] {
   const own = ownIds(list, (id) => isPath(`t/${id}`));
   const taken = new Set(own);
   const now = list.map((raw) => keyOf(raw.cells));
@@ -114,8 +123,16 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[]): L
   if (own.includes(undefined))
     for (const { base } of known) {
       const was = base.map((r) => keyOf(r.cells));
+      let words: Map<number, string>[] | undefined;
+      const isNamed = (i: number, j: number): boolean => {
+        const [had, has] = (words ??= [wordsIn(base, first), wordsIn(list, first)]);
+        return had.has(i) && had.get(i) === has.get(j) && !isOut(base[i].id);
+      };
       const { to, hits, said } = aligned(was, now, {
-        like: (i, j) => likeness(base[i].cells, list[j].cells),
+        like(i, j) {
+          const much = likeness(base[i].cells, list[j].cells);
+          return much < AWAY && isNamed(i, j) ? AWAY : much;
+        },
         out: (i) => isOut(base[i].id),
         was: (i) => partsOf(base[i].cells),
         now: (j) => partsOf(list[j].cells),
@@ -262,9 +279,11 @@ export class SheetForm implements Form {
     if (had[1] && !Object.keys(changesIn(had[1], rows)).length) return rows;
     return mendedRows(rows, had, [...before, ...this.#came]);
   }
-
   fit(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges {
     return fitted(patch, had, now, ours);
+  }
+  madeOf(now: State, had: State, sent: readonly State[]): Rows {
+    return madeOf(now, had, sent);
   }
 
   /* ---------- read ---------- */
@@ -288,7 +307,7 @@ export class SheetForm implements Form {
       grouped(byPath, tab).push({ id, at: text(raw.at), raw });
     }
     const lists = new Map<string, Listed[]>();
-    for (const { id: tab } of tabs) {
+    for (const { id: tab, columns } of tabs) {
       const list = field(given, tab);
       if (!Array.isArray(list)) lists.set(tab, (byPath.get(tab) ?? []).sort(inOrder));
       else
@@ -297,6 +316,7 @@ export class SheetForm implements Form {
           named(
             list.filter(isObj),
             bases.map(({ book }) => rowsIn(book, tab)),
+            columns[0]?.id,
           ),
         );
     }
@@ -435,10 +455,11 @@ export class SheetForm implements Form {
     return ids;
   }
 
-  meant(now: State, had: State, sent: readonly Sent[], puts?: "the same" | "any"): Meant {
+  meant(now: State, had: State, sent: readonly Sent[], here: Rows, puts?: "the same" | "any"): Meant {
     const { n, rows, back } = apart(now, had, sent);
-    // Whoever changed something in it since had ours too.
-    if (puts === "the same") return { seen: now, n, had: n ? sent[n - 1].to : had.rows, without: now.rows };
+    // Whoever changed something in it since had ours too. It may have shown more since that went, without ours to be seen.
+    if (puts === "the same")
+      return { seen: now, n, had: n ? withOurs(sent[n - 1], had.rows, here) : had.rows, without: now.rows };
     const loose = puts === "any";
     const seen = loose ? { ...now, rows: this.#asTyped(now, had, !n) } : now;
     if (loose) this.#since(now.out, had.out);

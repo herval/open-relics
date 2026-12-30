@@ -80,12 +80,15 @@ export function fitted(patch: RowChanges, had: Rows, now: Rows, ours: Rows): Row
   const out: Record<string, RowChange> = {};
   for (const [path, change] of Object.entries(patch)) {
     out[path] = change;
-    if (!change || !("set" in change) || !isObj(change.set.cells)) continue;
-    const { cells, ...rest } = change.set;
+    // One that's put in may be one of ours, with what they changed in it.
+    const row = change && ("set" in change ? change.set : ours.has(path) && change.put);
+    if (!isObj(row) || !isObj(row.cells)) continue;
+    const { cells, ...rest } = row;
     const all = Object.entries(cells as Row);
     const left = all.filter(([column, cell]) => typed(path, column, cell));
     if (left.length === all.length) continue;
-    if (left.length) out[path] = { set: { ...rest, cells: Object.fromEntries(left) } };
+    if ("put" in change!) out[path] = { put: { ...rest, cells: Object.fromEntries(left) } };
+    else if (left.length) out[path] = { set: { ...rest, cells: Object.fromEntries(left) } };
     else if (Object.keys(rest).length) out[path] = { set: rest };
     else delete out[path];
   }

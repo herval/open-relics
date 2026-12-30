@@ -327,8 +327,9 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
   people.push(start(0), start(1));
   // Their calculators have started.
   await new Promise(setImmediate);
-  const tick = () => {
-    const [timer] = timers.filter(({ ms }) => ms < 30_000).sort((a, b) => a.at - b.at);
+  // `last`: nothing else is left to do. An editor whose saves fail one after the other tries again after half a minute.
+  const tick = (last) => {
+    const [timer] = timers.filter(({ ms }) => ms < 30_000 || (last && ms === 30_000)).sort((a, b) => a.at - b.at);
     if (!timer) return false;
     timers = timers.filter((one) => one !== timer);
     time = Math.max(time, timer.at);
@@ -346,7 +347,7 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
       if (all.length) {
         const act = pick(all)();
         if (typeof act === "function") act();
-      } else if (!tick()) return;
+      } else if (!tick(true)) return;
       drawn();
     }
   };
@@ -389,7 +390,8 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
   }
   return { files: end, problems };
 }
-function mergedIn(rows, changes) {
+/** The rows that an app has once a change is in them. */
+export function mergedIn(rows, changes) {
   const out = { ...rows };
   for (const [path, change] of Object.entries(changes)) {
     const row = mergeRow(out[path], change);

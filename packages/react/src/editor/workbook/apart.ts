@@ -3,10 +3,11 @@
 // written for. This tells ours from theirs in what the app shows then.
 
 import type { Sent } from "../form.js";
-import { changesIn, isGone, isObj, mergeRow, mergeRows, own, put, same } from "../rows.js";
+import { applied, changesIn, isGone, isObj, mergeRow, mergeRows, own, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { SHAPE } from "./book.js";
 import { isFormula, isSpill } from "./cells.js";
+import { LOST } from "./refs.js";
 
 // Where a row says something of other cells.
 type Group = "cells" | "merged";
@@ -20,7 +21,7 @@ export interface Apart {
   back: { path: string; group?: Group; column?: string }[];
 }
 /** The rows by ids and as they're said. */
-interface Both {
+export interface Both {
   readonly rows: Rows;
   readonly out: Rows;
 }
@@ -28,6 +29,10 @@ const field = (row: unknown, key: string): unknown => (isObj(row) ? own(row, key
 const cellIn = (rows: Rows, path: string, group: string, column: string): unknown =>
   field(field(rows.get(path), group), column);
 const formulaOf = (cell: unknown): unknown => (isFormula(cell) ? cell.formula : undefined);
+const spillOf = (cell: unknown): unknown => (isSpill(cell) ? cell.spill : undefined);
+const said = (cells: readonly unknown[], of: (cell: unknown) => unknown): [unknown, unknown, unknown] =>
+  cells.map((cell) => of(cell) ?? cell) as [unknown, unknown, unknown];
+const isLost = (names: unknown): boolean => typeof names === "string" && names.includes(LOST);
 
 // One that puts a formula in wherever it goes, whatever is there by then.
 const anywhere = (row: unknown, change: RowChange): unknown =>
@@ -54,7 +59,9 @@ export function apart(now: Both, was: Both, sent: readonly Sent[]): Apart {
   let [n, ours] = [0, was.out];
   for (const [i, one] of sent.entries()) {
     const next = mergeRows(ours, one.rows);
-    if (isIn(changesIn(ours, next), ours, next, now, n ? undefined : was.rows)) [n, ours] = [i + 1, next];
+    const last = n ? sent[n - 1].to : undefined;
+    const ids = { was: last ?? was.rows, now: now.rows, from: last ?? one.of.rows, to: one.to };
+    if (isIn(changesIn(ours, next), ours, next, now.out, ids)) [n, ours] = [i + 1, next];
     else if (!one.failed) break;
   }
   const back: Apart["back"] = [];
@@ -83,17 +90,46 @@ export function apart(now: Both, was: Both, sent: readonly Sent[]): Apart {
   return { n, rows, back };
 }
 
-// Whether a change of ours is in it: something is as it left that, and nothing that it changed as it was before. `ids`: what
-// that was before, where that's known: a formula may only say it with other addresses.
-function isIn(all: RowChanges, had: Rows, next: Rows, now: Both, ids: Rows | undefined): boolean {
+/** Of an app that has whole files: the rows that somebody made `now` of. That's the last of ours that's in it, or `was`. */
+export function madeOf(now: Both, was: Both, sent: readonly Both[]): Rows {
+  let last = was;
+  for (const one of sent) {
+    const ids = { was: last.rows, now: now.rows, from: last.rows, to: one.rows };
+    if (isIn(changesIn(last.out, one.out), last.out, one.out, now.out, ids)) last = one;
+  }
+  return last.rows;
+}
+
+// Whether a change of ours is in it: something is as it left that, and nothing that it changed as it was before. What says
+// where cells are does so in other words once those are somewhere else: `ids` has what it means, in what the app showed
+// before and shows now, and in what ours was made from and to.
+type Ids = Readonly<Record<"was" | "now" | "from" | "to", Rows>>;
+function isIn(all: RowChanges, had: Rows, next: Rows, now: Rows, ids: Ids): boolean {
   // What was changed, and what formulas come to: others work that out too, so it only counts where there's nothing else.
   const [typed, comes] = [
     { ours: 0, old: 0 },
     { ours: 0, old: 0 },
   ];
-  const count = (to: typeof typed, is: unknown, before: unknown, after: unknown, still = false) => {
-    if (still || same(is, before)) to.old++;
+  const count = (to: typeof typed, is: unknown, before: unknown, after: unknown) => {
+    if (same(is, before)) to.old++;
     else if (same(is, after)) to.ours++;
+  };
+  // Somewhere that says where other cells are. `its`: what it names in one of `ids`.
+  const means = (
+    to: typeof typed,
+    its: (rows: Rows) => unknown,
+    is: unknown,
+    before: unknown,
+    after: unknown,
+  ): void => {
+    const [had, has, from, made] = [ids.was, ids.now, ids.from, ids.to].map(its);
+    // Ours only moved what it names.
+    if (made !== undefined && same(from, made)) return;
+    if (has !== undefined && same(has, made)) to.ours++;
+    else if (has !== undefined && same(has, had)) to.old++;
+    // Nobody types one that has lost its cells: they were taken out since.
+    else if (had === undefined && isLost(has) && !isLost(made)) to.ours++;
+    else count(to, is, before, after);
   };
   const leaves = (set: unknown, is: unknown, before: unknown, after: unknown): void => {
     if (!isObj(set) || isGone(set) || !isObj(after) || !Object.keys(set).length) return count(typed, is, before, after);
@@ -101,30 +137,27 @@ function isIn(all: RowChanges, had: Rows, next: Rows, now: Both, ids: Rows | und
       leaves(inner, field(is, key), field(before, key), field(after, key));
   };
   for (const [path, change] of Object.entries(all)) {
-    const [is, before, after] = [now.out.get(path), had.get(path), next.get(path)];
+    const [is, before, after] = [now.get(path), had.get(path), next.get(path)];
     if (!change || "put" in change) count(typed, is !== undefined, !change, !!change);
     else if (is === undefined) continue;
-    else if (path === SHAPE) count(typed, is, before, after, !!ids && same(now.rows.get(path), ids.get(path)));
+    else if (path === SHAPE) means(typed, (rows) => rows.get(path), is, before, after);
     else
       for (const [key, inner] of Object.entries(change.set)) {
-        if (key !== "cells" || !isObj(inner) || !isObj(field(after, key))) {
+        if (!GROUPS.includes(key) || !isObj(inner) || !isObj(field(after, key))) {
           leaves(inner, field(is, key), field(before, key), field(after, key));
           continue;
         }
         for (const [column, set] of Object.entries(inner)) {
           const [now_, was, ours] = [is, before, after].map((row) => field(field(row, key), column));
-          if (!isFormula(was) && !isFormula(ours)) {
-            leaves(set, now_, was, ours);
-            continue;
-          }
-          if (formulaOf(was) === formulaOf(ours)) {
-            count(comes, field(now_, "value"), field(was, "value"), field(ours, "value"));
-            continue;
-          }
-          const kept = formulaOf(ids && cellIn(ids, path, key, column));
-          const still = kept !== undefined && kept === formulaOf(cellIn(now.rows, path, key, column));
-          if (isFormula(was)) count(typed, formulaOf(now_), was.formula, formulaOf(ours), still);
-          else count(typed, isFormula(now_) ? now_.formula : now_, was, formulaOf(ours));
+          const its = (rows: Rows) => cellIn(rows, path, key, column);
+          if (key === "merged") means(typed, its, now_, was, ours);
+          else if (isFormula(was) && isFormula(ours) && was.formula === ours.formula)
+            count(comes, field(now_, "value"), was.value, ours.value);
+          else if (isFormula(was) || isFormula(ours))
+            means(typed, (rows) => formulaOf(its(rows)), ...said([now_, was, ours], formulaOf));
+          else if (isSpill(was) || isSpill(ours))
+            means(comes, (rows) => spillOf(its(rows)), ...said([now_, was, ours], spillOf));
+          else leaves(set, now_, was, ours);
         }
       }
   }
@@ -178,6 +211,30 @@ function without(is: unknown, ours: unknown, was: unknown): unknown {
     else put(out, key, value);
   }
   return out;
+}
+/**
+ * The rows that the app `had`, with one of ours in them. Where others changed the same since, and it has shown that, theirs
+ * is what's `here`, as it is there.
+ */
+export function withOurs({ of, to }: Sent, had: Rows, here: Rows): Rows {
+  if (of.rows === had) return to;
+  const left = (all: Row, before: unknown, after: unknown): Row => {
+    const out: Row = {};
+    for (const [key, value] of Object.entries(all)) {
+      const [was, is] = [field(before, key), field(after, key)];
+      if (same(was, is) || (isFormula(was) && isFormula(is) && was.formula === is.formula)) continue;
+      put(out, key, isObj(value) && !isGone(value) && isObj(was) && isObj(is) ? left(value, was, is) : value);
+    }
+    return out;
+  };
+  const ours: Record<string, RowChange> = {};
+  for (const [path, change] of Object.entries(changesIn(of.rows, to))) {
+    const [was, is] = [had.get(path), here.get(path)];
+    if (!change ? is !== undefined : same(was, is)) continue;
+    const all = change && ("set" in change ? change.set : change.put);
+    ours[path] = isObj(all) && isObj(was) && isObj(is) ? { set: left(all, was, is) } : change;
+  }
+  return applied(had, ours);
 }
 /** The rows with what's `back` in them as `had` has it, whatever is where by now. */
 export function withBack(rows: Rows, had: Rows, back: Apart["back"]): Rows {

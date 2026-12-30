@@ -185,8 +185,8 @@ function namesOf(chart: Row, id: string, book: Book): string[] {
 }
 /**
  * A header that a series is called by belongs to its chart as much as the numbers next to it. Where rows or columns came
- * between the two they're the chart's as well, or it would be called what they say: those that were `put` there, and those
- * that were the chart's in one of the books that `now` was made of.
+ * between the two they're the chart's as well, or it would be called what they say: those that were `put` there, those that
+ * were the chart's in one of the books that `now` was made of, and those that came there as two books were put together.
  */
 export function named(was: readonly Book[], now: Book, put?: ReadonlySet<string>): Book {
   let out = now;
@@ -206,11 +206,13 @@ export function named(was: readonly Book[], now: Book, put?: ReadonlySet<string>
           const at = indexOf(listOf(book, run)).get(one);
           return at !== undefined && at >= run.first && at <= run.last;
         });
+      const last = list[start.first - 1]?.id;
+      const crossed = was.length > 1 && had.every(({ book, run }) => listOf(book, run)[run.first - 1]?.id !== last);
       for (const { book, before, run } of had) {
         const at = indexOf(list).get(listOf(book, run)[run.first - 1]?.id);
         const between = at === undefined ? [] : list.slice(at + 1, start.first);
-        if (!between.length || between.some(isHead) || ![...between, list[start.first]].every((one) => isIts(one?.id)))
-          continue;
+        if (!between.length || between.some(isHead)) continue;
+        if (!crossed && ![...between, list[start.first]].every((one) => isIts(one?.id))) continue;
         const names = namesOf(chart, id, now);
         if (namesOf(before, id, book).every((one, i) => !one || one === names[i])) continue;
         const from = (range: unknown) => (isKept(range) ? startingAt(range, start.along, between[0].id) : range);

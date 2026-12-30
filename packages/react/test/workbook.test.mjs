@@ -4,10 +4,11 @@ import { applied } from "../dist/editor/rows.js";
 import { rowsIn } from "../dist/editor/workbook/book.js";
 import { cellOf, valueOf } from "../dist/editor/workbook/cells.js";
 import { sortable, sortedBy } from "../dist/editor/workbook/edits.js";
+import { tidied } from "../dist/editor/workbook/tidy.js";
 import { calculator } from "./calculator.mjs";
 import { example, validate, validateBut } from "./packages.mjs";
 import { hands, moving, open } from "./workbook-random.mjs";
-import { namesIn, together } from "./workbook-two.mjs";
+import { mergedIn, namesIn, together } from "./workbook-two.mjs";
 
 const hear = calculator();
 const charts = example("sheet-charts", "sheet.json", "rows.json");
@@ -996,6 +997,145 @@ test("a merged cell that's moved while somebody else adds rows there covers its 
   }
 });
 
+// A tab of three columns, with a header.
+const tabOf = (rows, more) => ({
+  "sheet.json": JSON.stringify({ tabs: [{ id: "t", name: "T", columns: [..."abc"].map((id) => ({ id })), ...more }] }),
+  "rows.json": JSON.stringify({
+    t: rows.map((row, i) => ({
+      ...(i ? {} : { head: true }),
+      cells: Object.fromEntries(row.map((cell, x) => ["abc"[x], cell])),
+    })),
+  }),
+});
+const wordsIn = (sheet) => all(sheet).map(([a]) => a);
+const costs = [["What", "Cost", "Note"], ["Rent", 5, "a"], ["Food", 3, "b"], [], ["Travel", 8, "c"], ["Gifts", 1, "d"]];
+
+test("a row is the same one still wherever somebody else put it, and whatever they changed in it", () => {
+  // A blank one that somebody types in goes last in a sort.
+  const files = tabOf(costs);
+  const [sheet, other] = [open(files), open(files)];
+  other.edit(inT("orderRows", { rows: ["r6", "r3", "r2", "r5", "r4"] }));
+  typeIn(sheet, "r4", "a", "Typed");
+  sheet.given(other.files());
+  assert.deepEqual(wordsIn(sheet), ["What", "Gifts", "Food", "Rent", "Travel", "Typed"]);
+  // One that says nothing but its name still.
+  const [mine, theirs] = [open(files), open(files)];
+  typeIn(mine, "r2", "c", mine.formula("=B5", "t"));
+  const cells = [
+    ["r5", "b", 9],
+    ["r5", "c", "Other"],
+  ];
+  theirs.edit(inT("moveRows", { rows: ["r5"], after: "r1" }), inT("writeCells", { cells }));
+  mine.given(theirs.files());
+  assert.deepEqual(wordsIn(mine), ["What", "Travel", "Rent", "Food", null, "Gifts"]);
+  assert.equal(rowsOf(mine.files()).t[2].cells.c.formula, "=B2");
+  // That's another one where there are two with it.
+  const [twice, again] = [
+    tabOf([...costs, ["Travel", 2, "e"]]),
+    tabOf([costs[0], ["Travel", 9, "Other"], ...costs.slice(1, 4)]),
+  ];
+  const third = open(twice);
+  typeIn(third, "r2", "c", third.formula("=B5", "t"));
+  third.given(again);
+  assert.equal(rowsOf(third.files()).t[2].cells.c.formula, "=#REF!");
+});
+
+// An app that keeps the rows by path, and says what it has once it's told to.
+async function hosted(files, goes = () => {}) {
+  const answers = [];
+  const rows = Object.fromEntries(rowsOf(files).t.map((row, i) => [`t/r${i + 1}`, { at: `a${i}`, ...row }]));
+  const [shape, saves] = [{ "sheet/shape": shapeOf(files) }, () => new Promise((done) => answers.push(done))];
+  const sheet = open(files, { app: { ...shape, ...rows }, saves });
+  const answer = async (now) => {
+    answers.pop()({ files, rows: now });
+    await sheet.ready();
+  };
+  typeIn(sheet, "r1", "c", "First");
+  goes();
+  const kept = mergedIn({ ...shape, ...rows }, sheet.sent.at(-1).rows);
+  await answer(kept);
+  return { sheet, kept, answer };
+}
+
+test("a formula that's typed over isn't what somebody else's change made of the one before", async (t) => {
+  const files = tabOf([...costs.map(([a, b]) => (a ? [a, b] : [])), ["All", { formula: "=SUM(B2:B6)", value: 17 }]]);
+  // A change with a formula waits a moment for what that comes to.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const goes = () => t.mock.timers.tick(300);
+  for (const app of [false, true]) {
+    const { sheet, kept } = app ? await hosted(files, goes) : { sheet: open(files) };
+    // One goes to the app, where somebody takes out the row that it names.
+    sheet.edit(
+      inT("insertRows", { after: "r3", rows: [{ id: "x", cells: { a: "New", b: 2 } }] }),
+      inT("writeCells", { cells: [["r3", "c", sheet.formula("=B2", "t")]] }),
+    );
+    goes();
+    const has = app && mergedIn(kept, sheet.sent.at(-1).rows);
+    const other = app ? open(files, { app: has }) : open(sheet.files());
+    other.edit(inT("deleteRows", { rows: ["r2"] }));
+    goes();
+    // Meanwhile it's another one here, which they know nothing of.
+    typeIn(sheet, "r3", "c", sheet.formula("=B6", "t"));
+    if (app) sheet.given(files, mergedIn(has, other.sent.at(-1).rows));
+    else sheet.given(other.files());
+    assert.deepEqual(wordsIn(sheet), ["What", "Food", "New", null, "Travel", "Gifts", "All"]);
+    const cellsIn = (row) => rowsIn(sheet.book(), "t")[row].cells;
+    assert.equal(cellsIn(1).c.formula, sheet.formula("=B5", "t").formula);
+    assert.equal(cellsIn(6).b.formula, sheet.formula("=SUM(B2:B6)", "t").formula);
+  }
+});
+
+test("what somebody else put in and took out again stays out, though the answer to a change got lost", async () => {
+  const files = tabOf(costs);
+  const { sheet, kept, answer } = await hosted(files);
+  typeIn(sheet, "r2", "b", 10);
+  const has = mergedIn(kept, sheet.sent.at(-1).rows);
+  // They change what's typed here too, so nothing says that it's in there. Then they take back all of theirs.
+  const theirs = { "t/r2": { set: { cells: { b: 11 } } }, "t/x": { put: { at: "a1V", cells: { a: "Theirs" } } } };
+  sheet.given(files, mergedIn(has, theirs));
+  assert.deepEqual(all(sheet).slice(1, 3), [
+    ["Rent", 11, "a"],
+    ["Theirs", null, null],
+  ]);
+  sheet.given(files, has);
+  assert.deepEqual(all(sheet).slice(1, 3), [
+    ["Rent", 10, "a"],
+    ["Food", 3, "b"],
+  ]);
+  // Nor is it in the next change.
+  typeIn(sheet, "r3", "b", 12);
+  await answer(has);
+  assert.deepEqual(sheet.sent.at(-1).rows, { "t/r3": { set: { cells: { b: 12 } } } });
+});
+
+test("a chart's line is called what its header says, though two people's changes put a row between the two", () => {
+  const cells = { r1: ["What", "Cost"], r2: ["Rent", 5], r3: ["Food", 3], r4: ["Later", 8], x: ["New", 2] };
+  const bookOf = (ids, first) => {
+    const charts = [
+      {
+        id: "c",
+        kind: "line",
+        x: `A${first}:A${first + 1}`,
+        series: [{ values: `B${first}:B${first + 1}` }],
+        at: "E2:H8",
+      },
+    ];
+    const rows = ids.map((id, i) => [`t/${id}`, { at: `a${i}`, cells: { a: cells[id][0], b: cells[id][1] } }]);
+    const shape = { ...shapeOf(tabOf([])).tabs[0], charts };
+    return open(tabOf([]), { app: { "sheet/shape": { tabs: [shape] }, ...Object.fromEntries(rows) } }).book();
+  };
+  const linesOf = (book) => {
+    const [{ x, series }] = Object.values(book.shape.tabs[0].charts);
+    return [x, series[0].values];
+  };
+  // It was below the chart where somebody put it.
+  const [mine, theirs] = [bookOf(["r1", "r2", "r3", "r4"], 2), bookOf(["r1", "r2", "r3", "x", "r4"], 2)];
+  const both = bookOf(["r1", "x", "r2", "r3", "r4"], 3);
+  assert.deepEqual(linesOf(tidied([mine, theirs], both)), ["«a.x:a.r3»", "«b.x:b.r3»"]);
+  // One of them has it that way.
+  assert.deepEqual(linesOf(tidied([mine, bookOf(["r1", "x", "r2", "r3"], 3)], both)), linesOf(both));
+});
+
 test("what two people change in one sheet at once stays, whoever's comes first", async () => {
   // Where something went wrong once, as a save or its answer got lost.
   const lost = [325, 764, 901, 1222, 5222, 5240, 6047, 6315, 6319, 6495, 7655, 8142];
@@ -1009,4 +1149,15 @@ test("what two people change in one sheet at once stays, whoever's comes first",
     }
     validate(...packages);
   }
+  // And with many changes on their way at once.
+  for (const [app, ...seeds] of [
+    ["server", 909, 1516, 1736],
+    ["saves", 360, 654, 1516],
+    ["state", 849, 1546, 1556],
+  ])
+    for (const seed of seeds) {
+      const { files, problems } = await together(seed, app, { steps: 120 });
+      assert.deepEqual(problems, [], `${app}, ${seed}`);
+      validate(files);
+    }
 });
