@@ -42,6 +42,7 @@ export async function editorApp(browser) {
       loader: "jsx",
       contents: `
         import { Activity, StrictMode, useRef, useState } from "react";
+        import { flushSync } from "react-dom";
         import { createRoot } from "react-dom/client";
         import { decodeFiles, encodeFiles, RelicView } from "@open-relics/react";
         import { mergeRows, RelicEditor } from "@open-relics/react/editor";
@@ -62,6 +63,8 @@ export async function editorApp(browser) {
           }
           return out;
         };
+        // What somebody else changes is drawn at once: the editor's next change, made before it saw that, would replace it.
+        const drawn = (set) => (value) => flushSync(() => set(value));
         function App({ given, assetUrl, props }) {
           const [files, set] = useState(given);
           const [rows, setRows] = useState(props.rows);
@@ -69,7 +72,7 @@ export async function editorApp(browser) {
           const [hidden, setHidden] = useState(false);
           const [unseen, see] = useState(props.unseen);
           const [engineUrl, setEngine] = useState("engineUrl" in props ? props.engineUrl : "/engine.wasm");
-          Object.assign(app, { files, set, rows, setRows, read, setHidden, setEngine, encodeFiles, see: () => see(false) });
+          Object.assign(app, { files, set: drawn(set), rows, setRows: drawn(setRows), read, setHidden, setEngine, encodeFiles, see: () => see(false) });
           const host = { assetUrl, rows, openLink: (url) => app.opened.push(url) };
           if (reading) return <RelicView files={files} host={host} />;
           return <div style={{ display: unseen && "none" }}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}

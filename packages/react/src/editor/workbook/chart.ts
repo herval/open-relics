@@ -67,8 +67,11 @@ function cellsOf(line: Line, book: Book): (Cell | undefined)[] {
 export const isNumber = (c: Cell | undefined): boolean => cellNumber(c) !== null;
 export const isFilled = (c: Cell | undefined): boolean => valueOf(c) !== null;
 
-/** Why a chart can't be as it is, in words for whoever changed it, or null. */
-export function chartProblem(book: Book, tab: Tab, chart: Row): string | null {
+/**
+ * Why a chart can't be as it is, in words for whoever changed it, or null. `changed`: the line that they did, its labels
+ * ("x") or a series by its name. What's wrong with that comes before what went along with it.
+ */
+export function chartProblem(book: Book, tab: Tab, chart: Row, changed?: string): string | null {
   const all = seriesOf(chart);
   if (!all.length) return "A chart shows one series at least.";
   if (all.length > SERIES_MAX) return `A chart has up to ${SERIES_MAX} series.`;
@@ -92,6 +95,11 @@ export function chartProblem(book: Book, tab: Tab, chart: Row): string | null {
   };
   const isScatter = kindOf(chart) === "scatter";
   if (isScatter && chart.x === undefined) return "A scatter chart needs numbers for the bottom axis too.";
+  const own = changed === "x" ? chart.x : all.find(([name]) => name === changed)?.[1].values;
+  if (own !== undefined) {
+    const why = read(own, isScatter || changed !== "x");
+    if (typeof why === "string") return why;
+  }
   const x = chart.x === undefined ? null : read(chart.x, isScatter);
   if (typeof x === "string") return x;
   for (const [, { values }] of all) {

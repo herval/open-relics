@@ -33,6 +33,8 @@ const hues: Record<string, [ink: string, mark: string]> = {
 const hue = (v: unknown) => (typeof v === "string" && Object.hasOwn(hues, v) ? hues[v] : undefined);
 /** A color of the file's for a chart's line or bar. */
 export const markOf = (v: unknown) => (hex(v) ? v : hue(v)?.[1]);
+/** The darkest of a hue. */
+export const darkOf = (v: unknown) => hue(v)?.[0];
 
 // One of the three always reads (4.5:1), whatever the fill.
 const readable = (fill: string) => ["#1f302e", "#ffffff"].find((ink) => contrast(ink, fill) >= 4.5) ?? "#000000";

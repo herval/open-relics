@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import { editorTest } from "./editor-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
 import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
+import { sheetLooksTest } from "./sheet-looks-browser.mjs";
 
 const chrome = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
 const browser = await chromium.launch(chrome);
@@ -171,6 +172,7 @@ try {
   await officeTest(browser);
   await editorTest(browser);
   await sheetEditorTest(browser);
+  await sheetLooksTest(browser);
   await drawTest(browser);
   await chartTest(browser);
   await rangeTest(browser);

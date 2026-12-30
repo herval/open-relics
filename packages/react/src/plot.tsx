@@ -5,7 +5,8 @@ import type { PanelData } from "./registry.js";
 const numeric = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const label = (v: unknown) => (scalar(v) ? String(v) : "");
 const items = (v: unknown) => (Array.isArray(v) ? v.filter(record) : []);
-const palette = [
+/** What a chart's lines have that name no color, in turn. */
+export const palette = [
   "var(--or-accent,#146657)",
   "var(--or-secondary,#c48140)",
   "#4581c4",

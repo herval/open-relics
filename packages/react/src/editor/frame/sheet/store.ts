@@ -306,8 +306,11 @@ export class Store extends Live<OfSheet> {
       [...tabs.values()].some((list) => list.some((r) => hasFormula(r.cells))),
     );
   }
-  /** Makes edits: all of them, as one to undo, or none. -> what came of them, or null when it can't be. */
-  make(edits: readonly Edit[]): Done | null {
+  /**
+   * Makes edits: all of them, as one to undo, or none. `join` as `edit` has it. -> what came of them, or null when it can't
+   * be.
+   */
+  make(edits: readonly Edit[], join = ""): Done | null {
     const was = this.book;
     let done: Done;
     try {
@@ -329,7 +332,7 @@ export class Store extends Live<OfSheet> {
     }
     if (!Object.keys(patch).length) return done;
     this.#keep();
-    if (!this.edit(patch)) return null;
+    if (!this.edit(patch, join)) return null;
     for (const [path, change] of Object.entries(patch)) if (!change) this.#spare.delete(path);
     for (const said of done.said) this.of.say(said, true);
     return done;
