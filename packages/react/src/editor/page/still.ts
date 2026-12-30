@@ -358,11 +358,12 @@ export class Still {
   box(el: Element): { left: number; top: number; right: number; bottom: number } | undefined {
     if (!el.isConnected) return undefined;
     const [at, by] = [el.getBoundingClientRect(), this.#frame.getBoundingClientRect()];
+    // It may be drawn smaller than it is.
+    const k = by.width / (this.#frame.offsetWidth || 1);
     // A frame's own border is around what's in it.
-    const [x, y] = [by.left + this.#frame.clientLeft, by.top + this.#frame.clientTop];
-    const [low, high] = [by.top, by.bottom];
-    const inside = (v: number) => Math.max(low, Math.min(high, v));
-    return { left: x + at.left, right: x + at.right, top: inside(y + at.top), bottom: inside(y + at.bottom) };
+    const across = (v: number) => by.left + (this.#frame.clientLeft + v) * k;
+    const down = (v: number) => Math.max(by.top, Math.min(by.bottom, by.top + (this.#frame.clientTop + v) * k));
+    return { left: across(at.left), right: across(at.right), top: down(at.top), bottom: down(at.bottom) };
   }
 
   #load(): void {

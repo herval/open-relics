@@ -43,7 +43,7 @@
 }
 /* An app's own look for buttons and fields isn't for these. */
 .or-editor
-  :is(.or-bar, .or-ui-pop, .or-card, .or-paper, .or-gutter, .or-tabs, .or-tabletools, .or-names)
+  :is(.or-bar, .or-ui-pop, .or-card, .or-paper, .or-gutter, .or-tabs, .or-tabletools, .or-names, .or-stage)
   :is(button, input, select, textarea),
 .or-editor :is(.or-add-one, .or-markdown) {
   box-shadow: none;
@@ -1432,7 +1432,7 @@
   .or-hint {
     display: none;
   }
-  .or-bar:has([data-on]) > :is(.or-ui-turn, .or-end) {
+  .or-bar:has([data-on]) > :is(.or-ui-turn, .or-turns, .or-end) {
     display: none;
   }
   .or-bar [data-on] {
@@ -1590,6 +1590,257 @@
   .or-files > .or-shown {
     display: flex;
   }
+}
+
+/* ---------- a canvas ---------- */
+
+.or-stage {
+  position: relative;
+  flex: 1;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 0;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--or-workspace, #f2f5f3);
+  --blue: #2f6feb;
+}
+.or-editor[data-theme="dark"] .or-stage {
+  background: var(--or-workspace, #1b1f24);
+  --blue: #6ea0ff;
+}
+.or-stage:is([data-over], :has(> .or-space:focus-visible)) {
+  border-color: var(--blue);
+}
+.or-space {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  background-image: radial-gradient(circle, #62797536 1px, transparent 1.2px);
+}
+.or-space[data-hand],
+.or-space[data-hand] * {
+  cursor: grab !important;
+}
+.or-space.is-dragged,
+.or-space.is-dragged * {
+  cursor: grabbing !important;
+}
+.or-stage .or-plane {
+  left: 0;
+  top: 0;
+}
+/* What has the keyboard is picked, which has a line of its own. */
+.or-stage :is([data-path], .or-space):focus-visible {
+  outline: none !important;
+}
+.or-stage [data-path] {
+  cursor: move;
+}
+.or-stage .or-annotation {
+  pointer-events: auto;
+}
+/* On a dark ground, what has none of its own is lighter. */
+.or-editor[data-theme="dark"] .or-stage .or-annotation[data-plain] {
+  color: color-mix(in oklab, var(--ink) 42%, #fff) !important;
+}
+.or-stage .or-annotation[data-hollow] {
+  pointer-events: none;
+}
+.or-stage [data-hollow] > :is(span, .or-words) {
+  pointer-events: auto;
+}
+.or-rim {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
+}
+.or-rim > * {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+}
+.or-stage .or-name {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  /* It can be read from further away. */
+  font-size: max(20px, calc(12px / var(--z)));
+  font-weight: 630;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.or-stage .or-name:has(.or-words) {
+  max-width: none;
+  overflow: visible;
+}
+.or-stage .or-words {
+  display: grid;
+  background: none;
+  box-shadow: none;
+}
+.or-stage .or-name .or-words::before,
+.or-stage [data-note="title1"] .or-words::before {
+  white-space: pre;
+}
+.or-editor .or-stage :is(.or-name, [data-note="title1"]) .or-words > textarea {
+  white-space: pre;
+}
+.or-stage .or-annotation .or-words > textarea::placeholder {
+  color: inherit;
+  opacity: 0.45;
+}
+
+.or-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.or-marks :is(rect, path) {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 1.5;
+}
+.or-marks .or-all {
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.or-marks .or-sweep {
+  fill: color-mix(in srgb, var(--blue) 12%, transparent);
+  stroke-width: 1;
+}
+.or-marks .or-guide {
+  stroke: #e5484d;
+  stroke-width: 1;
+}
+.or-marks [data-h] {
+  pointer-events: all;
+}
+.or-marks .or-reach {
+  r: clamp(7px, var(--third), 11px);
+  fill: transparent;
+}
+.or-marks .or-pull {
+  fill: #fff;
+  stroke: var(--blue);
+  stroke-width: 1.5;
+}
+.or-marks text {
+  fill: var(--blue);
+  font: 600 12.5px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  .or-marks .or-reach {
+    r: clamp(8px, var(--third), 20px);
+  }
+}
+.or-float {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--or-text, inherit);
+  box-shadow: 0 2px 8px #15312912;
+}
+.or-float:not(.or-adds) {
+  box-shadow: 0 6px 20px #0a1c1822;
+}
+.or-float .or-ui-turn {
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.or-float .or-ui-tool > svg + * {
+  padding-inline-end: 4px;
+}
+.or-adds {
+  left: 10px;
+  bottom: 10px;
+}
+.or-stage > .or-zoom {
+  z-index: 3;
+}
+.or-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 20px;
+  color: var(--soft);
+  text-align: center;
+  pointer-events: none;
+}
+.or-sizes {
+  display: grid;
+  gap: 6px;
+  padding: 4px;
+}
+.or-sizes > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+/* As narrow as what's in it can get, so that it's never on what's beside it. */
+.or-turns {
+  flex: 0 1 auto;
+  min-width: 56px;
+}
+.or-turns:has(> .or-ui-tool + .or-ui-turn) {
+  min-width: 97px;
+}
+.or-turns > .or-ui-turn > span {
+  max-width: 260px;
+}
+/* One alone, in the middle of what there's room for. */
+.or-alone {
+  display: grid;
+  flex: 1;
+  place-items: safe center;
+  overflow: auto;
+  min-height: 0;
+  border-radius: 14px;
+  background: var(--or-workspace, #f2f5f3);
+}
+.or-editor[data-theme="dark"] .or-alone {
+  background: var(--or-workspace, #1b1f24);
+}
+.or-alone > div {
+  position: relative;
+}
+.or-alone[data-fill] > div {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+.or-alone:not([data-fill]) .or-still {
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+.or-alone:not([data-fill]) .or-still > iframe {
+  border: 0;
+  border-radius: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

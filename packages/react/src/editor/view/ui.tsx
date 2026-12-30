@@ -62,6 +62,14 @@ const DRAWN: Record<string, string> = {
   chart: "M5 19v-8M12 19V5M19 19v-6",
   doc: "M7 4h7l4 4v12H7zM14 4v4h4M10 12h5M10 15.5h5",
   filter: "M5 6.5h14M8 12h8M10.5 17.5h3",
+  screen: "M7 4h10v16H7zM10.5 17.2h3",
+  sticky: "M5 5h14v9l-5 5H5zM19 14h-5v5",
+  section: "M4.5 9h15v10h-15zM4.5 5.5h6",
+  box: "M4 6h16v12H4z",
+  oval: "M12 6c4.7 0 8 2.6 8 6s-3.3 6-8 6-8-2.6-8-6 3.3-6 8-6z",
+  row: "M3.5 7.5h4.6v9H3.5zM9.7 7.5h4.6v9H9.7zM15.9 7.5h4.6v9h-4.6z",
+  front: "M5 5h14M12 20V9M7.5 13.5 12 9l4.5 4.5",
+  rear: "M5 19h14M12 4v11M7.5 10.5 12 15l4.5-4.5",
 };
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   if (name === "grip")
