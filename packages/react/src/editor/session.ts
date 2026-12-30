@@ -620,7 +620,8 @@ export class Session {
       // Where it puts one into others than it was made of, whoever made this may not have had our last.
       const crossed = this.#puts === "any" && Date.now() - this.#gave < CROSSED;
       const both = mixed || mine.length || crossed ? { both: this.#went } : {};
-      this.#tell(was.rows, rows, { patch: news, has: this.#last, ...both });
+      const off = mine.length ? { off: changesIn(rows, seen.rows) } : {};
+      this.#tell(was.rows, rows, { patch: news, has: this.#last, ...both, ...off });
     }
     // What it takes to have both goes to the app as one of ours.
     const put = changesIn(both, rows);

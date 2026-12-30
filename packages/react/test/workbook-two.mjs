@@ -230,7 +230,7 @@ export async function together(seed, app, { steps = 80, formulas = true } = {}) 
           if (!m) return;
           if ("patch" in m) {
             page.push({ heard: true });
-            store.take(m.patch, m.has, m.both);
+            store.take(m.patch, m.has, m.both, m.off);
           } else if ("has" in m) store.has(m.has);
           me.look("heard something");
         },

@@ -733,7 +733,7 @@ listen({
     menus.again();
     store.start(rows);
   },
-  take: (patch, n, both) => store.take(patch, n, both),
+  take: (patch, n, both, off) => store.take(patch, n, both, off),
   has: (n) => store.has(n),
   files() {},
   look() {},

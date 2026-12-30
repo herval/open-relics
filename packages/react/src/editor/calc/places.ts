@@ -1,9 +1,10 @@
 // Where cells are, for the calculator (calc.ts): by their tab, and their row and column from 0.
 
-import { rowsIn, tabIn } from "../workbook/book.js";
+import { cutPath, rowsIn, tabIn } from "../workbook/book.js";
 import type { Book } from "../workbook/book.js";
 import { cellOf } from "../workbook/cells.js";
 import type { Area, Cell, Shape } from "../workbook/cells.js";
+import { indexOf } from "../workbook/refs.js";
 import type { Ref } from "../workbook/refs.js";
 import type { Extent } from "./engine.js";
 
@@ -18,6 +19,12 @@ export const cellAt = (book: Book, { tab, y, x }: Place): Cell | undefined => {
   const column = tabIn(book, tab)?.columns[x];
   return column && cellOf(rowsIn(book, tab)[y], column.id);
 };
+/** Where a row's cell is, by the row's path and its column. */
+export function placeOf(book: Book, path: string, column: string): Place | null {
+  const [tab, row] = cutPath(path);
+  const [y, x] = [indexOf(rowsIn(book, tab)).get(row), indexOf(tabIn(book, tab)?.columns ?? []).get(column)];
+  return y === undefined || x === undefined ? null : { tab, y, x };
+}
 /** A cell by the ids of its tab, row and column. */
 export const idOf = (book: Book, { tab, y, x }: Place): string =>
   `${tab}/${rowsIn(book, tab)[y]?.id}/${tabIn(book, tab)?.columns[x]?.id}`;
@@ -58,23 +65,22 @@ export function whereIs(book: Book, own: string, { tab: name, a, b }: Ref): Wher
 /** Places, to ask whether one of them is in an area. */
 export class Spots {
   #rows = new Map<string, number[]>(); // by tab and column
-  #sorted = true;
+  #mixed = new Set<number[]>(); // those that aren't in order
   constructor(places: Iterable<Place> = []) {
     for (const at of places) this.add(at);
   }
   add({ tab, y, x }: Place): void {
     const key = `${tab} ${x}`;
     const rows = this.#rows.get(key);
-    if (rows) rows.push(y);
-    else this.#rows.set(key, [y]);
-    this.#sorted = false;
+    if (!rows) this.#rows.set(key, [y]);
+    else if (rows.push(y) > 1 && rows[rows.length - 2] > y) this.#mixed.add(rows);
   }
   get none(): boolean {
     return !this.#rows.size;
   }
   in({ tab, area }: Where): boolean {
-    if (!this.#sorted) for (const rows of this.#rows.values()) rows.sort((a, b) => a - b);
-    this.#sorted = true;
+    for (const rows of this.#mixed) rows.sort((a, b) => a - b);
+    this.#mixed.clear();
     for (let x = area.left; x <= area.right; x++) {
       const rows = this.#rows.get(`${tab} ${x}`);
       if (rows && (rows[from(rows, area.top)] ?? Infinity) <= area.bottom) return true;
@@ -98,8 +104,3 @@ export function from(numbers: readonly number[], least: number): number {
 export function* placesOf({ tab, area }: Where): Generator<Place> {
   for (let y = area.top; y <= area.bottom; y++) for (let x = area.left; x <= area.right; x++) yield { tab, y, x };
 }
-/** Those that there are. */
-export const placesIn = (book: Book, { tab, area: a }: Where): Generator<Place> => {
-  const [rows, columns] = [rowsIn(book, tab).length, tabIn(book, tab)?.columns.length ?? 0];
-  return placesOf({ tab, area: { ...a, bottom: Math.min(a.bottom, rows - 1), right: Math.min(a.right, columns - 1) } });
-};

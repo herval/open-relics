@@ -53,13 +53,16 @@ export function same(a: unknown, b: unknown): boolean {
     keys.every((key) => Object.hasOwn(b, key) && same((a as Row)[key], (b as Row)[key]))
   );
 }
-// What makes `now` of `was`: only the fields that differ.
+// What makes `now` of `was`: only the fields that differ. But for a formula's value: it's one thing, and whoever hears of it
+// may have another there.
 export function difference(was: Row, now: Row): Row {
   const out: Row = {};
   for (const key of Object.keys(was)) if (!Object.hasOwn(now, key)) put(out, key, GONE);
   for (const [key, value] of Object.entries(now)) {
     const had = own(was, key);
-    if (!same(had, value)) put(out, key, isObj(had) && isObj(value) ? difference(had, value) : value);
+    if (same(had, value)) continue;
+    const change = isObj(had) && isObj(value) ? difference(had, value) : value;
+    put(out, key, key === "value" && isObj(value) ? { ...(change as Row), ...value } : change);
   }
   return out;
 }

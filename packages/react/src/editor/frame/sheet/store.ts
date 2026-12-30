@@ -304,7 +304,7 @@ export class Store extends Live<OfSheet> {
     }
     const patch = followed(patchOf(was, done.book), this.rows, writtenIn(edits));
     if (this.stuck && newFormula(patch)) {
-      this.#calculator.hear({}, false); // which has it tried again, if that's a while ago
+      this.#calculator.hear([], false); // which has it tried again, if that's a while ago
       this.of.say("What calculates formulas couldn't be loaded, so there can't be new ones yet.");
       return null;
     }
@@ -323,12 +323,18 @@ export class Store extends Live<OfSheet> {
     if (this.redoes) this.#keep();
     return super.redo();
   }
-  override take(patch: RowChanges, n: number, both?: number): void {
+  override take(patch: RowChanges, n: number, both?: number, off?: RowChanges): void {
     const was = this.rows;
     super.take(patch, n);
     const change = changesIn(was, this.rows);
     if (!Object.keys(change).length) return;
-    const comes = this.#calculator.hear(change, formulaIn(change));
+    // What formulas came with is right for the sheet as the app has it. Ours go on top of that.
+    const theirs = off ? applied(this.page, off) : this.page;
+    const patches = off || this.sends ? [changesIn(was, theirs), changesIn(theirs, this.rows)] : [change];
+    const comes = this.#calculator.hear(
+      patches.map((some, i) => ({ patch: some, here: i > 0 })),
+      formulaIn(change),
+    );
     // What formulas come to with two people's changes is saved by whoever puts those together. For values alone only some
     // times: with those that go by the clock, two editors would go on for ever. While ours don't get out, nobody answers them.
     if (isMore(change)) this.#turns = 0;
@@ -380,7 +386,7 @@ export class Store extends Live<OfSheet> {
     this.#n = n;
     if (!this.#fixing) {
       this.#turns = 0;
-      this.#owes = this.#calculator.hear(patch, formulaIn(patch));
+      this.#owes = this.#calculator.hear([{ patch, here: true }], formulaIn(patch));
       this.#late ||= this.stuck;
     }
     this.#waits = this.#fixing?.more ?? this.#owes;

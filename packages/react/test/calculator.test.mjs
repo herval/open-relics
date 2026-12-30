@@ -53,15 +53,20 @@ function keeping(now, by = hear) {
     book: () => bookOf(now),
     rows: () => now,
     said: () => said,
-    /** Hears of changes to its rows, all at once. */
+    /** Hears of changes to its rows that somebody else made, all at once. */
     hear(...patches) {
       for (const patch of patches) now = applied(now, patch);
       take({ n: 2, patches });
     },
+    /** The same, of one that was made here. */
+    make(patch) {
+      now = applied(now, patch);
+      take({ n: 2, patches: [patch], here: [true] });
+    },
     /** Makes edits, which it hears of. */
     edit(...edits) {
       const was = bookOf(now);
-      this.hear(patchOf(was, applyEdits(was, edits).book));
+      this.make(patchOf(was, applyEdits(was, edits).book));
     },
     /** Types in cells, by their addresses. */
     type(cells, tab = 0) {
@@ -793,8 +798,9 @@ test("a value goes along with its formula, and stays with one that names what ha
   const written = file();
   const { id, columns } = written.book().shape.tabs[0];
   const write = (row, cell) => {
-    const r = rowsIn(written.book(), id)[row - 1].id;
-    written.edit({ kind: "writeCells", tab: id, cells: [[r, columns[1].id, cell]] });
+    const was = written.book();
+    const cells = [[rowsIn(was, id)[row - 1].id, columns[1].id, cell]];
+    written.hear(patchOf(was, applyEdits(was, [{ kind: "writeCells", tab: id, cells }]).book));
     return written.is(`B${row}`);
   };
   assert.equal(write(1, { formula: '=VALUE("two")+1', value: 3 }), 3);
@@ -914,7 +920,7 @@ test("a formula that's moved before anybody says what it comes to has that where
   assert.deepEqual([s.is("B1"), s.is("C1")], [{ error: "#VALUE!" }, 7]);
   // Whoever moved them had the number still. One that nothing here can work out keeps what it came with.
   const gone = { __delete__: true };
-  s.hear({ "t/r1": { set: { cells: { c1: gone, c2: gone, c4: sum, c5: theirs } } } });
+  s.make({ "t/r1": { set: { cells: { c1: gone, c2: gone, c4: sum, c5: theirs } } } });
   assert.deepEqual([s.is("E1"), s.is("F1")], [{ error: "#VALUE!" }, 7]);
 });
 

@@ -698,7 +698,7 @@ export class SheetForm implements Form {
         const is = cellIn(now.out, path, id);
         const mine = typed.has(`${path}\n${id}`);
         if (this.#doubts.has(`${path}\n${id}`) && !mine) continue;
-        put(cells, id, isObj(cell) && (isFormula(is) || isSpill(is)) ? { ...cell, ...is } : cell);
+        put(cells, id, isObj(cell) && (isFormula(is) || isSpill(is)) ? wholly(cell, is as unknown as Row) : cell);
         // Its cells are somewhere else, or come to something else: nobody typed it.
         const was = cellIn(had, path, id);
         if (isFormula(was) && isFormula(is) && !mine) put(when, id, was.formula);
@@ -712,6 +712,13 @@ export class SheetForm implements Form {
       all.filter(([, change]) => !change || !("set" in change) || Object.keys(change.set).length),
     );
   }
+}
+// All of a cell, and what a change takes out of the one that was there: a value that was a date and is an error now, say.
+function wholly(change: Row, is: Row): Row {
+  const out = { ...change, ...is };
+  for (const [key, value] of Object.entries(is))
+    if (isObj(value) && isObj(change[key])) out[key] = wholly(change[key], value);
+  return out;
 }
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
 const sizeSaid = (columns: number, rows: number, rest: Row): Row => ({

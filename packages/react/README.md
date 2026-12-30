@@ -106,7 +106,7 @@ import engineUrl from "@open-relics/react/editor/engine.wasm?url"
 <RelicEditor files={files} onChange={setFiles} engineUrl={engineUrl} />
 ```
 
-Your page fetches it, so a `connect-src` in your policy has to allow that address. Where it can't be loaded, the editor says so, and tries again as somebody goes on editing. Until then formulas keep the values they have, and nobody can add another. A formula with a function that the calculator doesn't know, such as `IMPORTRANGE`, keeps its value too. So does one that it makes an error of where the file has a value, until something that the formula names changes. `SPARKLINE` draws no line yet.
+Your page fetches it, so a `connect-src` in your policy has to allow that address. Where it can't be loaded, the editor says so, and tries again as somebody goes on editing. Until then formulas keep the values they have, and nobody can add another. A formula with a function that the calculator doesn't know, such as `IMPORTRANGE`, keeps its value too. So does one that it makes an error of where the file has a value, until something that the formula names changes. Undoing that brings the value back. `SPARKLINE` draws no line yet.
 
 ### Save it
 

@@ -1,29 +1,37 @@
 // The calculator's own copy of a sheet: it hears of each change, and says what the formulas come to then. It's in a worker
 // (worker.ts), so that whoever types never waits for it.
 
-import { applied, isObj, merged, own, same } from "../rows.js";
-import type { RowChanges, Rows } from "../rows.js";
+import { applied, isGone, isObj, merged, own, put, same } from "../rows.js";
+import type { Row, RowChanges, Rows } from "../rows.js";
 import { bookOf, cutPath, rowsIn, tabIn } from "../workbook/book.js";
 import type { Book } from "../workbook/book.js";
 import { cellOf, isFormula, isSpill, valueOf } from "../workbook/cells.js";
-import type { Cell, Column, Formula, SheetRow, Value } from "../workbook/cells.js";
-import { indexOf, withoutPlaces } from "../workbook/refs.js";
+import type { Cell } from "../workbook/cells.js";
+import { indexOf } from "../workbook/refs.js";
 import { covered, valued } from "../workbook/values.js";
-import { Calc, filledIn, hasFormulas, heldStill, isAsItWas, TooSlow } from "./calc.js";
+import type { CellAt } from "../workbook/values.js";
+import { Calc, filledIn, hasFormulas, TooSlow } from "./calc.js";
 import type { Hold, News, Short } from "./calc.js";
 import type { Came } from "./came.js";
 import type { Engine } from "./engine.js";
 import { isBlocked } from "./one.js";
-import { cellAt, keyOf } from "./places.js";
+import { cellAt, keyOf, placeOf } from "./places.js";
 import type { Place } from "./places.js";
-import { isError, isWorded } from "./values.js";
+import { cellKey, hasRoomAsThen, heldStill, isAsItWas, pathAndColumn, Theirs } from "./theirs.js";
+import type { Its } from "./theirs.js";
+import { isError } from "./values.js";
+
+// How often it's worked out again for what formulas have again.
+const ROUNDS = 20;
 
 /**
  * `rows`: all of a sheet's, with its formulas' values as they were last worked out, by whoever that was. `patches`: what's
- * changed since, in order; none: the clock has gone on.
+ * changed since, in order; none: the clock has gone on. `here`: which of them were made in the editor that asks. No formula
+ * comes with a value there that nobody here knew: it had it when it was moved, or when what's undone was done.
  */
 export type ToCalculator =
-  { n: number; rows: readonly [string, unknown][] } | { n: number; patches: readonly RowChanges[] };
+  | { n: number; rows: readonly [string, unknown][] }
+  | { n: number; patches: readonly RowChanges[]; here?: readonly boolean[] };
 export interface Worked extends Came {
   /** What it has heard of. */
   n: number;
@@ -66,24 +74,74 @@ function coveredAnew(was: Book, now: Book, id: string): Place[] {
 }
 // To the engine, a cell that another's formula fills is an empty one.
 const typedIn = (c: Cell | undefined): Cell | undefined => (isSpill(c) ? undefined : c);
-// Rows with a patch in them. Whoever made it may not have heard yet that a formula fills a cell that they typed in: what
+// A change, and whether it was made in the editor that asks.
+interface Made {
+  patch: RowChanges;
+  here: boolean;
+}
+// What a change made here says of a cell that a formula fills is what that said once. -> the cell as it is, where that's
+// known: one that the same formula filled until now has its value still, and one that's held fills the cells that it did, and
+// no other.
+function filledStill(
+  is: unknown,
+  says: Row,
+  held: (spill: string) => Cell | null | undefined,
+): Cell | null | undefined {
+  if (isGone(says)) return isSpill(is) ? (held(is.spill) ?? undefined) : undefined;
+  if (!Object.keys(says).every((key) => key === "value" || key === "spill")) return undefined;
+  if (isSpill(is) && (says.spill ?? is.spill) === is.spill) return is;
+  return isSpill(says) ? held(says.spill) : undefined;
+}
+// Rows with a change in them. Whoever made it may not have heard yet that a formula fills a cell that they typed in: what
 // they put there goes in its place, and not into that. Nor that one fills a cell no more: a value alone is of such a cell.
-function heard(rows: Rows, patch: RowChanges): Rows {
+// `older` hears of each cell that isn't what the change says of it.
+function heard(rows: Rows, { patch, here }: Made, held: HeldAt, older?: (cell: CellAt) => void): Rows {
   const out = applied(rows, patch);
   for (const [path, change] of Object.entries(patch)) {
     const [had, now] = [rows.get(path), out.get(path)];
-    const cells = change && "set" in change && change.set.cells;
-    if (!isObj(cells) || !isObj(had) || !isObj(now) || !isObj(now.cells)) continue;
-    const before = isObj(had.cells) ? had.cells : {};
-    const others = Object.entries(cells).flatMap(([id, cell]): [string, unknown][] => {
-      if (!isObj(cell) || "spill" in cell) return [];
-      const [is, isValue] = [own(before, id), Object.keys(cell).every((key) => key === "value")];
-      if (isValue) return is == null ? [[id, { spill: "", value: cell.value }]] : [];
-      return isSpill(is) ? [[id, cell]] : [];
-    });
-    if (others.length) out.set(path, { ...now, cells: { ...now.cells, ...merged({}, Object.fromEntries(others)) } });
+    const isNew = !!change && "put" in change;
+    const cells = isNew ? isObj(change.put) && change.put.cells : change?.set.cells;
+    if (!isObj(cells) || !isObj(now) || !isObj(now.cells) || (isNew ? !here : !isObj(had))) continue;
+    const [before, after]: Row[] = [!isNew && isObj(had) && isObj(had.cells) ? had.cells : {}, { ...now.cells }];
+    const [tab, row] = cutPath(path);
+    for (const [id, cell] of Object.entries(cells)) {
+      if (!isObj(cell)) continue;
+      const is = own(before, id);
+      // What was there may be what it came to since, which that says nothing of.
+      if (isObj(cell.value) && !isGone(cell.value) && isObj(after[id]))
+        put(after, id, { ...after[id], value: merged({}, cell.value) });
+      const still = here ? filledStill(is, cell, (spill) => held(out, spill, path, id)) : undefined;
+      if (still !== undefined) {
+        if (!same(still, own(after, id) ?? null)) older?.([tab, row, id, still]);
+        if (still === null) delete after[id];
+        else put(after, id, still);
+      } else if ("spill" in cell || isNew) continue;
+      else if (!Object.keys(cell).every((key) => key === "value")) {
+        if (isSpill(is) && !isGone(cell)) put(after, id, merged({}, cell));
+      } else if (is == null) put(after, id, { spill: "", value: cell.value });
+    }
+    out.set(path, { ...now, cells: after });
   }
   return out;
+}
+// What a cell has if the formula that's said to fill it is one that's held, and is as it was when the sheet was worked out:
+// what it had then, or null where that one filled none.
+type HeldAt = (rows: Rows, spill: string, path: string, id: string) => Cell | null | undefined;
+function heldIn(book: Book, held: Hold): HeldAt {
+  let all: Map<string, readonly [path: string, column: string, cell: unknown]> | undefined;
+  const list = () =>
+    [...(held === "all" ? [] : held.values())].map((one) => {
+      const [path, column] = pathAndColumn(book, one);
+      return [`${one.tab} «${column}.${cutPath(path)[1]}»`, [path, column, cellAt(book, one)]] as const;
+    });
+  return (rows, spill, path, id) => {
+    const [its, column, formula] = (all ??= new Map(list())).get(`${cutPath(path)[0]} ${spill}`) ?? [];
+    const row = its !== undefined && rows.get(its);
+    if (!isObj(row) || !isObj(row.cells) || !same(own(row.cells, column!), formula)) return undefined;
+    const at = placeOf(book, path, id);
+    const had = at && cellAt(book, at);
+    return isSpill(had) && had.spill === spill ? had : null;
+  };
 }
 // The cells that a change gives a value, each by its row's path and its column.
 function givenIn(patch: RowChanges): (readonly [string, string])[] {
@@ -95,45 +153,26 @@ function givenIn(patch: RowChanges): (readonly [string, string])[] {
     );
   });
 }
-function placeOf(book: Book, path: string, column: string): Place | null {
-  const [tab, row] = cutPath(path);
-  const [y, x] = [indexOf(rowsIn(book, tab)).get(row), indexOf(tabIn(book, tab)?.columns ?? []).get(column)];
-  return y === undefined || x === undefined ? null : { tab, y, x };
-}
-// Whether what's right of a formula and below it is blank or not as it was: there's as much room for what it fills.
-function hasRoomAsThen(was: Book, from: Place, now: Book, to: Place): boolean {
-  const columnsAt = (book: Book, { tab, x }: Place) => tabIn(book, tab)!.columns.slice(x);
-  const [rows, others] = [rowsIn(was, from.tab).slice(from.y), rowsIn(now, to.tab).slice(to.y)];
-  const [columns, theirs] = [columnsAt(was, from), columnsAt(now, to)];
-  const isIn = (r: SheetRow | undefined, column: Column | undefined): string | boolean => {
-    const cell = column && cellOf(r, column.id);
-    return isSpill(cell) ? cell.spill : isFormula(cell) || valueOf(cell) !== null;
-  };
-  const alike = sameIds(columns, theirs);
-  const places = Array.from({ length: Math.max(columns.length, theirs.length) }, (_, x) => x);
-  const isSame = (y: number): boolean =>
-    (alike && rows[y] === others[y]) || places.every((x) => isIn(rows[y], columns[x]) === isIn(others[y], theirs[x]));
-  return (rows.length > others.length ? rows : others).every((_, y) => isSame(y));
-}
 // Several changes that it hears of at once, `was` to `now`. A formula of those that `came` with a value may have done so in
 // one of the first, and something that it names was changed after that: then its value says nothing any more. -> whether
 // something may be in the way of one by now that wasn't when it came.
 function letOld(
   engine: Engine,
   was: Rows,
-  patches: readonly RowChanges[],
+  changes: readonly Made[],
+  held: HeldAt,
   now: Book,
   came: Set<string>,
 ): (at: Place) => boolean {
   const last = new Map<string, number>(); // which of them gave a cell the value that it has
-  const [all, keyFor] = [patches.map(givenIn), (cell: readonly [string, string]) => cell.join("\n")];
-  all.forEach((cells, i) => cells.forEach((cell) => last.set(keyFor(cell), i)));
+  const all = changes.map(({ patch }) => givenIn(patch));
+  all.forEach((cells, i) => cells.forEach((cell) => last.set(cellKey(...cell), i)));
   const from = new Map<string, readonly [Book, Place]>(); // where each was then
   let then = was;
-  for (const [i, patch] of patches.slice(0, -1).entries()) {
-    then = heard(then, patch);
+  for (const [i, change] of changes.slice(0, -1).entries()) {
+    then = heard(then, change, held);
     for (const cell of all[i]) {
-      const to = last.get(keyFor(cell)) === i && placeOf(now, ...cell);
+      const to = last.get(cellKey(...cell)) === i && placeOf(now, ...cell);
       const key = to && keyOf(to.tab, to.y, to.x);
       if (!key || !came.has(key)) continue;
       const book = bookOf(then, was);
@@ -168,86 +207,94 @@ function roomSince(held: Hold, was: Book, now: Book): Map<string, Place> {
   }
   return out;
 }
-// The formulas that were somewhere else before, where the engine worked them out itself. What it makes of them now is right,
-// an error too: they came to what they say there, or to that error, and whoever moved one didn't know yet.
-class Moved {
-  #was: Book;
-  #now: Book;
-  #held: Hold;
-  #left: Map<string, boolean> | undefined; // by what one says, wherever it is: whether it was worked out
-  constructor(was: Book, now: Book, held: Hold) {
-    [this.#was, this.#now, this.#held] = [was, now, held];
-  }
-  has(at: Place, value: Value | null): boolean {
-    const left = (this.#left ??= this.#gone());
-    const cell = cellAt(this.#now, at) as Formula;
-    return [cell, { ...cell, value }].some((one) => left.get(this.#key(one)));
-  }
-  #key = ({ formula, value }: Formula): string => JSON.stringify([withoutPlaces(formula), value]);
-  // Those that aren't where they were.
-  #gone(): Map<string, boolean> {
-    const [out, held] = [new Map<string, boolean>(), this.#held];
-    for (const { id: tab } of this.#was.shape.tabs) {
-      const [before, after] = [rowsIn(this.#was, tab), rowsIn(this.#now, tab)];
-      if (before === after) continue;
-      const at = indexOf(after);
-      for (const r of before) {
-        const is = after[at.get(r.id) ?? -1];
-        if (is === r) continue;
-        for (const [column, cell] of Object.entries(r.cells)) {
-          if (!isFormula(cell) || same(cell, is && cellOf(is, column))) continue;
-          const [key, isHeld] = [this.#key(cell), held === "all" || held.has(`${tab}/${r.id}/${column}`)];
-          out.set(key, !isHeld && (out.get(key) ?? true));
-        }
-      }
-    }
-    return out;
-  }
-}
 export class Keeper {
   #engine: Engine;
   #rows: Rows = new Map();
   // The sheet as it was when it was last worked out: as it came, at first.
-  #right: { book: Book; held: Hold; short?: Short } = { book: bookOf(this.#rows), held: "all" };
+  #right: { book: Book; held: Hold; its: Map<string, Its>; short?: Short } = {
+    ...{ book: bookOf(this.#rows), held: "all", its: new Map() },
+  };
+  // The cells that were given a value since, and whether that was here.
+  #given = new Map<string, boolean>();
+  #theirs = new Theirs();
   #calc: Calc | null = null;
   constructor(engine: Engine) {
     this.#engine = engine;
   }
   hear(m: ToCalculator): Worked {
     const was = this.#rows;
+    const said = new Map<string, CellAt>(); // by their ids, as each came out in the end
+    const say = (cells: readonly CellAt[]) => cells.forEach((cell) => said.set(cell.slice(0, 3).join("/"), cell));
+    const changes: Made[] = "rows" in m ? [] : m.patches.map((patch, i) => ({ patch, here: !!m.here?.[i] }));
     if ("rows" in m) {
       this.#drop();
       this.#rows = new Map(m.rows);
-      this.#right = { book: bookOf(this.#rows), held: "all" };
-    } else for (const patch of m.patches) this.#rows = heard(this.#rows, patch);
-    const now = "rows" in m ? this.#right.book : bookOf(this.#rows, was);
+      this.#right = { book: bookOf(this.#rows), held: "all", its: new Map() };
+      this.#given.clear();
+      this.#theirs = new Theirs();
+    }
+    const held = heldIn(this.#right.book, this.#right.held);
+    for (const change of changes) {
+      this.#rows = heard(this.#rows, change, held, (cell) => say([cell]));
+      for (const cell of givenIn(change.patch)) this.#given.set(cellKey(...cell), change.here);
+    }
     try {
-      const { cells, needs } = this.#work(now, was, "patches" in m ? m.patches : []);
-      const rows = applied(this.#rows, valued(this.#rows, cells));
-      this.#right = {
-        book: bookOf(rows, this.#rows),
-        held: this.#calc?.held(now) ?? new Map(),
-        short: this.#calc?.short,
-      };
-      this.#rows = rows;
-      return { n: m.n, cells, needs, clock: !!this.#calc?.clock };
+      let { cells, needs } = this.#worked(was, changes);
+      say(cells);
+      const given = new Set<unknown>();
+      for (let round = 0; this.#calc && round < ROUNDS; round++) {
+        const back = this.#theirs.back(this.#right.book, this.#calc.formulas, given);
+        if (!back.cells.length) break;
+        say(back.cells);
+        const had = this.#rows;
+        this.#rows = applied(had, valued(had, back.cells));
+        ({ cells, needs } = this.#worked(had, back.hold));
+        say(cells);
+      }
+      return { n: m.n, cells: [...said.values()], needs, clock: !!this.#calc?.clock };
     } catch (e) {
       this.#drop();
       if (!(e instanceof TooSlow)) throw e;
-      return { n: m.n, cells: [], needs: [], clock: false, slow: true };
+      return { n: m.n, cells: [...said.values()], needs: [], clock: false, slow: true };
     }
   }
-  #work(now: Book, before: Rows, patches: readonly RowChanges[]): Came {
-    const { book: was, short } = this.#right;
+  // Works out what's changed since `was`: by patches, or as some formulas have again what they came with, those to hold by
+  // their places.
+  #worked(was: Rows, by: readonly Made[] | ReadonlySet<string>): Came {
+    const now = bookOf(this.#rows, was);
+    const came = this.#work(now, was, by);
+    const rows = applied(this.#rows, valued(this.#rows, came.cells));
+    const book = bookOf(rows, this.#rows);
+    this.#theirs.gone(this.#right.book, this.#right.its, book, this.#calc?.formulas);
+    this.#right = {
+      book,
+      held: this.#calc?.held(book) ?? new Map(),
+      its: this.#calc?.theirs(book) ?? new Map(),
+      short: this.#calc?.short,
+    };
+    this.#given.clear();
+    this.#rows = rows;
+    return came;
+  }
+  #work(now: Book, before: Rows, by: readonly Made[] | ReadonlySet<string>): Came {
+    const { book: was, its, short } = this.#right;
     let { held } = this.#right;
-    const [news, moved, freed] = [this.#news(was, now), new Moved(was, now, held), roomSince(held, was, now)];
-    const { came } = news;
-    if (freed.size && held !== "all") {
-      held = new Map([...held].filter(([id]) => !freed.has(id)));
-      news.touched = [...news.touched, ...freed.values()];
+    const news = this.#news(was, now);
+    if ("has" in by) news.hold = by;
+    else {
+      const { came } = news;
+      const freed = roomSince(held, was, now);
+      if (freed.size && held !== "all") {
+        held = new Map([...held].filter(([id]) => !freed.has(id)));
+        news.touched = [...news.touched, ...freed.values()];
+        for (const id of freed.keys()) its.delete(id);
+      }
+      const change = { was, its, now, touched: news.touched, given: this.#given };
+      const own = this.#theirs.known(this.#engine, change, came);
+      const heldAt = heldIn(was, this.#right.held);
+      const hasLess = by.length > 1 && came.size ? letOld(this.#engine, before, by, heldAt, now, came) : undefined;
+      news.isRight = (at, value) => own.has(keyOf(at.tab, at.y, at.x)) || (isBlocked(value) && !!hasLess?.(at));
     }
-    const hasLess = patches.length > 1 && came.size ? letOld(this.#engine, before, patches, now, came) : undefined;
-    news.isRight = (at, value) => moved.has(at, value) || (isBlocked(value) && !!hasLess?.(at));
     if (this.#calc && alike(was, now)) return this.#calc.set(now, news);
     this.#drop();
     if (!hasFormulas(now)) return { cells: filledIn(now), needs: [] };
@@ -265,11 +312,11 @@ export class Keeper {
     const [touched, other, sure]: Place[][] = [[], [], []];
     const came = new Set<string>();
     if (was === now) return { touched, other, sure, came };
-    const { held } = this.#right;
+    const { its } = this.#right;
     for (const { id: tab, columns } of now.shape.tabs) {
       const [before, after] = [rowsIn(was, tab), rowsIn(now, tab)];
       if (before === after) continue;
-      const [down, across] = [indexOf(before), indexOf(tabIn(was, tab)?.columns ?? [])];
+      const down = indexOf(before);
       sure.push(...coveredAnew(was, now, tab));
       after.forEach((r, y) => {
         const old = before[down.get(r.id) ?? -1];
@@ -287,8 +334,8 @@ export class Keeper {
           if (!isFormula(b) || value === null || isError(value)) return;
           // What another formula there came to says nothing of this one.
           const isIts = (): boolean => {
-            if (!isWorded(value) && !(held !== "all" && held.has(`${tab}/${r.id}/${id}`))) return false;
-            return isAsItWas(this.#engine, was, { tab, y: down.get(r.id)!, x: across.get(id)! }, now, at);
+            const one = its.get(`${tab}/${r.id}/${id}`);
+            return !!one && isAsItWas(this.#engine, was, one, now, at, one.filled);
           };
           if (says && isFormula(a) && !isIts()) return;
           came.add(keyOf(tab, y, x));

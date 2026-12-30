@@ -7,7 +7,7 @@ import { grouped } from "./align.js";
 import { bookOf, cutPath, isKeyed, isThing, patchOf, rowsIn, SHAPE, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import { cellOf, isFormula, isSpill, PLACE } from "./cells.js";
-import type { Cell, SheetRow, Tab } from "./cells.js";
+import type { Cell, SheetRow, Tab, Value } from "./cells.js";
 import { CELLS, tabWith } from "./looks.js";
 import type { For, Says } from "./looks.js";
 import {
@@ -242,9 +242,20 @@ const FIELDS: { readonly [K in Of]?: readonly string[] } = {
   user: ["user", "name"],
 };
 const kindsOf = (cell: unknown): Of[] => (isObj(cell) ? KINDS.filter((kind) => Object.hasOwn(cell, kind)) : []);
-// A cell that two changed is one's or the other's. `before`: as it was before the last change. `theirs`: as whoever made
-// that has it, where that's known.
+// A cell that two changed is one's or the other's, and so is what its formula came to. `before`: as it was before the last
+// change. `theirs`: as whoever made that has it, where that's known.
 function whole(
+  cell: Cell | undefined,
+  before: Cell | undefined,
+  theirs: Cell | undefined,
+  sure: boolean,
+): Cell | undefined {
+  const one = oneOf(cell, before, theirs, sure);
+  if (!(isFormula(one) || isSpill(one)) || kindsOf(one.value).length < 2) return one;
+  const [was, other] = [before, theirs].map((c) => (isFormula(c) || isSpill(c) ? (c.value ?? undefined) : undefined));
+  return { ...one, value: oneOf(one.value ?? undefined, was, other, sure) as Value };
+}
+function oneOf(
   cell: Cell | undefined,
   before: Cell | undefined,
   theirs: Cell | undefined,

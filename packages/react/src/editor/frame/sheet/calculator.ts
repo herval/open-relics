@@ -23,6 +23,11 @@ export interface Of {
   /** It can't calculate any more, or can again: `failed`. */
   turned(): void;
 }
+/** A change to it, and whether it was made here. */
+export interface Change {
+  patch: RowChanges;
+  here: boolean;
+}
 // One that hasn't answered by then never will.
 const STUCK = 30_000; // ms
 // One that couldn't be loaded is tried again with a change that's made this long after, and each time twice as long.
@@ -43,7 +48,7 @@ export class Calculator {
   // then of what's changed since. So it knows whose values say nothing any more, however long it took to load.
   #right: Rows = new Map();
   #told = false; // the one there is has heard of that
-  #patches: RowChanges[] = []; // and has to hear of these
+  #changes: Change[] = []; // and has to hear of these
   #busy: ReturnType<typeof setTimeout> | undefined;
   #clock: ReturnType<typeof setTimeout> | undefined;
   constructor(of: Of) {
@@ -57,16 +62,16 @@ export class Calculator {
     clearTimeout(this.#clock);
     this.#right = rows;
     this.#told = false;
-    this.#patches = [];
+    this.#changes = [];
     this.#from = this.#n + 1;
     this.#on = on || !!this.#port;
     if (this.#on) this.#next();
   }
-  /** It's changed. `formula`: there's one in it. -> whether it's going to say what comes of it. */
-  hear(patch: RowChanges, formula: boolean): boolean {
+  /** It's changed, in one go. `formula`: there's one in it. -> whether it's going to say what comes of it. */
+  hear(changes: readonly Change[], formula: boolean): boolean {
     this.#on ||= formula;
     if (!this.#on) return false;
-    if (this.#told) this.#patches.push(patch);
+    if (this.#told) this.#changes.push(...changes);
     this.#next();
     return !this.failed;
   }
@@ -75,10 +80,13 @@ export class Calculator {
     if (!this.#port) return this.#load();
     if (!this.#told) {
       const since = changesIn(this.#right, this.#of.rows());
-      this.#patches = Object.keys(since).length ? [since] : [];
+      this.#changes = Object.keys(since).length ? [{ patch: since, here: false }] : [];
       this.#told = true;
       this.#ask({ n: ++this.#n, rows: [...this.#right] });
-    } else if (this.#patches.length) this.#ask({ n: ++this.#n, patches: this.#patches.splice(0) });
+    } else if (this.#changes.length) {
+      const changes = this.#changes.splice(0);
+      this.#ask({ n: ++this.#n, patches: changes.map((c) => c.patch), here: changes.map((c) => c.here) });
+    }
   }
   #ask(m: ToCalculator): void {
     clearTimeout(this.#clock);
@@ -102,8 +110,8 @@ export class Calculator {
             this.#of.turned();
           }
           if (data.n >= this.#from) {
-            this.#of.worked(data, !this.#patches.length);
-            if (!data.slow && !this.#patches.length && !this.#busy) this.#right = this.#of.rows();
+            this.#of.worked(data, !this.#changes.length);
+            if (!data.slow && !this.#changes.length && !this.#busy) this.#right = this.#of.rows();
           }
           this.#next();
           if (data.clock && !this.#busy) this.#tick();
@@ -144,6 +152,6 @@ export class Calculator {
     this.#port?.terminate();
     this.#port = null;
     this.#told = false;
-    this.#patches = [];
+    this.#changes = [];
   }
 }

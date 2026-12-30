@@ -41,7 +41,7 @@ export function open(files, { app, saves, calculator, engine = async () => ENGIN
       if (!("patch" in m)) live.has(m.has);
       else {
         port.onmessage({ data: { heard: true } });
-        live.take(m.patch, m.has);
+        live.take(m.patch, m.has, m.both, m.off);
       }
     }
   };

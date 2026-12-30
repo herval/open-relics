@@ -18,6 +18,8 @@ export interface Workbook extends Registers {
   addSheet(name: string): void;
   setValues(sheet: string, row: number, column: number, rows: unknown[][]): unknown;
   setValue(sheet: string, row: number, column: number, value: unknown): void;
+  /** Values, wherever they are. In one go: each that's set alone is news to all that goes by it. */
+  setCells(sheet: string, cells: readonly (readonly [row: number, column: number, value: unknown])[]): unknown;
   setFormula(sheet: string, row: number, column: number, formula: string): void;
   evaluateAllWithDelta(options: { maxDeltaRecords: number }): { changed: ({ sheet: string } & Extent)[] };
   inspectCell(cell: { sheet: string; row: number; column: number }): {

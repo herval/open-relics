@@ -12,8 +12,9 @@ export type FromPage =
   | { rows: [path: string, row: unknown][]; look: Look }
   | { look: Look }
   // `both`: something of ours was on its way. What formulas come to with both isn't in either one. It's the last of ours that
-  // the app got.
-  | { patch: RowChanges; has: number; both?: number }
+  // the app got. `off`: what takes ours out of the rows again that the app doesn't have. What formulas came with is right for
+  // those.
+  | { patch: RowChanges; has: number; both?: number; off?: RowChanges }
   | { has: number }
   // Files that aren't rows are other ones now: a picture, a font. By what names them.
   | { files: readonly string[] }

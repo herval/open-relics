@@ -811,7 +811,7 @@ test("what's changed before formulas can be calculated is worked out once they c
   assert.deepEqual([sheet.sent.length, valuesIn(sheet.files(), "t", 0)], [2, { a: 5, b: no, c: 10 }]);
   sheet.undo();
   sheet.calculate();
-  assert.deepEqual(all(sheet)[0], [1, no, 2]);
+  assert.deepEqual(all(sheet)[0], [1, 10, 2]);
 });
 
 test("what calculates formulas is loaded again after it couldn't be, and after it got stuck", async (t) => {
@@ -1539,6 +1539,53 @@ test("what somebody else put in and took out again stays out, though the answer 
   typeIn(sheet, "r3", "b", 12);
   await answer(has);
   assert.deepEqual(sheet.sent.at(-1).rows, { "t/r3": { set: { cells: { b: 12 } } } });
+});
+
+test("what a formula comes to is one thing: a day or an error, and not both of them", async (t) => {
+  // A change with a formula waits a moment for what that comes to.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const [day, words] = [{ date: "2027-03-04" }, { number: 7, shown: "7 kg" }];
+  const files = tabOf([[{ date: "2027-03-03" }, { formula: "=A1+1", value: day }]]);
+  const cellIn = (rows) => rows["t/r1"].cells.b;
+  for (const saves of [false, true]) {
+    // One that keeps the rows itself puts each change in those, as the spec merges.
+    let kept = { "sheet/shape": shapeOf(files), "t/r1": { at: "a0", ...rowsOf(files).t[0] } };
+    const app = saves && kept;
+    const sheet = open(files, {
+      ...(app ? { app, saves: ({ rows }) => void (kept = mergedIn(kept, rows)) } : {}),
+      calculator: calculator(),
+    });
+    await sheet.ready();
+    const has = () => (app ? cellIn(kept) : rowsOf(sheet.files()).t[0].cells.b);
+    for (const [cell, value] of [
+      ["Words", no],
+      [{ date: "2027-03-03" }, day],
+      ["Words", no],
+    ]) {
+      typeIn(sheet, "r1", "a", cell);
+      sheet.calculate();
+      t.mock.timers.tick(300);
+      assert.deepEqual(has(), { formula: "=A1+1", value });
+    }
+  }
+  // Somebody else's program comes to something else at the same time: ours is on its way there still.
+  for (const app of [undefined, { "sheet/shape": shapeOf(files), "t/r1": { at: "a0", ...rowsOf(files).t[0] } }]) {
+    const sheet = open(files, { app, saves: () => new Promise(() => {}), calculator: calculator() });
+    await sheet.ready();
+    typeIn(sheet, "r1", "a", "Words");
+    sheet.calculate();
+    t.mock.timers.tick(300);
+    const theirs = { "t/r1": { set: { cells: { b: { value: { ...words, date: { __delete__: true } } } } } } };
+    if (app) sheet.given(files, mergedIn(app, theirs));
+    else sheet.given({ ...files, "rows.json": files["rows.json"].replace(JSON.stringify(day), JSON.stringify(words)) });
+    const shows = () => valueOf(cellOf(rowsIn(sheet.book(), "t")[0], "b"));
+    assert.ok(
+      [no, words].some((one) => isDeepStrictEqual(one, shows())),
+      JSON.stringify(shows()),
+    );
+    sheet.calculate();
+    assert.deepEqual(shows(), no);
+  }
 });
 
 test("a chart's line is called what its header says, though two people's changes put a row between the two", () => {
