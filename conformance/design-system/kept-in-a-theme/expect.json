@@ -1,0 +1,14 @@
+{
+  "type": "doc",
+  "rule": "design.theme in relic.json keeps a doc in that theme, light or dark as its host may be.",
+  "drawn": {
+    "light": {
+      "Winter": { "in": "#ffe6f2", "on": "#4a1c40", "high": 45, "wide": 295 },
+      "Departures": { "in": "#ffe6f2", "on": "#4a1c40", "high": 14 }
+    },
+    "dark": {
+      "Winter": { "in": "#ffe6f2", "on": "#4a1c40", "high": 45, "wide": 295 },
+      "Departures": { "in": "#ffe6f2", "on": "#4a1c40", "high": 14 }
+    }
+  }
+}

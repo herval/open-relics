@@ -1,0 +1,107 @@
+/* Test card — generated from design.tokens.json */
+:root {
+  --font-bars: "Bars", sans-serif;
+  --font-wide: "Wide Bars", monospace;
+  --radius-panel: 24px;
+  --relic-code: var(--font-wide);
+  --relic-radius: var(--radius-panel);
+}
+:root, [data-theme="light"] {
+  --color-ground: #d9f0e3;
+  --color-card: #f6dfae;
+  --color-text: #3b1466;
+  --color-muted: #6e4a1f;
+  --color-line: #8fb7d4;
+  --color-accent: #0a5c8f;
+  --color-action: oklch(0.50985 0.1855 1.344);
+  --color-on-action: #ffe9f5;
+  --color-positive: #146b2e;
+  --color-negative: #a11212;
+  --color-warning: #8f5200;
+  --color-series-1: #00797f;
+  --color-series-2: #cf6c24;
+  --color-series-3: #5d7a00;
+  --relic-ground: var(--color-ground);
+  --relic-card: var(--color-card);
+  --relic-text: var(--color-text);
+  --relic-muted: var(--color-muted);
+  --relic-line: var(--color-line);
+  --relic-accent: var(--color-accent);
+  --relic-action: var(--color-action);
+  --relic-on-action: var(--color-on-action);
+  --relic-positive: var(--color-positive);
+  --relic-negative: var(--color-negative);
+  --relic-warning: var(--color-warning);
+  --relic-series-1: var(--color-series-1);
+  --relic-series-2: var(--color-series-2);
+  --relic-series-3: var(--color-series-3);
+}
+[data-theme="dark"] {
+  --color-ground: #0e1f33;
+  --color-card: #1d3a2c;
+  --color-text: #ffe3a8;
+  --color-muted: #c9b3e6;
+  --color-line: #55708c;
+  --color-accent: #8fd6ff;
+  --color-action: oklch(0.81242 0.1704 76.379);
+  --color-on-action: #1a0033;
+  --color-positive: #7be08f;
+  --color-negative: #ff9a8a;
+  --color-warning: #ffcf40;
+  --color-series-1: #4ccabb;
+  --color-series-2: #ef9d5a;
+  --color-series-3: #c5e063;
+  --relic-ground: var(--color-ground);
+  --relic-card: var(--color-card);
+  --relic-text: var(--color-text);
+  --relic-muted: var(--color-muted);
+  --relic-line: var(--color-line);
+  --relic-accent: var(--color-accent);
+  --relic-action: var(--color-action);
+  --relic-on-action: var(--color-on-action);
+  --relic-positive: var(--color-positive);
+  --relic-negative: var(--color-negative);
+  --relic-warning: var(--color-warning);
+  --relic-series-1: var(--color-series-1);
+  --relic-series-2: var(--color-series-2);
+  --relic-series-3: var(--color-series-3);
+}
+[data-theme="dusk"] {
+  --color-ground: #4a1c40;
+  --color-card: #6b2233;
+  --color-text: #ffe6f2;
+  --color-muted: #e0b0c8;
+  --color-line: #93617f;
+  --color-accent: #ffc2a1;
+  --color-action: #7fe0d0;
+  --color-on-action: #1d0a2b;
+  --color-positive: #a5e8a0;
+  --color-negative: #ffb3b3;
+  --color-warning: #ffd98a;
+  --color-series-1: #90c8ff;
+  --color-series-2: #ffb870;
+  --color-series-3: #d5f08a;
+  --relic-ground: var(--color-ground);
+  --relic-card: var(--color-card);
+  --relic-text: var(--color-text);
+  --relic-muted: var(--color-muted);
+  --relic-line: var(--color-line);
+  --relic-accent: var(--color-accent);
+  --relic-action: var(--color-action);
+  --relic-on-action: var(--color-on-action);
+  --relic-positive: var(--color-positive);
+  --relic-negative: var(--color-negative);
+  --relic-warning: var(--color-warning);
+  --relic-series-1: var(--color-series-1);
+  --relic-series-2: var(--color-series-2);
+  --relic-series-3: var(--color-series-3);
+}
+.type-title { font-family: var(--font-bars); font-size: 4rem; font-weight: 400; letter-spacing: 4px; line-height: 1.4; }
+.type-heading { font-family: var(--font-wide); font-size: 40px; font-weight: 400; letter-spacing: 0; line-height: 1.4; }
+.type-body { font-family: var(--font-bars); font-size: 20px; font-weight: 400; letter-spacing: 0; line-height: 2; }
+.relic-title { font-family: var(--font-bars); font-size: 4rem; font-weight: 400; letter-spacing: 4px; line-height: 1.4; }
+.relic-heading { font-family: var(--font-wide); font-size: 40px; font-weight: 400; letter-spacing: 0; line-height: 1.4; }
+.relic-body { font-family: var(--font-bars); font-size: 20px; font-weight: 400; letter-spacing: 0; line-height: 2; }
+@font-face { font-family: "Bars"; src: url("fonts/bars.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Bars"; src: url("fonts/bars-bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Wide Bars"; src: url("fonts/bars-wide.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }

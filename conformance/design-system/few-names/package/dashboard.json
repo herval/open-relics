@@ -1,0 +1,28 @@
+{
+  "title": "As it is",
+  "layout": "grid",
+  "params": { "way": "Departures" },
+  "datasets": {},
+  "panels": [
+    {
+      "id": "way",
+      "type": "filter",
+      "width": "full",
+      "data": { "values": ["Departures", "Crossings"], "all": "Everything" }
+    },
+    {
+      "id": "count",
+      "type": "metric",
+      "title": "Reservations",
+      "width": "third",
+      "data": { "good": "up", "value": "846" }
+    },
+    {
+      "id": "days",
+      "type": "chart",
+      "title": "Weekly",
+      "width": "third",
+      "data": { "kind": "bar", "x": ["Wednesday", "Friday"], "series": [{ "name": "Outward", "values": [50, 60] }] }
+    }
+  ]
+}

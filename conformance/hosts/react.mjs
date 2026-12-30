@@ -18,7 +18,7 @@ const app = await build({
       const renderFrame = ({ kind, title, html }) =>
         kind === "component" ? <iframe title={title} sandbox="allow-scripts" srcDoc={html} /> : undefined;
       const { files, assetUrl, paths } = decodeFiles(given);
-      const host = { assetUrl, paths, theme: theme === "dark" ? "dark" : "light", renderFrame: frames ? renderFrame : undefined };
+      const host = { assetUrl, paths, theme: theme === "dark" ? "dark" : "light", openLink() {}, renderFrame: frames ? renderFrame : undefined };
       const readers = [...officialReaders, designSystem];
       createRoot(document.querySelector("main")).render(<RelicView files={files} host={host} readers={readers} />);
       // A theme that isn't the app's own is one that somebody picks.
@@ -37,10 +37,11 @@ const app = await build({
 const [js, css] = [".js", ".css"].map((end) => app.outputFiles.find(({ path }) => path.endsWith(end)).text);
 
 const { version } = JSON.parse(readFileSync(new URL("package.json", at), "utf8"));
+const followers = ["slides", "page", "canvas", "doc", "sheet", "whiteboard", "dashboard"];
 const noPath = "the page in the frame has no address of its own. An app with a server opens frame.path there instead";
 export const react = (frames) => ({
   name: `@open-relics/react ${version}${frames ? "" : ", with no frames"}`,
-  levels: { "design-system": frames ? ["Reader", "Host"] : ["Reader"], slides: ["Reader"], page: ["Reader"], canvas: ["Reader"] },
+  levels: { "design-system": frames ? ["Reader", "Host"] : ["Reader"], ...Object.fromEntries(followers.map((type) => [type, ["Reader"]])) },
   misses: { "previews: own-fetch": noPath, "previews: own-import": noPath },
   read(folder) {
     const { files, ...host } = decodeFiles(filesOf(folder));

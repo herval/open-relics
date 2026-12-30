@@ -1,0 +1,9 @@
+{
+  "type": "doc",
+  "rule": "The font that doc.json names is the doc's own, and comes before the system's. The colors are the system's.",
+  "drawn": {
+    "light": { "the ground": { "fill": "#d9f0e3" }, "the words": { "some": "#3b1466" } },
+    "dark": { "the ground": { "fill": "#0e1f33" }, "the words": { "some": "#ffe3a8" } }
+  },
+  "absent": ["Go by sea", "Departures every hour"]
+}

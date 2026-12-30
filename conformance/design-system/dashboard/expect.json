@@ -1,0 +1,28 @@
+{
+  "type": "dashboard",
+  "rule": "A dashboard's grid is drawn in the system's colors and fonts, light or dark as its host is, at its own sizes. The filter that's on is in action, a chart's colors are the series in their order and its labels are in muted, and what went well or badly is in positive or negative.",
+  "drawn": {
+    "light": {
+      "846": { "in": "#3b1466", "on": "#f6dfae", "letter": 2, "least": 8, "most": 60 },
+      "Departures": { "in": "#ffe9f5", "on": "#b3205f", "most": 28 },
+      "Boarded": { "in": ["#3b1466", "#6e4a1f"], "on": "#f6dfae", "letter": 2, "most": 60 },
+      "what went well": { "some": "#146b2e", "on": "#f6dfae" },
+      "what went badly": { "some": "#a11212", "on": "#f6dfae" },
+      "Wednesday": { "in": "#6e4a1f", "on": "#f6dfae", "most": 28 },
+      "the first series": { "fill": "#00797f", "on": "#f6dfae", "over": "#cf6c24" },
+      "the second series": { "fill": "#cf6c24", "on": "#f6dfae" },
+      "three panels": { "fill": "#f6dfae", "on": "#d9f0e3", "round": 24, "times": 3 }
+    },
+    "dark": {
+      "846": { "in": "#ffe3a8", "on": "#1d3a2c", "letter": 2, "least": 8, "most": 60 },
+      "Departures": { "in": "#1a0033", "on": "#ffb000", "most": 28 },
+      "Boarded": { "in": ["#ffe3a8", "#c9b3e6"], "on": "#1d3a2c", "letter": 2, "most": 60 },
+      "what went well": { "some": "#7be08f", "on": "#1d3a2c" },
+      "what went badly": { "some": "#ff9a8a", "on": "#1d3a2c" },
+      "Wednesday": { "in": "#c9b3e6", "on": "#1d3a2c", "most": 28 },
+      "the first series": { "fill": "#4ccabb", "on": "#1d3a2c", "over": "#ef9d5a" },
+      "the second series": { "fill": "#ef9d5a", "on": "#1d3a2c" },
+      "three panels": { "fill": "#1d3a2c", "on": "#0e1f33", "round": 24, "times": 3 }
+    }
+  }
+}

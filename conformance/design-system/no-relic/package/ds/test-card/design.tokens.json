@@ -1,0 +1,55 @@
+{
+  "color": {
+    "$type": "color",
+    "ground": { "$value": { "colorSpace": "srgb", "components": [0.851, 0.9412, 0.8902], "hex": "#d9f0e3" } },
+    "card": { "$value": { "colorSpace": "srgb", "components": [0.9647, 0.8745, 0.6824], "hex": "#f6dfae" } },
+    "text": { "$value": { "colorSpace": "srgb", "components": [0.2314, 0.0784, 0.4], "hex": "#3b1466" } },
+    "muted": { "$value": { "colorSpace": "srgb", "components": [0.4314, 0.2902, 0.1216], "hex": "#6e4a1f" } },
+    "line": { "$value": { "colorSpace": "srgb", "components": [0.5608, 0.7176, 0.8314], "hex": "#8fb7d4" } },
+    "accent": { "$value": { "colorSpace": "srgb", "components": [0.0392, 0.3608, 0.5608], "hex": "#0a5c8f" } },
+    "action": { "$value": { "colorSpace": "oklch", "components": [0.50985, 0.1855, 1.344], "hex": "#b3205f" } },
+    "on-action": { "$value": { "colorSpace": "srgb", "components": [1, 0.9137, 0.9608], "hex": "#ffe9f5" } },
+    "positive": { "$value": { "colorSpace": "srgb", "components": [0.0784, 0.4196, 0.1804], "hex": "#146b2e" } },
+    "negative": { "$value": { "colorSpace": "srgb", "components": [0.6314, 0.0706, 0.0706], "hex": "#a11212" } },
+    "warning": { "$value": { "colorSpace": "srgb", "components": [0.5608, 0.3216, 0], "hex": "#8f5200" } },
+    "series-1": { "$value": { "colorSpace": "srgb", "components": [0, 0.4745, 0.498], "hex": "#00797f" } },
+    "series-2": { "$value": { "colorSpace": "srgb", "components": [0.8118, 0.4235, 0.1412], "hex": "#cf6c24" } },
+    "series-3": { "$value": { "colorSpace": "srgb", "components": [0.3647, 0.4784, 0], "hex": "#5d7a00" } }
+  },
+  "font": {
+    "$type": "fontFamily",
+    "bars": { "$value": ["Bars", "sans-serif"] },
+    "wide": { "$value": ["Wide Bars", "monospace"] }
+  },
+  "type": {
+    "$type": "typography",
+    "title": {
+      "$value": {
+        "fontFamily": "{font.bars}",
+        "fontSize": { "value": 4, "unit": "rem" },
+        "fontWeight": 400,
+        "letterSpacing": { "value": 4, "unit": "px" },
+        "lineHeight": 1.4
+      }
+    },
+    "heading": {
+      "$value": {
+        "fontFamily": "{font.wide}",
+        "fontSize": { "value": 40, "unit": "px" },
+        "fontWeight": 400,
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.4
+      }
+    },
+    "body": {
+      "$value": {
+        "fontFamily": "{font.bars}",
+        "fontSize": { "value": 20, "unit": "px" },
+        "fontWeight": 400,
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 2
+      }
+    }
+  },
+  "radius": { "$type": "dimension", "panel": { "$value": { "value": 24, "unit": "px" } } }
+}

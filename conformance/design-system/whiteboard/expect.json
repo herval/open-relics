@@ -1,0 +1,20 @@
+{
+  "type": "whiteboard",
+  "rule": "A whiteboard is in the system's first theme in any host, though it has a light and a dark one too. A shape and words with no color of their own are in the system's, and words on a color that a shape gives read.",
+  "drawn": {
+    "light": {
+      "Timetable": { "in": "#ffe6f2", "on": "#6b2233" },
+      "Departures": { "in": "#ffe6f2", "on": "#4a1c40" },
+      "Harbours": { "on": "#10243d" },
+      "Ferries": { "on": "#c2701c" },
+      "Reservations": { "in": "#7a0026", "on": "#cfe0ff" }
+    },
+    "dark": {
+      "Timetable": { "in": "#ffe6f2", "on": "#6b2233" },
+      "Departures": { "in": "#ffe6f2", "on": "#4a1c40" },
+      "Harbours": { "on": "#10243d" },
+      "Ferries": { "on": "#c2701c" },
+      "Reservations": { "in": "#7a0026", "on": "#cfe0ff" }
+    }
+  }
+}

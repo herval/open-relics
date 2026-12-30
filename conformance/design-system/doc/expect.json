@@ -1,0 +1,24 @@
+{
+  "type": "doc",
+  "rule": "A doc is in the colors its system has under relic, light or dark as its host is. Words on a cell's own color read there.",
+  "drawn": {
+    "light": {
+      "Winter": { "in": "#3b1466", "on": "#d9f0e3" },
+      "Timetable": { "in": "#0a5c8f", "on": "#d9f0e3" },
+      "Ferry": { "in": "#3b1466", "on": ["#f6dfae", "#d9f0e3"] },
+      "Passengers": { "in": "#3b1466", "on": "#f6dfae" },
+      "Reservations": {},
+      "timetable.csv": { "in": "#3b1466", "on": "#f6dfae", "letter": 2 },
+      "a block of code": { "fill": "#f6dfae", "on": "#d9f0e3", "round": 24 }
+    },
+    "dark": {
+      "Winter": { "in": "#ffe3a8", "on": "#0e1f33" },
+      "Timetable": { "in": "#8fd6ff", "on": "#0e1f33" },
+      "Ferry": { "in": "#ffe3a8", "on": ["#1d3a2c", "#0e1f33"] },
+      "Passengers": { "in": "#ffe3a8", "on": "#1d3a2c" },
+      "Reservations": {},
+      "timetable.csv": { "in": "#ffe3a8", "on": "#1d3a2c", "letter": 2 },
+      "a block of code": { "fill": "#1d3a2c", "on": "#0e1f33", "round": 24 }
+    }
+  }
+}
