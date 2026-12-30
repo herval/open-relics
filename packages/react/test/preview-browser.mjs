@@ -80,7 +80,7 @@ const looks = {
   Layers: `<style>@layer base, ui; @layer ui { p { color: rgb(0, 128, 0) } } @layer base { *, ::before { margin: 0; box-sizing: border-box } p { color: red; width: 100px; padding: 5px } } @supports (display: grid) { p { padding-top: 7px } }</style><p>Words</p>`,
   Nested: `<style>div { > p { padding-top: 7px } a:hover { color: red } p { color: rgb(0, 128, 0) } @media (width > 300px) { p { padding-left: 9px } } p { &:first-child { padding-right: 5px } } color: red }</style><div><p>Words</p></div>`,
   Rows: `<style>tbody tr:nth-child(2) ins { color: rgb(0, 128, 0) }</style><table><tr><td>One<tr><td><ins><p>Two</p></ins></table>`,
-  Moves: `<style>p { opacity: 0; animation: in 9s 2s infinite alternate forwards } @keyframes in { to { opacity: 1 } }</style><p>Words</p>`,
+  Moves: `<style>p { opacity: 0; transition: color 2s; animation: in 9s 2s infinite alternate forwards } @keyframes in { to { opacity: 1 } }</style><p>Words</p>`,
   App: `<style>p { color: var(--app-pink, rgb(0, 128, 0)); background: var(--color-page, white) }</style><p>Words</p>`,
   Open: `<head><style>p { color: rgb(0, 128, 0) }</style><p>Nobody closed the head</p><textarea>Fish &amp; chips</textarea>`,
   Icon: `<svg width="40" height="40"><use href="../../assets/icons.svg#star"></use></svg>`,
@@ -206,7 +206,7 @@ export async function previewTest(browser) {
   const { x: from, width: across } = await p("Layers").boundingBox();
   assert.deepEqual([from - rim.x, across, await style(p("Layers"), "paddingTop")], [0, 100, "7px"]);
   assert.equal(await style(p("Nested"), "padding"), "7px 5px 0px 9px");
-  assert.equal(await style(p("Moves"), "opacity"), "1");
+  assert.deepEqual([await style(p("Moves"), "opacity"), await style(p("Moves"), "transitionDuration")], ["1", "2s"]);
   assert.equal(await style(p("App"), "backgroundColor"), "rgb(255, 255, 255)");
   assert.equal(await still("Open", "textarea").inputValue(), "Fish & chips");
   assert.equal(await part("Element").getByText("Part of this is drawn by a script").count(), 1);

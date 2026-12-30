@@ -131,9 +131,11 @@ export const unset = (css: string) =>
 // to all that the page says, in a layer or not, but for what's important in it, which nothing gets past.
 const base =
   ":host{font-size:medium;min-height:100%;container:or-window/inline-size}@layer or-base{" +
-  ".or-root{all:initial;visibility:inherit;display:flow-root;--or-rem:16px}.or-root:not([dir]){direction:ltr}.or-body{margin:8px}" +
+  ".or-root{all:initial;visibility:inherit;display:flow-root;--or-rem:16px}.or-root:not([dir]){direction:ltr}" +
+  // The ground round it takes the body's color, so that has to be there at once.
+  ".or-body{margin:8px;transition:none!important}" +
   "*,::before,::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;" +
-  "transition:none!important;view-transition-name:none!important}}";
+  "view-transition-name:none!important}}";
 
 type StillProps = StillOptions & { path: string; theme: string; sized: boolean; tell: (said: Said) => void };
 
