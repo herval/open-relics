@@ -13,7 +13,8 @@ import { applied, changesIn, difference, GONE, isGone, isObj, merged, only, own,
 import type { Row, RowChange, RowChanges, Rows } from "../../rows.js";
 import { bookOf, cutPath, inTurn, pathOf, patchOf, rowsIn, SHAPE, tabIn } from "../../workbook/book.js";
 import type { Book } from "../../workbook/book.js";
-import { COLUMNS_MAX, isFormula, isSpill, newId, PLACE, ROWS_MAX, valueOf } from "../../workbook/cells.js";
+import { cellOf, COLUMNS_MAX, isFormula, isSpill, newId, PLACE, ROWS_MAX, valueOf } from "../../workbook/cells.js";
+import type { Cell } from "../../workbook/cells.js";
 import { applyEdits, EditError } from "../../workbook/edits.js";
 import type { Done, Edit } from "../../workbook/edits.js";
 import { mendedRows } from "../../workbook/mend.js";
@@ -191,24 +192,31 @@ const hasOne =
       const cell = isObj(r) && isObj(r.cells) ? own(r.cells, column) : undefined;
       return isFormula(cell) && cell.formula === formula;
     });
-// Whether they have one that needs more rows or columns there, too, as it does in `now`: those that take out what it filled
-// have made it need some.
+// Whether they have one that needs more rows or columns there, too, as it does in `now`. It doesn't where it's all in the
+// rows that there were, nor where something was in its way: whoever takes those out has made it need some.
 function needsOne(now: Book, all: readonly Need[]): (rows: Rows) => boolean {
+  type List = readonly { readonly id: string }[];
+  // Where it is there, how far it goes, and whether that's over the last one, as it is now.
+  const goes = (id: string, end: number, here: List, there: List) => {
+    const [at, from] = [here, there].map((list) => list.findIndex((one) => one.id === id));
+    const to = from + end - at;
+    return { from, to, isOver: end > here.length && to > there.length };
+  };
   let last: Rows | undefined;
   return (rows) => {
     const then = bookOf(rows, last);
     last = rows;
     return all.some((need) => {
       const { tab, row, column } = need;
-      const goesOver = (id: string, end: number, here: readonly { id: string }[], there: readonly { id: string }[]) => {
-        const [at, was] = [here, there].map((list) => list.findIndex((one) => one.id === id));
-        return end > here.length && was + end - at > there.length;
-      };
       const [columns, others] = [now, then].map((book) => tabIn(book, tab)?.columns ?? []);
-      const isOver =
-        goesOver(row, need.rows, rowsIn(now, tab), rowsIn(then, tab)) ||
-        goesOver(column, need.columns, columns, others);
-      return isOver && hasOne([need])(rows);
+      const down = goes(row, need.rows, rowsIn(now, tab), rowsIn(then, tab));
+      const right = goes(column, need.columns, columns, others);
+      if (!(down.isOver || right.isOver) || !hasOne([need])(rows)) return false;
+      const isFree = (cell: Cell | undefined) => cell == null || (isSpill(cell) && cell.spill === `«${column}.${row}»`);
+      const across = others.slice(right.from, right.to);
+      return rowsIn(then, tab)
+        .slice(down.from, down.to)
+        .every((r) => across.every((c) => (r.id === row && c.id === column) || isFree(cellOf(r, c.id))));
     });
   };
 }

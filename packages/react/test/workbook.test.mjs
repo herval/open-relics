@@ -1238,6 +1238,8 @@ test("a chart that made room and a formula that named blank cells are as they we
     ],
     // Rows that the formula filled go, so it needs others, which were none of its own before that.
     [type("hours", "r6", "h8", "=SEQUENCE(4)"), at("hours", "deleteRows", { rows: ["r7", "r8", "r9"] })],
+    // What was in its way goes, so only then it needs some. The chart goes with its numbers, and is back with them.
+    [type("hours", "r5", "h8", "=SEQUENCE(9)"), at("hours", "deleteRows", { rows: ["r6", "r7", "r8", "r9"] })],
     // It makes room twice while rows above are gone, and the second time that's where it was at first.
     [type("hours", "r9", "h8", "=SEQUENCE(4)"), at("hours", "deleteRows", { rows: ["r1", "r2"] })],
     // It's beside columns that go, one that was put in and then one that was made for the formula.
@@ -1270,6 +1272,45 @@ test("a chart that made room and a formula that named blank cells are as they we
       sheet.calculate();
       assert.deepEqual([shapeOf(sheet.files()), rowsOf(sheet.files())], [shapeOf(charts), rowsOf(charts)]);
     }
+});
+
+test("rows that are made for a formula go with the edit that made it need them, however late they come", async () => {
+  const type = (row, column, cell) => inT("writeCells", { cells: [[row, column, cell]] });
+  const fills = (row, n) => type(row, "b", { formula: `=SEQUENCE(${n})`, value: null });
+  // What calculates formulas is there from the start.
+  const title = ["Title", "List", { formula: "=1+1", value: 2 }];
+  const files = (word) => tabOf([title, [1], [2], [3, ...word], [4]]);
+  const ids = (sheet) => rowsIn(sheet.book(), "t").map(({ id }) => id);
+  const list = (sheet) => all(sheet).map(([, b]) => b);
+  const five = ["r1", "r2", "r3", "r4", "r5"];
+  // The rows that it filled go, or what was in its way, before anybody knows what it comes to.
+  for (const [n, ...word] of [[4], [6, "In its way"]]) {
+    const sheet = await calculated(files(word), { calculator: calculator() });
+    sheet.edit(fills("r2", n));
+    sheet.edit(inT("deleteRows", { rows: ["r4", "r5"] }));
+    sheet.calculate();
+    assert.deepEqual(
+      [ids(sheet).slice(0, 3), list(sheet)],
+      [five.slice(0, 3), ["List", 1, 2, 3, 4, 5, 6].slice(0, n + 1)],
+    );
+    sheet.undo();
+    assert.deepEqual(ids(sheet), five);
+    sheet.undo();
+    sheet.calculate();
+    assert.deepEqual(sheet.files(), files(word));
+  }
+  // It has filled those that there are when somebody types somewhere else, which isn't what the others are for.
+  const sheet = await calculated(files([]), { calculator: calculator() });
+  sheet.edit(fills("r4", 4));
+  sheet.edit(type("r1", "a", "Another title"));
+  sheet.answer();
+  assert.deepEqual([ids(sheet), list(sheet)], [five, ["List", null, null, 1, 2]]);
+  sheet.calculate();
+  sheet.undo();
+  assert.deepEqual([ids(sheet).length, list(sheet).slice(3)], [7, [1, 2, 3, 4]]);
+  sheet.undo();
+  sheet.calculate();
+  assert.deepEqual(sheet.files(), files([]));
 });
 
 test("a formula's value comes back with its row, and goes by what's there then", async () => {
