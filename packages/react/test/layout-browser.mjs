@@ -1269,6 +1269,30 @@ section > .type-body { margin: 40px 0; padding-left: var(--space-4); border-left
     await on.done();
   }
 
+  // Somebody else moves the paragraph that one types in, after every word: it's there once, with all of them, and the typing
+  // goes on where it is.
+  async function moved() {
+    const path = "slides/s.html";
+    const slide = (...parts) => `<section id="s">\n${parts.map((part) => `  ${part}\n`).join("")}</section>\n`;
+    const [head, mine, theirs] = ["<h2>Boats</h2>", "<p>The last one leaves</p>", "<p>Bring a coat</p>"];
+    const files = { "deck.json": '{ "v": 1, "order": ["s"] }\n', [path]: slide(head, mine, theirs) };
+    const on = await open("moved", files);
+    const { page, frame, until } = on;
+    await frame.locator("#stage p").first().click();
+    await page.keyboard.press(LINE_END);
+    for (const word of "at ten in the evening".split(" ")) {
+      await page.keyboard.type(` ${word}`);
+      await page.evaluate((path) => {
+        const { files } = window.app;
+        const other = files[path].replace(/(\n  <p>.*<\/p>)(\n  <p>.*<\/p>)/, "$2$1");
+        window.app.set({ ...files, [path]: other });
+      }, path);
+    }
+    const typed = mine.replace("</p>", " at ten in the evening</p>");
+    await until((now) => assert.equal(now[path], slide(head, theirs, typed)), "Moved while it's typed in");
+    await on.done();
+  }
+
   // Slides changed at random (slide-random.mjs), each of which has to be right.
   async function random() {
     const { outputFiles } = await build({
@@ -1296,6 +1320,7 @@ section > .type-body { margin: 40px 0; padding-left: var(--space-4); border-left
     const both = [];
     for (const seed of [...Array(60).keys(), 138, 820])
       both.push(await page.evaluate((n) => window.slides.two(n), seed));
+    for (let seed = 0; seed < 60; seed++) both.push(await page.evaluate((n) => window.slides.moved(n), seed));
     validate(...both);
     await page.close();
   }
@@ -1303,6 +1328,6 @@ section > .type-body { margin: 40px 0; padding-left: var(--space-4); border-left
   await Promise.all([pages(), gone(), phone(), random()]);
   await Promise.all([parts(), given(), laid(), anew()]);
   await Promise.all([finger(), during("during"), during("during-saved", { server: true })]);
-  await Promise.all([between(), late(), kept(), followed()]);
+  await Promise.all([between(), late(), kept(), followed(), moved()]);
   console.log("A whiteboard's pages, and what's on a slide, passed");
 }

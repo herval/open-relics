@@ -131,6 +131,74 @@ export async function dragged() {
   }
 }
 
+const NINE = {
+  "deck.json": '{ "v": 1, "order": ["s"] }\n',
+  "slides/s.html": `<section id="s">
+  <h2 data-n="1">1 a heading</h2>
+  <p data-n="2">2 some words</p>
+  <ul data-n="3">
+    <li data-n="4">4 rope</li>
+    <li data-n="5">5 lamp</li>
+    <li data-n="6">6 chart</li>
+  </ul>
+  <p data-n="7">7 some more words</p>
+  <h3 data-n="8">8 another heading</h3>
+  <p data-n="9">9</p>
+</section>
+`,
+};
+/**
+ * Two people in one slide who both move its parts and type in them, a list's items too. In every third one there are two
+ * columns now and then.
+ */
+export async function moved(seed) {
+  const [id, files, layouts] = ["s", NINE, seed % 3 === 0];
+  const path = `slides/${id}.html`;
+  const app = seed % 2 ? "state" : "server";
+  const on = together(kind, Store, files, app, seed);
+  const all = look(files);
+  const typed = new Map();
+  for (let i = 0; i < 40; i++) {
+    const who = Math.floor(on.chance() * 2);
+    const { store } = on.people[who];
+    const html = store.rows.get(path);
+    const section = sectionOf(html);
+    const parts = [...section.querySelectorAll("[data-n]")];
+    const el = on.pick(parts);
+    const beside = [el.previousElementSibling, el.nextElementSibling].filter((x) => x?.dataset.n);
+    if (layouts && on.chance() < 0.15) {
+      const own = laidOff(html);
+      const now = layoutOf(section) ? own : await laidOut(all, own, 1, "columns");
+      if (now) store.edit(rewritten(id, now));
+    } else if (beside.length && on.chance() < 0.5) {
+      const [a, b] = [el, on.pick(beside)].sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+      store.edit(rewritten(id, change.traded(html, section, a, b)));
+    } else if (el.localName !== "ul") {
+      const word = `w${i + 10}`; // none that another one begins with
+      if (store.edit(rewritten(id, withInner(html, section, el, `${el.innerHTML} ${word}`))))
+        typed.set(word, el.dataset.n);
+    }
+    for (let k = Math.floor(on.chance() * 8); k > 0; k--) on.turn();
+  }
+  on.settle();
+  const [mine, theirs] = on.people.map(({ store }) => store.rows.get(path));
+  const say = (problem) => `${problem}: ${seed} (${app})\n${mine}\n---\n${theirs}\n---\n${on.kept[path]}`;
+  check(mine === theirs && mine === on.kept[path], say("Not the same for both"));
+  const section = sectionOf(mine);
+  check(section, say("Not a slide any more"));
+  for (let n = 1; n <= 9; n++) {
+    const { length } = section.querySelectorAll(`[data-n='${n}']`);
+    check(length === 1, say(`${length} of part ${n}`));
+  }
+  for (const [word, n] of typed) {
+    const at = [...section.querySelectorAll("[data-n]")].flatMap((el) =>
+      el.localName === "ul" ? [] : el.textContent.split(" ").flatMap((x) => (x === word ? [el.dataset.n] : [])),
+    );
+    check(at.join() === n, say(`“${word}”, typed in ${n}, is in ${at.join() || "none"}`));
+  }
+  return on.kept;
+}
+
 /** In two columns, what's under a heading starts as far below it as before, and both columns start there. */
 export async function rooms() {
   const looks = [
