@@ -22,8 +22,5 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: google-chrome --version
-      - name: How long a tap is lost after a drag
-        run: |
-          EDIT="$(cat packages/react/test/try.json)" node packages/react/test/try.mjs "$PWD" layout-browser.mjs 1 1 1 'sweep("p", "", 0)'
-      - name: The whole file
-        run: cd packages/react && node test/whole.mjs 6
+      - name: The last group, again and again
+        run: node packages/react/test/try.mjs "$PWD" layout-browser.mjs 16 1 1 "between()" "late()" "kept()" "followed()" "moved()"
