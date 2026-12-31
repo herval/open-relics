@@ -36,8 +36,8 @@ export interface EditorProps {
   /** On a whiteboard, slides or a sheet, they went to another page, slide or tab. For a link to it, pass it as `at`. */
   onPlace?: (at: string) => void;
   /**
-   * Keeps a picture that somebody puts on a whiteboard, when yours aren't in `files`. -> what its element says as `src` from
-   * then on, which your `assetUrl` knows. What it throws is said to them.
+   * Keeps a picture that somebody puts on a whiteboard or a slide, when yours aren't in `files`. -> what it has as `src`
+   * there from then on, which your `assetUrl` knows. What it throws is said to them.
    */
   onPicture?: (picture: Blob) => Promise<string>;
   /**

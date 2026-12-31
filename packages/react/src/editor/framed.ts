@@ -25,6 +25,7 @@ export const slides = {
   title: "Slides",
   marker: "deck.json",
   read: readDeck,
+  ends: true,
   file(path) {
     if (path === "deck.json") return "json";
     if (isStyle(path)) return "shown";

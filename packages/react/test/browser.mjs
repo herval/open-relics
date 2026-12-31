@@ -14,6 +14,7 @@ import { LINE_END } from "./editor-app.mjs";
 import { editorTest } from "./editor-browser.mjs";
 import { layoutTest } from "./layout-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
+import { ownPageTest } from "./own-page-browser.mjs";
 import { pageTest } from "./page-browser.mjs";
 import { hand } from "./page-hand.mjs";
 import { previewTest } from "./preview-browser.mjs";
@@ -275,7 +276,7 @@ try {
   }
   const parts = {
     sheet: sheetTest, host: hostTest, office: officeTest, editor: editorTest, layout: layoutTest,
-    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, "doc-app": docAppTest,
+    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, "doc-app": docAppTest, "own-page": ownPageTest,
     dashboard: dashboardTest, page: pageTest, canvas: canvasTest, draw: drawTest, design: designTest,
     "design-system": designSystemTest, chart: chartTest, preview: previewTest, range: rangeTest,
   };

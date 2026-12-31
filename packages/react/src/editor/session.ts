@@ -24,6 +24,8 @@ export interface Kind {
   file(path: string): "json" | "text" | "shown" | undefined;
   /** What's text in the package is all its own, whatever the file. */
   readonly whole?: boolean;
+  /** A picture's file is named with its ending. */
+  readonly ends?: boolean;
   /** For one that has its marker as text: throws where that says something else than its type may have. */
   check?(marker: string): unknown;
   /** Of the relic's rows, one of its own. */
@@ -664,8 +666,8 @@ export class Session {
     const kept = this.#of.keep?.(file);
     if (kept) return kept;
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
-    await this.#add(file, () => `_blob/${id}.${ending}`, file.type);
-    return `/_blob/${id}`;
+    const path = await this.#add(file, () => `_blob/${id}.${ending}`, file.type);
+    return this.#kind.ends ? path : `/_blob/${id}`;
   }
   get attaches(): boolean {
     return this.#of.attaches?.() ?? true;
@@ -695,8 +697,8 @@ export class Session {
     if (file.size > PICTURE) throw new Error("A file can have up to 10 MB.");
     const bytes = new Uint8Array(await file.arrayBuffer());
     const at = pathOf(bytes);
-    // The same once more: it's there, or was.
-    if (this.#added.has(at) || at in this.files || this.#url(`/${at}`, this.files)) return at;
+    // The same once more: it's there, or was. Whether the app has it isn't asked, as one may have an address for any path.
+    if (this.#added.has(at) || at in this.files) return at;
     const mine = (path: string) => /^(?:_blob|files)\//.test(path);
     const others = Object.entries(this.files).flatMap(([path, url]) => (mine(path) ? [url] : []));
     others.push(...Array.from(this.#fresh, (path) => this.#added.get(path)!));

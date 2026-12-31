@@ -1,6 +1,7 @@
 // An editor that has a page of its own, for an app that has one for it already: a frame with the app's own rules for what's
 // loaded there, or a page with no React. It's the page that RelicEditor puts in a frame (../frame/), started from here.
 
+import { asset } from "../../paths.js";
 import { around, lookFrom } from "../around.js";
 import type { FramedName } from "../framed.js";
 import type { Hears } from "../frame/page.js";
@@ -24,7 +25,8 @@ export async function opened(
     full: (full) => now.onFull?.(full),
     engine: () => engine(now),
   });
-  const url: typeof of.url = (ref, files) => now.url?.(ref) ?? of.url(ref, files);
+  // One that was just put in is only here.
+  const url: typeof of.url = (ref, files) => asset(ref, files) ?? now.url?.(ref) ?? of.url(ref, files);
   const people: typeof of.people = (words) => now.sheet?.people?.(words);
   const session = new Session(kind, now.files, now.host?.rows, { ...of, url, people });
   const look = () => {

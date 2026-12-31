@@ -80,8 +80,8 @@ const LIGHT = 1024 * 1024; // under this it's kept as it came
 export const isImage = (f: File): boolean =>
   /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg|heic|avif)$/i.test(f.name);
 
-// Put among the package's files, as it came or smaller. -> what an element names it by, what it's of, and how large it is.
-export async function taken(file: File): Promise<{ src: string; type: string } & Size> {
+// Put among the package's files, as it came or smaller. -> what names it there, and how large it is.
+export async function taken(file: File): Promise<{ src: string } & Size> {
   const url = URL.createObjectURL(file);
   try {
     const img = await opened(url).catch(() => {
@@ -89,7 +89,7 @@ export async function taken(file: File): Promise<{ src: string; type: string } &
     });
     const size = sizeOf(img);
     const kept = await small(file, img, size);
-    return { src: await ask<string>("picture", kept), type: kept.type, ...size };
+    return { src: await ask<string>("picture", kept), ...size };
   } finally {
     URL.revokeObjectURL(url);
   }
