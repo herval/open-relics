@@ -12,6 +12,8 @@ export async function docAppTest(browser) {
       for (const el of document.querySelectorAll(".or-paper [data-o]:not([data-f])")) out[el.dataset.o] = (out[el.dataset.o] ?? "") + (el.dataset.b ? `<${el.dataset.is}>` : el.textContent);
       return out;
     });
+  // Safari's engine has a line's end after a row's words too.
+  const texts = async (rows) => (await rows.allInnerTexts()).map((text) => text.trim());
   const has = (on, what, all) => on.until(async () => assert.deepEqual(await drawn(on.page), all), what);
   const add = (on, more) => on.page.evaluate((more) => window.app.add(more), more);
 
@@ -184,7 +186,7 @@ export async function docAppTest(browser) {
     await k.type(" @cl");
     await list.waitFor();
     assert.equal(await list.getAttribute("aria-label"), "Who and what");
-    assert.deepEqual(await list.getByRole("option").allInnerTexts(), ["Claude\nAn agent", "Claude Code"]);
+    assert.deepEqual(await texts(list.getByRole("option")), ["Claude\nAn agent", "Claude Code"]);
     await k.press("ArrowDown");
     await k.press("Enter");
     await says("picked", "One @claude-code" + rest);
@@ -256,6 +258,8 @@ export async function docAppTest(browser) {
       return Object.fromEntries(["text/plain", "text/markdown"].map((type) => [type, e.clipboardData.getData(type)]));
     });
     assert.deepEqual(copied, { "text/plain": "@claude", "text/markdown": "@claude" });
+    // Firefox hands a paste that a script makes over empty.
+    if (engine === "firefox") return on.done();
     await on.at("Two");
     await k.type(" and ");
     await on.paste({ "text/markdown": "@note:abc" });
@@ -306,17 +310,20 @@ export async function docAppTest(browser) {
     });
     assert.equal(copied, "[Budget.csv](files/budget.csv)");
     await says("cut", md.replace("[Budget.csv](files/budget.csv)\n\n", ""));
-    await on.at("Last");
-    await k.press("Enter");
-    await on.paste({ "text/markdown": copied });
-    await says("put in elsewhere", md.replace("[Budget.csv](files/budget.csv)\n\n", "") + "\n[Budget.csv](files/budget.csv)\n");
-    await k.type("After");
-    await says("typed after it", md.replace("[Budget.csv](files/budget.csv)\n\n", "") + "\n[Budget.csv](files/budget.csv)\n\nAfter\n");
+    if (engine === "firefox") await on.undo();
+    else {
+      await on.at("Last");
+      await k.press("Enter");
+      await on.paste({ "text/markdown": copied });
+      await says("put in elsewhere", md.replace("[Budget.csv](files/budget.csv)\n\n", "") + "\n[Budget.csv](files/budget.csv)\n");
+      await k.type("After");
+      await says("typed after it", md.replace("[Budget.csv](files/budget.csv)\n\n", "") + "\n[Budget.csv](files/budget.csv)\n\nAfter\n");
+    }
     // Its menu has what the app adds first, and nothing to turn it into.
     await card.hover();
     await page.getByRole("button", { name: "Block menu" }).click();
     const menu = page.getByRole("menu", { name: "Block" });
-    assert.deepEqual((await menu.getByRole("menuitem").allInnerTexts()).slice(0, 3), ["Comment on it", "Side", "Duplicate\n" + (mac ? "⌘D" : "Ctrl+D")]);
+    assert.deepEqual((await texts(menu.getByRole("menuitem"))).slice(0, 3), ["Comment on it", "Side", "Duplicate\n" + (mac ? "⌘D" : "Ctrl+D")]);
     await menu.getByRole("menuitem", { name: "Comment on it" }).click();
     await did(on, "of that one", [["Comment on it", "text", "[Budget.csv](files/budget.csv)"]]);
     // An app that shows them no more: a line to type in.
@@ -628,11 +635,11 @@ export async function docAppTest(browser) {
     assert.deepEqual(await page.evaluate(() => document.querySelectorAll(".or-bar,.or-gutter,.or-size,.or-reader .or-doc:not([data-still])").length), 0);
     await has(on, "marked", { a: "do it" });
     assert.deepEqual(await paper.evaluate((el) => [el.isContentEditable, el.getAttribute("aria-readonly")]), [false, "true"]);
-    // Each of these would change it.
+    // Each of these would change it. (Where nobody can type, Safari's engine goes back a page for Backspace.)
     await on.at("One");
     await k.type("no");
     await k.press("Enter");
-    await k.press("Backspace");
+    await k.press(engine === "webkit" ? "Delete" : "Backspace");
     await k.press(mac ? "Meta+b" : "Control+b");
     await on.paste({ "text/plain": "pasted" });
     await page.locator('input[type="checkbox"]').first().click({ force: true });
