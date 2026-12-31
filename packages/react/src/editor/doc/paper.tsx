@@ -81,11 +81,18 @@ export function Paper({ ed, files, host, label }: {
     ed.pick(Number(own.dataset.b));
     return true;
   }
-  // A finger may be there to scroll: that's no click.
-  const press = (e: React.PointerEvent) => void (e.pointerType === "mouse" && pick(e));
+  // A finger may be there to scroll, so what it's on is picked by the click. That doesn't say what it was made with: on an
+  // iPhone a tap's says "mouse" (WebKit 282988). And one that a script makes has no press before it.
+  const finger = useRef(true);
+  const press = (e: React.PointerEvent) => {
+    finger.current = e.pointerType !== "mouse";
+    if (!finger.current) pick(e);
+  };
   function click(e: React.MouseEvent) {
     const el = e.target as HTMLElement;
-    if ((e.nativeEvent as PointerEvent).pointerType !== "mouse" && pick(e)) return;
+    const tapped = finger.current;
+    finger.current = true;
+    if (tapped && pick(e)) return;
     const to = el.closest<HTMLElement>("a[data-h]")?.dataset.h;
     if (to && (e.metaKey || e.ctrlKey) && /^(?:https?:|mailto:)/i.test(to)) return host?.openLink?.(to);
     const own = el.closest<HTMLElement>("[data-t]");
