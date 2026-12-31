@@ -976,7 +976,7 @@ export async function canvasTest(browser) {
       await page.keyboard.press("ArrowDown");
       await until(async () => assert.equal((await read()).boards[PAY].y, 1), "Moved");
       await page.evaluate(() => app.setHidden(true));
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(1300); // longer than it stays there for once it's off the page
       await page.evaluate(() => app.setHidden(false));
       await at(screen("pay")).waitFor();
       await press(screen("cart"), [0.5, 0.02]);

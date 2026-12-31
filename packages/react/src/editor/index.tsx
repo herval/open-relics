@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { asset } from "../files.js";
 import { officialReaders, RelicView } from "../readers.js";
 import { selectMarker, type Files, type Host, type Reader, type Rows } from "../registry.js";
@@ -174,7 +174,9 @@ function View(props: Props<Shown>) {
   const { editor, files, readers = officialReaders, theme, className, style } = props;
   // What follows a design system is in the editor's theme.
   const host = useMemo(() => (theme ? { ...props.host, theme } : props.host), [props.host, theme]);
+  // React takes a ref back from what it hides, and that's on the page still.
   const box = useRef<HTMLDivElement>(null);
+  const here = useCallback((el: HTMLDivElement | null) => void (el && (box.current = el)), []);
   const { session, broken, look } = useSession(props, () => !!box.current?.isConnected);
   const [Edits, setEdits] = useState<ComponentType<ViewProps> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -190,7 +192,7 @@ function View(props: Props<Shown>) {
   }, [editor]);
   const read = <RelicView files={files} host={host} readers={readers} />;
   return (
-    <div ref={box} className={classes(className)} data-view={editor.name} data-theme={look.theme} style={style}>
+    <div ref={here} className={classes(className)} data-view={editor.name} data-theme={look.theme} style={style}>
       {broken || failed ? (
         <p role="alert">{broken ? "Cannot open " + broken + "." : "Cannot load the editor."}</p>
       ) : Edits ? (
