@@ -110,7 +110,7 @@ A page, a doc, a canvas and a dashboard are edited in your own page, because you
 
 The words of a page, or of a canvas's screen, are typed in on a still copy of it, in a sandboxed frame of its own: no script in it runs, no form is sent, and all that it can load is the pictures, fonts and media that `assetUrl` gives. If your app has a content security policy, let it allow those and `style-src 'unsafe-inline'`, as the readers need too. The preview is what `renderFrame` draws.
 
-A sheet, a whiteboard and slides are edited in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 49 to 97 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
+A sheet, a whiteboard and slides are edited in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 48 to 98 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
 
 ### Formulas
 
@@ -167,7 +167,72 @@ An app that keeps rows in a database and passes them as `host.rows` finds the ch
 
 Save rows and files together, in one transaction and over one version, and have the rows in what's saved: `rows: mergeRows(newest.current.rows, change.rows)` beside `files` above, and in what `server.load` gives. This matters most for a sheet, where a formula, a chart or a merged cell names the cells of other rows: a change that goes into other rows than it was made of may name the wrong ones, or rows that aren't there, or leave an old value beside a formula. A whiteboard's and slides' rows stand on their own, so an app may also put those into the rows as they are by then, whatever the version. What somebody typed in a sheet and what its formulas come to are one change, which comes up to a quarter of a second later. Where formulas take longer than that, as while what calculates them is loading, their values come as a second change. A page that's closed before then leaves the old ones in the file, and they're put right with the next change that somebody makes in the editor.
 
-The host decides who may edit: show `RelicView` to somebody who may not, and check it again on the server.
+The host decides who may edit: show `RelicView`, or the editor with `readOnly`, to somebody who may not, and check it again on the server.
+
+### Use the editors in an app's own pages
+
+An app that has pages, comments and saving of its own can have the editors fit in there. All of these are optional.
+
+| Prop of `RelicEditor` | What it does |
+| --- | --- |
+| `as` | Names the editor, for an app that knows by itself what a package is: `page`, `doc`, `canvas`, `dashboard`, `sheet`, `whiteboard`, `slides`, or `files` for a package's files as text, whatever its type |
+| `readOnly` | Nobody can change anything, as without `onChange`. A sheet, a whiteboard and slides stay in their editor's page. The others show as their readers have them |
+| `at`, `onPlace(at)` | Where to open, and where to go once `at` is another: the id of a whiteboard's page or element, a slide, or a sheet's tab or cell (`t1/r5/b`), or the path of a file of a page or a canvas. `onPlace` says when somebody goes to another page, slide or tab |
+| `onPicture(blob)` | Keeps a picture that somebody adds to a whiteboard or a slide, for an app that doesn't have them in `files`. Return a promise of the `src` it has from then on, which your `assetUrl` knows |
+| `onFile(file)` | The same for a file added to a doc, a dashboard, a page or a canvas. With `null`, nobody can add one |
+| `onSave(file)` | Takes a file that somebody saves, such as a sheet's tab as CSV. Without it, the browser downloads it |
+| `isText(path)`, `onHeld(held)` | Which files of a page, a canvas or a dashboard can be changed as text, and which of them, such as `relic.json`, have something typed in them that isn't right yet, and so isn't in `files` |
+| `preview(files, at)` | Draws a page, a canvas or files as your app shows them, beside the files being changed. With `null` there's no preview |
+| `panels` | For a dashboard. `draw` shows a panel your way, `under` puts something below one, and `look` gives its card classes of yours. `theirs` names the types of panel that your app fills, so only their title and place can be changed. `without` leaves out what your app has no place for |
+| `doc` | For a doc. `marks` marks words, for a comment or a suggestion. `names` says what an @ names. `tools`, `menu` and `adds` add what can be done with the words or a block, and what can be put in. `under` puts something below a block, and `bare` leaves only the words, without a bar or tabs. With `doc`, somebody who can't change the doc has the marks and tools too |
+
+The types `PanelWays` and `DocWays` describe each part of `panels` and `doc`. Keep what you pass in them the same between renders, as each new one is drawn again.
+
+A doc's comments, for example, can be marked in it and made from what's selected:
+
+```tsx
+import { useMemo } from "react"
+import type { Files } from "@open-relics/react"
+import { RelicEditor, type DocMark, type DocPart, type DocWays } from "@open-relics/react/editor"
+
+type Comment = { id: string; words: string }
+
+export function Doc({ files, comments, onComment }: {
+  files: Files
+  comments: readonly Comment[]
+  onComment: (parts: readonly DocPart[]) => void
+}) {
+  const doc = useMemo<DocWays>(() => ({
+    marks: (lines) => comments.flatMap(({ id, words }): DocMark[] => {
+      const line = lines.find(({ text }) => text.includes(words))
+      if (!line) return []
+      const from = line.text.indexOf(words)
+      return [{ key: id, id: line.id, cell: line.cell, from, to: from + words.length, className: "comment" }]
+    }),
+    tools: ({ parts }) => [{ label: "Comment", run: () => onComment(parts) }],
+  }), [comments, onComment])
+  return <RelicEditor as="doc" files={files} readOnly doc={doc} />
+}
+```
+
+**Refuse a change.** Throw a `Refused` in `onChange`, or reject its promise with one, and the editor takes that change back and tells the person why: `throw new Refused("This slide is locked.")`. After any other error it tries again later.
+
+**Save now and then.** An app that saves a whole package a while after somebody opened it can call `mergeFiles(now, was, mine)` when others saved in between. `was` is the package as it was opened, `mine` has the person's changes, and `now` is what's saved. It returns `now` with those changes in it. Where both changed the same words, those of `now` stay and `lost` is called, from the options in the fourth argument.
+
+**Load it early.** `loadEditor("doc")` loads an editor before somebody opens it.
+
+**Without React.** `openEditor` opens a sheet, slides or a whiteboard in the page it's called in. That page has to be all its own, such as a frame of your app's. It has none of the protection of the sandboxed frame that `RelicEditor` makes, so give it an origin and a content security policy that a stranger's file may have.
+
+```ts
+import { openEditor } from "@open-relics/react/editor/standalone/whiteboard"
+import "@open-relics/react/editor/standalone/whiteboard.css"
+
+const editor = await openEditor({ files, user: "Ana", onChange: save })
+editor.update({ files: newer }) // somebody else changed it
+editor.close()                  // what was typed last goes to onChange first
+```
+
+It takes what `RelicEditor` does of `files`, `host`, `onChange`, `readOnly`, `user`, `theme`, `at`, `onPlace`, `onPicture`, `onSave` and `engineUrl`. `bare` shows only the content, for a picture of it, and `url(ref)` says where a file is by what names it. `onFull` says when slides are presented over the whole page and the frame should be as large as yours. `say(text)` shows a line for a few seconds, and `broken` names a file that can't be read.
 
 ## Render a saved grid
 
@@ -327,6 +392,8 @@ Set `host.scope` to a stable string for the viewer, artifact and version. Changi
 | `assetUrl(path)` | Resolve a package-relative asset from authorized files. Return `undefined` for missing or denied assets. An SVG at a `blob:` address of your app runs its scripts as your app once someone opens it in a tab of its own, so give the `data:` address that `decodeFiles` makes, or one on another origin. |
 | `paths` | The path of every file in the package, as `decodeFiles` returns it. A design system's pictures are found by it. |
 | `theme` | `"light"` or `"dark"`, as the app is now, for a design system that has both and for what follows one. Without it the reader goes by `--or-text`, which is light in a dark app. |
+| `pictureUrl(address)` | Where your page may load a picture from that's at an address on the web: that address, or one of a proxy. Without it, or for `undefined`, the picture's description is shown. |
+| `breaks` | `true` for an app where a new line in Markdown is a new line on the page, as in a chat. Otherwise the lines of a paragraph run on. |
 | `renderFrame(frame)` | Mount an isolated frame for a page, HTML dashboard, Canvas screen, embedded slide or live block. Return `undefined` for the default preview or `null` to hide the frame. |
 | `renderPage(files)` | Earlier page callback, also used for an HTML dashboard when no frame renderer takes over. |
 | `renderBlock(kind, source)` | Draw `math`, `inlineMath` or `mermaid`. The default displays source. |
