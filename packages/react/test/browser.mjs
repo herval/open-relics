@@ -8,11 +8,13 @@ import { build } from "esbuild";
 import { canvasTest } from "./canvas-browser.mjs";
 import { hand as canvasHand, screen } from "./canvas-hand.mjs";
 import { dashboardTest } from "./dashboard-browser.mjs";
+import { docAppTest } from "./doc-app-browser.mjs";
 import { docTest } from "./doc-browser.mjs";
 import { LINE_END } from "./editor-app.mjs";
 import { editorTest } from "./editor-browser.mjs";
 import { layoutTest } from "./layout-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
+import { ownPageTest } from "./own-page-browser.mjs";
 import { pageTest } from "./page-browser.mjs";
 import { hand } from "./page-hand.mjs";
 import { previewTest } from "./preview-browser.mjs";
@@ -83,7 +85,7 @@ try {
       assert.match(await page.locator("tbody tr").first().innerText(), /220/);
       await click("Edit");
       await page.getByRole("button", { name: "Edit Uptime" }).click();
-      await page.getByRole("textbox", { name: "The number" }).fill("99.97");
+      await page.getByRole("textbox", { name: "The number", exact: true }).fill("99.97");
       await check("grid-editor");
       await page.keyboard.press("Escape");
       await page.locator(".or-figure").getByText("99.97").waitFor();
@@ -274,9 +276,9 @@ try {
   }
   const parts = {
     sheet: sheetTest, host: hostTest, office: officeTest, editor: editorTest, layout: layoutTest,
-    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, dashboard: dashboardTest, page: pageTest,
-    canvas: canvasTest, draw: drawTest, design: designTest, "design-system": designSystemTest, chart: chartTest,
-    preview: previewTest, range: rangeTest,
+    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, "doc-app": docAppTest, "own-page": ownPageTest,
+    dashboard: dashboardTest, page: pageTest, canvas: canvasTest, draw: drawTest, design: designTest,
+    "design-system": designSystemTest, chart: chartTest, preview: previewTest, range: rangeTest,
   };
   for (const [name, part] of Object.entries(parts)) if (runs(name)) await part(browser).catch((error) => fails(name, error));
   if (failed.length) throw new Error(`Failed: ${failed.join(", ")}`);

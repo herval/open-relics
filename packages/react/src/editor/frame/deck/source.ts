@@ -1,7 +1,16 @@
 // A slide's file: its <section>, what its speaker says, and either of them changed with the rest left as it was written.
 
 import { asCalled, renamed } from "../../html/marks.js";
-import { asText, placeOf as place, tagsIn, withInner as inner, written as change, type Place, type Reads } from "../../html/source.js";
+import {
+  asText,
+  placeOf as place,
+  tagsIn,
+  withAttr as attr,
+  withInner as inner,
+  written as change,
+  type Place,
+  type Reads,
+} from "../../html/source.js";
 
 /** Its <section>, in a document where nothing loads and no script runs. */
 export function sectionOf(html: string): HTMLElement | null {
@@ -34,6 +43,12 @@ export function withId(html: string, id: string): string | null {
   const place = placeOf(html, section, section);
   const tag = place && html.slice(...place.tag).replace(/(\sid\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/i, `$1"${id}"`);
   return written(html, section, place ? [[place.tag, tag!]] : [], () => (section.id = id));
+}
+
+/** Out of the show, or in it again (`isHidden` says which). */
+export function withHidden(html: string, on: boolean): string | null {
+  const section = sectionOf(html);
+  return section && attr(html, section, section, "hidden", on ? "" : null, SLIDE);
 }
 
 /* ---------- what the speaker says ---------- */

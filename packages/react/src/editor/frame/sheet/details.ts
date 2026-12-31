@@ -290,8 +290,8 @@ export class Details {
     ];
     const why = this.#at?.why || (this.#at ? "" : all.find((one) => one.why)?.why);
     const way = byFinger()
-      ? "For its cells, tap in a field, then the first cell and the last."
-      : "For its cells, press in a field, then drag over them. Or type them, like B2:B9.";
+      ? "To pick cells, tap in a field, then the first cell and the last."
+      : "To pick cells, press in a field, then drag over them. Or type them, like B2:B9.";
     const says = why || way;
     this.#note.classList.toggle("is-bad", !!why);
     if (this.#note.textContent !== says) this.#note.textContent = says;

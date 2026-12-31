@@ -359,7 +359,8 @@ export class Waiting {
     if (i < 0 && free && all.length) this.#under.set(at, all.at(-1)!);
     this.put(at, i < 0 ? [] : all.slice(i + 1));
     let later = this.of(at).length > 0;
-    if (isGone(value))
+    // Whatever was in it went with that: only what was put there after it is there still.
+    if (value !== HERE)
       for (const [inner, its] of [...(this.#rows.get(pathOf(at)) ?? [])]) {
         if (!inner.startsWith(at + INTO)) continue;
         const left = its.filter((one) => one.n > n);

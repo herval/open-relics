@@ -12,7 +12,7 @@ import type { Look } from "../messages.js";
 import { ACTIVE, DRAWN, forCalled, put, putBack } from "../html/marks.js";
 import { pathOf, placed } from "../html/source.js";
 import { editWords, type Words } from "../html/words.js";
-import { keyOf } from "../keys.js";
+import { composes, keyOf } from "../keys.js";
 import { URLS } from "../styles.js";
 import { emptied, follow, PAGE, type Place } from "./edits.js";
 import { bare, lineAt, nextFrom, saysAt, shownAt } from "./lines.js";
@@ -42,6 +42,8 @@ export interface Of {
   /** With the key that opens a link. */
   follow(href: string): void;
   key(e: KeyboardEvent): void;
+  /** With the key for that, as somebody types: what's selected is a link, or another one. */
+  links(): void;
   say(text: string): void;
 }
 
@@ -229,6 +231,9 @@ function patch(was: Element, now: Element): Element | null {
 
 /* ---------- in its frame ---------- */
 
+// What's pressed with ⌘ or Ctrl to do something with words that are typed in.
+const TYPES = /^(?:[abciuvxyz]|Arrow\w+|Backspace|Delete|Enter|Home|End)$/i;
+const HOLDS = /^(?:Alt|Control|Meta|Shift)$/;
 // Whether the app's listeners are heard in a frame that lets no script run: in Safari they aren't, and it says so in its
 // console each time.
 let hears = true;
@@ -403,7 +408,11 @@ export class Still {
       this.#go(null);
       this.#of.down();
     });
-    doc.addEventListener("keydown", (e) => this.#moves(e) || this.#of.key(e));
+    doc.addEventListener("keydown", (e) => {
+      if (this.#moves(e)) return;
+      this.#of.key(e);
+      this.#pass(e);
+    });
     // There's nothing to save, and nothing of it is: that isn't for the browser, whatever has the keyboard.
     const first = (e: KeyboardEvent) => {
       this.#key = e.key;
@@ -419,6 +428,14 @@ export class Still {
     const next = this.#next && this.at(this.#next);
     this.#next = null;
     if (next) this.#open(next, null);
+  }
+  // A shortcut that nothing here is for is the app's, such as one that saves: it hears nothing that's pressed in a frame.
+  #pass(e: KeyboardEvent): void {
+    if (!(e.metaKey || e.ctrlKey) || HOLDS.test(e.key) || composes(e) || (this.typing && TYPES.test(e.key))) return;
+    if (e.defaultPrevented && keyOf(e) !== "s") return;
+    const { key, code, location, repeat, metaKey, ctrlKey, altKey, shiftKey } = e;
+    const said = { key, code, location, repeat, metaKey, ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true };
+    if (!this.#frame.dispatchEvent(new KeyboardEvent("keydown", said))) e.preventDefault();
   }
   // `again`: something in it isn't as the file has it.
   #draw(again = false): void {
@@ -569,6 +586,11 @@ export class Still {
         return kept;
       },
       held: () => this.#keeps || this.#of.held(),
+      key: (e) => {
+        if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || keyOf(e) !== "k") return this.#pass(e);
+        e.preventDefault();
+        this.#of.links();
+      },
       done: (lost, _, at) => {
         this.#words = null;
         if (lost) this.#of.say(lost === "others" ? "Somebody else changed those words." : IN_FILE);

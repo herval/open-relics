@@ -21,7 +21,7 @@
   --rule: var(--d-border);
   --soft: var(--d-muted);
   --accent: var(--d-accent);
-  background: var(--paper);
+  background: var(--or-background, var(--paper));
   color: var(--d-text);
   color-scheme: dark;
 }
@@ -558,8 +558,42 @@
 .or-paper [data-t="check"] input {
   cursor: pointer;
 }
+/* The sign of an item in a cell. Where all of the cell is a list its words are beside it in each of their rows. */
+.or-cell-sign {
+  box-sizing: border-box;
+  display: inline-block;
+  min-width: 20px;
+  margin-inline-start: calc(var(--depth, 0) * 18px);
+  padding-inline-end: 6px;
+  color: var(--soft);
+  user-select: none;
+}
+.or-paper :is(td, th)[data-list] {
+  padding-inline-start: 32px;
+}
+[data-list] > .or-cell-sign {
+  margin-inline-start: calc(var(--depth, 0) * 18px - 20px);
+}
+.or-cell-sign > input {
+  margin: 0;
+  vertical-align: -0.1em;
+  cursor: pointer;
+}
 .or-paper a[data-h] {
   cursor: text;
+}
+.or-doc[data-still] .or-paper a[data-h] {
+  cursor: pointer;
+}
+.or-doc[data-still] .or-paper [data-t]:not([data-t="note"]) {
+  cursor: default;
+}
+/* An app that has the rest around it has the room for it too. */
+.or-doc[data-bare] article {
+  max-width: none;
+}
+.or-doc[data-bare] .or-paper {
+  padding: 0;
 }
 .or-b[data-on]:not([data-on="false"]) > :is(.or-drawn, .or-pic, hr, nav) {
   outline: 2px solid var(--accent);
@@ -570,10 +604,12 @@
   margin: 1em 0;
   cursor: default;
 }
-.or-b > .or-drawn > :first-child {
+.or-b > .or-drawn > :first-child,
+.or-b > .or-drawn > .or-own > :first-child {
   margin-top: 0;
 }
-.or-b > .or-drawn > :last-child {
+.or-b > .or-drawn > :last-child,
+.or-b > .or-drawn > .or-own > :last-child {
   margin-bottom: 0;
 }
 .or-source {
@@ -608,8 +644,38 @@
   display: block;
   width: 100%;
 }
-.or-pic > iframe {
+.or-pic > .or-own > iframe {
   width: 100%;
+}
+/* What a picture says is under it, on its side, and may be wider. */
+.or-pic:has(+ .or-caption) {
+  margin-bottom: 4px;
+}
+.or-caption {
+  display: block;
+  margin-bottom: 1em;
+  color: var(--soft);
+  font-size: 0.87em;
+  line-height: 1.5;
+}
+.or-caption[data-side="center"] {
+  text-align: center;
+}
+.or-caption[data-side="right"] {
+  text-align: end;
+}
+/* That there can be some is only said where somebody's at it. */
+@media (hover: hover) {
+  .or-b:not(:hover, [data-on]) > .or-caption textarea:not(:focus)::placeholder {
+    opacity: 0;
+  }
+}
+.or-b[data-is="card"] > .or-drawn {
+  margin: 0.6em 0;
+}
+/* What the app has under a block is none of its words. */
+.or-under {
+  user-select: none;
 }
 .or-pic > .or-size {
   position: absolute;
@@ -706,6 +772,12 @@
   .or-gutter {
     display: flex;
   }
+}
+/* In an app's own page the margin has the room, however narrow the words are. This reaches over to them, so that the
+   mouse is never between the two. */
+.or-doc[data-bare] .or-gutter {
+  display: flex;
+  padding-right: 4px;
 }
 .or-gutter button {
   display: grid;
@@ -1222,8 +1294,8 @@
   box-sizing: border-box;
   width: 5em;
   height: 1em;
-  border: 0;
   margin-inline-end: 4px;
+  accent-color: var(--accent);
   vertical-align: middle;
 }
 .or-cells th {
@@ -1584,7 +1656,7 @@
   }
 }
 @container (min-width: 980px) {
-  .or-files {
+  .or-files:has(> .or-shown) {
     grid-template-columns: clamp(140px, 17%, 210px) minmax(0, 1fr) minmax(0, 1fr);
   }
   .or-files > .or-shown {

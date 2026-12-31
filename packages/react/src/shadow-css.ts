@@ -1,12 +1,13 @@
 // What HTML is drawn with in a shadow tree before its own rules. The same where a package is read, exported and edited.
 
-// A shadow tree has no <html> or <body>: there's an element for each.
+// A shadow tree has no <html> or <body>: there's an element for each. A rule finds those by their class, and weighs as much
+// as with the names (`:not(i)`), so that `body h2` gives way to `.title` as in any page.
 export const inShadow = (selector: string) =>
   selector
-    .replace(/:root\b/g, ".or-root")
-    .replace(/(^|[\s,>+~])html\b/g, "$1.or-root")
-    .replace(/(^|[\s,>+~])body\b/g, "$1.or-body");
-export const rootCss = ".or-root{display:contents} img,video{max-width:100%} *{box-sizing:border-box}";
+    .replace(/:root\b/gi, ".or-root")
+    .replace(/(^|[\s,>+~(])html(?![\w-])/gi, "$1:where(.or-root):not(i)")
+    .replace(/(^|[\s,>+~(])body(?![\w-])/gi, "$1:where(.or-body):not(i)");
+export const rootCss = ":where(.or-root){display:contents} img,video{max-width:100%} *{box-sizing:border-box}";
 
 // A slide's <x-shape>, by the element it's drawn as and what says its kind.
 export const shapeCss = (shape: string, kind: string) => {
@@ -22,4 +23,4 @@ export const shapeCss = (shape: string, kind: string) => {
   );
 };
 export const slideCss =
-  ".or-body{display:contents}section{position:relative;overflow:hidden;width:100%;height:100%;background:white}";
+  ":where(.or-body){display:contents}section{position:relative;overflow:hidden;width:100%;height:100%;background:white}";

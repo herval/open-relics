@@ -5,7 +5,7 @@
 import type Token from "markdown-it/lib/token.mjs";
 import { separated } from "../../markdown-parser.js";
 import { alike, pairs } from "../pairs.js";
-import { inlineOf, md, type Names, type Written } from "./words.js";
+import { given, inlineOf, md, type Names, type Written } from "./words.js";
 
 /**
  * A line as it's written: what the lists and quotes that it's in put before it, its block's own sign, and its words.
@@ -162,7 +162,8 @@ export const alignIn = (attrs?: Attributes): "left" | "center" | "right" | undef
 export const setBy = (block: Block): Block | Quote | undefined =>
   alignIn(block.attrs) ? block : chainOf(block).reverse().find(({ attrs }) => alignIn(attrs));
 
-export function read(text: string): Doc {
+/** `by`: how the app has it read, as in `Names`. */
+export function read(text: string, by: Names = {}): Doc {
   const raws = text.split("\n");
   const lines = raws.map((line) => line.replace(/\r$/, ""));
   const crs = text.includes("\r");
@@ -170,7 +171,8 @@ export function read(text: string): Doc {
   const end = raws[0].endsWith("\r") && !text.endsWith("\r") ? "\r" : "";
   const ends = (n: number) => (raws[n]?.endsWith("\r") ? "\r" : n === raws.length - 1 ? end : "");
   const { body, from } = separated(lines.join("\n"));
-  const env: Names = {};
+  const own = given(by);
+  const env: Names = { ...own };
   const tokens: Token[] = [];
   md.block.parse(body.replace(/\0/g, "\ufffd"), md, env, tokens);
   // The lines of the source that some of the body's are.
@@ -458,7 +460,7 @@ export function read(text: string): Doc {
   // What this doesn't read right is one piece of Markdown, and stays as it is.
   if (written(doc).text === text) return doc;
   const one: Block = { id: newId(), depth: 0, kind: "raw", lines: raws.map((line) => ({ ...lineOf(line), lead: "" })) };
-  return { text, blocks: [{ ...one, in: "\n", gap: { after: 0, as: shapes(undefined, one), lines: [] } }], tail: [], end: "", names: {} };
+  return { text, blocks: [{ ...one, in: "\n", gap: { after: 0, as: shapes(undefined, one), lines: [] } }], tail: [], end: "", names: own };
 }
 
 /* ---------- written ---------- */
@@ -735,7 +737,7 @@ function withUnsaid(made: readonly Block[], blocks: readonly Block[], unsaid: (i
 /** The doc once `blocks` are its blocks: it's written, and what's written is read. */
 export function next(doc: Doc, blocks: readonly Block[]): Doc {
   const { text, at } = written({ ...doc, blocks });
-  const now = read(text);
+  const now = read(text, doc.names);
   const starts = new Map(at.flatMap((line, i) => (line < 0 ? [] : [[line, blocks[i]] as const])));
   const lines = written(now).at;
   const made = named(now, (i) => starts.get(lines[i]));
@@ -765,7 +767,7 @@ const common = (a: Bag, b: Bag): number => {
 /** What a text is now that somebody else changed it, or that a change was undone. */
 export function changed(was: Doc, text: string): Doc {
   if (text === was.text) return was;
-  const now = read(text);
+  const now = read(text, was.names);
   const unsaid = was.blocks.map((_, i) => isUnsaid(was.blocks, i));
   const [a, b] = [was.blocks.filter((_, i) => !unsaid[i]), now.blocks];
   // By what's seen of them, but for the names of the quotes they're in. One that says something else is the one that it has

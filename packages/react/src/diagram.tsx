@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { record } from "./data.js";
 import { text } from "./files.js";
+import { asApp } from "./own.js";
 import type { Host, PanelData } from "./registry.js";
 
 type Node = { id: string; x: number; y: number; width: number; height: number; title: string; detail?: string; tip?: string; state?: string };
@@ -96,7 +97,7 @@ const fit = (s: string, width: number) => {
 export function Diagram({ data, host, title, layout }: DiagramProps) {
   const id = useId();
   if (typeof data.mermaid === "string" && data.mermaid)
-    return host?.renderBlock?.("mermaid", data.mermaid) ?? <pre>{data.mermaid}</pre>;
+    return asApp(host?.renderBlock?.("mermaid", data.mermaid)) ?? <pre>{data.mermaid}</pre>;
   const scene = layout ?? arrange(data);
   if (!scene) return <p>No nodes.</p>;
   return (

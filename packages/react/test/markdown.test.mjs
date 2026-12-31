@@ -10,11 +10,11 @@ const math = { renderBlock: (kind, source) => (kind === "inlineMath" ? createEle
 
 test("a formula is one between two signs that touch it, and a price isn't", () => {
   const all = [
-    ["It's $x^2$.", "It&#x27;s <i>x^2</i>."],
+    ["It's $x^2$.", 'It&#x27;s <span class="or-own"><i>x^2</i></span>.'],
     ["Costs $5 and $6", "Costs $5 and $6"],
     ["From $10k to $20k", "From $10k to $20k"],
     ["Not \\$x$ here", "Not $x$ here"],
-    ["$a \\$ b$", "<i>a \\$ b</i>"],
+    ["$a \\$ b$", '<span class="or-own"><i>a \\$ b</i></span>'],
     ["$ x $", "$ x $"],
   ];
   for (const [source, html] of all) assert.match(drawn(source, {}, math), new RegExp(`<p>${html.replace(/[$^*.\\+?()[\]]/g, "\\$&")}</p>`), source);

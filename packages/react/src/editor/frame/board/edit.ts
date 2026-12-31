@@ -57,6 +57,7 @@ export interface Around {
   page: () => string;
   goes: (page: string) => void;
   user: () => string; // who's editing
+  edits: () => boolean; // or only looking, where it's false
   show: (patch: RowChanges, now?: boolean) => void; // what a drag would make
   drawn: () => void; // what's picked changed, or the tool
   open: (link: string) => void;
@@ -127,6 +128,7 @@ export class Hands {
     const scene = this.#a.scene();
     const item = hit(scene, p, (touch ? 14 : 6) / view.z);
     const link = (e.target as Element).closest<SVGElement>("[data-link]")?.dataset.link;
+    if (!this.#a.edits()) return link ? this.#click(e, () => this.#a.open(link), true) : null;
     const handle = (e.target as Element).closest<SVGElement>("[data-h]")?.dataset.h;
     if (this.tool === "pen") return this.#pen(p);
     if (handle) return this.#pull(handle, p);
@@ -396,7 +398,7 @@ export class Hands {
   async give(files: Iterable<File>, at?: Point): Promise<void> {
     const { view } = this.#a;
     const list = [...files].filter(isImage).slice(0, 20);
-    if (!list.length) return;
+    if (!list.length || !this.#a.edits()) return;
     const page = this.#a.page();
     const { shown } = view;
     const most = Math.max(64, Math.min(PICTURE, shown.w * 0.7, shown.h * 0.7));
@@ -405,7 +407,9 @@ export class Hands {
       600,
     );
     const why: string[] = [];
-    const got = await Promise.all(list.map((f) => taken(f).catch((e: Error) => void why.push(e.message))));
+    const failed = (f: File, { message }: Error) =>
+      void why.push(f.name && message.startsWith(f.name) ? message : message[0].toLowerCase() + message.slice(1));
+    const got = await Promise.all(list.map((f) => taken(f).catch((e: Error) => failed(f, e))));
     clearTimeout(slow);
     const here = got.filter((x) => !!x).map((x) => ({ ...x, k: Math.min(1, most / Math.max(x.w, x.h)) }));
     const gap = 24;
@@ -438,7 +442,7 @@ export class Hands {
   // `draft`: one that isn't on the board yet.
   type(id: string, p?: Point, draft?: Data): void {
     const i = this.#a.scene().by.get(id);
-    if (!i || i.el.locked || (i.el.type === "arrow" && !i.path)) return;
+    if (!i || i.el.locked || !this.#a.edits() || (i.el.type === "arrow" && !i.path)) return;
     const { el } = i;
     const join = `type ${++this.#typed}`;
     // As it is by now, as it may grow with its words, and go where somebody else puts it.
@@ -589,7 +593,7 @@ export class Hands {
     const far = e.metaKey || e.ctrlKey;
     const k = keyOf(e);
     this.#last.id = "";
-    if (e.altKey) return false;
+    if (e.altKey || !this.#a.edits()) return false;
     if (far) {
       if (k === "z") this.back(e.shiftKey ? "redo" : "undo");
       else if (k === "y") this.back("redo");
@@ -638,7 +642,7 @@ export class Hands {
   paste(e: ClipboardEvent): void {
     const text = e.clipboardData?.getData("text/plain") || "";
     const files = [...(e.clipboardData?.files || [])].filter(isImage);
-    if (!text && !files.length) return;
+    if (!this.#a.edits() || (!text && !files.length)) return;
     e.preventDefault();
     // A file's name comes with it, and a picture with the words it was drawn from (a spreadsheet's cells).
     if (files.length && (!text.trim() || files.some((f) => text.includes(f.name)))) return void this.give(files);

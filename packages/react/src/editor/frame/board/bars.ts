@@ -121,6 +121,7 @@ export class Bars {
   #store: Store;
   #view: View;
   #pages: PageList;
+  #look: () => { edit: boolean; bare: boolean };
   #tools = el("div", "bar");
   #zoom = el("div", "bar");
   #pick = el("div", "bar");
@@ -139,12 +140,14 @@ export class Bars {
       page: () => string;
       goes: (page: string) => void;
       fit: () => void;
+      look: () => { edit: boolean; bare: boolean };
     },
   ) {
     this.#hands = a.hands;
     this.#store = a.store;
     this.#view = a.view;
     this.#pages = new PageList(a);
+    this.#look = a.look;
     this.#tools.id = "tools";
     this.#tools.setAttribute("role", "toolbar");
     this.#tools.setAttribute("aria-label", "Tools");
@@ -181,10 +184,14 @@ export class Bars {
   }
   // How much of the top is under them.
   get room(): { top: number; bottom: number } {
+    if (this.#look().bare) return { top: 24, bottom: 24 };
     const small = innerWidth <= 720;
-    return { top: small ? 116 : 72, bottom: small ? 20 : 32 };
+    return { top: small && !this.#tools.hidden ? 116 : 72, bottom: small ? 20 : 32 };
   }
   draw(): void {
+    const { edit, bare } = this.#look();
+    this.#tools.hidden = !edit || bare;
+    this.#zoom.hidden = bare;
     for (const b of this.#tools.querySelectorAll<HTMLElement>("[data-tool]"))
       b.setAttribute("aria-pressed", String(b.dataset.tool === this.#hands.tool));
     this.#undo.disabled = !this.#store.undoes;
@@ -197,7 +204,7 @@ export class Bars {
   // The pen's color and thickness, while it's in hand.
   #penned(): void {
     const { pen, tool } = this.#hands;
-    this.#pen.hidden = tool !== "pen";
+    this.#pen.hidden = this.#tools.hidden || tool !== "pen";
     if (this.#pen.hidden) return;
     if (!this.#pen.childElementCount) {
       const add = (name: string, html: string, set: Partial<typeof pen>) => {
@@ -241,7 +248,7 @@ export class Bars {
     this.#pick.classList.toggle("is-off", on);
   }
   #picked(): void {
-    const { items } = this.#hands;
+    const items = this.#tools.hidden ? [] : this.#hands.items;
     // The same buttons stay, so the one that has the keyboard keeps it.
     const said = JSON.stringify(
       items.map((i) => [

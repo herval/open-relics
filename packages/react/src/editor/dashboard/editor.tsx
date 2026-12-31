@@ -1,6 +1,6 @@
 // The editor of a dashboard: its panels as its reader draws them, each to be typed in where it is, moved, and made wider.
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { readGrid, type Grid, type Panel } from "../../data.js";
 import { useGrid } from "../../dashboard.js";
@@ -19,15 +19,16 @@ import { Board, cardOf } from "./board.js";
 import { HEAD, headIn, MARKER, ORDER, panelIn, panelsIn, pathOf } from "./codec.js";
 import * as edits from "./edits.js";
 import { Tick, Waits } from "./fields.js";
-import { Asked, FORMS, Json, type FormProps } from "./forms.js";
+import { Asked, FORMS, Json, own, type FormProps } from "./forms.js";
 import { Store } from "./store.js";
 import { FOLLOWS, perOf, shownOf, sortOf, SORTS, TIME } from "./values.js";
+import type { PanelWays } from "./ways.js";
 
-export default function DashboardEditor({ session, host, look }: ViewProps) {
-  const link = useLink(session, (of) => new Store(of));
+export default function DashboardEditor({ session, host, look, at, read, preview, panels }: ViewProps) {
+  const link = useLink(session, (of) => new Store(of, panels?.most));
   // One that draws itself is a page.
-  if (!link.live.rows.has(ORDER)) return <Pages link={link} host={host} look={look} />;
-  return <Panels link={link} host={host} />;
+  if (!link.live.rows.has(ORDER)) return <Pages link={link} host={host} look={look} at={at} read={read} preview={preview} />;
+  return <Panels link={link} host={host} ways={panels} />;
 }
 
 /* ---------- where the keyboard goes ---------- */
@@ -82,26 +83,28 @@ interface CardProps {
   body: Draw;
   files: Files;
   host?: Host;
+  ways?: PanelWays;
   /** The filters that somebody has picked a value of. */
   picked: readonly { id: string; title: string; value: string }[];
 }
 const named = (panel: Panel) => panel.title || sortOf(panel);
 function Form(props: CardProps) {
-  const { board, panel, params, body, picked } = props;
+  const { board, panel, params, body, picked, ways } = props;
   if (board.raw) return <Raw board={board} panel={panel} />;
+  if (ways?.theirs?.includes(panel.type)) return body(panel);
   if (panel.dataset || panel.query) return <Asked board={board} panel={panel} body={body} />;
   const { data } = shownOf(panel, params);
   const set: FormProps["set"] = (make, join) => board.say(panel.id, make, join);
   const Fields = Object.hasOwn(FORMS, panel.type) ? FORMS[panel.type] : undefined;
   return (
     <>
-      {Fields ? <Fields {...props} data={data} set={set} /> : <Json label="Its data" value={data} set={(now) => set(() => now as FormProps["data"], "json")} whole />}
+      {Fields ? <Fields {...props} data={data} set={set} /> : <Json label="Data" value={data} set={(now) => set(() => now as FormProps["data"], "json")} whole />}
       {FOLLOWS.has(panel.type) && picked.length > 0 && (
         <div className="or-sets">
           {picked.map(({ id, title, value }) => (
             <Tick
               key={id}
-              label={`Its own ${{ table: "rows", list: "lines" }[panel.type] ?? "numbers"} for ${picked.length > 1 ? `${title}: ` : ""}${value}`}
+              label={`Other ${{ table: "rows", list: "lines" }[panel.type] ?? "numbers"} for ${picked.length > 1 ? `${title}: ` : ""}${value}`}
               on={!!perOf(panel, id, value)}
               set={(on) => board.follow(panel.id, id, value, on)}
             />
@@ -144,7 +147,7 @@ interface PlaceProps {
   grab: (e: React.PointerEvent<HTMLElement>, id: string) => void;
 }
 function Card(props: CardProps & PlaceProps) {
-  const { board, panel, span, held, body, grab } = props;
+  const { board, panel, span, held, body, grab, ways } = props;
   const { id, title, type } = panel;
   const card = useRef<HTMLElement>(null);
   const open = board.open === id;
@@ -188,7 +191,7 @@ function Card(props: CardProps & PlaceProps) {
   return (
     <section
       ref={card}
-      className={filter ? "or-card or-choices" : "or-card or-panel"}
+      className={[filter ? "or-card or-choices" : "or-card or-panel", ways?.look?.(panel)].filter(Boolean).join(" ")}
       data-p={id}
       data-type={type}
       data-open={open || undefined}
@@ -230,7 +233,7 @@ function Card(props: CardProps & PlaceProps) {
             <Words
               name="title"
               label="Title"
-              hint={filter ? "What it's called" : "Title"}
+              hint="Title"
               value={title ?? ""}
               set={(typed) => board.field(id, "title", () => typed.slice(0, 120) || undefined, "title")}
               keys={(e) => {
@@ -252,6 +255,7 @@ function Card(props: CardProps & PlaceProps) {
           </>
         )
       )}
+      {ways?.under?.(panel)}
       {!filter && <Wide board={board} id={id} span={span} />}
     </section>
   );
@@ -271,7 +275,7 @@ function Wide({ board, id, span }: { board: Board; id: string; span: number }) {
   return (
     <i
       className="or-wide"
-      title="Drag to change its width"
+      title="Drag to change the width"
       data-on={on || undefined}
       onPointerDown={(e) => {
         if (e.button) return;
@@ -345,7 +349,7 @@ function Name({ board, title }: { board: Board; title: string }) {
   const field = useField<HTMLInputElement>(title, (typed) => board.do({ [HEAD]: { set: { title: typed || GONE } } }, "title"));
   return <input {...field} className="or-end or-name" aria-label="What the dashboard is called" placeholder="Name of the dashboard" maxLength={120} />;
 }
-function Panels({ link, host }: { link: Board["link"]; host?: Host }) {
+function Panels({ link, host, ways }: { link: Board["link"]; host?: Host; ways?: PanelWays }) {
   const [board] = useState(() => new Board(link));
   const root = useRef<HTMLElement>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -360,8 +364,11 @@ function Panels({ link, host }: { link: Board["link"]; host?: Host }) {
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
   const asks = useMemo(() => model, [asked, model.datasets]);
-  const { params, body, filter } = useGrid(model, files, host, asks);
+  const { params, body: read, filter } = useGrid(model, files, host, asks);
   board.params = params;
+  board.named = ways?.id;
+  const body = useCallback((panel: Panel) => own(ways, panel, params) ?? read(panel), [ways, read, params]);
+  const choices = useCallback((panel: Panel) => own(ways, panel, params) ?? filter(panel), [ways, filter, params]);
 
   const filters = model.panels.filter(({ type }) => type === "filter");
   const panels = model.panels.filter(({ type }) => type !== "filter");
@@ -454,10 +461,10 @@ function Panels({ link, host }: { link: Board["link"]; host?: Host }) {
     (field ?? card)?.focus({ preventScroll: true });
     card?.scrollIntoView({ block: "nearest" });
   };
-  const common = { board, params, files, host, picked };
+  const common = { board, params, files, host, ways, picked };
   const { over } = board;
   const panel = over?.is === "menu" ? board.panel(over.id) : undefined;
-  const times = !filters.some(({ id }) => id === "range") && (Object.keys(model.datasets).length > 0 || panels.some(({ query }) => query));
+  const times = !ways?.without?.includes("time") && !filters.some(({ id }) => id === "range") && (Object.keys(model.datasets).length > 0 || panels.some(({ query }) => query));
   const adds: Choice[] = [...SORTS, ...(times ? [TIME] : [])].map((sort) => ({
     label: sort.label,
     icon: <Icon name={sort.icon} />,
@@ -472,11 +479,11 @@ function Panels({ link, host }: { link: Board["link"]; host?: Host }) {
             <Tool icon="redo" label={`Redo (${keys("Mod+Shift+Z")})`} off={!link.live.redoes} run={() => board.redo()} />
           </span>
           <Tool icon="plus" label="Add a panel" says="Add" opens on={over?.is === "add"} run={(by) => board.show(over?.is === "add" ? null : { is: "add", by, after: board.open ?? undefined })} />
-          <Name board={board} title={typeof model.title === "string" ? model.title : ""} />
+          {!ways?.without?.includes("name") && <Name board={board} title={typeof model.title === "string" ? model.title : ""} />}
         </div>
         <Designed files={files} host={host}>
           {filters.map((one) => (
-            <Card key={one.id} {...common} panel={one} body={filter} span={12} held={false} grab={grab} />
+            <Card key={one.id} {...common} panel={one} body={choices} span={12} held={false} grab={grab} />
           ))}
           <DashboardGrid panels={panels} renderPanel={(one, _stacked, span) => <Card {...common} panel={one} body={body} span={span} held={held === one.id} grab={grab} />}>
             <button type="button" className="or-add-one or-add-panel" data-alone={panels.length ? undefined : ""} onClick={(e) => board.show(over?.is === "add" ? null : { is: "add", by: e.currentTarget })}>

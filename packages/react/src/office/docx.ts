@@ -4,6 +4,7 @@ import { asset, color, jsonObject, resolvePath, text } from "../files.js";
 import { contents, isTag, tags, type Node, type Tag } from "../html.js";
 import { attributes } from "../markdown-attrs.js";
 import { choices, fenced, parse } from "../markdown.js";
+import { SOUND, VIDEO } from "../paths.js";
 import type { Files } from "../registry.js";
 import { equation } from "./math.js";
 import { fileName, lostList, type ExportOptions, type OfficeFile } from "./output.js";
@@ -322,7 +323,7 @@ export async function docToDocx(files: Files, options: DocxOptions = {}): Promis
         if (live) lost.add("live", path);
         return drawing(tag, found, flow, alt);
       }
-      lost.add(live ? "live" : /\.(?:mp4|webm|mov|mp3|wav|ogg|m4a)$/i.test(path) ? "media" : "picture", path);
+      lost.add(live ? "live" : VIDEO.test(path) || SOUND.test(path) ? "media" : "picture", path);
       return run(alt || path.split("/").at(-1)!, { ...format, italic: true });
     }
 

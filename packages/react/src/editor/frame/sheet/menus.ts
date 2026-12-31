@@ -44,6 +44,8 @@ interface Does {
   clips(): boolean;
   // Colors, merging and a chart, of what's selected.
   looks(at: At): Item[];
+  // Whether anything can be changed.
+  edits(): boolean;
 }
 const TYPES: [ColumnType | "", string][] = [
   ["", "Any"],
@@ -91,10 +93,12 @@ export class Menus {
     const frozen = frozenOf(t).columns === x + 1;
     const looks = this.#formats(col, x);
     const type = typeOf(col) ?? "";
+    const filter = { label: "Filter", says: this.filtered(t, col) ? "On" : undefined, run: () => this.#filter(at, x) };
+    if (!this.#d.edits()) return menu(at, [filter]);
     menu(at, [
       { label: "Sort A → Z", run: () => change.sort(x, false) },
       { label: "Sort Z → A", run: () => change.sort(x, true) },
-      { label: "Filter", says: this.filtered(t, col) ? "On" : undefined, run: () => this.#filter(at, x) },
+      filter,
       null,
       {
         label: "Type",
@@ -458,6 +462,8 @@ export class Menus {
     const { tabs } = store.book.shape;
     const i = tabs.findIndex((t) => t.id === id);
     if (i < 0) return;
+    const save = { label: "Download CSV", run: () => this.#save(tabs[i]) };
+    if (!this.#d.edits()) return menu(at, [save]);
     const n = this.#rows(id).length;
     const move = (label: string, after: string | null): Item => ({
       label,
@@ -467,7 +473,7 @@ export class Menus {
       { label: "Rename", run: () => this.#d.rename(id) },
       ...(i ? [move("Move left", tabs[i - 2]?.id ?? null)] : []),
       ...(i < tabs.length - 1 ? [move("Move right", tabs[i + 1].id)] : []),
-      { label: "Download CSV", run: () => this.#save(tabs[i]) },
+      save,
       ...(tabs.length > 1
         ? [
             {

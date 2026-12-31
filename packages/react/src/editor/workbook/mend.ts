@@ -7,7 +7,7 @@ import { grouped } from "./align.js";
 import { bookOf, cutPath, isKeyed, isThing, patchOf, rowsIn, SHAPE, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import { cellOf, isFormula, isSpill, PLACE } from "./cells.js";
-import type { Cell, SheetRow, Tab, Value } from "./cells.js";
+import type { Cell, SheetRow, Spill, Tab, Value } from "./cells.js";
 import { even } from "./even.js";
 import { CELLS, tabWith } from "./looks.js";
 import type { For, Says } from "./looks.js";
@@ -24,6 +24,7 @@ import {
   LOST,
   mended,
   shifted,
+  startOf,
 } from "./refs.js";
 import type { Count, Ends, Holder, Moved, Names } from "./refs.js";
 import { tidied } from "./tidy.js";
@@ -83,7 +84,7 @@ export function fitted(patch: RowChanges, had: Rows, now: Rows, ours: Rows): Row
     if (isSpill(before) && (after == null || isSpill(after))) return mine == null || isSpill(mine);
     if (!isFormula(before) || !isObj(cell) || isGone(cell)) return true;
     if (isFormula(mine) && mine.formula === before.formula) return true;
-    if (typeof cell.formula !== "string") return false; // it comes to something else
+    if (typeof cell.formula !== "string") return isGone(cell.formula); // or it only comes to something else
     return !follows(before.formula, cell.formula, path, column);
   };
   // What's left of a tab's change, or undefined for none of it.
@@ -138,6 +139,44 @@ export function fitted(patch: RowChanges, had: Rows, now: Rows, ours: Rows): Row
     else delete out[path];
   }
   return out;
+}
+/** `rows` with what formulas come to and what they fill as an app shows that, which works it out by itself. */
+export function workedOut(rows: Rows, shown: Rows): Rows {
+  // The formula that fills a cell of `path`'s tab, here and there.
+  const by = (path: string, { spill }: Spill): readonly (string | undefined)[] => {
+    if (!isKept(spill)) return [];
+    const [column, row] = startOf(spill);
+    return [rows, shown].map((all) => {
+      const r = all.get(`${cutPath(path)[0]}/${row}`);
+      const cell = isObj(r) && isObj(r.cells) ? own(r.cells, column) : undefined;
+      return isFormula(cell) ? cell.formula : undefined;
+    });
+  };
+  // One that's another one here isn't worked out yet.
+  const isSo = (path: string, is: unknown, to: unknown): boolean => {
+    const [here, there] = isSpill(to) ? by(path, to) : isSpill(is) ? by(path, is) : [];
+    return here === undefined ? !isSpill(to) : here === there;
+  };
+  const out = new Map<string, unknown>();
+  for (const [path, row] of shown) {
+    const mine = rows.get(path);
+    if (mine === row || !isObj(mine) || !isObj(row) || !isObj(mine.cells) || !isObj(row.cells)) continue;
+    let cells: Row | undefined;
+    for (const column of new Set([...Object.keys(mine.cells), ...Object.keys(row.cells)])) {
+      const [is, to] = [own(mine.cells, column), own(row.cells, column)];
+      if (same(is, to)) continue;
+      if (isFormula(is) && isFormula(to) && is.formula === to.formula) {
+        const { value: _, kept: __, ...rest } = is;
+        put((cells ??= { ...mine.cells }), column, { ...rest, value: to.value, ...(to.kept && { kept: to.kept }) });
+      } else if ((is == null || isSpill(is)) && (to == null || isSpill(to)) && isSo(path, is, to)) {
+        cells ??= { ...mine.cells };
+        if (to == null) delete cells[column];
+        else put(cells, column, to);
+      }
+    }
+    if (cells) out.set(path, { ...mine, cells });
+  }
+  return out.size ? new Map([...rows].map(([path, row]) => [path, out.get(path) ?? row])) : rows;
 }
 /** Whether one formula is what comes of another one as its cells went, or are somewhere else. */
 export function followsIn(

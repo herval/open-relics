@@ -1,6 +1,5 @@
 // What's done with an element of a page, where that isn't typing in it, and what its files may be called.
 
-import { mediaType } from "../../decode.js";
 import { resolvePath } from "../../paths.js";
 import { ROWS } from "../form.js";
 import { asCalled, renamed } from "../html/marks.js";
@@ -183,13 +182,13 @@ export const nameIn = (from: string, to: string): string => "../".repeat(from.sp
 /* ---------- its files ---------- */
 
 /** What's wrong with a name for a new file, by the format's rules for one. */
-export function badName(path: string, files: Iterable<string>): string | undefined {
+export function badName(path: string, files: Iterable<string>, isText: (path: string) => boolean): string | undefined {
   const parts = path.split("/");
   if (!/^[\p{L}\p{N}_\-.~@+ /]+$/u.test(path) || parts.some((part) => !part.trim() || part.startsWith(".") || part === "node_modules"))
-    return "Use letters, digits, spaces and _ - . ~ @ + in it, with / between folders.";
+    return "Use letters, digits, spaces and _ - . ~ @ +, with / between folders.";
   if (parts.length > 8 || path.length > 200) return "That's too long: 8 folders and 200 letters at most.";
-  if (path === ROWS || mediaType(path)) return "Only a file of text can be added here.";
-  if (!/\.[\p{L}\p{N}]+$/u.test(path)) return "Say what it is by its ending: .html, .css, .js, .json.";
+  if (!/\.[\p{L}\p{N}]+$/u.test(path)) return "End the name with .html, .css, .js or .json.";
+  if (path === ROWS || !isText(path)) return "Only a file of text can be added here.";
   const same = path.toLowerCase();
   for (const file of files) {
     if (file.toLowerCase() === same) return `There's ${file} already.`;
