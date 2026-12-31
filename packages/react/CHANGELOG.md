@@ -8,14 +8,6 @@
 - **Whiteboards.** People can add, name, duplicate, reorder and delete pages, and move what's picked to another one.
 - **Slides.** People can pick, move and resize everything on a slide, add and replace pictures, and lay a slide out in another way after seeing it in each. New slides come in eight layouts.
 
-This is a draft, so its fields can change in any release:
-
-- **Docs, sheets, whiteboards and dashboards that follow a design system** are drawn in its colors, fonts and corners. The system says which are for what in its tokens, under `relic`. None of its CSS goes into your page, and `host.theme` says whether your app is light or dark. A design system's own page lists what it gives them.
-
-### What looks different from 0.3.0
-
-- **Words on a color that the file gives** read there. In a doc's cells they had the app's text color on any fill, so they were light on pale ones in a dark app. In its labels they were dark on any color, and on a whiteboard's shapes in a middle tone they were white.
-
 ### Fixed
 
 - **Rows and columns dragged inside a table** stay in the sums, charts and conditional formats that have all of them. Dragging January below March made `SUM(B2:B4)` into `SUM(B2:B3)`, which left January out.
@@ -35,8 +27,9 @@ People can edit sheets, whiteboards and slides, and save slides as PowerPoint fi
 These are drafts, so their fields can change in any release:
 
 - **Sheets** show charts, merged cells, colors and conditional formats.
-- **Design systems** (`design-system.json`) have a reader, `designSystem`, which an app registers as it does the quiz. `designData` gives the same as plain values. Once it's registered, `host.renderFrame` can be asked for a frame of the kind `component`. A component's scripts run there and can load nothing from the web. The README has [what they can still do, and what your own policy has to allow](README.md#opt-into-drafts).
+- **Design systems** (`design-system.json`) have a reader, `designSystem`, which an app registers as it does the quiz. `designData` gives the same as plain values. Once it's registered, `host.renderFrame` can be asked for a frame of the kind `component`. A component's scripts run there and can load nothing from the web. The README has [what they can still do, and what your own policy has to allow](README.md#opt-into-drafts). The reader passes [the conformance test](https://github.com/herval/open-relics/tree/main/conformance) but for one thing: a script in a component's `frame.html` can't import or fetch another file by its path.
 - **Slides that follow a design system** have its colors, type, themes and fonts.
+- **Docs, sheets, whiteboards and dashboards that follow one** are drawn in its colors, fonts and corners. The system says which are for what in its tokens, under `relic`. None of its CSS goes into your page, and `host.theme` says whether your app is light or dark. A design system's own page lists what it gives them.
 
 ### What looks different from 0.2.0
 
@@ -48,6 +41,7 @@ Everything that 0.2.0 exports is still there and takes what it took. These look 
 - **A whiteboard** opens on the first page of its list, where it always opened Page 1. Its words stay as they're written, so `$10k to $20k` isn't a formula any more. Arrows, pen lines, shapes and colors are drawn as the format says, and SVG pictures show.
 - **Slides** take the rules of `deck.css` that have a `>` in them or are for `:root`, and each connecting line is where it belongs.
 - **A page that's drawn without a frame** keeps what its `<html>` says, such as `dir` or `class="dark"`, and leaves out styles that are only for print. Colors with `light-dark()` show, and a line in an SVG is as wide as it says, also with `0` or `2px`.
+- **Words on a color that the file gives** read there: dark on a light fill, and white on a dark one. A doc's labels and a whiteboard's notes and shapes had dark words on any fill. A doc's cells had your app's text color, so in a dark app their words were light on pale fills.
 - **A dropdown with broken options** doesn't keep its sheet from opening.
 
 ## 0.2.0
