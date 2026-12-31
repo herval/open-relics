@@ -595,7 +595,7 @@ export async function pageTest(browser) {
     async function sameWords() {
       // Changed by somebody else before the app has what was typed: theirs are there, and that's said, whether more is typed
       // or not.
-      const { page, press, line, hears, see, done } = await open("page-same-words", { [HOME]: trip("<h1>Country white</h1>\n<p>We leave at five.</p>") }, { late: 2000 });
+      const { page, press, line, hears, see, done } = await open("page-same-words", { [HOME]: trip("<h1>Country white</h1>\n<p>We leave at five.</p>") }, { late: 9000 });
       await press("Country");
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.type("Milk bread");
