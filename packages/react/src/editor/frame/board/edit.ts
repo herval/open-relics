@@ -18,7 +18,6 @@ import {
   copied,
   drawnLine,
   grouped,
-  lined,
   moved,
   pasted,
   resized,
@@ -30,16 +29,17 @@ import {
   whole,
   without,
 } from "./change.js";
-import type { Guide } from "./change.js";
+import { around, holds, lined, meets } from "../../boxes.js";
+import type { Guide } from "../../boxes.js";
 import { cellLook, on as inkOn, ink } from "./colors.js";
 import { isImage, taken } from "./picture.js";
 import type { Point, Rect, Side } from "../../../board-route.js";
 import type { Kind } from "../../../board-shape.js";
-import { about, around, hit, holds, itemOf, joins, meets } from "./scene.js";
+import { about, hit, itemOf, joins } from "./scene.js";
 import type { Item, Scene } from "./scene.js";
 import type { Store } from "./store.js";
 import type { Typed, Typing } from "./type.js";
-import type { Press, View } from "./view.js";
+import type { Press, View } from "../../plane.js";
 import { keyOf, say, unsaid } from "../ui.js";
 
 export type Tool = "select" | "shape" | "note" | "text" | "container" | "arrow" | "table" | "pen";

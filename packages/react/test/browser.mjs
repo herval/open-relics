@@ -5,17 +5,33 @@ import { chromium } from "playwright-core";
 import { designTest } from "./design-browser.mjs";
 import { designSystemTest } from "./design-system-browser.mjs";
 import { build } from "esbuild";
+import { canvasTest } from "./canvas-browser.mjs";
+import { hand as canvasHand, screen } from "./canvas-hand.mjs";
+import { dashboardTest } from "./dashboard-browser.mjs";
+import { docTest } from "./doc-browser.mjs";
+import { LINE_END } from "./editor-app.mjs";
 import { editorTest } from "./editor-browser.mjs";
 import { layoutTest } from "./layout-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
+import { pageTest } from "./page-browser.mjs";
+import { hand } from "./page-hand.mjs";
 import { previewTest } from "./preview-browser.mjs";
 import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
 import { sheetLooksTest } from "./sheet-looks-browser.mjs";
 
+// All of it, or the parts that are named: node test/browser.mjs doc editor
+const named = process.argv.slice(2);
+const runs = (part) => !named.length || named.includes(part);
 const chrome = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
 const browser = await chromium.launch(chrome);
+// What fails doesn't keep the rest from being tried: all that's wrong on a machine that nobody has here shows at once.
+const failed = [];
+const fails = (what, error) => {
+  console.error(`${what} failed.`, error);
+  failed.push(what);
+};
 try {
-  for (const width of [1100, 390, 320]) {
+  for (const width of runs("demo") ? [1100, 390, 320] : []) {
     const page = await browser.newPage({ offline: true, viewport: { width, height: 850 } });
     const errors = [];
     page.setDefaultTimeout(4500);
@@ -29,10 +45,14 @@ try {
     const button = (name) => page.getByRole("button", { name, exact: true });
     const click = (name) => button(name).click();
     const see = (text) => page.getByText(text, { exact: true }).first().waitFor();
+    const drawn = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    // Chrome loses a click on a frame that it hasn't drawn yet.
+    async function clickIn(words) {
+      await words.evaluate(drawn);
+      await words.click();
+    }
     async function check(name) {
-      await page.evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-      );
+      await page.evaluate(drawn);
       if (process.env.SHOTS)
         await page.screenshot({
           path: join(process.env.SHOTS, name + "-" + width + ".png"),
@@ -41,16 +61,39 @@ try {
         });
       const size = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(size <= width, name + " page overflows at " + width + "px (" + size + "px)");
+      // An editor's tools have room, or wait for somebody to scroll to them: none is on another.
+      const over = await page.locator("[role=toolbar]").evaluateAll((bars) =>
+        bars.flatMap((bar) => {
+          const all = [...bar.querySelectorAll("button")].map((el) => [el, el.getBoundingClientRect()]).filter(([, { width }]) => width);
+          const says = (el) => el.getAttribute("aria-label") ?? el.textContent;
+          return all.flatMap(([a, { right, bottom }], i) => all.slice(i + 1).filter(([, b]) => b.left < right - 1 && b.top < bottom - 1).map(([b]) => `${says(a)} / ${says(b)}`));
+        }),
+      );
+      assert.deepEqual(over, [], name + " tools at " + width + "px");
       assert.deepEqual(errors, [], name);
     }
     try {
       await page.goto(process.env.DEMO_URL || new URL("../demo/index.html", import.meta.url).href);
+      if (process.env.FONT) await page.addStyleTag({ content: `body, body * { font-family: ${process.env.FONT} !important }` });
       await button("09h, api 19").waitFor();
       await check("grid");
       await click("web");
       await button("09h, web 8").waitFor();
       await click("p95 (ms)");
       assert.match(await page.locator("tbody tr").first().innerText(), /220/);
+      await click("Edit");
+      await page.getByRole("button", { name: "Edit Uptime" }).click();
+      await page.getByRole("textbox", { name: "The number" }).fill("99.97");
+      await check("grid-editor");
+      await page.keyboard.press("Escape");
+      await page.locator(".or-figure").getByText("99.97").waitFor();
+      // What's asked of the host is, in its editor too.
+      await click("api");
+      await button("09h, api 19").waitFor();
+      await page.getByRole("button", { name: "Edit Slowest endpoints" }).click();
+      await check("grid-editor-table");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+      await page.locator(".or-figure").getByText("99.97").waitFor();
 
       await click("HTML dashboard");
       const dashboard = page.frameLocator("iframe[title=Dashboard]");
@@ -58,12 +101,32 @@ try {
       await dashboard.getByLabel("Plan").selectOption("team");
       await dashboard.getByText("2026-12-15: 9").waitFor();
       await check("html");
+      await click("Edit");
+      const { press } = hand(page);
+      await press("Signups");
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type(" by day");
+      await check("html-editor");
+      await page.keyboard.press("Escape");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+      await dashboard.getByRole("heading", { name: "Signups by day" }).waitFor();
 
       await click("Page");
       const poll = page.frameLocator("iframe[title=Page]");
-      await poll.getByText("Ramen").click();
+      await clickIn(poll.getByText("Ramen"));
       await poll.getByRole("button", { pressed: true }).getByText("1").waitFor();
       await check("page");
+      // Its scripts put its words there, so it's its files that are changed.
+      await click("Edit");
+      const code = page.getByRole("textbox", { name: "index.html" });
+      await code.evaluate((el) => {
+        el.setSelectionRange(el.value.indexOf("</h1>") + 5, el.value.indexOf("</h1>") + 5);
+        el.focus();
+      });
+      await page.keyboard.type("<p>One vote each</p>");
+      await check("page-editor");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+      await poll.getByText("One vote each").waitFor();
 
       await click("Canvas");
       await button("Open Cart").waitFor();
@@ -84,6 +147,23 @@ try {
       await click("Previous screen");
       await see("2 items · $48.00");
       await click("Overview");
+      await click("Edit");
+      const canvas = canvasHand(page);
+      await canvas.press(screen("pay"));
+      await page.keyboard.press("F2");
+      await page.keyboard.type("Payment");
+      await page.keyboard.press("Enter");
+      await canvas.press(screen("cart"));
+      await check("canvas-editor");
+      await canvas.float.getByRole("button", { name: "Edit Cart" }).click();
+      await press("2 items");
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type(", today");
+      await check("canvas-editor-screen");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+      await button("Open Payment").waitFor();
+      await click("Open Cart");
+      await see("2 items · $48.00, today");
 
       await click("Slides");
       await see("Three bets, one quarter.");
@@ -130,7 +210,7 @@ try {
       await click("Edit");
       const sheet = page.frameLocator("iframe[title=Sheet]");
       const cell = (row, column) => sheet.locator(`[aria-rowindex="${row}"] > [aria-colindex="${column}"]`);
-      await cell(3, 2).click();
+      await clickIn(cell(3, 2));
       await page.keyboard.type("5200");
       await page.keyboard.press("Enter");
       await cell(9, 2).getByText("$28,600").waitFor();
@@ -149,7 +229,7 @@ try {
       assert.equal(await page.locator(".or-ink path").count(), 2);
       await check("whiteboard");
       await click("Edit");
-      await page.frameLocator("iframe[title=Whiteboard]").getByText("Pay?").click();
+      await clickIn(page.frameLocator("iframe[title=Whiteboard]").getByText("Pay?"));
       await check("whiteboard-editor");
       await page.keyboard.press("Delete");
       await click("Done");
@@ -165,6 +245,13 @@ try {
       await see("2026-12-21: spec 1.0 drafted.");
       await click("Launch plan");
       await see("Steps");
+      await click("Edit");
+      await page.locator(".or-paper").getByText("Extract the packages").click();
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type(" now");
+      await check("doc-editor");
+      await click("Done");
+      await see("Extract the packages now");
 
       await click("Quiz");
       await click("deck.json");
@@ -180,24 +267,19 @@ try {
       console.log(width + "px: all examples passed offline");
     } catch (error) {
       console.error(width, errors, (await page.locator("body").innerText()).slice(0, 440));
-      throw error;
+      fails(`The demo at ${width}px`, error);
     } finally {
       await page.close();
     }
   }
-  await sheetTest(browser);
-  await hostTest(browser);
-  await officeTest(browser);
-  await editorTest(browser);
-  await layoutTest(browser);
-  await sheetEditorTest(browser);
-  await sheetLooksTest(browser);
-  await drawTest(browser);
-  await designTest(browser);
-  await designSystemTest(browser);
-  await previewTest(browser);
-  await chartTest(browser);
-  await rangeTest(browser);
+  const parts = {
+    sheet: sheetTest, host: hostTest, office: officeTest, editor: editorTest, layout: layoutTest,
+    "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, dashboard: dashboardTest, page: pageTest,
+    canvas: canvasTest, draw: drawTest, design: designTest, "design-system": designSystemTest, chart: chartTest,
+    preview: previewTest, range: rangeTest,
+  };
+  for (const [name, part] of Object.entries(parts)) if (runs(name)) await part(browser).catch((error) => fails(name, error));
+  if (failed.length) throw new Error(`Failed: ${failed.join(", ")}`);
 } finally {
   await browser.close();
 }

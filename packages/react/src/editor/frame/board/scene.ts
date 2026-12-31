@@ -7,6 +7,7 @@ import { arrowsOf } from "../../../board-arrows.js";
 import { middle, offLine, offPoints } from "../../../board-route.js";
 import type { Path, Point, Rect } from "../../../board-route.js";
 import { room } from "../../../board-shape.js";
+import { around, union } from "../../boxes.js";
 import { setText } from "./text.js";
 import type { Set as Lines } from "./text.js";
 
@@ -38,15 +39,6 @@ export interface Scene {
   items: Item[]; // back to front
   by: Map<string, Item>;
 }
-export const union = (a: Rect, b: Rect): Rect => {
-  const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-};
-export const around = (boxes: Rect[]): Rect | null => (boxes.length ? boxes.reduce(union) : null);
-export const holds = (a: Rect, b: Rect): boolean =>
-  b.x >= a.x - 0.5 && b.y >= a.y - 0.5 && b.x + b.w <= a.x + a.w + 0.5 && b.y + b.h <= a.y + a.h + 0.5;
-export const meets = (a: Rect, b: Rect, by = 0): boolean =>
-  a.x + by < b.x + b.w && a.x + a.w - by > b.x && a.y + by < b.y + b.h && a.y + a.h - by > b.y;
 const inside = (r: Rect, [x, y]: Point, by = 0): boolean =>
   x >= r.x - by && x <= r.x + r.w + by && y >= r.y - by && y <= r.y + r.h + by;
 

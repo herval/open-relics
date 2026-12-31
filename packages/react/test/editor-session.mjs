@@ -1,6 +1,6 @@
 // An editor's two ends (its frame, and the page that keeps the files), the app that has them, and somebody else who changes
 // the same package, taking turns in an order that a number decides.
-import { Live } from "../dist/editor/frame/live.js";
+import { Live } from "../dist/editor/live.js";
 import { applied, mergeRow } from "../dist/editor/rows.js";
 import { Session } from "../dist/editor/session.js";
 

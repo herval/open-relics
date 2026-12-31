@@ -3,7 +3,7 @@
 // small it's shown.
 
 import type { Rect } from "../../../board-route.js";
-import type { Guide } from "../board/change.js";
+import type { Guide } from "../../boxes.js";
 import { styleWith } from "./change.js";
 import type { Style } from "./change.js";
 import type { Drawn } from "./slide.js";

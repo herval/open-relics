@@ -14,10 +14,10 @@ import { edge, fill, ink } from "./colors.js";
 import { KEYS, WIDTHS } from "./edit.js";
 import type { Hands, Tool } from "./edit.js";
 import { PageList } from "./pagelist.js";
-import { around } from "./scene.js";
 import type { Scene } from "./scene.js";
+import { around } from "../../boxes.js";
 import type { Store } from "./store.js";
-import type { View } from "./view.js";
+import type { View } from "../../plane.js";
 
 draws({
   select: '<path d="M5.5 4.5 18 10.2l-5.3 1.9-2 5.4z"/>',

@@ -4,7 +4,7 @@
 //
 // No DOM and no React here.
 
-import { woven } from "./weave.js";
+import { weaves } from "./weave.js";
 
 export type Row = Record<string, unknown>;
 export type Rows = ReadonlyMap<string, unknown>;
@@ -136,8 +136,9 @@ export function withMore(patch: RowChanges, more: RowChanges): RowChanges {
   }
   return out;
 }
-// Rows with a patch in them. Those that didn't change are the same objects still.
-export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
+// Rows with a patch in them. Those that didn't change are the same objects still. `lost` hears where some words of the patch
+// aren't in them, as others changed those (weave.ts).
+export function applied(rows: Rows, patch: RowChanges, lost?: () => void): Map<string, unknown> {
   const out = new Map(rows);
   for (const [path, change] of Object.entries(patch)) {
     const had = out.get(path);
@@ -146,7 +147,7 @@ export function applied(rows: Rows, patch: RowChanges): Map<string, unknown> {
     else if ("set" in change) isObj(had) && out.set(path, merged(had, going(change, had)));
     else if (change.over == null || typeof change.put !== "string") out.set(path, change.put);
     // Where the words aren't what they were changed from any more, what's there stays.
-    else if (typeof had === "string") out.set(path, woven(change.over, change.put, had));
+    else if (typeof had === "string") out.set(path, weaves(path)(change.over, change.put, had, lost));
   }
   return out;
 }
@@ -270,4 +271,22 @@ export function orderMended(
   const kept = now.filter((name) => mine.get(name) !== false || there(name));
   const out = withNames(kept, had, (name) => mine.get(name) === true && there(name));
   return same(out, now) ? null : out;
+}
+/** The order that the row at `at` says. */
+export const orderIn = (rows: Rows, at: string): string[] => {
+  const row = rows.get(at);
+  return isObj(row) ? names(row.order) : [];
+};
+/**
+ * The order at `at` names each thing there is, and no other: one that somebody else added goes where they put it. `had`: the
+ * rows before, each one's. `things`: those there are.
+ */
+export function ordered(rows: Rows, had: readonly Rows[], at: string, things: readonly string[]): Rows {
+  const all = new Set(things);
+  const there = (name: string) => all.has(name);
+  const was = orderIn(rows, at);
+  let order = was;
+  for (const from of [...had.map((rows) => orderIn(rows, at)), [...order, ...things]])
+    order = orderMended(order, from, new Map([...order, ...from].map((name) => [name, there(name)])), there) ?? order;
+  return order === was ? rows : new Map(rows).set(at, { order });
 }

@@ -7,6 +7,7 @@ import { build } from "esbuild";
 export const APP = "http://relic.test/";
 export const mac = process.platform === "darwin";
 export const LINE_END = mac ? "Meta+ArrowRight" : "End";
+export const LINE_START = mac ? "Meta+ArrowLeft" : "Home";
 const engine = fileURLToPath(import.meta.resolve("@open-relics/formulas/engine.wasm"));
 const css = await build({
   entryPoints: [fileURLToPath(import.meta.resolve("@open-relics/react/styles.css"))],
@@ -23,6 +24,28 @@ export function lines(was = "", now = "") {
   const [a, b] = [was.split("\n"), now.split("\n")];
   return { out: a.filter((line) => !b.includes(line)), in: b.filter((line) => !a.includes(line)) };
 }
+
+/** A design system that a package follows, light or dark. */
+export const harbor = {
+  "relic.json": JSON.stringify({ spec: "1.0", title: "Plan", design: { files: "ds/harbor", title: "Harbor" } }),
+  "ds/harbor/tokens.css": `:root { --relic-action: #ffb81c; --relic-on-action: #101010; --relic-radius: 5px; --relic-code: "Courier New", monospace; --relic-series-1: #aa00aa }
+    :root, [data-theme="light"] { --relic-ground: #e8efe9; --relic-text: #0f2a2e; --relic-card: #ffffff; --relic-accent: #8a1f5c }
+    [data-theme="dark"] { --relic-ground: #0c1a1c; --relic-text: #e6f0ec; --relic-card: #152a2d; --relic-accent: #f3a6cf }
+    .relic-title { font-size: 41px; font-weight: 500 } .relic-heading { font-family: "Courier New", monospace; font-size: 29px }
+    .relic-body { font-family: Georgia, serif; font-size: 17px; line-height: 1.9 }`,
+};
+/** What that comes to in each theme, and what an editor's bar is in, which is the app's. */
+export const HARBOR = {
+  light: { words: "rgb(15, 42, 46)", ground: "rgb(232, 239, 233)", card: "rgb(255, 255, 255)", bar: "rgb(255, 255, 255)" },
+  dark: { words: "rgb(230, 240, 236)", ground: "rgb(12, 26, 28)", card: "rgb(21, 42, 45)", bar: "rgb(22, 25, 29)" },
+};
+/** How things look, by where they are. */
+export const looksOf = (page, parts) =>
+  page.evaluate((parts) => {
+    const says = ["color", "backgroundColor", "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "borderRadius", "fill"];
+    const of = (el) => el && Object.fromEntries(says.map((name) => [name, getComputedStyle(el)[name]]));
+    return Object.fromEntries(parts.map((part) => [part, of(document.querySelector(part))]));
+  }, parts);
 
 export async function drag(page, what, [dx, dy]) {
   const box = await what.boundingBox();
@@ -63,6 +86,18 @@ export async function editorApp(browser) {
           }
           return out;
         };
+        // What an app draws of a package by itself. The files that a page names aren't at the app's address.
+        const alone = (html) => html.replace(/ (?:src|srcset|href)="(?!https?:|data:|#)[^"]*"/g, "");
+        const drawn = {
+          renderBlock: (kind, source) => <b data-drawn={kind}>{source}</b>,
+          renderFrame: ({ kind, path, html, title, files }) => <iframe data-drawn={kind} title={title} sandbox="allow-scripts" srcDoc={html ?? alone(files[path])} style={{ height: 60, border: 0 }} />,
+          draftMessage: (text) => app.drafts.push(text),
+        };
+        // What it has for queries: \`answers\`, by panel.
+        const query = async ({ signal: _, ...asked }) => {
+          app.asked.push(asked);
+          return app.answers;
+        };
         function App({ given, assetUrl, props }) {
           const [files, setFiles] = useState(given);
           // Somebody else's change, which the tests make with this, is drawn at once. In an app that's late, what the editor
@@ -73,9 +108,11 @@ export async function editorApp(browser) {
           const [hidden, setHidden] = useState(false);
           const [unseen, see] = useState(props.unseen);
           const [engineUrl, setEngine] = useState("engineUrl" in props ? props.engineUrl : "/engine.wasm");
-          Object.assign(app, { files, set, rows, setRows, read, setHidden, setEngine, encodeFiles, see: () => see(false) });
-          const host = { assetUrl, rows, openLink: (url) => app.opened.push(url) };
-          if (reading) return <RelicView files={files} host={host} />;
+          // What somebody else did is there at once: one that's late would take its place before it's drawn.
+          const theirs = (files) => flushSync(() => set(files));
+          Object.assign(app, { files, set: theirs, rows, setRows, read, setHidden, setEngine, encodeFiles, see: () => see(false) });
+          const host = { assetUrl: props.at ? (path) => assetUrl(path) && "/at/" + path : assetUrl, rows, openLink: (url) => app.opened.push(url), ...(props.draws && drawn), ...(props.answers && { query }) };
+          if (reading) return <RelicView files={files} host={{ ...host, theme: props.theme }} />;
           return <div style={{ display: unseen && "none" }}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
             frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={engineUrl}
             onChange={(files, change) => {
@@ -139,11 +176,12 @@ export async function editorApp(browser) {
             }} />;
         }
         let root;
-        window.app = { changes: [], opened: [], saves: 0, refused: 0 };
+        window.app = { changes: [], opened: [], drafts: [], asked: [], saves: 0, refused: 0 };
         window.show = (all, props = {}) => {
           const { files, assetUrl } = decodeFiles(all);
           const { rows } = props;
           root = createRoot(document.getElementById("app"));
+          app.answers = props.answers;
           if (props.server) {
             Object.assign(server, { bytes: encodeFiles(files), rows });
             // With the bytes of what isn't text, which isn't in its files.
@@ -185,8 +223,10 @@ export async function editorApp(browser) {
     props = {},
     { width = 1200, height = 800, csp, allowed = /^$/, without, other, plain, soon, patient, ...context } = {},
   ) {
-    const page = await browser.newPage({ offline: true, viewport: { width, height }, ...context });
-    page.setDefaultTimeout(8000);
+    // Only Chrome opens a page that's served here without a network.
+    const offline = browser.browserType().name() === "chromium";
+    const page = await browser.newPage({ offline, viewport: { width, height }, ...context });
+    page.setDefaultTimeout(Number(process.env.WAIT ?? 8000));
     if (soon)
       await page.addInitScript(() => {
         const each = window.setInterval;
@@ -197,7 +237,7 @@ export async function editorApp(browser) {
         const once = window.setTimeout;
         window.setTimeout = (run, ms, ...rest) => once(run, ms === 250 ? 60_000 : ms, ...rest);
       });
-    const [wrong, said] = [[], []];
+    const [wrong, said, asked] = [[], [], []];
     page.on("pageerror", (e) => wrong.push(e.stack));
     page.on("console", (m) => m.type() === "error" && (allowed.test(m.text()) ? said : wrong).push(m.text()));
     page.on("request", (r) => /^(data|blob):|^http:\/\/relic\.test\//.test(r.url()) || wrong.push(r.url()));
@@ -210,28 +250,40 @@ export async function editorApp(browser) {
       if (pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: plain ? old : script });
       if (pathname === "/engine.wasm" && pathname !== without)
         return route.fulfill({ contentType: "application/wasm", ...(other ? { body: other } : { path: engine }) });
+      // A picture, for an app that has those at addresses of its own.
+      const picture = pathname.startsWith("/at/") && files[pathname.slice(4)];
+      if (picture) return route.fulfill({ contentType: "image/svg+xml", body: picture });
       if (editors[pathname]) return route.fulfill({ contentType: "text/html", body: editors[pathname] });
-      if (pathname !== "/") return route.fulfill({ status: 404, body: "" });
+      if (pathname !== "/") {
+        asked.push(pathname);
+        return route.fulfill({ status: 404, body: "" });
+      }
       return route.fulfill({
         contentType: "text/html",
         headers: csp ? { "content-security-policy": csp } : {},
         body: `<!doctype html><html lang="en">${plain ? "" : '<meta charset="utf-8">'}<link rel="icon" href="data:,">
           <meta name="viewport" content="width=device-width"><style>body { margin: 0; --rule: #ccc; font: 16px/1.4 system-ui }
           .or-editor { height: calc(100vh - 100px) }
-          ${styles}</style><div id="app"></div><script ${plain ? "defer" : 'type="module"'} src="/app.js"></script>`,
+          ${styles}${font}</style><div id="app"></div><script ${plain ? "defer" : 'type="module"'} src="/app.js"></script>`,
       });
     });
+    open.pages.push({ name, page, wrong });
     await page.goto(APP);
     await page.waitForFunction(() => window.show);
     await page.evaluate(([files, props]) => window.show(files, props), [coded(files), props]);
     const me = {
       page,
       said,
+      wrong,
+      // Of the app's server, for what it doesn't have.
+      asked,
       frame: page.frameLocator(".or-editor iframe"),
       now: () => page.evaluate(() => ({ ...window.app.files })),
+      // An editor of its own for another package, in the same page.
+      again: (files, props = {}) => page.evaluate(([files, props]) => (window.hide(), window.show(files, props)), [coded(files), props]),
       // What it changes is right, once it's had a moment for that.
       async until(check, what) {
-        const by = Date.now() + 5000;
+        const by = Date.now() + Number(process.env.WAIT ?? 5000);
         for (;;) {
           try {
             return await check(await me.now());
@@ -255,5 +307,75 @@ export async function editorApp(browser) {
     };
     return me;
   }
+  open.pages = [];
   return open;
+}
+
+const font = process.env.FONT ? `body, body * { font-family: ${process.env.FONT} !important }` : "";
+// What apps have for all of their own buttons and fields: a reset, a plugin for forms, and rules of their own.
+const LOUD = `*, ::before, ::after { box-sizing: border-box; border: 0 solid }
+  button, input, select, textarea { font-family: inherit; font-size: 100%; line-height: inherit; color: inherit; margin: 0; padding: 0 }
+  button { text-transform: uppercase; letter-spacing: 0.05em; box-shadow: 0 1px 2px #0003 }
+  [type="text"], select, textarea { appearance: none; background: #fff; border: 1px solid gray; padding: 8px 12px; font-size: 1rem; line-height: 1.5rem }
+  textarea:focus { box-shadow: 0 0 0 2px blue; border-color: blue }
+  body textarea { min-height: 90px; padding: 12px; border: 1px solid gray; margin-bottom: 1rem }`;
+/** None of that is for an editor's: each looks, and is where, it was without it. What a reader has too is as the app wants. */
+export async function itsOwn(page, what) {
+  const looks = () =>
+    page.locator(".or-editor").evaluate((root) =>
+      [...root.querySelectorAll("button, input, select, textarea, .or-words > *")].flatMap((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const reader = el.closest(".or-reader:not(.or-paper)");
+        const read = (reader && !reader.contains(root)) || (el.type === "checkbox" && !el.closest(".or-form, .or-ui-pop"));
+        if (!width || read) return [];
+        const by = getComputedStyle(el);
+        const says = ["fontFamily", "fontSize", "lineHeight", "letterSpacing", "textTransform", "color", "backgroundColor", "boxShadow", "borderTopWidth"];
+        return [[el.localName, el.getAttribute("aria-label") ?? el.textContent.slice(0, 20), [x, y, width, height].map(Math.round).join(), ...says.map((name) => `${name}: ${by[name]}`)].join("; ")];
+      }),
+    );
+  const were = await looks();
+  assert.ok(were.length > 2, `${what}: nothing to look at`);
+  const style = await page.addStyleTag({ content: LOUD });
+  const now = await looks();
+  await style.evaluate((el) => el.remove());
+  assert.deepEqual(now, were, `In an app that has a look of its own for these: ${what}`);
+}
+
+/**
+ * Tests that have pages of their own, side by side. `ONLY=a,b` runs those by name, and `SHOTS=folder` keeps pictures of the
+ * pages that are open still when one fails. With `FONT=Verdana` the app's letters are about as wide as those of a Linux
+ * that has no other fonts (`alike` can't be right then: the frames keep theirs).
+ */
+export async function beside(open, tests) {
+  const { ONLY, SHOTS } = process.env;
+  const failed = [];
+  const run = async (test) => {
+    try {
+      await test();
+      if (ONLY) console.log(`${test.name} passed`);
+    } catch (e) {
+      failed.push(`${test.name}: ${e.stack}`);
+    }
+  };
+  await Promise.all(tests.filter(({ name }) => !ONLY || ONLY.split(",").includes(name)).map(run));
+  if (!failed.length) return;
+  for (const { name, page, wrong } of open.pages) {
+    if (wrong.length) failed.push(`In the page of ${name}: ${wrong.join("\n")}`);
+    if (SHOTS && !page.isClosed()) await page.screenshot({ path: join(SHOTS, `failed-${name}.png`) });
+  }
+  throw new Error(failed.join("\n\n"));
+}
+/** One of these files by itself: `node test/doc-browser.mjs`, with `ENGINE=webkit` or `firefox` for those. */
+export async function alone(url, test) {
+  if (process.argv[1] !== fileURLToPath(url)) return;
+  const engines = await import("playwright-core");
+  const { CHROME_PATH, ENGINE } = process.env;
+  const browser = await engines[ENGINE ?? "chromium"].launch(
+    ENGINE ? {} : CHROME_PATH ? { executablePath: CHROME_PATH } : { channel: "chrome" },
+  );
+  try {
+    await test(browser);
+  } finally {
+    await browser.close();
+  }
 }

@@ -146,7 +146,7 @@ function styleOf(whole: string): Style {
     inside: /\{"/.test(text) && !/\{ "/.test(text) ? "" : " ",
     step: /\n([ \t]+)"/.exec(text)?.[1] ?? "  ",
     lines: text.includes("\n") || text.length < 5,
-    wide: /\{[^\n{}]*"[^\n{}]*\}/.test(text),
+    wide: /\{[^\n{}"]*"[^\n{}]*\}/.test(text),
   };
 }
 const membersOf = (value: Record<string, unknown>) => Object.entries(value).filter(([, v]) => v !== undefined);
@@ -181,6 +181,9 @@ function linesOf(value: unknown, indent: string, s: Style): string {
 // As `like` is, which it's beside or in the place of. `before`: the space before it, which says how far in it is.
 function printed(value: unknown, like: string, before: string, s: Style): string {
   const indent = /[^\n]*$/.exec(before)![0];
+  // A list with a line for each has one for each still.
+  if (Array.isArray(value) && like[0] === "[" && like.split("\n").length > JSON.parse(like).length + 1)
+    return onLines(value.map((v) => linesOf(v, indent + s.step, s)), "[]", indent, s);
   if (like.includes("\n")) return linesOf(value, indent, s);
   // With nothing to go by, each row gets a line.
   if (!like && s.lines && Array.isArray(value) && value.length && value.every(isObj))
@@ -199,6 +202,15 @@ function fresh(value: unknown, beside: Part | undefined, before: string, s: Styl
   return { text: printed(value, like, before, style), has: value, written: "", was: undefined };
 }
 
+// Whether a list is written as it was but for what's changed in it, thing by thing. A long one is when most of it is as it
+// was: the points of a line that's drawn are all others once that's moved.
+const LONG = 500;
+function kept(had: readonly unknown[], now: readonly unknown[]): boolean {
+  if (!had.length || !now.length) return false;
+  if (Math.max(had.length, now.length) <= LONG || (had.some(isObj) && now.some(isObj))) return true;
+  const some = [...Array(50).keys()].map((i) => Math.floor((i * had.length) / 50));
+  return some.filter((i) => same(had[i], now[i]) || same(had[i], now[i + now.length - had.length])).length > 25;
+}
 // -> whether it's another one now.
 function change(part: Part, value: unknown, before: string, s: Style, nameOf: NameOf): boolean {
   const had = part.has;
@@ -209,7 +221,7 @@ function change(part: Part, value: unknown, before: string, s: Style, nameOf: Na
     const p = typeof part.text === "string" ? piecesOf(part.text, had, s) : (part.text as Pieces);
     for (const key of new Set([...Object.keys(had), ...Object.keys(value)])) put(p, key, own(value, key), s, nameOf);
     part.text = p;
-  } else if (Array.isArray(had) && Array.isArray(value) && had.some(isObj) && value.some(isObj)) {
+  } else if (Array.isArray(had) && Array.isArray(value) && kept(had, value)) {
     const l = typeof part.text === "string" ? listOf(part.text, had, s) : (part.text as List);
     relist(l, value, s, nameOf);
     part.text = l;
@@ -292,6 +304,20 @@ export class JsonFile {
   // `value` undefined takes it out.
   set(key: string, value: unknown): void {
     if (put(this.#pieces, key, value, this.#style, this.#nameOf)) this.#text = null;
+  }
+  /** An object in it whose order says something, in this one. What isn't named stays where it is. */
+  sort(key: string, names: readonly string[]): void {
+    const m = this.#pieces.members.get(key);
+    if (!m || m.gone || !isObj(m.has)) return;
+    const p = typeof m.text === "string" ? piecesOf(m.text, m.has, this.#style) : (m.text as Pieces);
+    const to = names.filter((name) => p.members.has(name) && !p.members.get(name)!.gone);
+    const all = new Set(to);
+    const is = [...p.members.keys()];
+    if (same(is.filter((name) => all.has(name)), to)) return;
+    const next = to.values();
+    p.members = new Map(is.map((name) => (all.has(name) ? next.next().value! : name)).map((name) => [name, p.members.get(name)!]));
+    m.text = p;
+    this.#text = null;
   }
   /** All that's in it. */
   all(has: Record<string, unknown>): void {
