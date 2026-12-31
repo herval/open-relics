@@ -92,6 +92,8 @@ const lastWith = <T>(all: readonly T[], is: (one: T) => boolean): T | undefined 
 /** One that nobody sees: where a link goes, or what a doc's choices are. */
 export const isHidden = (block: Block): boolean =>
   (block.kind === "raw" && !!block.hidden) || (block.kind === "code" && /^choices\b/.test(block.lang));
+/** One that's drawn from what can be changed under it: a formula, a diagram, Markdown that has no line here. */
+export const isDrawnFrom = (block: Block): boolean => block.kind === "raw" || (block.kind === "code" && !/^toc\b/.test(block.lang));
 export const isPicture = (block: Block, names: Names): boolean => {
   if (block.kind !== "text" || block.level || block.note || block.item) return false;
   const words = wordsIn(block, names);

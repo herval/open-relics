@@ -10,7 +10,7 @@ import { edgeOf, isCaret, placeAt, placeFrom, whoseWords } from "./caret.js";
 import { choicesOf } from "./choices.js";
 import { ownIn, thingIn } from "./draw.js";
 import * as edits from "./edits.js";
-import { newText } from "./edits.js";
+import { isDrawnFrom, newText } from "./edits.js";
 import { linesOf, namesIn, sourceIn } from "./lines.js";
 import { blockMenu, Bubble, Colors, Gutter, LinkPanel, LinkTip, Offers, ThingPanel, useSelected } from "./menus.js";
 import type { Editing } from "./state.js";
@@ -92,16 +92,20 @@ export function Paper({ ed, files, host, label, ways }: {
   useLayoutEffect(() => ed.listen(article.current!), [ed, ed.epoch]);
   useLayoutEffect(() => ed.drawn());
 
-  // What isn't words takes a press by itself.
+  // What isn't words takes a press by itself. Pressed again, it shows what it's drawn from.
+  const again = useRef(false);
   function pick(e: React.PointerEvent | React.MouseEvent): boolean {
     const el = e.target as HTMLElement;
+    again.current = false;
     if (still || e.button || el.closest("input,textarea,button,select,.or-size,.or-source,.or-under,.or-own a[href]")) return false;
     const own = el.closest<HTMLElement>('[data-b][contenteditable="false"]');
     if (!own) return false;
+    const id = Number(own.dataset.b);
+    again.current = ed.picked()?.id === id && ed.source !== id;
     e.preventDefault();
     ed.focus();
     ed.over(null);
-    ed.pick(Number(own.dataset.b));
+    ed.pick(id);
     return true;
   }
   // A finger may be there to scroll, so what it's on is picked by the click. That doesn't say what it was made with: on an
@@ -117,9 +121,11 @@ export function Paper({ ed, files, host, label, ways }: {
   };
   function click(e: React.MouseEvent) {
     const el = e.target as HTMLElement;
-    const tapped = finger.current;
+    const tapped = finger.current && pick(e);
     finger.current = true;
-    if (tapped && pick(e)) return;
+    const now = again.current ? ed.picked() : undefined;
+    if (now && isDrawnFrom(now) && el.closest<HTMLElement>("[data-b]")?.dataset.b === String(now.id)) return ed.show(now.id);
+    if (tapped) return;
     if (el.closest(".or-under")) return;
     const to = el.closest<HTMLElement>("a[data-h]")?.dataset.h;
     const goes = to && (still || e.metaKey || e.ctrlKey) ? ed.leads(to) : undefined;

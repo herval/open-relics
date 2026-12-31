@@ -572,8 +572,13 @@ After
     await paper.getByRole("textbox", { name: "Language" }).fill("ts");
     await k.press("Enter");
     await is("its language", "````js", "````ts");
-    await paper.locator('[data-is="math"]').dblclick();
-    await page.getByRole("textbox", { name: "The formula, in TeX" }).fill("y\n+ 1");
+    // A press picks it, and another opens what it's drawn from.
+    const [math, tex] = [paper.locator('[data-is="math"]'), page.getByRole("textbox", { name: "The formula, in TeX" })];
+    await math.click();
+    await paper.locator('[data-is="math"][data-on]').waitFor();
+    assert.equal(await tex.count(), 0);
+    await math.click();
+    await tex.fill("y\n+ 1");
     await k.press("Escape");
     await is("the formula", "x^2", "y\n+ 1");
     await paper.locator('[data-is="raw"]').dblclick();

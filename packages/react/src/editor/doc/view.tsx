@@ -206,9 +206,7 @@ function Source({ by, block, body, label, live, children }: {
   };
   return (
     <>
-      <div className="or-drawn" onDoubleClick={() => ed.show(id)}>
-        {children}
-      </div>
+      <div className="or-drawn">{children}</div>
       {open && (
         <div className="or-source">
           <textarea

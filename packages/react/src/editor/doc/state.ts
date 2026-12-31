@@ -10,7 +10,7 @@ import { changed, read, sourceOf, type Block, type Doc } from "./blocks.js";
 import { blockEl, edgeOf, isAmong, isCaret, placeFrom, rectOf, samePlace, select, selectedIn, straightened, whoseWords, wordsEl, type Range } from "./caret.js";
 import { draw, NOTHING, saidIn, type Letters, type Peopled, type Shown } from "./draw.js";
 import * as edits from "./edits.js";
-import { find, inOrder, isHidden, isPicture, type Edit, type Place } from "./edits.js";
+import { find, inOrder, isDrawnFrom, isHidden, isPicture, type Edit, type Place } from "./edits.js";
 import { partsOf } from "./lines.js";
 import { cellsOf, copied, filesIn, OWN, pasted } from "./paste.js";
 import { addRow, beside, cellIn, filled, readsCell, signsIn, sizeOf, type Sign } from "./table.js";
@@ -486,7 +486,7 @@ export class Editing {
     let [from, to] = range;
     const block = this.picked();
     if (block) {
-      if (block.kind === "raw" || (block.kind === "code" && !/^toc\b/.test(block.lang))) return this.show(block.id);
+      if (isDrawnFrom(block)) return this.show(block.id);
       return this.do(edits.split(this.doc, { id: block.id, at: 1 }));
     }
     let { doc } = this;

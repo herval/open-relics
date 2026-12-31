@@ -551,7 +551,7 @@ export async function docAppTest(browser) {
   }
   // Only its words, on a page that has the rest. With a finger, how words look is under what's selected.
   async function bare() {
-    const files = { "doc.md": "# One\n\nTwo words\n", "doc.json": '{"tabs":[{"id":"b","title":"B","file":"tabs/b.md"}],"look":{"width":"wide","font":"serif"}}', "tabs/b.md": "# B\n" };
+    const files = { "doc.md": "# One\n\nTwo words\n\n```math\nx^2\n```\n", "doc.json": '{"tabs":[{"id":"b","title":"B","file":"tabs/b.md"}],"look":{"width":"wide","font":"serif"}}', "tabs/b.md": "# B\n" };
     const on = await start(files, { ways: { bare: true, tools: [{ label: "Comment" }] } }, { width: 390, height: 780, hasTouch: true, ...(engine !== "firefox" && { isMobile: true }) });
     const { page } = on;
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".or-bar,.or-tabs")].length), 0);
@@ -564,7 +564,17 @@ export async function docAppTest(browser) {
     assert.ok(box.y >= line.y + line.height - 4, `${box.y} is under ${line.y + line.height}`);
     assert.ok(box.x >= 0 && box.x + box.width <= 390, "all of it is there");
     await bubble.getByRole("button", { name: "Bold" }).click();
-    await on.says("bold", files["doc.md"].replace("words", "word**s**"));
+    let now = files["doc.md"].replace("words", "word**s**");
+    await on.says("bold", now);
+    // With nothing beside a formula, a finger that's on it again opens what it's drawn from.
+    await on.k.press("ArrowRight");
+    const [math, tex] = [page.locator('[data-is="math"]'), page.getByRole("textbox", { name: "The formula, in TeX" })];
+    await math.tap();
+    await page.locator('[data-is="math"][data-on]').waitFor();
+    assert.equal(await tex.count(), 0);
+    await math.tap();
+    await tex.fill("x^3");
+    await on.says("the formula", (now = now.replace("x^2", "x^3")));
     await on.done();
   }
   // Nobody can change it here. What the app adds can be used still.
