@@ -67,22 +67,24 @@ export function together(kind, Store, start, app, seed, people = 2) {
   const hosted = app === "rows";
   const { "rows.json": rows, ...files } = start;
   let kept = hosted ? { files, rows: JSON.parse(rows ?? "{}"), version: 1 } : { files: start, version: 1 };
-  const now = [globalThis.setTimeout, globalThis.clearTimeout, globalThis.reportError];
-  // An editor's own clock goes on when it's its turn.
+  const now = [globalThis.setTimeout, globalThis.clearTimeout, globalThis.reportError, Date.now];
+  let time = 1e12;
+  // Their clock goes on once they wait for something, and to when that is.
   const ticking = (act) => {
-    [globalThis.setTimeout, globalThis.clearTimeout, globalThis.reportError] = [
+    [globalThis.setTimeout, globalThis.clearTimeout, globalThis.reportError, Date.now] = [
       (run, ms) => {
-        const timer = { run, ms };
+        const timer = { run, at: time + ms };
         timers.push(timer);
         return timer;
       },
       (timer) => void (timers = timers.filter((one) => one !== timer)),
       () => {},
+      () => time,
     ];
     try {
       return act();
     } finally {
-      [globalThis.setTimeout, globalThis.clearTimeout, globalThis.reportError] = now;
+      [globalThis.setTimeout, globalThis.clearTimeout, globalThis.reportError, Date.now] = now;
     }
   };
 
@@ -187,8 +189,9 @@ export function together(kind, Store, start, app, seed, people = 2) {
           return some;
         });
         if (busy) continue;
-        const timer = timers.sort((a, b) => a.ms - b.ms).shift();
+        const timer = timers.sort((a, b) => a.at - b.at).shift();
         if (!timer) return;
+        time = Math.max(time, timer.at);
         ticking(() => timer.run());
       }
       throw new Error("It goes on and on");
