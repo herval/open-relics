@@ -97,7 +97,7 @@ export function Board({ saved }: { saved: Files }) {
 | Page | Press the words of a page and type, make some bold, italic or a link, and go on to its other pages. Copy, move and delete its parts, and change its pictures and what they say of them. Change its files as text (HTML, CSS, scripts, data) with the page beside them, and add or delete files. A dashboard that draws itself is edited the same way |
 | Doc | Write in it as it reads: headings, lists, to-dos, toggles, callouts, tables, code, formulas, diagrams, pictures, files, links, footnotes and chips. Type `/` or Markdown for any of them, drag a block or a table's column by its handle, and paste from Word, Google Docs or a page. Add tabs, choose the letters and the width, say what agents should know, and see the Markdown itself |
 | Canvas | Open a screen and type in it as in a page, and go from it to those it links to. Move, resize, name, reorder, duplicate and delete screens, with guides that line them up, and add new ones as large as a phone, a tablet, a laptop or another screen. Write sticky notes, titles and sections around them, draw boxes and ovals, and add pictures. Add, name, order and delete pages, and choose the screen that it opens at. Change its files as text, with the screen beside them |
-| Dashboard | Press a panel and type in it: numbers, charts, tables, lists, to-dos, notes, options, links, and boxes and arrows, each where its reader shows it. Drag panels to move or stack them, and their edge to make them wider. Add, duplicate and delete panels and filters, and say what a panel shows for a filter's value. A panel that a query fills keeps its query, and its kind of chart, unit and limits can be changed. Any panel can be edited as JSON, which is where a table's `pageSize` and a time filter's `custom` are set |
+| Dashboard | Press a panel and type in it: numbers, charts, tables, lists, to-dos, notes, options, links, and boxes and arrows, each where its reader shows it. Drag panels to move or stack them, and their edge to make them wider. Add, duplicate and delete panels and filters, and say what a panel shows for a filter's value. Any of the 22 kinds of chart can be made, by hand or from another kind, and its marks are typed in a table under it. Say how a column shows its numbers and dates, whether a filter takes several values or a search, and what a click or a button asks. A panel that a query fills keeps its query, and its kind of chart, unit and limits can be changed. Any panel can be edited as JSON, which is where a table's `pageSize` and a time filter's `custom` are set |
 | Sheet | Type words, numbers, dates and [formulas](#formulas), which are calculated as they're typed. Fill, copy, cut and paste cells, also from and to other spreadsheets. Filter by a column, or sort by it, which leaves headers and a total at the end where they are. Freeze and resize columns, and add, move and delete columns and rows. Set a column's type and format, and a dropdown's options. Color cells and their words, and merge cells or split them again. Make a chart of some cells, drag and resize it, and change its kind, title, series and colors. Find words, save a tab as CSV, and add, rename, reorder and delete tabs |
 | Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and move them to another page. Go from page to page, and add, name, duplicate, reorder and delete pages. An arrow stays on what it joins and goes round what's in its way |
 | Slides | Change words where they are, and speaker notes. Add text and pictures. Move, resize, align with guides, reorder, stack, duplicate, copy, paste and delete what's on a slide. Lay a slide out in two columns, beside a picture or over one, after seeing it in each. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
@@ -202,8 +202,8 @@ Each widget below is a named export. Import `@open-relics/react/dashboard.css` o
 | Panel | Components | Integration |
 | --- | --- | --- |
 | Metric | `MetricPanel`, `Metric`, `Sparkline`, `StatusBadge` | Pass display data to `MetricPanel` or explicit props to `Metric`. A null sample leaves a gap. |
-| Chart | `Chart`, `BarChart` | Line, grouped bar, stacked bar and scatter. Give `Chart` increasing millisecond timestamps in `data.times` and an `onZoom(from, to)` callback for drag selection. |
-| Table | `Table` | Object or array rows, meters and statuses. For host sorting, pass already ordered rows and `manualSort={{ by, onSort }}`. Index `bars` by column and supply percentages in input row order. Set `pageSize`, or `data.pageSize`, to show the rows in pages. |
+| Chart | `Chart`, `BarChart` | [22 kinds](#charts), all drawn as SVG with no library. Give `Chart` increasing millisecond timestamps in `data.times` and an `onZoom(from, to)` callback for drag selection. |
+| Table | `Table` | Object or array rows, meters and statuses. For host sorting, pass already ordered rows and `manualSort={{ by, onSort }}`. Index `bars` by column and supply percentages in input row order. Set `pageSize`, or `data.pageSize`, to show the rows in pages. `data.formats` says how a column shows its numbers and dates, in `host.locale` in a grid. |
 | List | `List` | Pass `onAction` to enable approvals. |
 | Options | `Options` | Pass `onAction` to enable picks and `imageUrl` to resolve approved images. |
 | Tasks | `Tasks`, `TaskList` | Render a read-only snapshot with `Tasks`. Pass `items` and `renderItem` to `TaskList` for native task rows. |
@@ -211,7 +211,7 @@ Each widget below is a named export. Import `@open-relics/react/dashboard.css` o
 | Link | `LinkCard` | External links are inert until the host supplies `openLink` or a trusted `linkHref` resolver. |
 | Diagram | `Diagram` | Pass nodes and edges, optional host geometry in `layout`, or a Mermaid source and `host.renderBlock`. |
 | HTML | `HtmlPanel` | Executable content requires a host-owned frame through `host.renderFrame`. |
-| Filter | `Filter` | Pass the active value, choices and `onChange`. Supplying `all` adds a button that selects null. Add `DateRange` as a child for a custom period, which gives `2026-12-01/2026-12-15`. A grid shows it for a filter with `kind: "time"` and `custom: true`. |
+| Filter | `Filter` | Pass the active value, choices and `onChange`. Supplying `all` adds a button that selects null. Add `DateRange` as a child for a custom period, which gives `2026-12-01/2026-12-15`. A grid shows it for a filter with `kind: "time"` and `custom: true`. `MultiFilter` takes several values, and `SearchFilter` the words somebody types. |
 
 A host that owns the cards can compose the grid with `DashboardGrid`. The first panel in a stack determines placement and width. Use `className` and `stackClassName` to keep existing grid styles, or `groupPanels` for just the grouping logic. A `Chart` is as high as its width asks for, or takes `height`, the pixels for it and its legend, 120 or more. `formatNumber` says the numbers of the axis, and those of the series too unless `formatValue(value, series)` does. If it rounds, give the `decimals` it leaves, and the axis goes by steps it can say.
 
@@ -234,6 +234,12 @@ export function Report({ panels, decide }: { panels: Panel[], decide?: (panelId:
   )
 }
 ```
+
+### Charts
+
+`data.kind` is one of `line`, `area`, `bar`, `stacked`, `combo`, `scatter`, `bubble`, `pie`, `donut`, `funnel`, `waterfall`, `histogram`, `box`, `heatmap`, `calendar`, `radar`, `multiples`, `treemap`, `sunburst`, `sankey`, `gantt` and `states`. [The schema](../../schemas/widget.schema.json) says what each has in its data, and [an example](../../examples/dashboard-charts/dashboard.json) has one of each. With no data, or a kind from a later version, a chart says so in place of a drawing.
+
+Each is drawn for the width it has, in your theme's colors, and says its numbers in words to a screen reader. A kind with no axis takes no `onZoom`.
 
 The optional `onAction(action, index, label)` callback receives `ok`, `no`, `pick` or `unpick` for the original item index. Bind the panel ID in a closure when several panels accept actions. The host verifies access, saves the decision and supplies refreshed data. Controls stay disabled while the callback is pending. Only supply URL resolvers for origins and schemes the app allows.
 
@@ -325,7 +331,11 @@ Set `host.scope` to a stable string for the viewer, artifact and version. Changi
 | `renderPage(files)` | Earlier page callback, also used for an HTML dashboard when no frame renderer takes over. |
 | `renderBlock(kind, source)` | Draw `math`, `inlineMath` or `mermaid`. The default displays source. |
 | `openLink(url)`, `draftMessage(text)` | Handle a clicked link or fill the app's composer. Drafting leaves sending to the user. |
-| `params`, `onParamsChange(params)` | Restore a grid's filter values from the address and update the address when the user selects another option. Supplied values are controlled by the host. |
+| `params`, `onParamsChange(params)` | Restore a grid's filter values from the address and update the address when the user selects another option. Supplied values are controlled by the host. A filter with `multiple` has a list of values, and a search has text. With nothing picked or typed they're `null`, or `[]` and `""` where a query has a rule for them. |
+| `ask({ text, panelId, params, about })` | Take a question from a click on a row, on a chart's mark or on a panel's button. `about` has what was clicked. Without it, `draftMessage` gets the text, and with neither there's nothing to click. See [Questions from a panel](#questions-from-a-panel). |
+| `loadRows({ panelId, params, from, signal })` | Return `{ rows, more, total }`, the rows after the first `from`, for a table whose data has `more: true`. Without it, the table says how many rows aren't shown. |
+| `exportRows({ panelId, title, params, data })` | Make a file of a table with `export: true` and hand it over. `data` has only the rows that are loaded, so get the rest from where they are. |
+| `locale` | The language of dates, times and amounts, as in `"pt-BR"`. Default: the browser's. |
 | `query({ datasetIds, panelIds, params, signal })` | Return a promise for display data keyed by **panel ID**. Named datasets are deduplicated. Optional panel IDs identify inline queries and markers. Honor the abort signal on filter changes. |
 | `readRow(path)`, `writeRow(path, row)` | Read or update a synchronous local cache for `answers/{self}` and `cards/{self}`. Load saved rows before mounting. The app resolves the viewer, syncs changes and handles persistence failures. |
 
@@ -367,6 +377,25 @@ function reports(artifactId: string, scope: string): Host {
 ```
 
 The server authenticates the viewer, checks access to the artifact and revision, resolves each requested dataset from the trusted definition, validates the filter rules and shapes results for each panel. Keep connector credentials and execution on the server. A missing panel result shows an unavailable state. A rejected batch offers a retry. Saved panels stay usable in both cases.
+
+A panel's data can say why some of it isn't there, in `state: { status, text }`: `denied` for a viewer who may not see it, `slow` for a source that took too long, and `partial` for numbers with some missing, which are drawn under a line that says so. `text` replaces the reader's own words.
+
+`loadRows` and `exportRows` name a panel and its filters, and nothing else. Check both again on the server, as for `query`: somebody can call it with any of them.
+
+### Questions from a panel
+
+A panel can say what a click on it asks, as in `"ask": "Why did {label} change?"`, and have `buttons` with questions of their own.
+
+```ts
+const host: Host = {
+  ask({ text, panelId, about }) {
+    composer.fill(text)          // or send it, where a click may
+    composer.context({ panelId, about })
+  }
+}
+```
+
+The words are the file's and its data's, so whoever wrote the dashboard wrote the question. Show it before it's sent, or send it as something that a stranger wrote: with the viewer's own access, and with nothing done because of it that they haven't agreed to.
 
 The grid draws all twelve widget types. Tasks, approvals and option selections display saved state. The host shapes live results, including connector reductions and comparisons. Saved data supports `per` overrides and table `match`. Imported tool calls show the saved answer and timestamp. Unknown widgets stay in the model. [RelicEditor](#let-people-edit-it) edits a grid. Syncing and archiving are host responsibilities.
 

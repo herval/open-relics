@@ -20,10 +20,10 @@ export interface PanelWays {
   theirs?: readonly string[];
   /**
    * What the app has no place for, so nobody is asked for it: the dashboard's `name` (it may have a field of its own for
-   * that), the `limits` of a number that nobody queries, `boxes` to tick in a list, what a filter `begins` with, and a filter
-   * of the `time` that queries ask by.
+   * that), the `limits` of a number that nobody queries, `boxes` to tick in a list, what a filter `begins` with, a filter
+   * of the `time` that queries ask by, the `questions` that a click or a button asks, and the `export` of a table's rows.
    */
-  without?: readonly ("name" | "limits" | "boxes" | "begins" | "time")[];
+  without?: readonly ("name" | "limits" | "boxes" | "begins" | "time" | "questions" | "export")[];
   /**
    * The id of a new panel, for an app that keeps more by it than the package has, such as what was said on one that's gone.
    * `like`: its type, or the id of the one that it's a copy of. One that's taken gets a number behind it.

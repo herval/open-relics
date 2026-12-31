@@ -1,6 +1,6 @@
 ---
 name: open-relics-dashboard
-description: Build or change a dashboard as an Open Relics package (a folder with a dashboard.json of datasets, filters and panels, or with a page of its own), which any app that opens relics draws and keeps live. Covers metrics, charts, tables, lists, filters, thresholds, queries with rules on what a filter may ask, and the html layout with its dash runtime. Use it when someone asks for a dashboard, a status page, KPIs or a report of numbers as a relic, as a .relic file or for an Open Relics app such as agentbook or Telepatia, and whenever a folder or .relic file has a dashboard.json. Not for Grafana, Datadog, Looker or Metabase dashboards themselves.
+description: Build or change a dashboard as an Open Relics package (a folder with a dashboard.json of datasets, filters and panels, or with a page of its own), which any app that opens relics draws and keeps live. Covers metrics, 22 kinds of chart, tables, lists, filters, thresholds, clicks that ask a question, queries with rules on what a filter may ask, and the html layout with its dash runtime. Use it when someone asks for a dashboard, a status page, KPIs or a report of numbers as a relic, as a .relic file or for an Open Relics app such as agentbook or Telepatia, and whenever a folder or .relic file has a dashboard.json. Not for Grafana, Datadog, Looker or Metabase dashboards themselves.
 license: MIT
 ---
 
@@ -34,8 +34,8 @@ Each is `{ "id", "type", "title", "width", "data" }`. The grid has 12 columns: `
 | `type` | `data` |
 | --- | --- |
 | `metric` | `{ "value": 1240, "change": "+8%", "good": "up", "vs": "vs last week", "series": [1100, 1150, 1240] }`. `vs` is shown as it's written, after the change |
-| `chart` | `{ "kind": "line", "x": ["Mon", "Tue"], "series": [{ "name": "Paid", "values": [12, 15] }] }`. Kinds are `line`, `bar`, `stacked` and `scatter`, whose series have `points` of `{ "x", "y", "label" }` and no `x`. Also `target`: `{ "value": 20, "label": "Goal" }` |
-| `table` | `{ "columns": ["Class", "Seats"], "rows": [["Bread", 12]], "sort": "-Seats" }`. A cell may be `{ "status": "warn", "text": "Almost full" }` or `{ "meter": 80 }` |
+| `chart` | `{ "kind": "line", "x": ["Mon", "Tue"], "series": [{ "name": "Paid", "values": [12, 15] }] }`. There are [22 kinds](#charts). Also `target`: `{ "value": 20, "label": "Goal" }` |
+| `table` | `{ "columns": ["Class", "Seats"], "rows": [["Bread", 12]], "sort": "-Seats" }`. A cell may be `{ "status": "warn", "text": "Almost full" }` or `{ "meter": 80 }`. [Numbers and dates](#tables) have formats |
 | `list` | `{ "items": [{ "text": "Oven 2", "sub": "Fixed on Tuesday", "status": "ok" }] }` |
 | `tasks` | `{ "items": [{ "id": "t1", "text": "Order flour", "done": false }] }` |
 | `note`, `doc` | `{ "text": "Markdown" }`, short or long |
@@ -43,11 +43,51 @@ Each is `{ "id", "type", "title", "width", "data" }`. The grid has 12 columns: `
 | `options` | `{ "items": [{ "name", "text", "pros": [], "cons": [], "pick": true }] }`: a choice to make |
 | `diagram` | `{ "nodes": [{ "id", "title" }], "edges": [{ "from", "to" }] }`, or `{ "mermaid": "flowchart LR…" }` |
 | `html` | `{ "html", "css", "js", "data", "height" }`: a small page of its own with no network, for what the others can't draw |
-| `filter` | `{ "values": ["Bread", "Pastry"], "all": "All classes" }` |
+| `filter` | `{ "values": ["Bread", "Pastry"], "all": "All classes" }`. With `"multiple": true` several can be picked. `{ "kind": "search", "hint": "Name or class" }` is a box to type in |
 
 A status is `ok`, `warn`, `bad` or `idle`. `"thresholds": { "warn": 50, "bad": 200 }` colors a metric or a chart by its numbers.
 
 A metric and a chart may have a `unit`. Some hosts put it right behind the number, so keep it to `%` or `ms`, and say anything longer in the title. Money goes in a metric's value: `"$4,200"`.
+
+## Charts
+
+Pick the kind by what the numbers have to say:
+
+| To show | `kind` | Its `data` |
+| --- | --- | --- |
+| How something went over time | `line`, `area` | `x` and `series`. An `area` with `"stacked": true` shows what a total is made of |
+| Which is larger | `bar`, `stacked` | `x` and `series`. `"horizontal": true` when the labels are long |
+| An amount and a rate of it | `combo` | The same, with `"line": true` on the series that's a line, and `"right": true` when it has a unit of its own: `right_unit` |
+| Shares of a whole, six at most | `donut`, `pie` | `x` and one series. A donut's `center` is `{ "value", "label" }` |
+| Shares with shares in them | `treemap`, `sunburst` | `"parts": [{ "name": "Bread" }, { "name": "Rye", "in": "Bread", "value": 12 }]`. Only the innermost need a value |
+| Where people stop | `funnel` | `x`, the steps, and one series |
+| Why a total changed | `waterfall` | `x` and one series: where it began, then each change, with a minus for what's taken away. `total` names the last bar |
+| How values spread | `histogram` | `series` with every value, or with counts and the `edges` of their bars, which are one more |
+| How groups of values compare | `box` | `"boxes": [{ "name", "min", "q1", "median", "q3", "max", "far": [] }]` |
+| How two numbers go together | `scatter`, `bubble` | No `x`: each series has `points` of `{ "x", "y", "label" }`, and a bubble's have a `size` |
+| When it's busy | `heatmap` | `x` along the top, and a series for each row |
+| Every day of months | `calendar` | `x` has the days, as `2027-01-04`, and one series |
+| Several qualities of few things | `radar` | `x`, the qualities, and a series for each thing, three at most. `max` is the edge |
+| The same line for many | `multiples` | `x`, and a series for each: up to 60 |
+| How much goes from where to where | `sankey` | `"flows": [{ "from", "to", "value" }]`, none of which leads back |
+| A plan | `gantt` | `"spans": [{ "name", "start", "end", "done": 40, "after": ["Lease"] }]`. A `markers` entry with `"x": "now"` is a line at today |
+| What state each was in, and when | `states` | `"spans": [{ "name", "start", "end", "status": "ok", "text": "Running" }]`, as many for a name as it had states |
+
+A chart has 8 series at most, but for `heatmap` and `multiples`. When a bar chart says it as well, take the bar chart: people read lengths better than angles and areas. A host from before these kinds draws them as lines, or not at all, so when you don't know the host, put the one thing it shows in the title too.
+
+## Tables
+
+`"formats": { "Paid": { "kind": "currency", "currency": "EUR" }, "Day": { "kind": "date" } }` says how a column shows what's in it. The kinds are `number`, `percent` (0.12 is 12%), `currency`, `date` and `datetime`, with `decimals` for how many. Keep the numbers as numbers and the days as `2027-01-04`: that's what a column is sorted by, and each person sees them the way their language writes them.
+
+`pageSize` shows a table in pages. `"more": true` with a `total` says that there are rows beside these, and `"export": true` on the panel offers them all as a file. Both need a host that can get the rows, so use them on a table with a dataset.
+
+## Clicks that ask
+
+`"ask": "Why did {label} change?"` on a chart or a table makes each mark or row a question to the app that it's in, where that has somebody to answer. For a table, what's in braces is a column. For a chart it's `label`, `name` (the series) or `value`, and also `x`, `y` and `size` of a point, `from` and `to` of a flow, `start` and `end` of a span. A filter's id works in both, and is what's picked. `"buttons": [{ "label": "Explain March", "ask": "Why was March so low?" }]` puts questions under any panel but a filter.
+
+Write one where the next question is plain, as a person would type it. A host that takes no questions shows neither, so don't say "click a bar" in a title.
+
+## What to put first
 
 A title says what the numbers are, and a `note` at the top what they add up to. Lead with the two or three that matter.
 
@@ -55,8 +95,10 @@ A title says what the numbers are, and a `note` at the top what they add up to. 
 
 A filter panel's `id` is the name of the filter, and `params` in `dashboard.json` has the value it begins with: `null` for all. Saved data follows it when it says how:
 
-- `"match": { "class": "Class" }` in a table's data keeps the rows whose `Class` is the picked value;
+- `"match": { "class": "Class" }` in a table's data keeps the rows whose `Class` is the picked value, or one of them. For a search it keeps those with the words in them, and `"*"` in place of a column looks in all of them;
 - `"per": { "class": { "Bread": { "value": 310 } } }` has what to put in place for each value.
+
+A filter with `multiple` and a search begin as `null` too, but where a query uses them they begin as `[]` and as `""`, which its rule has to allow. `per` can't follow either of them.
 
 A filter that nothing follows does nothing, so give one to a dashboard only when its panels do.
 
@@ -80,9 +122,9 @@ A filter that nothing follows does nothing, so give one to a dashboard only when
 "rules": { "class": { "enum": ["Bread", "Pastry"], "description": "Bread or Pastry" } }
 ```
 
-A rule has an `enum`, a `pattern` for the whole value, or a number's type with a `minimum` and a `maximum`. Keep it as narrow as the filter's own choices. `$from`, `$to` and `$interval` come from the range and need none. Never write a password, a key or a connection address into a package.
+A rule has an `enum`, a `pattern` for the whole value, or a number's type with a `minimum` and a `maximum`. For a filter with `multiple` it's a list's, `{ "items": { "enum": ["Bread", "Pastry"] }, "maxItems": 2 }`, and the query has to take an empty list as all. For a search it's a `pattern` that allows nothing typed too, as in `"[\\p{L}\\p{N} .-]{0,60}"`. Keep it as narrow as the filter's own choices. `$from`, `$to` and `$interval` come from the range and need none. Never write a password, a key or a connection address into a package.
 
-A panel's `shape` says how an answer becomes its data: for a metric, `{ "reduce": "sum", "unit": "ms", "decimals": 1, "compare": "previous", "spark": true }`; for a chart, `{ "kind": "bar", "top": 5 }`; for a table, `{ "columns": { "p95": "p95 (ms)" }, "sort": "-p95", "limit": 20 }`; for a list, the columns that are its `text`, `sub` and `status`.
+A panel's `shape` says how an answer becomes its data: for a metric, `{ "reduce": "sum", "unit": "ms", "decimals": 1, "compare": "previous", "spark": true }`; for a chart, `{ "kind": "bar", "top": 5 }`, and for the kinds with marks of their own, which column each field is from: `{ "kind": "sankey", "fields": { "from": "source", "to": "target", "value": "orders" } }`; for a table, `{ "columns": { "p95": "p95 (ms)" }, "sort": "-p95", "limit": 20 }`, also with `formats`; for a list, the columns that are its `text`, `sub` and `status`.
 
 ## The html layout
 
@@ -183,7 +225,7 @@ When whoever asks has a design system, an Open Relics package with a `design-sys
 
 ## A small dashboard with a page of its own
 
-Seats by day and by hour, which no panel draws.
+Seats by day and by hour. A `heatmap` draws the same without a page, so make one only for what no panel does. This one shows how the files and `dash` fit together.
 
 `dashboard.json`:
 

@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { readGrid, type Grid, type Panel } from "../../data.js";
+import { readGrid, record, single, type Grid, type Panel } from "../../data.js";
 import { useGrid } from "../../dashboard.js";
 import { Designed } from "../../designed.js";
 import { DashboardGrid } from "../../layout.js";
@@ -19,7 +19,7 @@ import { Board, cardOf } from "./board.js";
 import { HEAD, headIn, MARKER, ORDER, panelIn, panelsIn, pathOf } from "./codec.js";
 import * as edits from "./edits.js";
 import { Tick, Waits } from "./fields.js";
-import { Asked, FORMS, Json, own, type FormProps } from "./forms.js";
+import { Asked, Asks, FORMS, Json, own, type FormProps } from "./forms.js";
 import { Store } from "./store.js";
 import { FOLLOWS, perOf, shownOf, sortOf, SORTS, TIME } from "./values.js";
 import type { PanelWays } from "./ways.js";
@@ -92,8 +92,15 @@ function Form(props: CardProps) {
   const { board, panel, params, body, picked, ways } = props;
   if (board.raw) return <Raw board={board} panel={panel} />;
   if (ways?.theirs?.includes(panel.type)) return body(panel);
-  if (panel.dataset || panel.query) return <Asked board={board} panel={panel} body={body} />;
   const { data } = shownOf(panel, params);
+  const asks = panel.type !== "filter" && !ways?.without?.includes("questions") && <Asks board={board} panel={panel} data={data} />;
+  if (panel.dataset || panel.query)
+    return (
+      <>
+        <Asked board={board} panel={panel} body={body} ways={ways} />
+        {asks}
+      </>
+    );
   const set: FormProps["set"] = (make, join) => board.say(panel.id, make, join);
   const Fields = Object.hasOwn(FORMS, panel.type) ? FORMS[panel.type] : undefined;
   return (
@@ -111,6 +118,7 @@ function Form(props: CardProps) {
           ))}
         </div>
       )}
+      {asks}
     </>
   );
 }
@@ -364,7 +372,9 @@ function Panels({ link, host, ways }: { link: Board["link"]; host?: Host; ways?:
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
   const asks = useMemo(() => model, [asked, model.datasets]);
-  const { params, body: read, filter } = useGrid(model, files, host, asks);
+  // A click is for changing it, here: nothing's asked of the app, and its buttons are there to be seen.
+  const quiet = useMemo((): Host => Object.create(host ?? {}, { ask: { value: () => {} } }), [host]);
+  const { params, body: read, filter } = useGrid(model, files, quiet, asks);
   board.params = params;
   board.named = ways?.id;
   const body = useCallback((panel: Panel) => own(ways, panel, params) ?? read(panel), [ways, read, params]);
@@ -373,8 +383,8 @@ function Panels({ link, host, ways }: { link: Board["link"]; host?: Host; ways?:
   const filters = model.panels.filter(({ type }) => type === "filter");
   const panels = model.panels.filter(({ type }) => type !== "filter");
   const picked = filters.flatMap(({ id, title, data }) => {
-    const value = params[id];
-    return data?.kind !== "time" && typeof value === "string" ? [{ id, title: title || id, value }] : [];
+    const value = single(params[id]);
+    return data?.kind !== "time" && data?.kind !== "search" && typeof value === "string" ? [{ id, title: title || id, value }] : [];
   });
 
   // A press anywhere else closes the one that's open, but not words that are selected in it with the mouse let go of outside.
@@ -461,7 +471,7 @@ function Panels({ link, host, ways }: { link: Board["link"]; host?: Host; ways?:
     (field ?? card)?.focus({ preventScroll: true });
     card?.scrollIntoView({ block: "nearest" });
   };
-  const common = { board, params, files, host, ways, picked };
+  const common = { board, params, files, host: quiet, ways, picked };
   const { over } = board;
   const panel = over?.is === "menu" ? board.panel(over.id) : undefined;
   const times = !ways?.without?.includes("time") && !filters.some(({ id }) => id === "range") && (Object.keys(model.datasets).length > 0 || panels.some(({ query }) => query));
@@ -491,7 +501,7 @@ function Panels({ link, host, ways }: { link: Board["link"]; host?: Host; ways?:
             </button>
           </DashboardGrid>
           {over?.is === "menu" && panel && (
-            <Menu key={panel.id} at={beside(over.by)} by={over.by} label={named(panel)} items={menuOf(board, panel, root)} close={(back) => {
+            <Menu key={panel.id} at={beside(over.by)} by={over.by} label={named(panel)} items={menuOf(board, panel, root, !ways?.without?.includes("questions") && !ways?.theirs?.includes(panel.type))} close={(back) => {
               board.show(null);
               if (back) (over.by as HTMLElement).focus({ preventScroll: true });
             }} />
@@ -505,7 +515,8 @@ function Panels({ link, host, ways }: { link: Board["link"]; host?: Host; ways?:
   );
 }
 
-function menuOf(board: Board, panel: Panel, root: React.RefObject<HTMLElement | null>): (Choice | null)[] {
+/** `asks`: it may have buttons that ask the app something. */
+function menuOf(board: Board, panel: Panel, root: React.RefObject<HTMLElement | null>, asks: boolean): (Choice | null)[] {
   const { id, type } = panel;
   const { rows } = board;
   const icon = (name: string) => <Icon name={name} />;
@@ -517,6 +528,7 @@ function menuOf(board: Board, panel: Panel, root: React.RefObject<HTMLElement | 
   });
   const can = (by: 1 | -1) => Object.keys(edits.nudge(rows, id, by)).length > 0;
   const filter = type === "filter";
+  const buttons = Array.isArray(panel.buttons) ? panel.buttons.filter(record).length : 0;
   const wide = edits.placeWith(rows, id)?.[0];
   const span = wide && edits.WIDTHS.find(({ width }) => width === (wide.width ?? (wide.type === "metric" ? "quarter" : "half")));
   return [
@@ -533,6 +545,24 @@ function menuOf(board: Board, panel: Panel, root: React.RefObject<HTMLElement | 
     ...(can(-1) ? [{ label: filter ? "Move up" : "Move earlier", icon: icon(filter ? "up" : "before"), ...go(-1) }] : []),
     ...(can(1) ? [{ label: filter ? "Move down" : "Move later", icon: icon(filter ? "under" : "after"), ...go(1) }] : []),
     ...(filter ? [] : [{ label: "Duplicate", icon: icon("copy"), run: () => board.duplicate(id) }]),
+    ...(filter || !asks || buttons >= 4
+      ? []
+      : [
+          {
+            label: "Add a button that asks",
+            icon: icon("ask"),
+            run: () => {
+              flushSync(() => {
+                board.edit(id);
+                board.field(id, "buttons", (was) => [...(Array.isArray(was) ? was : []), { label: "Ask about this", ask: "What stands out here?" }]);
+              });
+              const field = cardOf(root.current, id)?.querySelector<HTMLInputElement>(`[name="button-${buttons}"]`);
+              field?.focus({ preventScroll: true });
+              field?.select();
+              field?.scrollIntoView({ block: "nearest" });
+            },
+          },
+        ]),
     {
       label: board.open === id && board.raw ? "Edit as usual" : "Edit as JSON",
       icon: icon("source"),

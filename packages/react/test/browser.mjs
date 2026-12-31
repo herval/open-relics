@@ -17,6 +17,7 @@ import { officeTest } from "./office-browser.mjs";
 import { ownPageTest } from "./own-page-browser.mjs";
 import { pageTest } from "./page-browser.mjs";
 import { hand } from "./page-hand.mjs";
+import { panelsTest } from "./panels-browser.mjs";
 import { previewTest } from "./preview-browser.mjs";
 import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
 import { sheetLooksTest } from "./sheet-looks-browser.mjs";
@@ -96,6 +97,17 @@ try {
       await check("grid-editor-table");
       await page.locator(".title").getByRole("button", { name: "Done" }).click();
       await page.locator(".or-figure").getByText("99.97").waitFor();
+
+      await click("Every chart");
+      await see("Harbor Coffee, 2026");
+      assert.equal(await page.locator(".or-plot-svg").count(), 22);
+      await check("charts");
+      await button("Explain the autumn").click();
+      assert.equal(await page.getByRole("textbox", { name: "Draft" }).inputValue(), "Why does Market grow from September on, and Quay not?");
+      await click("Edit");
+      await page.getByRole("button", { name: "Edit How long people wait at Station" }).click();
+      await check("charts-editor");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
 
       await click("HTML dashboard");
       const dashboard = page.frameLocator("iframe[title=Dashboard]");
@@ -278,7 +290,7 @@ try {
     sheet: sheetTest, host: hostTest, office: officeTest, editor: editorTest, layout: layoutTest,
     "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, "doc-app": docAppTest, "own-page": ownPageTest,
     dashboard: dashboardTest, page: pageTest, canvas: canvasTest, draw: drawTest, design: designTest,
-    "design-system": designSystemTest, chart: chartTest, preview: previewTest, range: rangeTest,
+    "design-system": designSystemTest, chart: chartTest, panels: panelsTest, preview: previewTest, range: rangeTest,
   };
   for (const [name, part] of Object.entries(parts)) if (runs(name)) await part(browser).catch((error) => fails(name, error));
   if (failed.length) throw new Error(`Failed: ${failed.join(", ")}`);

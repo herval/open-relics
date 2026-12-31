@@ -12,6 +12,11 @@ People can edit all seven types.
 - **Canvases.** `RelicEditor` edits a canvas: its screens, what's in each, its notes and its pages.
 - **Sheets.** People can color cells and their words, merge cells, and make charts, with buttons in the bar and in the menus. A chart is dragged and resized on the sheet, and a pane beside it changes its kind, title, series and colors. The README has [what people can do in each editor](README.md#let-people-edit-it).
 - **Whiteboards.** People can add, name, duplicate, reorder and delete pages, and move what's picked to another one.
+- **Charts.** A dashboard's chart has 18 more kinds: `area`, `combo` (bars with lines), `pie`, `donut`, `funnel`, `waterfall`, `histogram`, `box`, `bubble`, `heatmap`, `calendar`, `radar`, `multiples`, `treemap`, `sunburst`, `sankey`, `gantt` and `states`. Bars can go across, with `horizontal: true`. They need no library, and the dashboard editor makes and changes all of them.
+- **Questions.** A click on a table's row, on a chart's mark or on a panel's button can ask the app something, through `host.ask`. The README says [what an app does with one](README.md#questions-from-a-panel).
+- **Filters** take several values with `multiple: true`, or words to search for with `kind: "search"`. `MultiFilter` and `SearchFilter` do that in an app's own filters.
+- **Tables** show numbers, percentages, amounts of money and dates by `formats`, load more rows with `host.loadRows`, and offer them as a file with `host.exportRows`.
+- **Missing data.** A panel says that the viewer has no access, that its source took too long or that some numbers are missing, by its data's `state`.
 - **Slides.** People can pick, move and resize everything on a slide, add and replace pictures, and lay a slide out in another way after seeing it in each. New slides come in eight layouts.
 
 ### Fixed
@@ -20,6 +25,7 @@ People can edit all seven types.
 
 ### What looks different from 0.3.0
 
+- **A chart of a kind that this version doesn't know** says so. It was drawn as a line.
 - **Markdown** says a few things in docs that it didn't. `\$` and `\@` are plain signs, `$5 and $6` are two prices, `<br>` starts a new line, an empty `- [ ]` is a to-do, and `@ana.` is a person and a period. A to-do's box is where another item has its dot.
 - **A dashboard's lists** show a line that's only words. What's to do has its note, and who it's for.
 - **Links of a page that's drawn without a frame** look as the page says they do.

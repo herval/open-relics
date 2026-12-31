@@ -8,6 +8,7 @@ import { both } from "../dist/editor/dashboard/both.js";
 import { headIn, idIn, ORDER, orderIn, panelIn, panelsIn, pathOf } from "../dist/editor/dashboard/codec.js";
 import * as edits from "../dist/editor/dashboard/edits.js";
 import { Store } from "../dist/editor/dashboard/store.js";
+import * as charts from "../dist/editor/dashboard/charts.js";
 import * as values from "../dist/editor/dashboard/values.js";
 import { readDashboard } from "../dist/data.js";
 import { spanOf } from "../dist/layout.js";
@@ -177,14 +178,50 @@ function dice(seed) {
   const some = (n) => Math.floor(roll() * n);
   return { some, one: (list) => list[some(list.length)] };
 }
+const KINDS = widget.schema.$defs.chart.properties.kind.enum;
+const MOMENTS = ["2027-01-04", "2027-1-9", "2027-02-01T09:30", "2026-12-30", "soon", "2027-02-31"];
 const TYPED = ["", "0", "12", "-3.5", "1,200", "007", "$4", "9%", "Rye", "a b", "1e3", "true", "—", "3 "];
+/** What a chart can't say, that its schema can't tell: the same as the validator looks for. */
+function problems(data) {
+  const out = [];
+  const loops = (next) => [...next.keys()].some((from) => {
+    const been = new Set();
+    const all = [...next.get(from)];
+    while (all.length) {
+      const name = all.pop();
+      if (name === from) return true;
+      if (!been.has(name)) all.push(...(next.get(name) ?? []));
+      been.add(name);
+    }
+    return false;
+  });
+  const grouped = (pairs) => {
+    const next = new Map();
+    for (const [from, to] of pairs) next.set(from, [...(next.get(from) ?? []), ...to]);
+    return next;
+  };
+  const all = (of) => (values.chartKind(data) && charts.formOf(data) === of ? charts.entriesOf(data, of) : []);
+  for (const { min, q1, median, q3, max } of all("boxes")) if (min > q1 || q1 > median || median > q3 || q3 > max) out.push("A box that doesn't go up");
+  const id = (part) => part.id || String(part.name);
+  const ids = new Set(all("parts").map(id));
+  for (const part of all("parts")) if (part.in !== undefined && !ids.has(part.in)) out.push(`${part.name} is in ${part.in}, and there's no such part`);
+  if (loops(grouped(all("parts").map((part) => [id(part), part.in === undefined ? [] : [part.in]])))) out.push("A part that's in itself");
+  if (loops(grouped(all("flows").flatMap(({ from, to }) => (from && to ? [[String(from), [String(to)]]] : []))))) out.push("A flow that leads back");
+  const names = new Set(all("spans").map(({ name }) => String(name)));
+  const day = (value, end) => Date.parse(value.length > 10 ? value : `${value}T${end ? "23:59:59" : "00:00"}`);
+  for (const { start, end } of all("spans")) if (end && day(end, true) < day(start)) out.push(`It ends on ${end}, before ${start}`);
+  if (data.kind !== "gantt") return out;
+  for (const { after = [] } of all("spans")) if (after.some((name) => !names.has(String(name)))) out.push(`After ${after}, of ${[...names]}`);
+  if (loops(grouped(all("spans").map(({ name, after = [] }) => [String(name), after.map(String)])))) out.push("One that comes after itself");
+  return out;
+}
 /** Tables, charts, lists, and boxes with arrows, changed at random by what somebody types. -> what went wrong. */
 export function typedIn(seed, steps = 40) {
   const { some, one } = dice(seed);
   const wrong = [];
   const TYPES = {
     // Some have more than their columns say.
-    table: () => ({ columns: ["A", "B", "C"], rows: some(2) ? [["x", 1, { status: "ok", text: "y" }], ["z", 2]] : [{ A: "x", B: 1, more: 1 }, { A: "z", C: { meter: 40 }, more: 2 }], sort: "-B", match: { f: "A" }, per: { f: { x: { rows: [["x", 5, 6]] } } } }),
+    table: () => ({ columns: ["A", "B", "C"], rows: some(2) ? [["x", 1, { status: "ok", text: "y" }], ["z", 2]] : [{ A: "x", B: 1, more: 1 }, { A: "z", C: { meter: 40 }, more: 2 }], sort: "-B", formats: { B: { kind: "number", decimals: 1 } }, match: { f: "A" }, per: { f: { x: { rows: [["x", 5, 6]] } } } }),
     chart: () => (some(3) ? { kind: "bar", x: ["a", "b"], series: [{ name: "one", values: [1, 2] }, { name: "two", values: [3] }], markers: [{ x: "a", label: "m" }] } : { kind: "scatter", series: [{ name: "g", points: [{ x: 1, y: 2 }, { x: 3, y: 4, label: "p" }] }] }),
     list: () => ({ items: ["plain", { text: "b", status: "warn", sub: "s" }] }),
     diagram: () => ({ nodes: [{ title: "A" }, { id: "b", title: "B" }], edges: [{ from: "A", to: "b" }] }),
@@ -244,34 +281,71 @@ export function typedIn(seed, steps = 40) {
       ])();
     },
     chart() {
-      if (values.chartKind(data) === "scatter") {
+      const form = charts.formOf(data);
+      const other = () => charts.asChart(data, one(KINDS));
+      if (form === "dots") {
         const n = values.pointsOf(data).length;
         const r = at(n + 1);
+        const field = one(values.dotFields(data).slice(1));
         return one([
-          () => values.withPoint(data, r, { [one(["x", "y"])]: some(9) }),
+          () => {
+            const value = values.typedDot(field, one(TYPED));
+            return value === undefined ? data : values.withPoint(data, r, { [field]: value });
+          },
           () => values.withPoint(data, r, { label: one(TYPED) }),
           () => values.dropDot(data, r),
           () => values.regroup(data, r, one(["g", "h", "i"])),
-          () => values.asChart(data, one(["bar", "line", "scatter"])),
+          () => values.fillDots(data, r, some(3), [["g", "1", "2", "3"], ["", "x", "4", "y"]]),
+          other,
+        ])();
+      }
+      if (form !== "numbers") {
+        const all = charts.entriesOf(data, form);
+        const r = at(all.length + 1);
+        const column = one(charts.columnsFor(data, form));
+        const names = all.map(({ name, from }) => String(name ?? from));
+        return one([
+          () => {
+            const typed = one([...TYPED, ...MOMENTS, ...names, "1, 2, 30"]);
+            const value = charts.typedEntry(data, form, r, column, typed);
+            if (value === undefined) return data;
+            const now = charts.withEntry(data, form, r, column.key, value);
+            const says = charts.saysOf(now, form, r, column);
+            if (column.is === "words" && says !== typed) wrong.push(`Typed ${typed}, and it says ${says}`);
+            return now;
+          },
+() => {
+            // What others go by is called something else.
+            const [first] = charts.columnsFor(data, form);
+            const i = at(all.length);
+            const value = charts.typedEntry(data, form, i, first, one([...TYPED, ...names]));
+            return all.length && value !== undefined ? charts.withEntry(data, form, i, first.key, value) : data;
+          },
+          () => charts.addEntry(data, form, r),
+          () => charts.dropEntry(data, form, r),
+          () => (r < all.length ? charts.moveEntry(data, form, r, at(all.length)) : data),
+          () => charts.fillEntries(data, form, r, some(3), [["Part", "Value", "To"], ["p", "1", "2027-01-02"], ["q", "2", "p"]]),
+          other,
         ])();
       }
       const n = values.lengthOf(data);
       const many = values.seriesOf(data).length;
       const s = at(many);
       const r = at(n + 1);
-      return one([
+      return charts.fitted(one([
         () => (many ? values.withValue(data, r, s, one([null, 1, 2.5, -4])) : data),
         () => values.withLabel(data, r, one(TYPED)),
         () => values.addSeries(data, at(many + 1), "new"),
         () => (many > 1 ? values.dropSeries(data, s) : data),
         () => (many > 1 ? values.moveSeries(data, s, at(many)) : data),
         () => values.addPoint(data, r),
-        () => (r < n ? values.dropPoint(data, r) : data),
+        () => (r < n ? charts.dropPoint(data, r) : data),
         () => (r < n ? values.movePoint(data, r, at(n)) : data),
         () => (r < values.labelsOf(data).length ? values.withMarker(data, values.labelsOf(data)[r], one(["", "m", undefined])) : data),
         () => (many ? values.fillChart(data, some(3) ? r : -1, at(3), [["", "n1", "n2"], ["l", "4", "x"]]) : data),
-        () => (many ? values.asChart(data, one(["bar", "stacked", "scatter"])) : data),
-      ])();
+        other,
+        other,
+      ])());
     },
     list() {
       const n = values.itemsOf(data).length;
@@ -314,7 +388,8 @@ export function typedIn(seed, steps = 40) {
       if (new Set(names).size < names.length || names.includes("")) wrong.push(`Boxes that are called ${names}`);
       for (const { from, to } of values.arrowsOf(data)) if (!names.includes(from) || !names.includes(to)) wrong.push(`An arrow from ${from} to ${to}, of ${names}`);
     }
-    if (type === "chart" && values.chartKind(data) !== "scatter" && values.seriesOf(data).some(({ values: all = [] }) => all.length > values.labelsOf(data).length)) wrong.push("A number that has no label");
+    if (type === "chart") for (const problem of problems(data)) wrong.push(problem);
+    if (type === "chart" && charts.formOf(data) === "numbers" && values.seriesOf(data).some(({ values: all = [] }) => all.length > values.labelsOf(data).length)) wrong.push("A number that has no label");
     if (wrong.length) wrong.push(`${was} -> ${JSON.stringify(data)}`);
   }
   return wrong.map((said) => `${type} ${seed}: ${said}`);

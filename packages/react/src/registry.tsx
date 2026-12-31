@@ -25,6 +25,37 @@ export interface QueryRequest {
   signal: AbortSignal;
 }
 
+/** What somebody asks with a click on a panel. */
+export interface PanelQuestion {
+  /** The question, as a person would type it. Its words are the file's and its data's: treat them as such. */
+  text: string;
+  panelId: string;
+  params: Params;
+  /** What was clicked: a mark's label, name and value, or a row's cells by their columns' names. Empty for a button. */
+  about: Readonly<Record<string, string | number>>;
+}
+export interface RowsRequest {
+  panelId: string;
+  params: Params;
+  /** How many rows it has: the first one to load is after those. */
+  from: number;
+  signal: AbortSignal;
+}
+export interface LoadedRows {
+  rows: readonly unknown[];
+  /** There are more after these. */
+  more?: boolean;
+  /** How many there are in all. */
+  total?: number;
+}
+export interface ExportRequest {
+  panelId: string;
+  title?: string;
+  params: Params;
+  /** The table as it's shown now, with the rows that are loaded. There may be more of them. */
+  data: PanelData;
+}
+
 export interface Host {
   /** Change when switching viewer, artifact or version to discard local state. */
   scope?: string;
@@ -55,6 +86,17 @@ export interface Host {
   /** Opening a link or drafting a question always requires a user gesture. */
   openLink?: (url: string) => void;
   draftMessage?: (text: string) => void;
+  /**
+   * A question from a panel: from a click on a row, on a mark of a chart, or on a button. The host sends it, or shows it
+   * first. Without this, draftMessage gets its text.
+   */
+  ask?: (question: PanelQuestion) => void;
+  /** More rows of a table whose data says that there are more. The host authorizes the panel and its filters again. */
+  loadRows?: (request: RowsRequest) => Promise<LoadedRows>;
+  /** Makes a file of a table's rows, all that its filters leave, and hands it over. */
+  exportRows?: (request: ExportRequest) => void | Promise<void>;
+  /** The language of the days, times and amounts in a file, as in "pt-BR". Default: the browser's. */
+  locale?: string;
   renderBlock?: (kind: "math" | "mermaid" | "inlineMath", source: string) => ReactNode;
   /** Optional address-bar integration for a grid's current filters. */
   params?: Params;

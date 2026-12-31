@@ -182,7 +182,7 @@ export async function editorApp(browser) {
           const key = (e) => (e.metaKey || e.ctrlKey) && !/^(Meta|Control)$/.test(e.key) && app.keys.push(e.key);
           const preview = props.preview && ((files, at) => <p data-seen={at}>{Object.keys(files).length} files</p>);
           return <div style={{ display: unseen && "none" }} onKeyDown={key}><Activity mode={hidden ? "hidden" : "visible"}><RelicEditor files={files} host={host} user="Ana" theme={props.theme}
-            as={props.as} at={props.where} preview={preview} doc={ways} onHeld={(held) => (app.held = held)}
+            as={props.as} at={props.where} preview={preview} doc={ways} panels={props.panels} onHeld={(held) => (app.held = held)}
             frameUrl={props.framed ? (name) => "/" + name : undefined} engineUrl={engineUrl}
             onChange={reads ? undefined : (files, change) => {
               app.changes.push(change);
