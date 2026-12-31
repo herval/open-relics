@@ -833,7 +833,7 @@ export async function layoutTest(browser) {
     await large(tools.locator("button"));
     await tools.getByRole("button", { name: "More" }).tap();
     await large(frame.getByRole("menuitem"));
-    await frame.getByRole("menuitem", { name: "Put back in its place" }).tap();
+    await frame.getByRole("menuitem", { name: "Put back in place" }).tap();
     await until((now) => assert.equal(now[TEXT], was[TEXT]), "Back in its place");
 
     await button("Layout").tap();

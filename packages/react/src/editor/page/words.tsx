@@ -14,7 +14,7 @@ import { isPage, type Place } from "./edits.js";
 import { partOf } from "./lines.js";
 import { IN_FILE, Still } from "./still.js";
 
-const GONE = "Somebody else changed that part of the page just then. Pick it again.";
+const GONE = "Somebody else changed that part of the page just then. Pick the part again.";
 
 export const textIn = (link: Link, path: string): string => {
   const row = link.live.rows.get(path);

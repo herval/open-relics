@@ -62,7 +62,7 @@ document.body.insertAdjacentHTML(
   <p id="stuck" role="status" hidden></p>
   <main id="sheet"><div id="grid" aria-label="Cells" aria-describedby="way"></div><div id="over"></div></main>
   <p id="way" hidden>Escape, then Tab, leaves the cells.</p>
-  <p id="chart-way" hidden>Arrows move it, and with Shift they resize it. Enter changes what it shows, and Delete takes it out.</p>
+  <p id="chart-way" hidden>Arrows move the chart, and with Shift they resize the chart. Enter changes what the chart shows, and Delete deletes the chart.</p>
   <footer id="foot"><nav id="tabs" role="tablist" aria-label="Tabs"></nav><span id="sum" role="status"></span></footer>
 </div>`,
 );

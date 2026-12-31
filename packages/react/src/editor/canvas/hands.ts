@@ -280,7 +280,7 @@ export class Hands {
       }
     }
     this.#board.pictures(all, page, at);
-    if (some.length > PICTURES) link.say(`It takes ${PICTURES} pictures at once.`);
+    if (some.length > PICTURES) link.say(`Up to ${PICTURES} pictures at once.`);
   }
 }
 const isPicture = (file: File): boolean => file.type.startsWith("image/");

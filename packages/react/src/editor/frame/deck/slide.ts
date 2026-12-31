@@ -133,7 +133,7 @@ document.head.append(fonts);
 // Where a font's file isn't there, or not yet: a browser would load this page itself for it.
 const NO_FILE = /,\s*url\(""\)[^,;}]*|url\(""\)[^,;}]*,?\s*/g;
 let latest: Look;
-export function lookOf(deck: Deck, ways: SlideWays): Look {
+export function lookOf(deck: Deck, ways: SlideWays = {}): Look {
   const { size, faces, system, css } = deck;
   const all = [...system, faces.map(faceCss).join(""), ...css].map((css) => onSlide(css, size));
   const sheets = all.map(() => new CSSStyleSheet());

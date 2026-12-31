@@ -289,7 +289,7 @@ export class PageList {
     if (!patch[PAGES] && !this.#name(page)) return say(`Somebody else deleted “${name}”.`);
     const ids = [...hands.picked];
     const put = pagePut(scene(), ids, page);
-    if (!Object.keys(put).length) return say("What a locked arrow joins stays where it is.");
+    if (!Object.keys(put).length) return say("What a locked arrow joins can't be moved.");
     if (!store.edit({ ...patch, ...put })) return;
     const run = () => {
       goes(page);

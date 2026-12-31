@@ -245,7 +245,7 @@ function draw(): void {
     shown = { of: s, n, look, edits, slide, drawn };
     stage.replaceChildren(drawn.host);
     const label = `${off ? "Hidden" : `Slide ${n}`}: ${nameOf(s, off ? place + 1 : n)}`;
-    stage.ariaLabel = edits && slide ? `${label}. Enter picks what's on it.` : label;
+    stage.ariaLabel = edits && slide ? `${label}. Enter picks what's there.` : label;
     fit();
     return hands.drawn();
   }
@@ -383,7 +383,7 @@ async function chooseLayout(): Promise<void> {
   if (here !== id || !edits) return;
   choose(under(layout), "Layout", look, n, all, (choice) => {
     // Somebody else may have changed the slide while its layouts were looked at.
-    if (htmlOf(id) !== html) return say("Somebody else changed this slide. Look at its layouts again.");
+    if (htmlOf(id) !== html) return say("Somebody else changed this slide. Look at the layouts again.");
     layouts.chosen(id, html, choice);
     hands.pick(null);
     write(id, choice.html);

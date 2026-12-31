@@ -1336,7 +1336,7 @@ export class Editing {
   /** Files to put in the package, and to show here. */
   async attach(files: readonly File[]): Promise<void> {
     if (!this.link.attaches) return this.link.say("No file can be put in here.");
-    if (files.length > 20) return this.link.say("It takes 20 files at once.");
+    if (files.length > 20) return this.link.say("Up to 20 files at once.");
     const lines: string[] = [];
     for (const file of files) {
       try {
