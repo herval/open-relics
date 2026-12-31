@@ -150,6 +150,8 @@ export class View {
     const { id, press } = this.#on ?? {};
     const e = id === undefined ? undefined : this.#down.get(id);
     if (!e || !press!.along) return;
+    // Hidden meanwhile, it has no edges to be near.
+    if (!this.#host.offsetWidth) return void this.stop();
     if (press!.along()) {
       const [x, y] = this.#over(e);
       const by = (at: number, size: number) => Math.max(-14, Math.min(14, (at < NEAR ? NEAR - at : Math.min(0, size - NEAR - at)) / 3));
