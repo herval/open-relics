@@ -773,6 +773,12 @@
     display: flex;
   }
 }
+/* In an app's own page the margin has the room, however narrow the words are. This reaches over to them, so that the
+   mouse is never between the two. */
+.or-doc[data-bare] .or-gutter {
+  display: flex;
+  padding-right: 4px;
+}
 .or-gutter button {
   display: grid;
   place-items: center;

@@ -577,6 +577,38 @@ export async function docAppTest(browser) {
     await on.says("the formula", (now = now.replace("x^2", "x^3")));
     await on.done();
   }
+  // What's beside a block is in the margin of the app's page, if there's room in it, however narrow the words are.
+  async function margin() {
+    const table = "| A | B |\n| --- | --- |\n| 1 | 2 |\n";
+    const on = await start(`One\n\nTwo\n\n${table}`, { ways: { bare: true } }, { width: 800, height: 600 });
+    const { page, says } = on;
+    const left = (px) => page.addStyleTag({ content: `.or-editor { box-sizing: border-box; width: 560px; padding: 0 20px 0 ${px}px }` });
+    await left(64);
+    const [two, menu] = [on.line("Two"), page.getByRole("button", { name: "Block menu" })];
+    // Beside it still when what's above grows, though the mouse rests: something of the app's is under a line now, say.
+    const row = page.getByRole("button", { name: "Add a row" });
+    for (const [over, button] of [[page.getByRole("cell", { name: "1" }), row], [two, menu]]) {
+      await over.hover();
+      const apart = async () => Math.round((await button.boundingBox()).y - (await over.boundingBox()).y);
+      const was = await apart();
+      const more = await page.addStyleTag({ content: "[data-b]:first-child { padding-bottom: 50px }" });
+      await on.until(async () => assert.equal(await apart(), was), "goes along");
+      await more.evaluate((el) => el.remove());
+      await on.until(async () => assert.equal(await apart(), was), "and back");
+    }
+    // Slowly over to them: they stay.
+    const [words, grip] = [await two.boundingBox(), await menu.boundingBox()];
+    const y = words.y + words.height / 2;
+    await page.mouse.move(words.x + 6, y);
+    await page.mouse.move(grip.x + grip.width / 2, y, { steps: 40 });
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Duplicate" }).click();
+    await says("the same again", `One\n\nTwo\n\nTwo\n\n${table}`);
+    await left(30);
+    await on.line("One").hover();
+    await on.until(async () => assert.equal(await page.locator(".or-gutter").evaluate((el) => getComputedStyle(el).visibility), "hidden"), "no room");
+    await on.done();
+  }
   // Nobody can change it here. What the app adds can be used still.
   async function still() {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>';
@@ -659,6 +691,7 @@ export async function docAppTest(browser) {
   await run(cards, captions, tools);
   await run(lists);
   await run(bare, still, links);
+  await run(margin);
   console.log("What an app adds to a doc run, passed");
 }
 await alone(import.meta.url, docAppTest);

@@ -695,9 +695,11 @@ export function Gutter({ ed, page }: { ed: Editing; page: React.RefObject<HTMLDi
   const [on, setOn] = useState<number | null>(null);
   const [adds, setAdds] = useState<{ id: number; by: Element } | null>(null);
   const [drop, setDrop] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [, measured] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const menu = ed.open?.is === "block" ? ed.open.id : null;
   const id = menu ?? adds?.id ?? on;
+  const shows = id !== null;
   useEffect(() => {
     const el = page.current;
     if (!el) return;
@@ -718,6 +720,13 @@ export function Gutter({ ed, page }: { ed: Editing; page: React.RefObject<HTMLDi
       el.removeEventListener("keydown", type);
     };
   }, [ed, page]);
+  // What's above it may grow without the doc being drawn again: a picture that's there at last, or something of the app's.
+  useEffect(() => {
+    if (!shows || !ed.root) return;
+    const seen = new ResizeObserver(() => measured((n) => n + 1));
+    seen.observe(ed.root);
+    return () => seen.disconnect();
+  }, [ed, shows]);
   // Beside its first line, wherever that is now.
   useLayoutEffect(() => {
     const [el, to, own] = [id !== null && ed.root && blockEl(ed.root, id), page.current, box.current];
@@ -727,7 +736,10 @@ export function Gutter({ ed, page }: { ed: Editing; page: React.RefObject<HTMLDi
     const [a, b] = [line.getBoundingClientRect(), to.getBoundingClientRect()];
     const high = Math.min(a.height, Number.parseFloat(style.lineHeight) || 24);
     own.style.top = `${a.top - b.top + (Number.parseFloat(style.paddingTop) || 0) + high / 2 - 14}px`;
-    own.style.left = `${ed.root!.getBoundingClientRect().left - b.left - 54}px`;
+    const { left } = ed.root!.getBoundingClientRect();
+    own.style.left = `${left - b.left - 54}px`;
+    // An app's own page may have no room for them.
+    own.style.visibility = ed.ways?.bare && left < 54 ? "hidden" : "";
   });
   function grab(e: React.PointerEvent<HTMLButtonElement>) {
     if (e.button || id === null) return;
