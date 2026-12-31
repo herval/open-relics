@@ -126,8 +126,11 @@ export class Hands {
     // A picture on its way, or a font, may move the others.
     this.#size.observe(stage);
     document.fonts.addEventListener("loadingdone", () => this.placed());
-    for (const on of [stage.parentElement!, frame])
+    for (const on of [stage.parentElement!, frame]) {
       on.addEventListener("pointerdown", (e) => (this.holds = !e.button), true);
+      // Chrome may take a quick drag for a swipe, and a tap right after it for what stops that. Then the tap does nothing.
+      on.addEventListener("touchmove", (e) => this.dragging && e.cancelable && e.preventDefault(), { passive: false });
+    }
     for (const what of ["pointerup", "pointercancel", "contextmenu"])
       addEventListener(what, () => setTimeout(() => this.holds && this.#over()));
     let held = false;
