@@ -1,41 +1,22 @@
 # What's new in @open-relics/react
 
-## Next
-
-People can edit all seven types.
-
-### New
-
-- **Docs.** `RelicEditor` edits a doc where its reader would show it, with its tabs, its look and its Markdown, in the design system that it follows. The README has [what people can do in it](README.md#let-people-edit-it).
-- **Dashboards.** `RelicEditor` edits a dashboard's grid: what its panels say, where they are, its filters and its queries.
-- **Pages.** `RelicEditor` edits a page's words, links and pictures in place, and all of its files as text. A dashboard that draws itself is edited the same way.
-- **Canvases.** `RelicEditor` edits a canvas: its screens, what's in each, its notes and its pages.
-- **Sheets.** People can color cells and their words, merge cells, and make charts, with buttons in the bar and in the menus. A chart is dragged and resized on the sheet, and a pane beside it changes its kind, title, series and colors. The README has [what people can do in each editor](README.md#let-people-edit-it).
-- **Whiteboards.** People can add, name, duplicate, reorder and delete pages, and move what's picked to another one.
-- **Slides.** People can pick, move and resize everything on a slide, add and replace pictures, and lay a slide out in another way after seeing it in each. New slides come in eight layouts.
-
-### Fixed
-
-- **Rows and columns dragged inside a table** stay in the sums, charts and conditional formats that have all of them. Dragging January below March made `SUM(B2:B4)` into `SUM(B2:B3)`, which left January out.
-
-### What looks different from 0.3.0
-
-- **Markdown** says a few things in docs that it didn't. `\$` and `\@` are plain signs, `$5 and $6` are two prices, `<br>` starts a new line, an empty `- [ ]` is a to-do, and `@ana.` is a person and a period. A to-do's box is where another item has its dot.
-- **A dashboard's lists** show a line that's only words. What's to do has its note, and who it's for.
-- **Links of a page that's drawn without a frame** look as the page says they do.
-- **A page's background** fills all of what shows it, also in a canvas's screens.
-- **A canvas's title** that doesn't say its size is 72 px, where it was 48. A note is as tall as its words take.
-
 ## 0.3.0
 
-People can edit sheets, whiteboards and slides, and save slides as PowerPoint files and docs as Word files.
+People can edit all seven types, and save slides as PowerPoint files and docs as Word files.
 
 ### New
 
-- **Editors.** `RelicEditor` from `@open-relics/react/editor` edits the package of a sheet, a whiteboard or slides, also while somebody else does. `editorOf(files)` says which editor a package has. The README has [what people can do in each](README.md#let-people-edit-it) and [how an app saves](README.md#save-it).
+- **Editors.** `RelicEditor` from `@open-relics/react/editor` edits a package of any of the seven types, also while somebody else does. `editorOf(files)` says which editor a package has. The README has [what people can do in each](README.md#let-people-edit-it) and [how an app saves](README.md#save-it).
+  - **Docs.** `RelicEditor` edits a doc where its reader would show it, with its tabs, its look and its Markdown, in the design system that it follows.
+  - **Dashboards.** `RelicEditor` edits a dashboard's grid: what its panels say, where they are, its filters and its queries.
+  - **Pages.** `RelicEditor` edits a page's words, links and pictures in place, and all of its files as text. A dashboard that draws itself is edited the same way.
+  - **Canvases.** `RelicEditor` edits a canvas: its screens, what's in each, its notes and its pages.
+  - **Sheets.** People can type in cells and write formulas, color cells and their words, merge cells and make charts, with buttons in the bar and in the menus. A chart is dragged and resized on the sheet, and a pane beside it changes its kind, title, series and colors.
+  - **Whiteboards.** People can draw, move and change shapes, notes, text, arrows, tables and pictures. They can also add, name, duplicate, reorder and delete pages, and move what's picked to another one.
+  - **Slides.** People can pick, move and resize everything on a slide, add and replace pictures, and lay a slide out in another way after seeing it in each. New slides come in eight layouts.
 - **Formulas.** The sheet editor calculates them with `@open-relics/formulas`, a package of its own, since it's 4.5 MB. Without it, people can still edit a sheet, and its formulas keep the values they have.
 - **Word and PowerPoint files.** `docToDocx` from `@open-relics/react/docx` and `deckToPptx` from `@open-relics/react/pptx` write files to be edited there. The command `open-relics-export` does the same without an app. The README has [what goes over and what doesn't](README.md#save-as-word-or-powerpoint).
-- **Dashboards.** `pageSize` shows a table's rows in pages. With `custom: true`, a time filter takes any two dates. `DateRange` and `readRange` do that in an app's own filters, and `Chart` takes `height`, `formatValue` and `decimals`.
+- **A dashboard's widgets.** `pageSize` shows a table's rows in pages. With `custom: true`, a time filter takes any two dates. `DateRange` and `readRange` do that in an app's own filters, and `Chart` takes `height`, `formatValue` and `decimals`.
 - **Files.** `encodeFiles` gives the bytes of a package's files, to upload or to zip. `decodeFiles` also returns `paths`, the name of every file.
 
 These are drafts, so their fields can change in any release:
@@ -53,8 +34,13 @@ Everything that 0.2.0 exports is still there and takes what it took. These look 
 - **Fonts that a deck brings** load in every browser, where only Safari had them. With a Content Security Policy, allow what `assetUrl` returns in `font-src`: `data:` with `decodeFiles`. Without that, text shows in the next font of its list, as before.
 - **A sheet's numbers** are written in the sheet's language, such as `1234,5` in Portuguese. An amount below zero is `-$310`, where it was `$-310`, and a number without a format has at most 10 decimals. Formats such as `0" kg"` and `#,##0;(#,##0)` are read, and a number in a date's format shows as a date.
 - **A whiteboard** opens on the first page of its list, where it always opened Page 1. Its words stay as they're written, so `$10k to $20k` isn't a formula any more. Arrows, pen lines, shapes and colors are drawn as the format says, and SVG pictures show.
+- **Markdown** says a few things in docs that it didn't. `\$` and `\@` are plain signs, `$5 and $6` are two prices, `<br>` starts a new line, an empty `- [ ]` is a to-do, and `@ana.` is a person and a period. A to-do's box is where another item has its dot.
+- **A dashboard's lists** show a line that's only words. What's to do has its note, and who it's for.
 - **Slides** take the rules of `deck.css` that have a `>` in them or are for `:root`, and each connecting line is where it belongs.
 - **A page that's drawn without a frame** keeps what its `<html>` says, such as `dir` or `class="dark"`, and leaves out styles that are only for print. Colors with `light-dark()` show, and a line in an SVG is as wide as it says, also with `0` or `2px`.
+- **Links of a page that's drawn without a frame** look as the page says they do.
+- **A page's background** fills all of what shows it, also in a canvas's screens.
+- **A canvas's title** that doesn't say its size is 72 px, where it was 48. A note is as tall as its words take.
 - **Words on a color that the file gives** read there: dark on a light fill, and white on a dark one. A doc's labels and a whiteboard's notes and shapes had dark words on any fill. A doc's cells had your app's text color, so in a dark app their words were light on pale fills.
 - **A dropdown with broken options** doesn't keep its sheet from opening.
 
