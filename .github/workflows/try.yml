@@ -22,13 +22,6 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: google-chrome --version
-      - name: As it is
-        run: ALL=1 node packages/react/test/try.mjs "$PWD" layout-browser.mjs 1 1 1 "finger()"
-      - name: A second before the tap
-        env:
-          EDIT: '[["await tools.getByRole(\"button\", { name: \"More\" }).tap();", "await page.waitForTimeout(1000); await tools.getByRole(\"button\", { name: \"More\" }).tap();"]]'
-        run: ALL=1 node packages/react/test/try.mjs "$PWD" layout-browser.mjs 1 1 1 "finger()"
-      - name: With a mouse instead
-        env:
-          EDIT: '[["await tools.getByRole(\"button\", { name: \"More\" }).tap();", "await tools.getByRole(\"button\", { name: \"More\" }).click();"]]'
-        run: ALL=1 node packages/react/test/try.mjs "$PWD" layout-browser.mjs 1 1 1 "finger()"
+      - name: How long a tap is lost after a drag
+        run: |
+          EDIT="$(cat packages/react/test/try.json)" node packages/react/test/try.mjs "$PWD" layout-browser.mjs 1 1 1 'sweep("p", "", 0)' 'sweep("p", "", 150)' 'sweep("p", "no gestures", 0)' 'sweep("p", "moves kept", 0)' 'sweep("p", "end kept", 0)'
