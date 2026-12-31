@@ -1,0 +1,34 @@
+name: Try the slide editor with a finger
+
+on:
+  push:
+    branches: [try-slide-finger]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: google-chrome --version
+      - name: As it is
+        run: ALL=1 node packages/react/test/try.mjs "$PWD" layout-browser.mjs 1 1 1 "finger()"
+      - name: A second before the tap
+        env:
+          EDIT: '[["await tools.getByRole(\"button\", { name: \"More\" }).tap();", "await page.waitForTimeout(1000); await tools.getByRole(\"button\", { name: \"More\" }).tap();"]]'
+        run: ALL=1 node packages/react/test/try.mjs "$PWD" layout-browser.mjs 1 1 1 "finger()"
+      - name: With a mouse instead
+        env:
+          EDIT: '[["await tools.getByRole(\"button\", { name: \"More\" }).tap();", "await tools.getByRole(\"button\", { name: \"More\" }).click();"]]'
+        run: ALL=1 node packages/react/test/try.mjs "$PWD" layout-browser.mjs 1 1 1 "finger()"
