@@ -1,10 +1,9 @@
 // A slide drawn: its <section> with deck.css's rules in a shadow tree of its own, on the deck's size, which whoever has it
 // scales. It has what a reader gives it before its own rules (shadow-css.ts). Nothing in it runs: a live part is a box
 // with its name, and what the format leaves out stays in its place, unseen, so that each element is where the file has it.
-//
-// The copy that's drawn isn't the file. What drawing changes in it says what it was, and `unmark` puts that back.
 
 import { inShadow, rootCss, shapeCss, slideCss } from "../../../shadow-css.js";
+import { ACTIVE, put, URLS } from "../../html/marks.js";
 import { fetched, urlOf } from "../files.js";
 import type { Deck, Face } from "./rules.js";
 import { ICONS } from "./icons.js";
@@ -49,7 +48,6 @@ const editing = sheet(`
 
 /* ---------- css, with the deck's files in it ---------- */
 
-const URLS = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))\s*\)/gi;
 // `use` gets it at once, with those files that are here, and again once the rest have come.
 function withFiles(css: string, use: (css: string) => void): void {
   const wanted = new Set<string>();
@@ -113,31 +111,6 @@ export function lookOf(deck: Deck): Look {
 
 /* ---------- the copy ---------- */
 
-const WAS = "data-or-was-";
-function put(el: Element, name: string, value: string | null): void {
-  const had = el.getAttribute(name);
-  if (had === value) return;
-  try {
-    if (!el.hasAttribute(WAS + name)) el.setAttribute(WAS + name, had === null ? "" : `=${had}`);
-  } catch {
-    return; // A name that only a slip in the HTML makes ("=x"), which does nothing.
-  }
-  if (value === null) el.removeAttribute(name);
-  else el.setAttribute(name, value);
-}
-export function unmark(el: Element): void {
-  for (const e of [el, ...el.querySelectorAll("*")]) {
-    e.removeAttribute("data-or-gone");
-    for (const { name, value } of [...e.attributes]) {
-      if (!name.startsWith(WAS)) continue;
-      e.removeAttribute(name);
-      if (value) e.setAttribute(name.slice(WAS.length), value.slice(1));
-      else e.removeAttribute(name.slice(WAS.length));
-    }
-  }
-}
-// What would do something, or show it otherwise than a reader does.
-const ACTIVE = /^on|^(contenteditable|autofocus|popover|srcset|accesskey|inert)$/i;
 // Everything in `top` as it's drawn: it's still in a document where nothing loads. -> the rules it brings.
 export function dress(top: Element, look: Look, live: boolean): CSSStyleSheet[] {
   const own: CSSStyleSheet[] = [];

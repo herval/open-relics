@@ -3,12 +3,13 @@
 
 import type { ComponentType } from "react";
 import { readBoard } from "../board-model.js";
+import { readCanvas } from "../canvas.js";
 import { readDashboard } from "../data.js";
 import { mediaType } from "../decode.js";
 import { readSheet } from "../sheet.js";
 import { readDeck } from "../slides.js";
-import type { Files } from "../registry.js";
-import { formOf, isGrid } from "./dashboard/codec.js";
+import { CanvasForm } from "./canvas/codec.js";
+import { formOf } from "./dashboard/codec.js";
 import { ROWS } from "./form.js";
 import type { Kind } from "./session.js";
 import type { ViewProps } from "./view/link.js";
@@ -16,11 +17,9 @@ import { isPath, SheetForm } from "./workbook/codec.js";
 
 /** Those with a page of their own, in a frame. */
 export type FramedName = "whiteboard" | "slides" | "sheet";
-export type EditorName = FramedName | "doc" | "dashboard";
+export type EditorName = FramedName | "doc" | "dashboard" | "canvas" | "page";
 interface Named extends Kind {
   title: string;
-  /** Whether it's one that can be edited, where not all of its type can. */
-  edits?(files: Files): boolean;
 }
 export interface Framed extends Named {
   name: FramedName;
@@ -84,13 +83,32 @@ export const editors: readonly Editor[] = [
     title: "Dashboard",
     marker: "dashboard.json",
     read: readDashboard,
-    // One that draws itself can only be read.
-    edits: isGrid,
     file: (path) => (path === "dashboard.json" ? "json" : written(path)),
     row: () => false,
     form(files, app) {
       return formOf(this, files, app);
     },
     view: () => import("./dashboard/editor.js"),
+  },
+  {
+    name: "canvas",
+    title: "Canvas",
+    marker: "canvas.json",
+    read: readCanvas,
+    file: (path) => (path === "canvas.json" ? "json" : written(path)),
+    row: () => false,
+    form(_files, app) {
+      return new CanvasForm(this, app);
+    },
+    view: () => import("./canvas/editor.js"),
+  },
+  {
+    name: "page",
+    title: "Page",
+    marker: "index.html",
+    read: (html) => html,
+    file: written,
+    row: () => false,
+    view: () => import("./page/editor.js"),
   },
 ];

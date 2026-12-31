@@ -5,6 +5,7 @@ import { boardFrom, pageOf, pagesOf } from "../../../board.js";
 import type { Board } from "../../../board.js";
 import { settled } from "./rules.js";
 import { listen, openLink, send } from "../page.js";
+import { View } from "../../plane.js";
 import { applied } from "../../rows.js";
 import type { RowChanges } from "../../rows.js";
 import { homeBy, isOpen, say } from "../ui.js";
@@ -18,7 +19,6 @@ import { boundsOf, hit, sceneOf, shownBox } from "./scene.js";
 import type { Scene } from "./scene.js";
 import { Store } from "./store.js";
 import { Typing } from "./type.js";
-import { View } from "./view.js";
 
 document.head.insertAdjacentHTML("beforeend", `<style>${LIGHT}</style>`);
 document.body.insertAdjacentHTML(
@@ -36,7 +36,7 @@ let scene: Scene = { page: "", items: [], by: new Map() };
 const places = new Map<string, { x: number; y: number; z: number }>(); // where you were on each
 
 const store = new Store({ send, say, changed: draw });
-const view = new View(host, $<SVGGElement>("stage"), { placed, press: (e) => hands.press(e) });
+const view = new View(host, { placed, press: (e) => hands.press(e) });
 const typing: Typing = new Typing(host, view, () => {
   for (const g of host.querySelectorAll(".is-typed")) g.classList.remove("is-typed");
   const t = typing.on;
@@ -109,6 +109,7 @@ function drawPicked(): void {
   over.innerHTML = overSvg({ picked, quiet: dragging || !!typing.on, guides, sweep, target, cell }, view);
 }
 function placed(): void {
+  $("stage").setAttribute("transform", `translate(${view.x} ${view.y}) scale(${view.z})`);
   drawPicked();
   bars.placed();
   typing.place();
@@ -207,6 +208,8 @@ host.addEventListener(
 host.addEventListener("contextmenu", (e) => {
   if ((e.target as Element).closest("#words")) return;
   e.preventDefault();
+  // A finger that's held on it asks for this, and lets go of nothing else afterwards.
+  view.stop();
   const i = hit(scene, view.at(e), 6 / view.z);
   if (!i) return;
   if (!hands.picked.has(i.id)) hands.pick([i.id]);

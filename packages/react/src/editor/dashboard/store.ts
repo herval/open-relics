@@ -39,6 +39,8 @@ function check(rows: Rows, now: Rows, paths: readonly string[]): void {
 
 export class Store extends Together {
   protected override fit(rows: Rows, patch: RowChanges, back: boolean): RowChanges {
+    // One that draws itself has a page's files.
+    if (!rows.has(ORDER)) return patch;
     const now = applied(rows, patch);
     // What was there once may be there again, however much that is.
     if (!back) check(rows, now, Object.keys(patch));

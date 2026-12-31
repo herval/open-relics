@@ -6,9 +6,9 @@ import { readGrid, type Grid, type Panel } from "../../data.js";
 import { useGrid } from "../../dashboard.js";
 import { Designed } from "../../designed.js";
 import { DashboardGrid } from "../../layout.js";
-import { RelicView } from "../../readers.js";
 import type { Files, Host, Params } from "../../registry.js";
 import { composes, keyOf } from "../keys.js";
+import { Pages } from "../page/editor.js";
 import { difference, GONE, type Row } from "../rows.js";
 import { drag } from "../view/drag.js";
 import { useField } from "../view/field.js";
@@ -23,10 +23,10 @@ import { Asked, FORMS, Json, type FormProps } from "./forms.js";
 import { Store } from "./store.js";
 import { FOLLOWS, perOf, shownOf, sortOf, SORTS, TIME } from "./values.js";
 
-export default function DashboardEditor({ session, host }: ViewProps) {
+export default function DashboardEditor({ session, host, look }: ViewProps) {
   const link = useLink(session, (of) => new Store(of));
   // One that draws itself is a page.
-  if (!link.live.rows.has(ORDER)) return <RelicView files={link.files} host={host} />;
+  if (!link.live.rows.has(ORDER)) return <Pages link={link} host={host} look={look} />;
   return <Panels link={link} host={host} />;
 }
 

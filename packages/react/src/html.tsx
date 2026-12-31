@@ -1,4 +1,4 @@
-import { createElement, Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createElement, Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, Ref } from "react";
 import { createPortal } from "react-dom";
 import { DomUtils, parseDocument } from "htmlparser2";
@@ -161,7 +161,7 @@ export function project(nodes: Node[], options: HtmlOptions) {
     }
     if (name === "a")
       return (
-        <Link href={a.href ?? ""} navigate={navigate} from={from} files={files} host={host}>
+        <Link href={a.href ?? ""} navigate={navigate} from={from} files={files} host={host} looks={markdown ? undefined : props}>
           {children}
         </Link>
       );
@@ -180,10 +180,49 @@ export function project(nodes: Node[], options: HtmlOptions) {
   return { body, page, styles, faces };
 }
 
+const GROUND = ["image", "position", "size", "repeat", "origin", "clip"] as const;
+/**
+ * A browser paints a page's ground on all of what shows it, and not only where there's something on it: the one of its
+ * <html>, or else of its <body>, which has none of its own then.
+ */
+function Ground({ root, of }: { root: ShadowRoot; of: readonly unknown[] }) {
+  useLayoutEffect(() => {
+    const { style } = root.host as HTMLElement;
+    const [html, body] = [".or-root", ".or-body"].map((name) => root.querySelector<HTMLElement>(name));
+    // As it's written, and at once.
+    body?.style.removeProperty("background");
+    body?.style.setProperty("transition", "none", "important");
+    const looks = [html, body].map((el) => el && getComputedStyle(el));
+    const alpha = (color: string) => (color === "transparent" ? 0 : Number(/^rgba\(.*, ([\d.]+)\)$|\/ ([\d.]+)\)$/.exec(color)?.slice(1).find(Boolean) ?? 1));
+    const has = looks.find((one) => one && (one.backgroundImage !== "none" || alpha(one.backgroundColor) > 0));
+    for (const name of ["color", "attachment", ...GROUND]) style.removeProperty(`background-${name}`);
+    if (!has) return;
+    for (const name of GROUND) style.setProperty(`background-${name}`, has.getPropertyValue(`background-${name}`));
+    // It goes along with the page, unless it's to stay where it is.
+    style.backgroundAttachment = has.backgroundAttachment.replace(/scroll/g, "local").replace(/fixed/g, "scroll");
+    // What can be seen through is seen on white.
+    const [color, k] = [has.backgroundColor, alpha(has.backgroundColor)];
+    const over = /^rgba\(/.test(color) ? `rgb(${color.match(/[\d.]+/g)!.slice(0, 3).map((c) => Math.round(Number(c) * k + 255 * (1 - k)))})` : color;
+    if (k > 0) style.backgroundColor = over;
+    if (has === looks[1]) body!.style.setProperty("background", "none", "important");
+  }, [root, ...of]);
+  return null;
+}
+
 const subscribe = () => () => {};
-type ShadowProps = { children: ReactNode; css: string; base?: string; faces?: readonly Face[]; page?: PageRoot };
-/** `css` calls its fonts by the names in `faces`, which the document loads. `base` is what its styles are on top of. */
-export function Shadow({ children, css: own, base = rootCss, faces = [], page }: ShadowProps) {
+type ShadowProps = {
+  children: ReactNode;
+  css: string;
+  base?: string;
+  faces?: readonly Face[];
+  page?: PageRoot;
+  isPage?: boolean;
+};
+/**
+ * `css` calls its fonts by the names in `faces`, which the document loads. `base` is what its styles are on top of. `isPage`:
+ * with a <body> of its own, and not a part of something.
+ */
+export function Shadow({ children, css: own, base = rootCss, faces = [], page, isPage = false }: ShadowProps) {
   // Keep SSR markup available for indexing, but mount interactive children only
   // once in the browser, after the shadow root exists.
   const server = useSyncExternalStore(
@@ -210,6 +249,7 @@ export function Shadow({ children, css: own, base = rootCss, faces = [], page }:
             <div {...page} className={page?.className ? "or-root " + page.className : "or-root"}>
               {children}
             </div>
+            {isPage && <Ground root={root} of={[css, page, children]} />}
           </>,
           root,
         )
