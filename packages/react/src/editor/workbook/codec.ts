@@ -283,9 +283,10 @@ export class SheetForm implements Form {
   isLoose = isLoose;
   mend(rows: Rows, had: readonly Rows[], before?: readonly Rows[], crossed = false): Rows {
     if (crossed) return mendedRows(rows, had, [had[0], ...this.#came.slice(0, 1)], "crossed");
-    // What the app shows is as whoever changed it left it. The editor's frame may have what's only right for now.
+    // What the app shows is as whoever changed it left it. The editor's frame may have what's only right for now, which it
+    // puts right itself.
     if (!before && had[1] && !Object.keys(changesIn(had[1], rows)).length) return rows;
-    return mendedRows(rows, had, [...(before ?? had), ...this.#came]);
+    return mendedRows(rows, had, [...(before?.slice(0, 1) ?? had), ...this.#came]);
   }
   fit(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges {
     return fitted(patch, had, now, ours);

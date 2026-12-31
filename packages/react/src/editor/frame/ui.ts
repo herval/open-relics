@@ -67,7 +67,8 @@ export const homeBy = (f: () => void): void => void (home = f);
 export const shut = (): void => open?.close();
 export const isOpen = (): boolean => !!open;
 // `box` beside a place on the screen: under it, or over it where there's more room. It has the keyboard while it's open.
-export function panel(at: At, box: HTMLElement): void {
+// `closes`: it's about to go, `away` where that's because something else was pressed, and not with Escape or by what's in it.
+export function panel(at: At, box: HTMLElement, closes?: (away: boolean) => void): void {
   shut();
   box.classList.add("pop");
   box.tabIndex = -1;
@@ -99,6 +100,7 @@ export function panel(at: At, box: HTMLElement): void {
   function close(back = true): void {
     if (open !== me) return;
     open = null;
+    closes?.(!back);
     box.remove();
     document.removeEventListener("pointerdown", outside, true);
     removeEventListener("blur", away);

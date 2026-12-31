@@ -36,6 +36,82 @@ test("two changes to one text are both kept", () => {
   assert.deepEqual(both(styled, was.replace("Plan", "Q3")), Array(2).fill(styled.replace("Plan", "Q3")));
 });
 
+test("a part that one moves while the other types in it is there once, with the words", () => {
+  const slide = (...parts) => `<section id="s">\n${parts.map((part) => `  ${part}\n`).join("")}</section>\n`;
+  const [h, a, b] = ["<h2>Boats</h2>", "<p>The last one leaves at ten</p>", "<p>Bring a warm coat</p>"];
+  const list = (...items) => `<ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul>`;
+  const l = list("Rope", "Lamp", "Chart");
+  const more = (part) => part.replace(/(<\/li><\/ul>|<\/\w+>)$/, ", please$1");
+  const was = slide(h, a, b, l);
+  const each = (moved, typed, both, from = was) => {
+    assert.equal(woven(from, moved, typed), both);
+    assert.equal(woven(from, typed, moved), both);
+  };
+  each(slide(h, b, a, l), slide(h, more(a), b, l), slide(h, b, more(a), l));
+  each(slide(h, b, a, l), slide(h, a, more(b), l), slide(h, more(b), a, l));
+  each(slide(l, h, a, b), slide(h, a, b, more(l)), slide(more(l), h, a, b));
+  each(slide(b, a, l, h), slide(more(h), more(a), more(b), more(l)), slide(more(b), more(a), more(l), more(h)));
+  // One of a list, and one that has been typed in by whoever moved it.
+  each(
+    slide(h, a, b, list("Lamp", "Rope", "Chart")),
+    slide(h, a, b, list("Rope, long", "Lamp", "Chart")),
+    slide(h, a, b, list("Lamp", "Rope, long", "Chart")),
+  );
+  each(
+    slide(h, b, a.replace("ten", "nine"), l),
+    slide(h, more(a), b, l),
+    slide(h, b, more(a).replace("ten", "nine"), l),
+  );
+  // A picture, which has no end tag.
+  const [img, wide] = [" ", ' style="width: 900px" '].map((says) => `<img src="media/a.png"${says}alt="">`);
+  each(slide(img, h, a), slide(h, a, wide), slide(wide, h, a), slide(h, a, img));
+  // From one of a layout's columns to the other.
+  const box = (name, ...parts) => `<div data-or-box="${name}">\n${parts.map((part) => `  ${part}\n`).join("")}  </div>`;
+  const laid = (left, right) => slide(h, box("row", box("column", ...left), box("column", ...right)));
+  each(laid([], [a, b, l]), laid([more(a)], [b, l]), laid([], [more(a), b, l]), laid([a], [b, l]));
+  // Both move it, past two: it goes where whoever was first to have that saved has put it.
+  const c = "<p>There's tea on board</p>";
+  const [mid, end] = [slide(h, b, a, l, c), slide(h, b, l, c, a)];
+  assert.equal(woven(mid, slide(a, h, b, l, c), end), end);
+  assert.equal(woven(mid, end, slide(a, h, more(b), l, c)), slide(a, h, more(b), l, c));
+  // One takes out what the other types in: as whoever was first to have that saved has it.
+  const [less, typed] = [slide(h, b, l), slide(h, more(a), b, l)];
+  assert.deepEqual([woven(was, less, typed), woven(was, typed, less)], [typed, less]);
+  // Two layouts at once: the first that was saved, with the words of both, and nothing left open.
+  const [left, right] = [
+    laid([more(a)], [b, l]).replace(/"column"/, '"column" style="margin-top: -8px"'),
+    laid([], [a, b, more(l)]),
+  ];
+  assert.equal(woven(was, left, right), laid([], [more(a), b, more(l)]));
+  assert.equal(woven(was, right, left), left.replace(l, more(l)));
+  // A layout's empty place that one types in, while the other gives it another look or fills in its picture.
+  const place = (says, style) => `<p data-or-new="layout" style="${style}">${says}</p>`;
+  each(
+    slide(h, place("Hi", "a: 1")),
+    slide(h, place("", "a: 2")),
+    slide(h, place("Hi", "a: 2")),
+    slide(h, place("", "a: 1")),
+  );
+  const like = (layout, ...parts) => slide(...parts).replace(">", ` data-or-layout="${layout}">`);
+  const hole = (side) => `<div data-or-box="picture" data-or-new="layout" style="${side}: 0"></div>`;
+  const put = like("text-picture", h, more(a), img);
+  assert.equal(woven(like("text-picture", h, a, hole("right")), like("picture-text", h, a, hole("left")), put), put);
+  // All of a large slide changed, and one part of it.
+  const large = (what, more) =>
+    slide(...Array.from({ length: 300 }, (_, i) => `<p>${i} ${what} at the pier${i === 7 ? more : ""}</p>`));
+  each(large("boats", ""), large("ferries", ", or eight"), large("boats", ", or eight"), large("ferries", ""));
+  // So with boxes in boxes, each of which could be any of the others.
+  const boxes = (what, more, at = "") =>
+    at.length === 3
+      ? `<p>${at} ${what} at the pier${at === "425" ? more : ""}</p>`
+      : `<div>${Array.from({ length: 8 }, (_, i) => boxes(what, more, at + i)).join("")}</div>`;
+  const [boats, ferries] = ["boats", "ferries"].map((what) => (more) => slide(boxes(what, more)));
+  each(boats(""), ferries(", or eight"), boats(", or eight"), ferries(""));
+  // One of two that are the same is taken out, and the other isn't moved by that.
+  const [blank, filled] = ["<p></p>", "<p>New</p>"];
+  assert.equal(woven(slide(blank, a, blank), slide(a, blank), slide(filled, a, blank)), slide(filled, a, blank));
+});
+
 test("a patch changes only the fields it says, and what undoes it only those", () => {
   const rows = rowsOf({ "e/a": { x: 1, later: { kept: [1] }, deep: { p: 1, q: 2 } }, "e/b": { x: 5 } });
   const patch = { "e/a": { set: { x: 2, deep: { p: { __delete__: true } } } }, "e/b": null, "e/c": { put: { x: 9 } } };
@@ -360,6 +436,19 @@ test("a save gives the newest files when somebody else was first, and the editor
   await settled(calls[3], "resolve", calls[3].files);
   t.mock.timers.tick(60_000);
   assert.equal(calls.length, 4);
+});
+
+test("what somebody else puts in and takes out again stays out, though a change of ours from before that is on its way", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const line = "<p>A long line that they put there, and take out again a moment later.</p>\n";
+  const start = { "m.json": "{}", "t/a": "<p>one</p>\n<p>two</p>\n" };
+  const { session, type } = saved(start);
+  type("t/a", "<p>one!</p>\n<p>two</p>\n", start["t/a"]);
+  // They haven't seen that. Without their line it's more like ours than like what the app showed last.
+  session.given({ ...start, "t/a": `<p>one</p>\n${line}<p>two more</p>\n` }, undefined);
+  assert.equal(session.files["t/a"], `<p>one!</p>\n${line}<p>two more</p>\n`);
+  session.given({ ...start, "t/a": "<p>one</p>\n<p>two less</p>\n" }, undefined);
+  assert.equal(session.files["t/a"], "<p>one!</p>\n<p>two less</p>\n");
 });
 
 test("an app that keeps rows says what's saved too, and gets what isn't in that at once", async (t) => {

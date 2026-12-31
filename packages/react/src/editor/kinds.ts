@@ -4,6 +4,7 @@ import { readBoard } from "../board-model.js";
 import { readSheet } from "../sheet.js";
 import { readDeck } from "../slides.js";
 import type { Kind } from "./session.js";
+import { isStyle } from "./styles.js";
 import { isPath, SheetForm } from "./workbook/codec.js";
 
 export type EditorName = "whiteboard" | "slides" | "sheet";
@@ -29,7 +30,7 @@ export const editors: readonly Editor[] = [
     read: readDeck,
     file(path) {
       if (path === "deck.json") return "json";
-      if (path === "deck.css") return "shown";
+      if (isStyle(path)) return "shown";
       return /^slides\/[A-Za-z0-9_-]{1,64}\.html$/.test(path) ? "text" : undefined;
     },
     row: () => false,

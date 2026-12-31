@@ -33,6 +33,10 @@ body {
   display: flex;
   gap: 4px;
 }
+#bar .is-more {
+  width: 20px;
+  margin-left: -6px;
+}
 #bar .go {
   display: flex;
   align-items: center;
@@ -128,10 +132,229 @@ body {
 }
 #stage {
   overflow: hidden;
+  /* A finger moves what's on it, and two make all of it larger. */
+  touch-action: pinch-zoom;
+  -webkit-touch-callout: none;
   background: #fff;
   box-shadow:
     0 0 0 1px var(--line),
     0 8px 30px #0000001c;
+}
+/* Over the slide: what's picked on it (over.ts). */
+#over {
+  position: relative;
+  z-index: 4;
+  grid-area: main;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+#stage:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+#hover {
+  position: absolute;
+  outline: 2px solid #2f6feb66;
+}
+#frame {
+  position: absolute;
+  outline: 2px solid #2f6feb;
+}
+#frame.is-out {
+  outline-offset: 6px;
+}
+#frame.is-typed {
+  outline-width: 1.5px;
+}
+:is(.edge, .pull) {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+.edge {
+  inset: -10px;
+  cursor: move;
+}
+.edge.is-n {
+  bottom: auto;
+  height: 10px;
+}
+.edge.is-s {
+  top: auto;
+  height: 10px;
+}
+.edge.is-w {
+  right: auto;
+  width: 10px;
+}
+.edge.is-e {
+  left: auto;
+  width: 10px;
+}
+.pull {
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  border: 2px solid #2f6feb;
+  border-radius: 3px;
+  background: #fff;
+}
+.pull::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.pull:is(.is-n, .is-s) {
+  left: 50%;
+}
+.pull:is(.is-w, .is-e) {
+  top: 50%;
+}
+.pull:is(.is-n, .is-nw, .is-ne) {
+  top: 0;
+}
+.pull:is(.is-s, .is-sw, .is-se) {
+  top: 100%;
+}
+.pull:is(.is-w, .is-nw, .is-sw) {
+  left: 0;
+}
+.pull:is(.is-e, .is-ne, .is-se) {
+  left: 100%;
+}
+.pull:is(.is-nw, .is-se) {
+  cursor: nwse-resize;
+}
+.pull:is(.is-ne, .is-sw) {
+  cursor: nesw-resize;
+}
+.pull:is(.is-n, .is-s) {
+  cursor: ns-resize;
+}
+.pull:is(.is-w, .is-e) {
+  cursor: ew-resize;
+}
+#frame.is-out .pull.is-w {
+  margin-left: -13px;
+}
+#frame.is-out .pull.is-e {
+  margin-left: 1px;
+}
+.guide {
+  position: absolute;
+  background: #e5484d;
+}
+.told {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#pick {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--pop);
+  box-shadow: var(--shade);
+}
+#main.is-given #stage {
+  outline: 3px dashed var(--blue);
+  outline-offset: 4px;
+}
+/* The layouts to choose from (chooser.ts). */
+.layouts {
+  display: grid;
+  grid-template-columns: repeat(3, 160px);
+  gap: 4px;
+  padding: 8px;
+}
+.layouts p {
+  grid-column: 2 / -1;
+  align-self: center;
+  margin: 0 8px;
+  color: var(--soft);
+}
+.lay {
+  display: grid;
+  gap: 7px;
+  padding: 7px 7px 6px;
+  border: 0;
+  border-radius: 9px;
+  outline: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.lay:is(:hover, :focus-visible) {
+  background: var(--tint);
+}
+.lay-s {
+  display: block;
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  border-radius: 5px;
+  outline: 1px solid var(--line);
+  pointer-events: none;
+}
+.lay[aria-pressed="true"] .lay-s {
+  outline: 3px solid var(--blue);
+}
+.lay:focus-visible .lay-s {
+  outline: 2px solid var(--blue);
+}
+/* Drawn to be measured, or for its look (layouts.ts). */
+.off {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  visibility: hidden;
+}
+.off .sl {
+  position: absolute;
+  transform: none;
+}
+.form {
+  display: grid;
+  gap: 6px;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: 14px;
+}
+.form label {
+  display: grid;
+  gap: 5px;
+  font-weight: 550;
+}
+.form small {
+  color: var(--soft);
+  font-size: 13px;
+}
+.form input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--hard);
+  border-radius: 8px;
+  outline: 0;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+.form input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+}
+.form.is-sizes {
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 240px;
 }
 #notes {
   grid-area: notes;
@@ -152,6 +375,12 @@ body {
 #notes::placeholder {
   color: var(--soft);
 }
+/* What there's no room for is in the menu of the slide. */
+@media (max-width: 860px) {
+  #bar .is-wide {
+    display: none;
+  }
+}
 @media (max-width: 720px) {
   #app {
     grid-template: auto auto auto minmax(64px, 1fr) / minmax(0, 1fr);
@@ -165,7 +394,16 @@ body {
     gap: 0;
   }
   #bar .go {
-    padding: 0 12px 0 8px;
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+  }
+  #bar .go span {
+    display: none;
+  }
+  .layouts {
+    grid-template-columns: 1fr 1fr;
+    width: calc(100vw - 16px);
   }
   #main {
     padding: 0 0 12px;
@@ -201,10 +439,47 @@ body {
     margin: 0 12px 12px;
   }
 }
+/* All the buttons, and which slide it is only down below. */
+@media (max-width: 350px) {
+  #bar {
+    padding-inline: 4px;
+  }
+  #at {
+    display: none;
+  }
+}
 @media (pointer: coarse) {
   #bar :is(.ib, .go) {
-    height: 42px;
-    min-width: 42px;
+    height: 44px;
+    min-width: 44px;
+  }
+  #bar .is-more {
+    min-width: 32px;
+  }
+  #pick .ib {
+    width: 44px;
+    height: 44px;
+  }
+  .form input {
+    height: 44px;
+    /* Safari makes the page larger for one that's smaller. */
+    font-size: 16px;
+  }
+  .pull::before {
+    inset: -18px;
+  }
+  .edge {
+    inset: -16px;
+  }
+  .edge:is(.is-n, .is-s) {
+    height: 16px;
+  }
+  .edge:is(.is-w, .is-e) {
+    width: 16px;
+  }
+  /* What's beside the words that are typed in is there for a finger too. */
+  #frame.is-typed .edge {
+    display: none;
   }
 }
 

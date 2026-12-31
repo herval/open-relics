@@ -30,18 +30,18 @@ export function wordsAt(at: Element, section: Element): HTMLElement | null {
   return box === section ? null : (box as HTMLElement);
 }
 // An element by its place in the slide, which is the same in the file as it's drawn.
-const placeOf = (el: Element, section: Element): number[] => {
+export const pathOf = (el: Element, section: Element): number[] => {
   const out: number[] = [];
   for (let e = el; e !== section && e.parentElement; e = e.parentElement)
     out.unshift([...e.parentElement.children].indexOf(e));
   return out;
 };
-const placed = (section: Element, place: number[]): Element | null =>
-  place.reduce<Element | null>((e, i) => e?.children[i] || null, section);
+export const placed = (section: Element, path: readonly number[]): Element | null =>
+  path.reduce<Element | null>((e, i) => e?.children[i] || null, section);
 // The same words in a slide that has been drawn again: where they were, or wherever they are now.
 export function again(box: HTMLElement, was: Element, section: HTMLElement): HTMLElement | null {
   const same = (x: Element | null) => x?.localName === box.localName && x.textContent === box.textContent;
-  const there = placed(section, placeOf(box, was));
+  const there = placed(section, pathOf(box, was));
   const all = [...section.querySelectorAll<HTMLElement>(box.localName)].filter(same);
   return same(there) ? (there as HTMLElement) : all.length === 1 ? all[0] : null;
 }
@@ -59,12 +59,13 @@ export interface Words {
 }
 export interface Typed {
   html(): string; // the slide's file as it is
-  write(html: string): boolean;
+  // `el`: what's typed in, in the `section` of that.
+  write(html: string, section: HTMLElement, el: Element): boolean;
   // `now`: what's in the file. `lost`: somebody else changed the same words, or took them out.
   done(lost: boolean, now: Element): void;
 }
 export function editWords(s: Drawn, box: HTMLElement, at: { x: number; y: number } | null, to: Typed): Words | null {
-  const place = placeOf(box, s.section);
+  const place = pathOf(box, s.section);
   const first = sectionOf(to.html());
   const theirs = first && placed(first, place);
   if (!theirs || theirs.localName !== box.localName) return null;
@@ -123,7 +124,7 @@ export function editWords(s: Drawn, box: HTMLElement, at: { x: number; y: number
     const both = was === mine ? words : woven(mine, words, was);
     if (was !== mine && both === was) return end(true);
     const now = withInner(html, section, el, both, flows);
-    if (now !== html && !to.write(now)) return;
+    if (now !== html && !to.write(now, section, el)) return;
     [had, file, mine] = [el.innerHTML, el, was === mine ? el.innerHTML : words];
   }
 
@@ -176,12 +177,20 @@ export function editWords(s: Drawn, box: HTMLElement, at: { x: number; y: number
   box.spellcheck = true;
   box.focus({ preventScroll: true });
   if (at) caretAt(s.host.shadowRoot!, at.x, at.y);
+  else caretAfter(box);
   box.addEventListener("keydown", keys);
   box.addEventListener("input", write);
   box.addEventListener("paste", paste);
   box.addEventListener("drop", drop);
   box.addEventListener("blur", leave);
   return { box, end };
+}
+function caretAfter(box: HTMLElement): void {
+  const all = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  let last: Node = box;
+  while (all.nextNode()) if (all.currentNode.textContent!.trim()) last = all.currentNode;
+  const n = last === box ? 0 : last.textContent!.trimEnd().length;
+  getSelection()?.setBaseAndExtent(last, n, last, n);
 }
 function caretAt(root: ShadowRoot, x: number, y: number): void {
   const d = document as Document & {
@@ -199,15 +208,6 @@ function caretAt(root: ShadowRoot, x: number, y: number): void {
   if (node) getSelection()?.setBaseAndExtent(node, n, node, n);
 }
 
-/* ---------- the slides themselves ---------- */
-
-// A new slide beside another: its look, and a heading and a line to change.
-export function newSlide(id: string, beside: HTMLElement | null): string {
-  const keep = ["class", "style", "lang", "dir"]
-    .filter((name) => beside?.getAttribute(name))
-    .map((name) => ` ${name}="${beside!.getAttribute(name)!.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"`);
-  return `<section id="${id}"${keep.join("")}>\n  <h2>New slide</h2>\n  <p>Text</p>\n</section>\n`;
-}
 export function freshId(ids: Iterable<string>): string {
   const all = new Set(ids);
   let id = "";

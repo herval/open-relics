@@ -586,7 +586,8 @@ export function measure(section: HTMLElement, ready: Ready, lose: (picture: stri
     const listed = style.position === "static" && !/flex|grid/.test(getComputedStyle(el.parentElement!).display);
     const z = style.zIndex === "auto" || listed ? undefined : Number(style.zIndex);
     const { angle, size, x, y } = level(el as HTMLElement, style, from.scale);
-    const alone = z !== undefined || style.opacity !== "1" || isMoved(style) || angle !== 0 || style.filter !== "none";
+    const has = style.opacity !== "1" || style.filter !== "none" || style.isolation === "isolate";
+    const alone = z !== undefined || has || isMoved(style) || angle !== 0;
     const look: Place = { ...from, ...steps(el, from), alpha, scale: from.scale * size };
     const own: Layer | undefined =
       alone || style.position !== "static" ? { z: z ?? 0, ground: [], items: [] } : undefined;

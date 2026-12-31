@@ -6,6 +6,7 @@ import { designTest } from "./design-browser.mjs";
 import { designSystemTest } from "./design-system-browser.mjs";
 import { build } from "esbuild";
 import { editorTest } from "./editor-browser.mjs";
+import { layoutTest } from "./layout-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
 import { previewTest } from "./preview-browser.mjs";
 import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
@@ -188,6 +189,7 @@ try {
   await hostTest(browser);
   await officeTest(browser);
   await editorTest(browser);
+  await layoutTest(browser);
   await sheetEditorTest(browser);
   await sheetLooksTest(browser);
   await drawTest(browser);

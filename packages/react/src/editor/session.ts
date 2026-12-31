@@ -514,14 +514,14 @@ export class Session {
     const comes = applied(start, mine(patch));
     const fit = leaving(patch, (path) => there.get(path), start, this.#form.isLoose);
     const now = fit === patch ? comes : applied(start, mine(fit));
-    const had = [start];
+    const [had, before] = [[start], [start]];
     // It was made without what's on its way there.
     if (this.#told.length) {
       this.#since.push({ n: this.#last, patch });
+      before.push(this.#there);
       had.push((this.#there = applied(this.#there, patch)));
     }
-    // What isn't right there for now, the frame puts right itself.
-    const rows = this.#form.mend?.(now, had, [start], this.#crosses) ?? now;
+    const rows = this.#form.mend?.(now, had, before, this.#crosses) ?? now;
     const change = changesIn(was.rows, rows);
     // The frame hears of what it takes to put it right.
     const put = rows === comes ? {} : changesIn(comes, rows);
@@ -866,12 +866,21 @@ export class Session {
     const waiting = this.#waiting.of(path);
     if (waiting.some(({ value }) => value === theirs)) return this.#waiting.heard(path, theirs) ? theirs : undefined;
     // They changed one that they were shown: what the app had, or as much of ours as went to it since. That's the one that's
-    // most like theirs.
+    // most like theirs, but not where nothing of ours is in theirs: the app never took that one, and others changed what it
+    // was made of.
+    const isIn = (of: string, ours: string) => apart(theirs, woven(of, ours, theirs)) < apart(of, ours);
+    const had = this.#seen.rows.get(path);
     const bases = [
-      { n: 0, value: this.#seen.rows.get(path) },
-      ...this.#sent.flatMap(({ n, rows, over }) => (over ? [] : [{ n, value: rows.get(path) }])),
-      ...waiting.filter(({ n }) => n <= this.#went),
-    ].flatMap(({ n, value }) => (typeof value === "string" ? [{ n, text: value, far: apart(value, theirs) }] : []));
+      { n: 0, value: had, of: undefined },
+      ...this.#sent.flatMap(({ n, rows, over, of }) =>
+        over ? [] : [{ n, value: rows.get(path), of: of.rows.get(path) }],
+      ),
+      ...waiting.filter(({ n }) => n <= this.#went).map(({ n, value }) => ({ n, value, of: had })),
+    ].flatMap(({ n, value, of }) =>
+      typeof value !== "string" || (typeof of === "string" && !isIn(of, value))
+        ? []
+        : [{ n, text: value, far: apart(value, theirs) }],
+    );
     if (!bases.length) return theirs;
     // One that's gone here stays gone.
     if (typeof mine !== "string") return undefined;

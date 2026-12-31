@@ -3,6 +3,7 @@
 
 import { FIRST, LARGEST, WORDS_MAX, idOf, isElement, pageOf, plain } from "../../../board.js";
 import type { Board, Data } from "../../../board.js";
+import { pageDone } from "./pages.js";
 import { nextId, restacked } from "./rules.js";
 import { GONE } from "../../rows.js";
 import type { RowChanges } from "../../rows.js";
@@ -568,13 +569,14 @@ export class Hands {
     this.do(moved(s, along(s, this.picked), dx, dy), undefined, `nudge ${this.#nudged}`);
   }
   back(which: "undo" | "redo"): void {
+    const was = this.board;
     const paths = this.#a.store[which]();
     if (!paths.length) return;
     const ids = paths
       .filter(isElement)
       .map(idOf)
       .filter((id) => this.board.elements.has(id));
-    const page = ids.map((id) => pageOf(this.board, id)).find((p) => !!p);
+    const page = pageDone(was, this.board, this.#a.page()) ?? ids.map((id) => pageOf(this.board, id)).find((p) => !!p);
     if (page && !ids.some((id) => this.#a.scene().by.has(id))) this.#a.goes(page);
     this.pick(this.tool === "pen" ? [] : ids);
     const box = around(this.items.map((i) => i.box));

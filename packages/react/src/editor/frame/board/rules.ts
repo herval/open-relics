@@ -26,8 +26,9 @@ export const ordered = (b: Board, order: string[]): RowChanges =>
   Object.fromEntries(b.says.map((path) => [path, { set: { order } }]));
 
 // What an edit comes to on a board. A locked element stays as it is until it's unlocked, and what a locked arrow joins stays
-// there. Any other arrow goes with what it joins. The order names what's new, and nothing that's gone. `back`: it undoes one.
-export function settled(b: Board, patch: RowChanges, back = false): RowChanges {
+// there. Any other arrow goes with what it joins. The order names what's new, and nothing that's gone. `back`: it undoes one,
+// which takes out what that put there, also those of them that were `locked` as they came.
+export function settled(b: Board, patch: RowChanges, back = false, locked?: ReadonlySet<string>): RowChanges {
   const out: Record<string, RowChange> = { ...patch };
   // An element as it is then.
   const after = (id: string): Data | undefined => {
@@ -44,7 +45,7 @@ export function settled(b: Board, patch: RowChanges, back = false): RowChanges {
     if (d.type === "arrow") ends(d).forEach(stay);
   };
   for (const [id, d] of b.elements) {
-    if (d.locked !== true) continue;
+    if (d.locked !== true || (back && out[pathOf(id)] === null && locked?.has(id))) continue;
     stay(id);
     const change = out[pathOf(id)];
     if (change && !("set" in change && Object.keys(change.set).every((k) => k === "locked"))) delete out[pathOf(id)];

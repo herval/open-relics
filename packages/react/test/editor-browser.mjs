@@ -766,7 +766,7 @@ one
     const inside = async (on) => {
       const over = await on.frame.locator("html").evaluate((el) => [el.scrollWidth, innerWidth]);
       assert.ok(over[0] <= over[1], `Wider than the phone: ${over}`);
-      for (const button of await on.frame.locator("#bar button").all()) {
+      for (const button of await on.frame.locator("#bar button:visible").all()) {
         const { x, width } = await button.boundingBox();
         assert.ok(x >= 0 && x + width <= 390, "A button that's out of sight");
       }

@@ -260,6 +260,55 @@ svg .mono {
   flex: none;
   color: var(--soft);
 }
+/* The list of them (pagelist.ts). */
+.pgs {
+  width: 264px;
+  max-width: calc(100vw - 16px);
+}
+.pgs-r {
+  display: flex;
+  align-items: center;
+}
+.pgs-r > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pgs-r > .mi {
+  padding-left: calc(10px + var(--deep));
+}
+.pgs .mi > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pgs .mi:not([role="menuitemradio"]) i svg,
+.pgs-r .ib {
+  color: var(--soft);
+}
+.pgs-r .ib {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  outline: 0;
+}
+.pgs-r > input {
+  height: 32px;
+  margin: 1px 2px 1px 0;
+  padding: 0 9px 0 calc(36px + var(--deep));
+  border: 0;
+  border-radius: 8px;
+  outline: 2px solid var(--blue);
+  outline-offset: -1px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+.pgs .is-moving {
+  border-radius: 8px;
+  background: var(--tint);
+}
+.pgs .is-moving * {
+  cursor: grabbing;
+}
 #pen {
   top: 68px;
   left: 50%;
@@ -322,6 +371,16 @@ svg .mono {
   .ib {
     width: 42px;
     height: 42px;
+  }
+  .pgs :is(.mi, .ib) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* A smaller one has the phone's browser go closer. */
+  .pgs-r > input {
+    height: 44px;
+    margin-block: 0;
+    font-size: 16px;
   }
   #over .reach {
     r: 18px;

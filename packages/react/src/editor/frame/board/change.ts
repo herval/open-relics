@@ -175,6 +175,7 @@ export function pasted(
   dx: number,
   dy: number,
   page: string,
+  locks = false, // those that are locked are there too
 ): [id: string, data: Data][] {
   const has = new Set(b.elements.keys());
   const now = new Map<string, string>();
@@ -192,7 +193,8 @@ export function pasted(
         : null;
   const out: [string, Data][] = [];
   for (const [id, d] of what) {
-    const { locked: _, page: __, ...data } = d;
+    const { locked, page: _, ...data } = d;
+    if (locks && locked) data.locked = locked;
     if (typeof d.x === "number") data.x = whole(d.x + dx);
     if (typeof d.y === "number") data.y = whole(d.y + dy);
     if (d.type === "arrow") {

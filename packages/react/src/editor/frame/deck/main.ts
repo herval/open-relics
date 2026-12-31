@@ -1,12 +1,19 @@
 // Slides in their frame: they're down the side, and the one you're at is beside them with what its speaker says. Words are
-// changed where they are (edit.ts), and slides added, copied, moved and taken out (store.ts). It presents them (show.ts), and
-// prints them, which is how a browser makes a PDF. Where it's narrow, the slides are in a row under the one you're at.
+// changed where they are (edit.ts), what's on a slide goes where it's put (hands.ts, pictures.ts) or as a layout has it
+// (chooser.ts), and slides are added, copied, moved and taken out (store.ts). It presents them (show.ts), and prints them,
+// which is how a browser makes a PDF. Where it's narrow, the slides are in a row under the one you're at.
 
 import { arrived, forget } from "../files.js";
+import { isImage } from "../board/picture.js";
 import { listen, openLink, send } from "../page.js";
 import { draws, homeBy, iconButton, isOpen, keyOf, menu, say, el } from "../ui.js";
-import { again, editWords, freshId, newSlide, wordsAt } from "./edit.js";
+import { withMore, without } from "./change.js";
+import { choose, Layouts, newOnes } from "./chooser.js";
+import { again, editWords, freshId, pathOf, placed, wordsAt } from "./edit.js";
 import type { Words } from "./edit.js";
+import { Hands } from "./hands.js";
+import { empty, filled, isEmpty, laidOff, NEW, newSlide } from "./layouts.js";
+import { apart, lastOf, Pictures } from "./pictures.js";
 import { linked, present, presenting } from "./show.js";
 import { dress, drawSlide, lookOf } from "./slide.js";
 import type { Drawn, Look } from "./slide.js";
@@ -20,13 +27,21 @@ draws({
   print:
     '<path d="M7 9V3.5h10V9M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17"/><path d="M7 14h10v6.5H7z"/>',
   present: '<path d="M7 4.5v15l12-7.5z"/>',
+  picture:
+    '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4.5 17l4.5-4 3.5 3 3-2.5 4 3.5"/>',
+  says: '<path d="M4 6.5h16M4 11h16M4 15.5h9"/>',
+  layout: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9.5h16M12 9.5V19"/>',
+  text: '<path d="M5.5 7V5h13v2M12 5v14M9.5 19h5"/>',
+  up: '<path d="M7.5 13.5 12 9l4.5 4.5"/>',
+  left: '<path d="M13.5 7.5 9 12l4.5 4.5"/>',
+  right: '<path d="M10.5 7.5 15 12l-4.5 4.5"/>',
 });
 document.body.insertAdjacentHTML(
   "beforeend",
   `<div id="app">
   <header id="bar"><span id="back"></span><span id="at"></span><span id="acts"></span></header>
   <nav id="strip" aria-label="Slides"></nav>
-  <main id="main"><div id="stage"></div></main>
+  <main id="main"><div id="stage" tabindex="0" role="group"></div></main>
   <textarea id="notes" aria-label="Speaker notes" placeholder="Speaker notes"></textarea>
 </div><div id="pages" aria-hidden="true"></div>`,
 );
@@ -34,18 +49,20 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const [app, strip, stage, main, notes] = [$("app"), $("strip"), $("stage"), $("main"), $<HTMLTextAreaElement>("notes")];
 const undo = iconButton("undo", "Undo", () => step("undo"));
 const redo = iconButton("redo", "Redo", () => step("redo"));
-const add = iconButton("plus", "Add slide", () => insert(freshId(ids()), (id) => newSlide(id, shown?.slide ?? null)));
+const add = iconButton("plus", "Add slide", () => insert(freshId(ids()), (id) => newSlide(id, beside())));
+const like = iconButton("down", "New slide with a layout", () => void chooseNew(like));
+const text = iconButton("text", "Text", () => addText());
+const picture = iconButton("picture", "Picture", () => pictures.browse(false));
+const layout = iconButton("layout", "Layout", () => void chooseLayout());
 const more = iconButton("more", "Slide", () => about(more));
+const paper = iconButton("print", "Print or save as PDF", () => void print());
+like.classList.add("is-more", "is-wide");
+for (const b of [text, paper]) b.classList.add("is-wide");
 const show = iconButton("present", "Present", () => start());
 show.className = "go";
-show.append("Present");
+show.append(el("span", "", "Present"));
 $("back").append(undo, redo);
-$("acts").append(
-  add,
-  more,
-  iconButton("print", "Print or save as PDF", () => void print()),
-  show,
-);
+$("acts").append(add, like, text, picture, layout, more, paper, show);
 
 let here = ""; // the slide you're at
 let place = 0; // and where it was
@@ -58,7 +75,26 @@ let typed = 0; // each time in a slide's words or notes is one step to undo
 let drawnAs = ""; // a slide's file that looks as it's drawn already: only its notes are other ones
 
 const store = new Store({ send, say, changed });
-homeBy(() => (document.activeElement as HTMLElement | null)?.blur());
+const hands = new Hands({
+  stage,
+  slide: () => (shown?.slide ? { id: shown.of.id, html: htmlOf(shown.of.id), drawn: shown.drawn } : null),
+  write,
+  draw,
+  type,
+  typed: () => words?.box ?? null,
+  end: () => words?.end(),
+  browse: () => pictures.browse(true),
+});
+const pictures = new Pictures({
+  hands,
+  here: () => (shown?.slide ? shown.of.id : ""),
+  isBusy: () => !!words || hands.holds || isOpen() || document.activeElement === notes,
+  look: () => look,
+  html: (id) => htmlOf(id),
+  write,
+});
+app.append(hands.over.root, hands.bar.root);
+homeBy(() => (hands.part ? hands.focus() : (document.activeElement as HTMLElement | null)?.blur()));
 const ids = (): string[] => deck.slides.map((s) => s.id);
 const at = (id: string): number => deck.slides.findIndex((s) => s.id === id);
 const htmlOf = (id: string): string => deck.slides[at(id)]?.html ?? "";
@@ -78,7 +114,7 @@ function sectionFor(s: Slide): HTMLElement | null {
 
 function changed(): void {
   deck = store.now;
-  const now = JSON.stringify([deck.size, deck.faces, deck.css]);
+  const now = JSON.stringify([deck.size, deck.faces, deck.system, deck.css]);
   if (looked !== now) {
     looked = now;
     look = lookOf(deck);
@@ -92,7 +128,7 @@ function changed(): void {
   undo.disabled = !store.undoes;
   redo.disabled = !store.redoes;
   list();
-  draw();
+  drawLater();
 }
 const page = document.createElement("style");
 document.head.append(page);
@@ -145,17 +181,19 @@ function newRow(id: string): HTMLElement {
   return row;
 }
 
+const drawLater = () => hands.holds || draw();
 function draw(): void {
   const s = deck.slides[place];
   $("at").textContent = s ? `${place + 1} / ${deck.slides.length}` : "";
-  more.disabled = !s;
-  show.disabled = !s;
+  for (const b of [more, show]) b.disabled = !s;
   // What's typed is drawn as it's typed.
   if (words) return;
   if (!s) {
     shown = null;
     notes.value = "";
-    return stage.replaceChildren();
+    stage.replaceChildren();
+    for (const b of [text, picture, layout]) b.disabled = true;
+    return hands.drawn();
   }
   if (shown?.of.id === s.id && drawnAs === s.html) shown = { ...shown, of: s, slide: sectionFor(s) };
   if (shown?.of.id !== s.id || shown.of.html !== s.html || shown.n !== place + 1 || shown.look !== look) {
@@ -165,10 +203,15 @@ function draw(): void {
     // Those being typed are the same, but for a space at the end.
     if (shown?.of.id !== s.id || said !== notes.value.trim()) notes.value = said;
     notes.readOnly = !slide;
+    for (const b of [text, picture, layout]) b.disabled = !slide;
     shown = { of: s, n: place + 1, look, slide, drawn };
     stage.replaceChildren(drawn.host);
+    stage.ariaLabel = `Slide ${place + 1}: ${nameOf(s, place + 1)}. Enter picks what's on it.`;
+    fit();
+    return hands.drawn();
   }
   fit();
+  hands.placed();
 }
 function fit(): void {
   if (!deck) return;
@@ -184,6 +227,7 @@ new ResizeObserver(fit).observe(app);
 function pick(id: string): void {
   if (at(id) < 0) return;
   words?.end();
+  if (id !== here) hands.pick(null);
   here = id;
   place = at(id);
   list();
@@ -216,6 +260,13 @@ addEventListener("afterprint", () => $("pages").replaceChildren());
 
 /* ---------- changed ---------- */
 
+function write(id: string, html: string, { join, drawn }: { join?: string; drawn?: boolean } = {}): boolean {
+  // Unless somebody else has changed it since it was drawn.
+  if (drawn && shown?.of.html === htmlOf(id)) drawnAs = html;
+  const kept = store.edit(rewritten(id, html), join);
+  drawnAs = "";
+  return kept;
+}
 function step(which: "undo" | "redo"): void {
   words?.end();
   const paths = store[which]();
@@ -228,19 +279,79 @@ function insert(id: string, html: (id: string) => string | null): void {
   const text = html(id);
   if (text && store.edit(added(deck, id, text, here))) pick(id);
 }
-function about(b: HTMLElement): void {
+const under = (b: HTMLElement) => {
   const { left, top, right, bottom } = b.getBoundingClientRect();
+  return { left, top, right, bottom: bottom + 4 };
+};
+function about(b: HTMLElement): void {
   const id = here;
   const last = deck.slides.length - 1;
-  menu({ left, top, right, bottom: bottom + 4 }, [
+  // Those that there's no room for beside it.
+  const hidden = (what: HTMLButtonElement, label = what.title) =>
+    what.offsetParent || what.disabled ? [] : [{ label, run: () => what.click() }];
+  menu(under(b), [
+    ...hidden(like, "New slide with a layout…"),
+    ...hidden(text, "Add text"),
+    null,
     ...(shown?.slide
       ? [{ label: "Duplicate", run: () => insert(freshId(ids()), (to) => withId(htmlOf(id), to)) }]
       : []),
     ...(place > 0 ? [{ label: "Move earlier", run: () => move(id, place - 1) }] : []),
     ...(place < last ? [{ label: "Move later", run: () => move(id, place + 1) }] : []),
     null,
+    ...hidden(paper),
+    null,
     ...(last > 0 ? [{ label: "Delete", bad: true, run: () => void store.edit(removed(deck, id)) }] : []),
   ]);
+}
+
+/* ---------- laid out ---------- */
+
+const layouts = new Layouts();
+// What a new slide looks like: the one that's there, without its layout.
+const beside = () => (shown?.slide ? sectionOf(laidOff(shown.of.html)) : null);
+async function chooseNew(b: HTMLElement): Promise<void> {
+  words?.end();
+  const id = freshId(ids());
+  const all = await newOnes(look, id, beside(), place + 2);
+  choose(under(b.offsetParent ? b : more), "New slide", look, place + 2, { all }, ({ html }) => insert(id, () => html));
+}
+async function chooseLayout(): Promise<void> {
+  words?.end();
+  draw();
+  if (!shown?.slide) return;
+  const { id, html } = shown.of;
+  const all = await layouts.of(look, id, html, place + 1);
+  if (here !== id) return;
+  choose(under(layout), "Layout", look, place + 1, all, (choice) => {
+    // Somebody else may have changed the slide while its layouts were looked at.
+    if (htmlOf(id) !== html) return say("Somebody else changed this slide. Look at its layouts again.");
+    layouts.chosen(id, html, choice);
+    hands.pick(null);
+    write(id, choice.html);
+  });
+}
+// Words with a place of their own, which are typed at once. None are left of ones that nothing is typed in.
+function addText(): void {
+  words?.end();
+  draw();
+  hands.pick(null);
+  if (!shown?.slide) return;
+  const { id, html } = shown.of;
+  const section = sectionOf(html)!;
+  const [w, h] = deck.size;
+  const [x, y] = apart(section, (w - 800) / 2, h / 2 - 40);
+  const after = lastOf(section);
+  const more = withMore(
+    html,
+    section,
+    empty("p", `position: absolute; left: ${x}px; top: ${y}px; width: 800px; `),
+    after,
+  );
+  const made = after ? after.nextElementSibling! : section.firstElementChild!;
+  const join = `words ${typed + 1}`;
+  if (!write(id, more, { join })) return;
+  type(placed(shown!.drawn.section, pathOf(made, section)) as HTMLElement);
 }
 function move(id: string, to: number): void {
   store.edit(moved(deck, id, to));
@@ -290,20 +401,17 @@ function drag(row: HTMLElement): void {
   b.addEventListener("click", (e) => moving && e.stopImmediatePropagation(), true);
 }
 
-// Words, where they are.
+// Words, where they are, or something to pick.
 stage.addEventListener("click", (e) => {
   const path = e.composedPath();
   const link = path.find((x): x is Element => x instanceof Element && x.localName === "a" && x.hasAttribute("href"));
   e.preventDefault();
   if (link && (e.metaKey || e.ctrlKey)) return follow(link.getAttribute("href")!);
-  const [hit] = path;
-  if (!shown?.slide || !(hit instanceof Element)) return;
-  const box = wordsAt(hit, shown.drawn.section);
-  if (box && box !== words?.box) type(box, e.clientX, e.clientY);
+  if (shown?.slide) hands.click(e);
 });
 // A press anywhere else ends it, a link's too.
 stage.addEventListener("auxclick", (e) => e.preventDefault());
-function type(on: HTMLElement, x: number, y: number): void {
+function type(on: HTMLElement, to?: { x: number; y: number }): void {
   words?.end();
   let box = on;
   if (shown!.of.html !== htmlOf(shown!.of.id)) {
@@ -311,41 +419,51 @@ function type(on: HTMLElement, x: number, y: number): void {
     const { of, drawn: was } = shown!;
     draw();
     const { slide, drawn } = shown?.of.id === of.id ? shown : {};
-    const at = slide && drawn!.host.shadowRoot!.elementFromPoint(x, y);
+    const at = slide && to && drawn!.host.shadowRoot!.elementFromPoint(to.x, to.y);
     const found = slide && (again(on, was.section, drawn!.section) ?? (at && wordsAt(at, drawn!.section)));
     if (!found) return;
     box = found;
   }
   const [{ of, drawn }, join] = [shown!, `words ${++typed}`];
+  const mark = box.getAttribute(NEW);
+  const path = pathOf(box, drawn.section);
   let latest = of.html;
   let others = false; // somebody else changed something in the slide meanwhile
-  words = editWords(
-    drawn,
-    box,
-    { x, y },
-    {
-      html: () => htmlOf(of.id),
-      write(html) {
-        others ||= htmlOf(of.id) !== latest;
-        const kept = store.edit(rewritten(of.id, html), join);
-        if (kept) latest = html;
-        return kept;
-      },
-      done(lost, now) {
-        words = null;
-        if (lost) say("Somebody else changed those words.");
-        else if (!others && htmlOf(of.id) === latest && shown?.drawn === drawn) {
-          // As it's kept, with the rest of the slide as it's drawn already: what ended this may be a press on some of it.
-          const copy = now.cloneNode(true) as Element;
-          dress(copy, look, false);
-          box.replaceChildren(...copy.childNodes);
-          const s = deck.slides[place];
-          shown = { ...shown, of: s, slide: sectionFor(s) };
-        }
-        setTimeout(draw, 300);
-      },
+  words = editWords(drawn, box, to ?? null, {
+    html: () => htmlOf(of.id),
+    write(typed, section, el) {
+      others ||= htmlOf(of.id) !== latest;
+      const html = mark === null ? typed : filled(typed, section, el, mark);
+      const kept = store.edit(rewritten(of.id, html), join);
+      if (kept) latest = html;
+      return kept;
     },
-  );
+    done(lost, now) {
+      words = null;
+      if (lost) say("Somebody else changed those words.");
+      else if (!others && htmlOf(of.id) === latest && shown?.drawn === drawn) {
+        // As it's kept, with the rest of the slide as it's drawn already: what ended this may be a press on some of it.
+        const copy = now.cloneNode(true) as Element;
+        dress(copy, look, false);
+        box.replaceChildren(...copy.childNodes);
+        const s = deck.slides[place];
+        shown = { ...shown, of: s, slide: sectionFor(s) };
+      }
+      if (mark !== null) unwritten(of.id, path, join);
+      hands.placed();
+      setTimeout(drawLater, 300);
+    },
+  });
+  // The frame is round them at once. As the browser says how large they are, it would be too late for that.
+  hands.placed();
+}
+// Nothing was typed in words that aren't a layout's.
+function unwritten(id: string, path: number[], join: string): void {
+  const html = htmlOf(id);
+  const section = sectionOf(html);
+  const el = section && placed(section, path);
+  if (el instanceof HTMLElement && el.hasAttribute(NEW) && isEmpty(el) && el.style.position === "absolute")
+    write(id, without(html, section!, el), { join });
 }
 function follow(href: string): void {
   if (!href.startsWith("#")) return openLink(href);
@@ -376,6 +494,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return step(key === "y" || e.shiftKey ? "redo" : "undo");
   }
+  if (!words && hands.key(e)) return e.preventDefault();
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const by = { arrowdown: 1, arrowright: 1, pagedown: 1, arrowup: -1, arrowleft: -1, pageup: -1 }[key];
   const to = key === "home" ? 0 : key === "end" ? Infinity : by ? place + by : null;
@@ -383,8 +502,37 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   pick(ids()[Math.max(0, Math.min(deck.slides.length - 1, to))] ?? "");
 });
-// What's dropped on a page would open in its place.
-for (const t of ["dragover", "drop"] as const) addEventListener(t, (e) => e.preventDefault());
+
+/* ---------- the clipboard, and what's dropped ---------- */
+
+for (const t of ["copy", "cut", "paste"] as const)
+  document.addEventListener(t, (e) => {
+    if (words || isOpen() || presenting() || e.composedPath()[0] instanceof HTMLTextAreaElement) return;
+    if (t !== "paste") return hands.copy(e, t === "cut");
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    const files = [...(e.clipboardData?.files ?? [])].filter(isImage);
+    // A file's name comes with it, and a picture with the words it was drawn from (a spreadsheet's cells).
+    if (files.length && (!text.trim() || files.some((f) => text.includes(f.name)))) void pictures.give(files);
+    else if (!hands.paste(text)) return;
+    e.preventDefault();
+  });
+// What's dropped on a page would open in its place. A picture goes on the slide, where it's let go.
+const given = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files") && !!shown?.slide && !presenting();
+addEventListener("dragover", (e) => {
+  e.preventDefault();
+  if (!given(e)) return;
+  e.dataTransfer!.dropEffect = "copy";
+  main.classList.add("is-given");
+});
+addEventListener("dragleave", (e) => e.relatedTarget || main.classList.remove("is-given"));
+addEventListener("drop", (e) => {
+  e.preventDefault();
+  main.classList.remove("is-given");
+  if (!given(e)) return;
+  words?.end();
+  const isOn = stage.contains(e.target as Node) || hands.over.root.contains(e.target as Node);
+  void pictures.give(e.dataTransfer!.files, isOn ? hands.plane!.at(e) : undefined);
+});
 
 listen({
   start: (rows) => store.start(rows),

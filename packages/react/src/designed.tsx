@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import { useAppTheme } from "./app-theme.js";
 import { designLook, mixed, themesOf, type DesignLook, type TypeStyle } from "./design-look.js";
-import { designStyles, followed, themeSaid } from "./design.js";
+import { designStyles } from "./design.js";
 import { faceNames, loadFaces, withFaces } from "./faces.js";
+import { followed, themeSaid } from "./followed.js";
 import type { Files, Host } from "./registry.js";
 
 // What the readers' styles go by: readers.css and those beside it take the app's own the same way.
