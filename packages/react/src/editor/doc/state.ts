@@ -355,7 +355,13 @@ export class Editing {
       const unseen = this.unseen(was);
       this.#unfold(was.blocks.flatMap(({ id }) => (unseen.has(id) ? [] : [id])));
     }
-    if (doc.text === was.text) return this.link.tell();
+    if (doc.text === was.text) {
+      // A space at a line's end isn't in the Markdown yet. Its table is as it was, and isn't drawn again for that.
+      const line = this.#typed?.in;
+      const [el, words] = line && this.root ? [wordsEl(this.root, line), this.wordsAt(line)] : [];
+      if (el && words) this.draw(el, words);
+      return this.link.tell();
+    }
     if (before) this.#remember(was, "before", before);
     if (this.want) this.#remember(doc, "after", this.want);
     this.link.live.edit({ [this.path]: { put: doc.text } }, join);

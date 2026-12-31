@@ -266,6 +266,12 @@ After
     await says("a new row", typed.replace("Porto |\n", "Porto |\n|  | 50 |  |\n"));
     await on.undo(2);
     await says("undone", typed);
+    // A space at a cell's end isn't in the Markdown, and is there for what's typed after it.
+    await on.at("Lisbon");
+    await k.type(" **now** and");
+    await says("a space after bold", typed.replace("Lisbon", "Lisbon **now** and"));
+    await on.undo(3);
+    await says("undone, bold", typed);
 
     await line("Lisbon").hover();
     await on.tool("Column");
