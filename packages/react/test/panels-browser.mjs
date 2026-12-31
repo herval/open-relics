@@ -24,6 +24,8 @@ export async function panelsTest(browser) {
         function App({ data, params: first, more }) {
           const [params, onParamsChange] = useState(first);
           window.params = params;
+          const [, again] = useState(0);
+          window.again = () => again((n) => n + 1);
           const [host] = useState(() => ({ locale: "en-US", ask: (question) => asked.push(question), loadRows: waits(loads), exportRows: waits(files), query: waits(queries), ...more }));
           return <RelicView files={{ "dashboard.json": JSON.stringify(data) }} host={{ ...host, params, onParamsChange }} />;
         }
@@ -165,6 +167,18 @@ export async function panelsTest(browser) {
     await page.getByRole("button", { name: "Export" }).click();
     await page.evaluate(() => window.files.shift().resolve());
     await page.getByRole("alert").waitFor({ state: "detached" });
+    // They stay when the app draws the same again, also with a filter on, and go with another value of it.
+    await page.getByRole("searchbox").fill("Row");
+    await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 4);
+    await page.getByRole("button", { name: "Load more" }).click();
+    await page.evaluate(() => window.again());
+    await page.evaluate((rows) => window.loads.shift().resolve({ rows, more: true }), rows(5));
+    await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 8);
+    await page.evaluate(() => window.again());
+    await page.waitForTimeout(100);
+    assert.equal(await count(), 8);
+    await page.getByRole("searchbox").fill("Ro");
+    await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 4);
     await page.getByRole("searchbox").fill("Row 2");
     await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 1);
 

@@ -6,8 +6,14 @@ import type { Host, LoadedRows, PanelData, Params } from "./registry.js";
 import { Table } from "./table.js";
 
 type Busy = "" | "busy" | "failed";
+/** The same rows, also when a filter has picked them out of all of them once more. */
+const alike = (a: unknown, b: unknown) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((row, i) => row === b[i]));
 export function TablePanel({ panel, data, host, params, ask }: { panel: Panel; data: PanelData; host?: Host; params: Params; ask?: Ask }) {
-  // What was loaded is of the rows that it was loaded after: with others in their place it's gone.
+  // What was loaded is of the rows and the filters that it was loaded for: with others in their place it's gone.
+  const on = JSON.stringify(params);
+  const now = useRef({ rows: data.rows, on });
+  if (now.current.on !== on || !alike(now.current.rows, data.rows)) now.current = { rows: data.rows, on };
+  const start = now.current;
   const [loaded, setLoaded] = useState<LoadedRows & { after: unknown }>();
   const [loading, setLoading] = useState<Busy>("");
   const [making, setMaking] = useState<Busy>("");
@@ -15,9 +21,9 @@ export function TablePanel({ panel, data, host, params, ask }: { panel: Panel; d
   useEffect(() => {
     setLoading("");
     return () => running.current?.abort();
-  }, [data.rows]);
-  const more = loaded?.after === data.rows ? loaded : undefined;
-  const first = Array.isArray(data.rows) ? data.rows : [];
+  }, [start]);
+  const more = loaded?.after === start ? loaded : undefined;
+  const first = Array.isArray(start.rows) ? start.rows : [];
   const rows = more ? more.rows : first;
   const others = (more ?? data).more === true;
   const said = more?.total ?? data.total;
@@ -32,7 +38,7 @@ export function TablePanel({ panel, data, host, params, ask }: { panel: Panel; d
     try {
       const next = await loadRows({ panelId: panel.id, params, from: rows.length, signal });
       if (signal.aborted) return;
-      setLoaded({ ...next, rows: [...rows, ...next.rows], after: data.rows });
+      setLoaded({ ...next, rows: [...rows, ...next.rows], after: start });
       setLoading("");
     } catch {
       if (!signal.aborted) setLoading("failed");
@@ -52,7 +58,7 @@ export function TablePanel({ panel, data, host, params, ask }: { panel: Panel; d
   return (
     <Table
       data={shown}
-      of={data.rows}
+      of={start.rows}
       pageSize={Number(data.pageSize ?? panel.shape?.pageSize)}
       formats={data.formats ?? panel.shape?.formats}
       locale={host?.locale}
