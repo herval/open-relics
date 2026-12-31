@@ -12,7 +12,7 @@ function readFiles(dir, prefix = "") {
   }
   return files;
 }
-const examples = ["dashboard-grid", "dashboard-html", "doc", "page", "canvas", "slides", "design-system-slides", "design-system-doc", "design-system-dashboard", "sheet", "sheet-charts", "whiteboard", "quiz", "design-system"];
+const examples = ["dashboard-grid", "dashboard-charts", "dashboard-html", "doc", "page", "canvas", "slides", "design-system-slides", "design-system-doc", "design-system-dashboard", "sheet", "sheet-charts", "whiteboard", "quiz", "design-system"];
 const files = Object.fromEntries(examples.map((name) => [name, readFiles("../../examples/" + name)]));
 await build({
   entryPoints: ["demo/main.jsx"],

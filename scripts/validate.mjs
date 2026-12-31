@@ -78,6 +78,91 @@ const WIDGETS = typesIn("widget.schema.json", "type");
 const ELEMENTS = typesIn("board-element.schema.json", "type");
 const QUESTIONS = typesIn("quiz.schema.json", "kind", (s) => s.$defs.question);
 
+// What the kinds of chart that have no series have their marks in.
+const MARKS = { box: "boxes", treemap: "parts", sunburst: "parts", sankey: "flows", gantt: "spans", states: "spans" };
+// What a question about a mark can have in it.
+const OF_MARK = { scatter: ["x", "y"], bubble: ["x", "y", "size"], sankey: ["from", "to"], gantt: ["start", "end"], states: ["start", "end"] };
+/** A name that leads back to itself, by way of those that `next` has for each. */
+function loopIn(next) {
+  const done = new Set();
+  for (const first of next.keys()) {
+    const way = [[first, 0]], on = new Set([first]);
+    while (way.length) {
+      const at = way[way.length - 1];
+      const to = (next.get(at[0]) || [])[at[1]++];
+      if (to === undefined) {
+        done.add(at[0]);
+        on.delete(at[0]);
+        way.pop();
+      } else if (on.has(to)) return to;
+      else if (!done.has(to)) {
+        on.add(to);
+        way.push([to, 0]);
+      }
+    }
+  }
+}
+const twoOf = (list) => list.find((x, i) => list.indexOf(x) !== i);
+// A moment without a time zone is in the same one as the others.
+const momentAt = (s, end) => Date.parse(/T| /.test(s) ? s.replace(" ", "T").replace(/([+-]\d\d)(\d\d)$/, "$1:$2").replace(/(T[\d:.]+)$/, "$1Z") : `${s}T${end ? "23:59:59.999" : "00:00"}Z`);
+/** What a widget's schema can't say: what in it goes by something else in it, or by the dashboard's filters. */
+function widgetProblems(p, filters) {
+  const out = [], data = isObj(p.data) ? p.data : {}, shape = isObj(p.shape) ? p.shape : {};
+  const list = (x) => (Array.isArray(x) ? x.filter(isObj) : []);
+  const kind = data.kind || shape.kind || "line";
+  const filled = p.dataset || p.query;
+  if (p.type === "chart") {
+    const marks = MARKS[kind];
+    if (marks && !filled && !Array.isArray(data[marks])) out.push(`a ${kind} has its ${marks}`);
+    if (kind === "histogram" && Array.isArray(data.edges)) {
+      if (data.edges.some((n, i) => i && n <= data.edges[i - 1])) out.push("a histogram's edges rise");
+      for (const s of list(data.series)) if (Array.isArray(s.values) && s.values.length !== data.edges.length - 1) out.push(`${data.edges.length} edges are of ${data.edges.length - 1} bars, and ${s.name || "a series"} has ${s.values.length}`);
+    }
+    for (const b of kind === "box" ? list(data.boxes) : []) {
+      const five = [b.min, b.q1, b.median, b.q3, b.max];
+      if (five.some((n, i) => i && n < five[i - 1])) out.push(`the box ${b.name}: min, q1, median, q3 and max go up`);
+    }
+    if (marks === "parts") {
+      const parts = list(data.parts), id = (x) => x.id || String(x.name);
+      const twice = twoOf(parts.map(id));
+      const ids = new Set(parts.map(id));
+      if (twice !== undefined && parts.some((x) => x.in === twice)) out.push(`two parts are called ${twice}, so give each an id for what's in it`);
+      for (const x of parts) if (x.in !== undefined && !ids.has(x.in)) out.push(`the part ${x.name} is in ${x.in}, which isn't one of the parts`);
+      const loop = loopIn(new Map(parts.map((x) => [id(x), x.in === undefined ? [] : [x.in]])));
+      if (loop !== undefined) out.push(`the part ${loop} is in itself, by way of others`);
+    }
+    if (kind === "sankey") {
+      const next = new Map();
+      for (const f of list(data.flows)) next.set(String(f.from), [...(next.get(String(f.from)) || []), String(f.to)]);
+      const loop = loopIn(next);
+      if (loop !== undefined) out.push(`the flows lead from ${loop} back to ${loop}, and all of them go one way`);
+    }
+    if (marks === "spans") {
+      const spans = list(data.spans), names = new Set(spans.map((s) => String(s.name)));
+      for (const s of spans) if (typeof s.start === "string" && typeof s.end === "string" && momentAt(s.end, true) < momentAt(s.start)) out.push(`${s.name} ends before it starts`);
+      if (kind === "gantt") {
+        for (const s of spans) for (const a of Array.isArray(s.after) ? s.after : []) if (!names.has(String(a))) out.push(`${s.name} comes after ${a}, which isn't in the plan`);
+        const loop = loopIn(new Map(spans.map((s) => [String(s.name), (Array.isArray(s.after) ? s.after : []).map(String)])));
+        if (loop !== undefined) out.push(`${loop} comes after itself, by way of others`);
+      }
+    }
+  }
+  const columns = p.type === "table" && !filled && Array.isArray(data.columns) ? data.columns.map(String) : undefined;
+  if (columns) for (const name of Object.keys(isObj(data.formats) ? data.formats : {})) if (!columns.includes(name)) out.push(`formats has ${name}, which isn't one of its columns`);
+  for (const id of Object.keys(isObj(data.per) ? data.per : {})) if (filters.get(id)?.multiple === true) out.push(`per has numbers for one ${id} at a time, and that filter takes several`);
+  for (const id of Object.keys(isObj(data.per) ? data.per : {})) if (filters.get(id)?.kind === "search") out.push(`per has what to show for each ${id}, and that filter is a search`);
+  if (p.ask && !["table", "chart"].includes(p.type) && WIDGETS.has(p.type)) out.push(`ask is for a click on a row or a mark, and a ${p.type} has none: give it buttons`);
+  if (p.export && p.type !== "table" && WIDGETS.has(p.type)) out.push("export is for a table's rows");
+  const known = (names, text, what) => {
+    for (const [, name] of typeof text === "string" ? text.matchAll(/\{([^{}]{1,120})\}/g) : []) if (!names.includes(name) && !filters.has(name)) out.push(`${what} has {${name}}, which is neither a filter nor something that was clicked`);
+  };
+  if (p.type === "chart") known(["label", "name", "value", ...(OF_MARK[kind] || [])], p.ask, "ask");
+  // What a query's answer has for columns, nobody knows here.
+  if (columns) known(columns, p.ask, "ask");
+  for (const b of list(p.buttons)) known([], b.ask, `the button ${b.label}`);
+  return out;
+}
+
 function filesOf(dir) {
   const out = [];
   const walk = (d) => {
@@ -386,17 +471,22 @@ function validate(dir, kept, notes) {
             const pins = (x) => (x?.items ? pins(x.items) : !!(x && (x.enum || x.pattern || ["number", "integer", "boolean"].includes(x.type))));
             if (!pins(r)) problems.push(`datasets.${id}: its query uses $${n}, so source.rules.${n} pins what it may be (enum, pattern, or a number's type)`);
             if (!(n in params)) problems.push(`datasets.${id}: its query uses $${n}, so params.${n} gives its first value`);
+            else if (r?.items && !Array.isArray(params[n])) problems.push(`params.${n} begins as ${JSON.stringify(params[n])}, and datasets.${id}'s rule is for a list: [] for none`);
+            else if (r?.items?.enum && params[n].some((v) => !r.items.enum.includes(v))) problems.push(`params.${n} begins as ${JSON.stringify(params[n])}, which datasets.${id}'s rule doesn't allow`);
             else if (r?.enum && !r.enum.includes(params[n])) problems.push(`params.${n} begins as ${JSON.stringify(params[n])}, which datasets.${id}'s rule doesn't allow`);
           }
         }
       }
       if (params.range != null && !/^(15m|1h|4h|12h|24h|2d|7d|30d|90d)$/.test(params.range) && !/^[\dTZ:.+-]+\/[\dTZ:.+-]+$/.test(params.range)) problems.push(`params.range is a time range: 7d, or two dates with / between`);
       const panelIds = new Set();
+      const filters = new Map((d.panels || []).filter((p) => p.type === "filter").map((p) => [p.id, isObj(p.data) ? p.data : {}]));
+      for (const id of Object.keys(params)) if (!filters.has(id)) filters.set(id, {});
       for (const p of d.panels || []) {
         if (panelIds.has(p.id)) problems.push(`panels: two have the id ${p.id}`);
         panelIds.add(p.id);
         if (typeof p.type === "string" && !WIDGETS.has(p.type)) kept.push(`dashboard.json panels.${p.id}, a widget of type "${p.type}"`);
         if (p.dataset && !d.datasets?.[p.dataset]) problems.push(`panels.${p.id}: no dataset ${p.dataset}`);
+        for (const why of widgetProblems(p, filters)) problems.push(`panels.${p.id}: ${why}`);
       }
     }
   }

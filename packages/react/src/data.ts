@@ -30,6 +30,11 @@ export type Panel = {
   stack?: string | null;
   markers?: PanelData;
   thresholds?: { warn?: number; bad?: number };
+  /** What a click on a row or on a mark asks. */
+  ask?: string;
+  buttons?: readonly { label: string; ask: string }[];
+  /** Offers its rows as a file. */
+  export?: boolean;
 };
 export type Grid = {
   layout?: "grid";
@@ -80,13 +85,31 @@ function grid(model: unknown): Grid {
   return model as Grid;
 }
 
+/** The one value that a filter is on, if it's just one. */
+export const single = (value: unknown): string | number | boolean | undefined => {
+  const one = Array.isArray(value) && value.length === 1 ? value[0] : value;
+  return scalar(one) || typeof one === "boolean" ? one : undefined;
+};
+/** Words to look for something by, however they're written: with an accent or without, in capitals or not. */
+const loose = (words: string) => words.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const cellText = (cell: unknown) => String(record(cell) ? (cell.text ?? "") : (cell ?? ""));
+/** The filters that somebody types words in. */
+export const searchesOf = (panels: readonly Panel[]): ReadonlySet<string> =>
+  new Set(panels.flatMap((p) => (p.type === "filter" && p.data?.kind === "search" ? [p.id] : [])));
+
 // data.per contains partial overrides, so values such as the unit can be inherited.
-export function savedData(panel: Panel, params: Params): PanelData {
+/** `searches`: the filters whose value is words to look for, and not one to be equal to. */
+export function savedData(panel: Panel, params: Params, searches?: ReadonlySet<string>): PanelData {
   const base = panel.data ?? {};
   let data = base;
-  for (const [id, choice] of Object.entries(params)) {
-    if (choice == null || Array.isArray(choice)) continue;
-    const override = field(field(base.per, id), String(choice));
+  for (const [id, picked] of Object.entries(params)) {
+    const all = Array.isArray(picked) ? picked.map(String) : picked == null ? [] : [String(picked)];
+    const search = searches?.has(id);
+    if (!all.length || (search && !all[0].trim())) continue;
+    const choice = single(picked);
+    if (choice === undefined && record(field(base.per, id)))
+      data = { ...data, state: { status: "partial", text: "Shown for all of them: it has numbers for one choice at a time." } };
+    const override = choice === undefined ? undefined : field(field(base.per, id), String(choice));
     if (record(override)) {
       data = { ...data, ...override };
       continue;
@@ -94,11 +117,15 @@ export function savedData(panel: Panel, params: Params): PanelData {
     const column = field(base.match, id);
     if (panel.type === "table" && typeof column === "string" && Array.isArray(data.rows)) {
       const index = Array.isArray(data.columns) ? data.columns.indexOf(column) : -1;
+      const words = search ? loose(all[0]).split(/\s+/).filter(Boolean) : [];
       const rows = data.rows.filter((row) => {
-        const cell = Array.isArray(row) ? row[index] : field(row, column);
-        return String(record(cell) ? (cell.text ?? "") : (cell ?? "")) === String(choice);
+        // "*" is any of its columns.
+        const cells = column === "*" ? Object.values(row ?? {}) : [Array.isArray(row) ? row[index] : field(row, column)];
+        const texts = cells.map(cellText);
+        return search ? words.every((word) => texts.some((text) => loose(text).includes(word))) : texts.some((text) => all.includes(text));
       });
-      data = { ...data, rows };
+      // How many there were in all goes for those that aren't left out.
+      data = { ...data, rows, total: undefined };
     }
   }
   return data;

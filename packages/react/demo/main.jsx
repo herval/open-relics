@@ -9,6 +9,7 @@ import { designSystem } from "@open-relics/react";
 const readers = [...officialReaders, quiz, designSystem];
 const titles = {
   "dashboard-grid": ["Dashboard", "API health"],
+  "dashboard-charts": ["Every chart", "Harbor Coffee, 2026"],
   "dashboard-html": ["HTML dashboard", ""],
   canvas: ["Canvas", "Checkout redesign"],
   slides: ["Slides", "Q3 plan"],

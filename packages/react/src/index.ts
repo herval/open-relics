@@ -1,5 +1,5 @@
 export { defineReader, selectMarker } from "./registry.js";
-export type { Files, Frame, Rows, Host, PanelData, Param, Params, QueryRequest, Reader } from "./registry.js";
+export type { ExportRequest, Files, Frame, LoadedRows, Rows, Host, PanelData, PanelQuestion, Param, Params, QueryRequest, Reader, RowsRequest } from "./registry.js";
 export { RelicView, officialReaders } from "./readers.js";
 export { Page, page } from "./page.js";
 export { Canvas, canvas, readCanvas } from "./canvas.js";
@@ -20,6 +20,7 @@ export { StatusBadge } from "./status.js";
 export { Diagram, type DiagramProps, type DiagramLayout } from "./diagram.js";
 export { MetricPanel, PanelBody as DashboardPanel, type DashboardPanelProps } from "./panels.js";
 export { DashboardGrid, Filter, groupPanels, type DashboardGridProps, type FilterProps } from "./layout.js";
+export { MultiFilter, SearchFilter, type MultiFilterProps, type SearchFilterProps } from "./filters.js";
 export { DateRange, readRange, type DateRangeProps } from "./range.js";
 export { TextBlock, HtmlPanel, type TextBlockProps, type HtmlPanelProps } from "./blocks.js";
 export { LinkCard, List, Options, Tasks, TaskList, type ListProps, type OptionsProps,

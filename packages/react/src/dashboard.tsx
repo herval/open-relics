@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { field, readDashboard, record, savedData, type Grid, type HtmlDashboard, type Panel } from "./data.js";
+import { field, readDashboard, record, savedData, searchesOf, type Grid, type HtmlDashboard, type Panel } from "./data.js";
 import { PanelBody } from "./panels.js";
-import { defineReader, type Files, type Host, type PanelData, type Params } from "./registry.js";
+import { defineReader, type Files, type Host, type PanelData, type Param, type Params } from "./registry.js";
 import { Page } from "./page.js";
 import { savedCall, Snapshot } from "./snapshot.js";
 
 import { Designed } from "./designed.js";
-import { DashboardGrid, Filter } from "./layout.js";
-import { DateRange } from "./range.js";
+import { choicesOf, PanelFilter } from "./filters.js";
+import { DashboardGrid } from "./layout.js";
 
 const supported = (panel: Panel) =>
   ["chart", "table", "metric", "list", "tasks", "note", "doc", "link", "options", "diagram", "html"].includes(
@@ -47,26 +47,6 @@ function useReports(model: Grid, params: Params, query: Host["query"]) {
   return { current: result?.request === request ? result : undefined, retry: () => setRetry((n) => n + 1) };
 }
 
-/**
- * What there is to pick from in a filter: what every query that has a rule for it takes. `all`: all of them at once.
- * `custom`: any two days, too.
- */
-export function choicesOf({ id, data }: Panel, { datasets, panels }: Pick<Grid, "datasets" | "panels">) {
-  const values = Array.isArray(data?.values) ? data.values.filter((v): v is string => typeof v === "string") : [];
-  const rules = Object.values(datasets)
-    .map((ds) => field(field(field(ds, "source"), "rules"), id))
-    .concat(panels.map((p) => field(p.query?.rules, id)))
-    .filter(record);
-  const time = data?.kind === "time";
-  const all = !time && rules.every((r) => Array.isArray(r.enum) && r.enum.includes(null));
-  return {
-    values: values.filter((v) => rules.every((r) => !Array.isArray(r.enum) || r.enum.includes(v))),
-    all: all ? (typeof data?.all === "string" ? data.all : "All") : undefined,
-    // A rule that lists its values allows no other period.
-    custom: time && data.custom === true && rules.every((r) => !Array.isArray(r.enum)),
-  };
-}
-
 function GridFilter({
   panel,
   model,
@@ -76,17 +56,9 @@ function GridFilter({
   panel: Panel;
   model: Grid;
   params: Params;
-  pick: (choice: string | null) => void;
+  pick: (choice: Param) => void;
 }) {
-  const { values, all, custom } = choicesOf(panel, model);
-  const value = params[panel.id];
-  return (
-    <Filter label={panel.title || panel.id} values={values}
-      value={typeof value === "string" ? value : null}
-      all={all} onChange={pick}>
-      {custom && <DateRange value={typeof value === "string" ? value : null} onChange={pick} />}
-    </Filter>
-  );
+  return <PanelFilter panel={panel} choices={choicesOf(panel, model)} value={params[panel.id]} onChange={pick} />;
 }
 
 export function Dashboard({ model, host, files = {} }: { model: Grid | HtmlDashboard; host?: Host; files?: Files }) {
@@ -109,18 +81,20 @@ export function useGrid(model: Grid, files: Files, host?: Host, asks = model) {
     [model.params, changes, host?.params],
   );
   const { current, retry } = useReports(asks, params, host?.query);
+  const searches = useMemo(() => searchesOf(asks.panels), [asks]);
   const body = useCallback((panel: Panel): ReactNode => {
     if (!supported(panel)) return <p>Unsupported panel · {panel.type}</p>;
     const dataset = savedCall(asks, panel);
-    if (dataset) return <Snapshot dataset={dataset} files={files} host={host} panel={panel} params={params} />;
+    if (dataset) return <Snapshot dataset={dataset} files={files} host={host} panel={panel} params={params} searches={searches} />;
     const data = field(current?.data, panel.id);
     if (!panel.dataset && !panel.query)
       return (
         <PanelBody
           panel={panel}
-          data={{ ...savedData(panel, params), ...(panel.markers && record(data) ? data : {}) }}
+          data={{ ...savedData(panel, params, searches), ...(panel.markers && record(data) ? data : {}) }}
           files={files}
           host={host}
+          params={params}
         />
       );
     if (!host?.query) return <p>Dataset unavailable.</p>;
@@ -135,8 +109,8 @@ export function useGrid(model: Grid, files: Files, host?: Host, asks = model) {
         </div>
       );
     if (!record(data)) return <p>Dataset unavailable.</p>;
-    return <PanelBody panel={panel} data={data} files={files} host={host} />;
-  }, [asks, files, host, params, current]);
+    return <PanelBody panel={panel} data={data} files={files} host={host} params={params} retry={retry} />;
+  }, [asks, files, host, params, current, searches]);
   const filter = (panel: Panel) => (
     <GridFilter
       key={panel.id}

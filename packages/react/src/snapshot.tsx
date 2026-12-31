@@ -9,6 +9,8 @@ export function savedCall(model: Grid, panel: Panel) {
   if (record(dataset) && field(dataset.source, "kind") === "call") return dataset;
 }
 
+// What a chart has its marks in.
+const CHARTED = ["series", "boxes", "parts", "flows", "spans"];
 function parseAnswer(value: unknown) {
   if (Array.isArray(value)) return { rows: value };
   if (!record(value)) return;
@@ -22,12 +24,14 @@ export function Snapshot({
   panel,
   host,
   params,
+  searches,
 }: {
   dataset: Record<string, unknown>;
   files: Files;
   panel: Panel;
   host?: Host;
   params: Params;
+  searches?: ReadonlySet<string>;
 }) {
   const path = resolvePath(text(field(dataset.saved, "path")));
   const at = text(field(dataset.saved, "at")) || text(field(dataset.updated, "at"));
@@ -48,17 +52,18 @@ export function Snapshot({
         return (
           <PanelBody
             panel={panel}
-            data={savedData({ ...panel, data: { ...answer, columns } }, params)}
+            data={savedData({ ...panel, data: { ...answer, columns } }, params, searches)}
             host={host}
             files={files}
+            params={params}
           />
         );
     }
     if (
       answer &&
-      ((panel.type === "metric" && "value" in answer) || (panel.type === "chart" && Array.isArray(answer.series)))
+      ((panel.type === "metric" && "value" in answer) || (panel.type === "chart" && CHARTED.some((key) => Array.isArray(answer[key]))))
     ) {
-      return <PanelBody panel={panel} data={answer} host={host} files={files} />;
+      return <PanelBody panel={panel} data={answer} host={host} files={files} params={params} />;
     }
     return <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>;
   }

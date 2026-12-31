@@ -2,7 +2,7 @@
 // look as they do there. Under them is what can't be seen in the drawing: a chart's numbers, or where a number turns bad.
 
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { choicesOf } from "../../dashboard.js";
+import { choicesOf } from "../../filters.js";
 import { record, scalar, type Grid, type Panel } from "../../data.js";
 import { asset } from "../../files.js";
 import { Sparkline } from "../../metric.js";

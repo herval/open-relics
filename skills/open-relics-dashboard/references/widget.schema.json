@@ -11,7 +11,7 @@
     "title": { "type": "string", "maxLength": 120 },
     "width": { "description": "quarter 3, third 4, half 6, two-thirds 8, full 12 columns. Default by type.", "enum": ["quarter", "third", "half", "two-thirds", "full"] },
     "stack": { "description": "Widgets with the same stack share one cell, one above the other.", "type": ["string", "null"] },
-    "data": { "description": "Saved data, by type ($defs). Empty when a query fills it.", "type": "object" },
+    "data": { "description": "Saved data, by type ($defs). Empty when a query fills it.", "type": "object", "properties": { "state": { "$ref": "#/$defs/state" } } },
     "dataset": { "description": "A dataset of dashboard.json, by id, whose answer fills it.", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
     "query": { "$ref": "#/$defs/query" },
     "shape": { "$ref": "#/$defs/shape" },
@@ -20,7 +20,10 @@
       "type": "object",
       "properties": { "warn": { "type": "number" }, "bad": { "type": "number" } }
     },
-    "markers": { "description": "A query whose answers are moments drawn on a chart.", "$ref": "#/$defs/query" }
+    "markers": { "description": "A query whose answers are moments drawn on a chart.", "$ref": "#/$defs/query" },
+    "ask": { "description": "What a click on a row of a table, or on a mark of a chart, asks the app it's in. {Name} is what the row has in that column, or the mark's label, name or value, and else what the filter of that name is on. The host decides what becomes of it: nothing is asked without a click.", "$ref": "#/$defs/question" },
+    "buttons": { "description": "Questions of its own, each a button under it.", "type": "array", "maxItems": 4, "items": { "type": "object", "required": ["label", "ask"], "properties": { "label": { "type": "string", "minLength": 1, "maxLength": 60 }, "ask": { "$ref": "#/$defs/question" } } } },
+    "export": { "description": "Offers a table's rows as a file. The host loads them, all that the filters leave, and makes it.", "type": "boolean" }
   },
   "not": { "required": ["dataset", "query"] },
   "allOf": [
@@ -39,6 +42,14 @@
   "$defs": {
     "text": { "type": ["string", "number"] },
     "status": { "enum": ["ok", "warn", "bad", "idle"] },
+    "question": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "state": {
+      "description": "What there is to say about the data itself. denied: whoever is looking may not see it. slow: it took too long. partial: some of it is missing, and the rest is shown.",
+      "type": "object",
+      "required": ["status"],
+      "properties": { "status": { "enum": ["denied", "slow", "partial"] }, "text": { "description": "In place of the reader's own words for it.", "type": "string", "maxLength": 300 } }
+    },
+    "moment": { "description": "A day, or a day and a time, with or without a time zone: 2027-01-04, 2027-01-04T09:30, 2027-01-04T09:30:00-03:00.", "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$" },
     "numbers": { "type": "array", "maxItems": 400, "items": { "type": ["number", "null"] } },
     "cell": {
       "description": "Text, a number, a status with words, or a meter 0–100.",
@@ -49,9 +60,9 @@
       ]
     },
     "follows": {
-      "description": "How saved data follows the page's filters: where the picked value is in it, by filter id (match), or what it shows for each value (per).",
+      "description": "How saved data follows the page's filters: where the picked value is in it, by filter id (match), or what it shows for each value (per). With several values picked, match keeps the rows that have any of them. With a search, it keeps those that have the words in them.",
       "properties": {
-        "match": { "type": "object", "additionalProperties": { "type": "string" } },
+        "match": { "description": "The column that has the value, by filter id. *: any of them, for a search.", "type": "object", "additionalProperties": { "type": "string" } },
         "per": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "object" } } }
       }
     },
@@ -69,29 +80,81 @@
       }
     },
     "chart": {
-      "allOf": [{ "$ref": "#/$defs/follows" }],
+      "description": "Most kinds draw series, whose values go by x. scatter and bubble have points in place of values, and no x. box has boxes, treemap and sunburst have parts, sankey has flows, gantt and states have spans.",
+      "allOf": [
+        { "$ref": "#/$defs/follows" },
+        { "if": { "required": ["kind"], "properties": { "kind": { "enum": ["heatmap", "multiples"] } } }, "then": { "properties": { "series": { "maxItems": 60 } } }, "else": { "properties": { "series": { "maxItems": 8 } } } },
+        { "if": { "required": ["kind"], "properties": { "kind": { "const": "calendar" } } }, "then": { "properties": { "x": { "items": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } } } } },
+        { "if": { "required": ["kind"], "properties": { "kind": { "enum": ["pie", "donut", "funnel", "waterfall", "calendar"] } } }, "then": { "properties": { "series": { "maxItems": 1 } } } }
+      ],
       "type": "object",
       "properties": {
-        "kind": { "description": "Default line. stacked: bars stacked. scatter: points, numbers on both axes, no x.", "enum": ["line", "bar", "stacked", "scatter"] },
-        "x": { "description": "Labels, one per value. Not for a scatter.", "type": "array", "maxItems": 400, "items": { "type": ["string", "number"] } },
+        "kind": { "description": "Default line. area: lines, filled down to 0. bar: bars side by side. stacked: bars stacked. combo: bars, and lines for the series that say so. scatter: points, numbers on both axes. bubble: points with a size. pie, donut: a whole in its parts, an x each. funnel: how much is left at each step. waterfall: what's added and taken away, step by step. histogram: how often values come up. box: how values spread. heatmap: a row of cells for each series, stronger for more. calendar: a cell for each day in x. radar: a shape for each series, with an x at each corner. multiples: a small line chart for each series, on one scale. treemap, sunburst: parts in parts. sankey: how much goes from where to where. gantt: what's planned when. states: which state each was in, and for how long.", "enum": ["line", "area", "bar", "stacked", "combo", "scatter", "bubble", "pie", "donut", "funnel", "waterfall", "histogram", "box", "heatmap", "calendar", "radar", "multiples", "treemap", "sunburst", "sankey", "gantt", "states"] },
+        "x": { "description": "Labels, one per value. Not for points.", "type": "array", "maxItems": 400, "items": { "type": ["string", "number"] } },
         "series": {
           "type": "array",
-          "maxItems": 8,
           "items": {
             "type": "object",
             "required": ["name"],
             "properties": {
               "name": { "$ref": "#/$defs/text" },
               "values": { "$ref": "#/$defs/numbers" },
-              "points": { "type": "array", "maxItems": 400, "items": { "type": "object", "required": ["x", "y"], "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "label": { "$ref": "#/$defs/text" } } } },
-              "before": { "description": "The period before, drawn dashed.", "type": "boolean" }
+              "points": { "type": "array", "maxItems": 400, "items": { "type": "object", "required": ["x", "y"], "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "size": { "description": "In a bubble: how large it is, by its area.", "type": "number", "minimum": 0 }, "label": { "$ref": "#/$defs/text" } } } },
+              "before": { "description": "The period before, drawn dashed.", "type": "boolean" },
+              "line": { "description": "In a combo: drawn as a line, over the bars of the others.", "type": "boolean" },
+              "right": { "description": "In a combo: goes by a scale of its own, at the right.", "type": "boolean" }
             }
           }
         },
+        "horizontal": { "description": "Bars go across, a row for each label: for labels that are long. For bar and stacked.", "type": "boolean" },
+        "stacked": { "description": "One on top of the other. For area, and the bars of a combo.", "type": "boolean" },
         "unit": { "$ref": "#/$defs/text" },
         "x_unit": { "$ref": "#/$defs/text" },
+        "right_unit": { "description": "In a combo: the unit of the scale at the right.", "$ref": "#/$defs/text" },
+        "size_unit": { "description": "In a bubble: the unit of its size.", "$ref": "#/$defs/text" },
+        "center": { "description": "In a donut, what's in the middle. Default: what its parts add up to.", "type": "object", "properties": { "value": { "$ref": "#/$defs/text" }, "label": { "$ref": "#/$defs/text" } } },
+        "total": { "description": "In a waterfall: what its last bar is called, which is what all the others add up to. None: there's no such bar.", "type": "string", "maxLength": 60 },
+        "bins": { "description": "In a histogram whose values are to be counted: about how many bars.", "type": "integer", "minimum": 2, "maximum": 50 },
+        "edges": { "description": "In a histogram whose values are counts already: where each bar begins, and where the last one ends. One more than there are values.", "type": "array", "minItems": 2, "maxItems": 401, "items": { "type": "number" } },
+        "max": { "description": "In a radar: what's at its edge. Default: a round number past the largest.", "type": "number", "exclusiveMinimum": 0 },
+        "boxes": {
+          "description": "For a box: the lowest and the highest that aren't far off, and the values that a quarter, a half and three quarters are under.",
+          "type": "array",
+          "maxItems": 60,
+          "items": { "type": "object", "required": ["name", "min", "q1", "median", "q3", "max"], "properties": { "name": { "$ref": "#/$defs/text" }, "min": { "type": "number" }, "q1": { "type": "number" }, "median": { "type": "number" }, "q3": { "type": "number" }, "max": { "type": "number" }, "far": { "description": "Values that are far off, a dot each.", "type": "array", "maxItems": 100, "items": { "type": "number" } } } }
+        },
+        "parts": {
+          "description": "For a treemap and a sunburst. What a part has parts of its own in is as large as they are together.",
+          "type": "array",
+          "maxItems": 400,
+          "items": { "type": "object", "required": ["name"], "properties": { "name": { "$ref": "#/$defs/text" }, "value": { "type": "number", "minimum": 0 }, "in": { "description": "The part that it's in, by its id, or by its name where it has none.", "type": "string" }, "id": { "description": "Where two parts have the same name.", "type": "string", "maxLength": 80 } } }
+        },
+        "flows": {
+          "description": "For a sankey. They all go one way: none leads back to where it's from.",
+          "type": "array",
+          "maxItems": 200,
+          "items": { "type": "object", "required": ["from", "to", "value"], "properties": { "from": { "$ref": "#/$defs/text" }, "to": { "$ref": "#/$defs/text" }, "value": { "type": "number", "minimum": 0 } } }
+        },
+        "spans": {
+          "description": "For a gantt, a row each. For states, a row for each name, with all that have it.",
+          "type": "array",
+          "maxItems": 400,
+          "items": {
+            "type": "object",
+            "required": ["name", "start"],
+            "properties": {
+              "name": { "$ref": "#/$defs/text" },
+              "start": { "$ref": "#/$defs/moment" },
+              "end": { "description": "A day alone is in it to its end. None: it's still going on.", "$ref": "#/$defs/moment" },
+              "text": { "description": "In states: what the state is called.", "$ref": "#/$defs/text" },
+              "status": { "$ref": "#/$defs/status" },
+              "done": { "description": "In a gantt: how much of it is done, 0-100.", "type": "number", "minimum": 0, "maximum": 100 },
+              "after": { "description": "In a gantt: the names of those that have to be done first.", "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/text" } }
+            }
+          }
+        },
         "target": { "type": "object", "required": ["value"], "properties": { "value": { "type": "number" }, "label": { "$ref": "#/$defs/text" } } },
-        "markers": { "type": "array", "maxItems": 6, "items": { "type": "object", "required": ["x"], "properties": { "x": { "$ref": "#/$defs/text" }, "label": { "$ref": "#/$defs/text" } } } }
+        "markers": { "description": "Moments: x is one of the labels, a number in a scatter or a bubble, and in a gantt or states a day or a time, or now for the moment somebody looks.", "type": "array", "maxItems": 6, "items": { "type": "object", "required": ["x"], "properties": { "x": { "$ref": "#/$defs/text" }, "label": { "$ref": "#/$defs/text" } } } }
       }
     },
     "table": {
@@ -101,7 +164,25 @@
         "columns": { "type": "array", "items": { "$ref": "#/$defs/text" } },
         "rows": { "description": "Lists in column order, or objects by column name.", "type": "array", "maxItems": 500, "items": { "anyOf": [{ "type": "array", "items": { "$ref": "#/$defs/cell" } }, { "type": "object", "additionalProperties": { "$ref": "#/$defs/cell" } }] } },
         "sort": { "description": "The column shown sorted by: 'Cost' smallest first, '-Cost' largest first.", "type": "string", "maxLength": 81 },
-        "pageSize": { "description": "Rows to show at once, with controls for the rest. None: every row.", "type": "integer", "minimum": 1, "maximum": 500 }
+        "pageSize": { "description": "Rows to show at once, with controls for the rest. None: every row.", "type": "integer", "minimum": 1, "maximum": 500 },
+        "formats": { "$ref": "#/$defs/formats" },
+        "more": { "description": "There are more rows than these. A host that can loads them when somebody asks for more.", "type": "boolean" },
+        "total": { "description": "How many rows there are in all.", "type": "integer", "minimum": 0 }
+      }
+    },
+    "formats": {
+      "description": "How a table's columns show their numbers and dates, by the column's name. The value stays as it is, for sorting and for a file.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": { "description": "percent: 0.12 is 12%. date and datetime: a day or a moment, as in 2027-01-04 or 2027-01-04T09:30.", "enum": ["number", "percent", "currency", "date", "datetime"] },
+          "currency": { "description": "For kind currency: its three letters, as in USD.", "type": "string", "pattern": "^[A-Z]{3}$" },
+          "decimals": { "type": "integer", "minimum": 0, "maximum": 10 }
+        },
+        "if": { "properties": { "kind": { "const": "currency" } } },
+        "then": { "required": ["currency"] }
       }
     },
     "item": {
@@ -204,12 +285,14 @@
       }
     },
     "filter": {
-      "description": "A row of choices that narrows the page for whoever's looking (in the address, not a version). Its id is the filter's name.",
+      "description": "A row of choices, or a search box, that narrows the page for whoever's looking (in the address, not a version). Its id is the filter's name.",
       "type": "object",
       "properties": {
         "values": { "type": "array", "maxItems": 60, "items": { "type": "string", "maxLength": 80 } },
         "all": { "description": "'All services'", "type": "string", "maxLength": 60 },
-        "kind": { "description": "time: values are periods (24h, 7d, 30d, 90d).", "const": "time" },
+        "kind": { "description": "time: values are periods (24h, 7d, 30d, 90d). search: words that somebody types, and no values.", "enum": ["time", "search"] },
+        "multiple": { "description": "Several values can be picked, and the filter is a list of them then.", "type": "boolean" },
+        "hint": { "description": "With kind search: what the box says while there's nothing in it.", "type": "string", "maxLength": 80 },
         "custom": { "description": "With kind time: the viewer may also pick two days, which set the filter to two ISO dates with / between, both days included.", "type": "boolean" }
       }
     },
@@ -241,7 +324,14 @@
         "compare": { "const": "previous" },
         "good": { "enum": ["up", "down"] },
         "spark": { "type": "boolean" },
-        "kind": { "enum": ["line", "bar", "stacked"] },
+        "kind": { "enum": ["line", "area", "bar", "stacked", "combo", "scatter", "bubble", "pie", "donut", "funnel", "waterfall", "histogram", "box", "heatmap", "calendar", "radar", "multiples", "treemap", "sunburst", "sankey", "gantt", "states"] },
+        "fields": { "description": "Which column of the answer each field of a chart's marks is from: { \"from\": \"source\", \"to\": \"target\", \"value\": \"count\" } for a sankey's flows.", "type": "object", "additionalProperties": { "type": "string" } },
+        "horizontal": { "type": "boolean" },
+        "stacked": { "type": "boolean" },
+        "bins": { "type": "integer", "minimum": 2, "maximum": 50 },
+        "total": { "type": "string", "maxLength": 60 },
+        "max": { "type": "number", "exclusiveMinimum": 0 },
+        "formats": { "$ref": "#/$defs/formats" },
         "series": { "type": "string" },
         "top": { "type": "integer", "minimum": 1 },
         "columns": { "type": "object", "additionalProperties": { "type": "string" } },

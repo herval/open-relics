@@ -15,6 +15,7 @@ import { layoutTest } from "./layout-browser.mjs";
 import { officeTest } from "./office-browser.mjs";
 import { pageTest } from "./page-browser.mjs";
 import { hand } from "./page-hand.mjs";
+import { panelsTest } from "./panels-browser.mjs";
 import { previewTest } from "./preview-browser.mjs";
 import { sheetTest as sheetEditorTest } from "./sheet-browser.mjs";
 import { sheetLooksTest } from "./sheet-looks-browser.mjs";
@@ -276,7 +277,7 @@ try {
     sheet: sheetTest, host: hostTest, office: officeTest, editor: editorTest, layout: layoutTest,
     "sheet-editor": sheetEditorTest, "sheet-looks": sheetLooksTest, doc: docTest, dashboard: dashboardTest, page: pageTest,
     canvas: canvasTest, draw: drawTest, design: designTest, "design-system": designSystemTest, chart: chartTest,
-    preview: previewTest, range: rangeTest,
+    panels: panelsTest, preview: previewTest, range: rangeTest,
   };
   for (const [name, part] of Object.entries(parts)) if (runs(name)) await part(browser).catch((error) => fails(name, error));
   if (failed.length) throw new Error(`Failed: ${failed.join(", ")}`);
