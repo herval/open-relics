@@ -271,13 +271,15 @@ export function words(was: string, one: string, other: string, lost?: () => void
 
 /* ---------- element by element ---------- */
 
+// So that what's as much is the same number, in whatever order it was added up.
+const exact = (sum: number): number => Math.round(sum * 1000) / 1000;
 // How much a text says. Two may well move the same thing, or choose the same layout, at one time, but hardly type the same
 // words: so its words count by their letters, a tag for less than one of these, and what stands for an element for least.
 function size(text: string): number {
   let sum = 0;
   for (const [piece] of text.matchAll(PIECES))
     sum += /^<\0|^<[^<>]* data-or-box=/.test(piece) ? 0.001 : /^<[^<>]+>$|^\s/.test(piece) ? 0.1 : piece.length;
-  return sum;
+  return exact(sum);
 }
 type Pairs = ReadonlyMap<Part, Part>;
 // Which is which in two versions of a text: those that are the same and the only ones like that, and then the most alike.
@@ -334,7 +336,7 @@ export function apart(was: string, now: string): number {
   const all = parts.filter((p) => there.has(p));
   const [a, b] = [signed(was, all), signed(now, all, there)];
   const round = hunks(a, b).reduce((sum, { from, to, text }) => sum + size(a.slice(from, to)) + size(text), 0);
-  return all.reduce((sum, p) => sum + apart(p.text, there.get(p)!.text), round);
+  return exact(all.reduce((sum, p) => sum + apart(p.text, there.get(p)!.text), round));
 }
 
 /** The same for HTML. An element that one of them moved is there once, with what the other did in it. */

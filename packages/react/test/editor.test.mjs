@@ -10,7 +10,7 @@ import { added, moved, removed, Store as Deck } from "../dist/editor/frame/deck/
 import { JsonFile } from "../dist/editor/json.js";
 import { applied, changesIn, undoing } from "../dist/editor/rows.js";
 import { Session } from "../dist/editor/session.js";
-import { carried, words, woven } from "../dist/editor/weave.js";
+import { apart, carried, words, woven } from "../dist/editor/weave.js";
 import { simulate } from "./editor-session.mjs";
 
 const rowsOf = (rows) => new Map(Object.entries(rows));
@@ -500,6 +500,33 @@ test("what somebody else puts in and takes out again stays out, though a change 
   assert.equal(session.files["t/a"], `<p>one!</p>\n${line}<p>two more</p>\n`);
   session.given({ ...start, "t/a": "<p>one</p>\n<p>two less</p>\n" }, undefined);
   assert.equal(session.files["t/a"], "<p>one!</p>\n<p>two less</p>\n");
+});
+
+test("a line that was moved here is there once, though somebody else writes it anew where it is now", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const path of ["t/a", "t/a.html"]) {
+    const lines = (...all) => all.map((says) => `<p>${says}</p>\n`).join("");
+    const start = { "m.json": "{}", [path]: lines("One", "Two", "Three") };
+    const { session, type } = saved(start);
+    type(path, lines("Two", "One", "Three"), start[path]);
+    session.given({ ...start, [path]: lines("Two", "On Monday", "Three") }, undefined);
+    assert.equal(session.files[path], lines("Two", "On Monday", "Three"));
+    // Where they haven't seen it moved, it's moved in what they wrote.
+    const other = saved(start);
+    other.type(path, lines("Two", "One", "Three"), start[path]);
+    other.session.given({ ...start, [path]: lines("One", "Two", "Three and four") }, undefined);
+    assert.equal(other.session.files[path], lines("Two", "One", "Three and four"));
+    // One that was moved there and back again goes where they take it out.
+    const [is, moved] = [lines("Two", "On Monday", "Three"), lines("On Monday", "Two", "Three")];
+    const back = saved({ ...start, [path]: is }, { change() {} });
+    back.type(path, moved, is);
+    back.type(path, is, moved);
+    back.session.given({ ...start, [path]: lines("Two", "Three") }, undefined);
+    assert.equal(back.session.files[path], lines("Two", "Three"));
+  }
+  // Of two versions that are as far from theirs the newer one counts, so that has to be the same number.
+  const lines = (all) => [...all].map((says) => `<p>${{ t: "Two", b: "Bread at five", x: "x" }[says]}</p>\n`).join("");
+  assert.equal(apart(lines("tbbxbbbb"), lines("bbbbbb")), apart(lines("bbbxtbbb"), lines("bbbbbb")));
 });
 
 test("an app that keeps rows says what's saved too, and gets what isn't in that at once", async (t) => {
