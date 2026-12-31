@@ -1118,16 +1118,19 @@ export async function canvasTest(browser) {
         await undo();
         await whole(key);
       }
-      // Hidden by the app, while it's dragged.
+      // Hidden by the app, while it's dragged: it's seen from where it was afterwards, too.
+      const from = await view();
       for (const [off, on] of [["app.setHidden(true)", "app.setHidden(false)"], ['document.body.style.display = "none"', 'document.body.style.display = ""']]) {
         const [x, y] = await begin();
         await page.evaluate(off);
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
         await page.mouse.move(x + 5, y + 5);
         await page.mouse.up();
         await page.evaluate(on);
         await at(screen("cart")).waitFor();
         await isThere(off);
         await whole("Nothing came of it");
+        assert.deepEqual(await view(), from, off);
       }
       // The mouse is let go of where nobody hears it. Each browser has a number of its own for a mouse.
       await page.evaluate(() => addEventListener("pointerdown", ({ pointerId }) => (app.mouse = pointerId), true));
