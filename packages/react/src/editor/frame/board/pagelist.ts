@@ -30,6 +30,7 @@ export class PageList {
   #of = ""; // the one that there's more to do with, in the list's place
   #typed: { id: string; input: HTMLInputElement; for: HTMLElement } | null = null; // the one that's being named
   #dragged = false;
+  #late = 0; // draws it once a press that ended a name is over
   constructor(a: Around) {
     this.#a = a;
     this.button.id = "pages";
@@ -75,6 +76,8 @@ export class PageList {
 
   // `at`: what the keyboard goes to. It stays at what it's at, else.
   #show(at?: string): void {
+    // Drawn again after this, a press on what's in it now could come to nothing.
+    clearTimeout(this.#late);
     const box = this.#box!;
     const on = document.activeElement as HTMLElement | null;
     const to = at ?? (on && box.contains(on) ? on.dataset.at : undefined);
@@ -212,7 +215,8 @@ export class PageList {
     // What ends it may be a press on something else in the list, which has to be there still.
     input.onblur = () => {
       this.#named(true);
-      setTimeout(() => this.#box && this.draw(), 300);
+      clearTimeout(this.#late);
+      this.#late = setTimeout(() => this.#box && this.draw(), 300);
     };
     this.#typed = { id, input, for: on };
     on.replaceWith(input);
