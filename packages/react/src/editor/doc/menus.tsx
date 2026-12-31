@@ -7,7 +7,7 @@ import type { Choices } from "../../markdown.js";
 import { asApp } from "../../own.js";
 import { beside, Field, Icon, keys, Menu, Popup, Rows, stay, Tool, type At, type Choice } from "../view/ui.js";
 import { alignIn, isCallout, setBy, sourceOf, type Block, type Doc } from "./blocks.js";
-import { blockEl, isCaret, samePlace, wordsEl, type Range } from "./caret.js";
+import { blockEl, isCaret, samePlace, selectedIn, wordsEl, type Range } from "./caret.js";
 import { choicesFor, choicesOf, plainLabel, withChoices } from "./choices.js";
 import { blockFor } from "./lines.js";
 import { thingIn } from "./draw.js";
@@ -333,8 +333,27 @@ const touched = () => matchMedia("(pointer: coarse)").matches;
 export function Bubble({ ed }: { ed: Editing }) {
   const sel = useSelected(ed);
   const [pressed, setPressed] = useState(false);
+  // The keyboard is somewhere else by now: in a field of the app's, say.
+  const [away, setAway] = useState(false);
   // The app did something with this one.
   const [had, setHad] = useState<Range | null>(null);
+  const done = !!had && !!sel && samePlace(had.anchor, sel.anchor) && samePlace(had.focus, sel.focus);
+  useEffect(() => {
+    if (had && !done) setHad(null);
+  }, [had, done]);
+  useEffect(() => {
+    const moved = () => {
+      const { root } = ed;
+      const { activeElement: on, body } = document;
+      setAway(!on || on === body ? !root || !selectedIn(root) : !root?.contains(on) && !on.closest(".or-ui-pop"));
+    };
+    document.addEventListener("focusin", moved);
+    document.addEventListener("selectionchange", moved);
+    return () => {
+      document.removeEventListener("focusin", moved);
+      document.removeEventListener("selectionchange", moved);
+    };
+  }, [ed]);
   useEffect(() => {
     const down = (e: Event) => ed.root?.contains(e.target as Node) && setPressed(true);
     const up = () => setPressed(false);
@@ -349,8 +368,7 @@ export function Bubble({ ed }: { ed: Editing }) {
   }, [ed]);
   // With a finger, the system has its own menu there, and the bar has the looks, where there's one.
   const finger = touched();
-  if (!sel || isCaret(sel) || pressed || ed.open || ed.source !== null || ed.picked(sel)) return null;
-  if (had && samePlace(had.anchor, sel.anchor) && samePlace(had.focus, sel.focus)) return null;
+  if (!sel || isCaret(sel) || pressed || away || done || ed.open || ed.source !== null || ed.picked(sel)) return null;
   const range = ed.range(sel);
   if (!range) return null;
   const looks = !ed.still && !(finger && !ed.ways?.bare) && edits.pieces(ed.doc, ...range).some(({ from, to }) => to > from);

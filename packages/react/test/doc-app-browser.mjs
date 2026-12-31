@@ -508,7 +508,16 @@ export async function docAppTest(browser) {
     await bubble.getByRole("button", { name: "Comment" }).click();
     await did(on, "of these words", [["Comment", [{ id: ids[0], from: 9, to: 13 }], "here"]]);
     assert.equal(await bubble.count(), 0);
-    await k.press("Shift+ArrowLeft");
+    // The same words again, once others were selected. It goes as soon as the keyboard is in a field of the app's.
+    await k.press("ArrowRight");
+    for (let i = 0; i < 4; i++) await k.press("Shift+ArrowLeft");
+    await bubble.waitFor();
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement("input"), { id: "own" })));
+    await page.locator("#own").focus();
+    await bubble.waitFor({ state: "detached" });
+    await page.locator("#own").evaluate((el) => el.remove());
+    await on.at("One");
+    for (let i = 0; i < 5; i++) await k.press("Shift+ArrowLeft");
     await bubble.waitFor();
     assert.deepEqual(await bubble.getByRole("button", { name: "Suggest" }).evaluate(({ disabled, title }) => [disabled, title]), [true, "Only words of one line"]);
     await on.at("One");
