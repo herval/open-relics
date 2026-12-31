@@ -14,13 +14,13 @@ import { changesIn, isObj, only, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { aligned, AWAY, grouped, placesFor, staying } from "./align.js";
 import { apart, madeOf, withBack, withOurs } from "./apart.js";
-import { bodyOf, bookOf, inTurn, keyed, pathOf, rowsIn, SHAPE } from "./book.js";
+import { bodyOf, bookOf, inTurn, isLoose, keyed, pathOf, rowsIn, SHAPE } from "./book.js";
 import type { Book, Keyed } from "./book.js";
 import { inOrder, isFormula, isSpill, newId, PLACE } from "./cells.js";
 import type { SheetRow } from "./cells.js";
-import { bare, CELLS, chartWith, formatWith, tabSaid, taken } from "./looks.js";
+import { bare, CELLS, chartBare, chartWith, formatWith, tabSaid, taken } from "./looks.js";
 import { fitted, followsIn, mendedRows } from "./mend.js";
-import { addressed, areaIn, isKept, kept, rangeAt, rangeKept, rangeSaid } from "./refs.js";
+import { addressed, areaIn, indexOf, isKept, kept, rangeAt, rangeKept, rangeSaid } from "./refs.js";
 import type { Places } from "./refs.js";
 
 const MARKER = "sheet.json";
@@ -104,7 +104,8 @@ function wordsIn(rows: readonly { readonly cells?: unknown }[], column: string):
   });
   return new Map([...at].flatMap(([says, i]) => (i < 0 ? [] : [[i, says]])));
 }
-// Rows by their names: their own, those that they had, or new ones. `first`: the column that says what a row is.
+// Rows by their names: their own, those that they had, or new ones. `bases`: what the app had last, and then what we have.
+// `first`: the column that says what a row is.
 function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[], first = ""): Listed[] {
   const own = ownIds(list, (id) => isPath(`t/${id}`));
   const taken = new Set(own);
@@ -121,7 +122,8 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[], fi
   const stay = (one: Found) => (one.stay ??= staying(one.to.map((i) => one.base[i]?.at)));
   const isLikelier = (a: Found, b: Found) => a.said - b.said || a.hits - b.hits || stay(a) - stay(b);
   const known = [...new Set(bases)].map((base) => ({ base, ids: undefined as Set<string> | undefined }));
-  const isOut = (id: string) => known.some((one) => !(one.ids ??= new Set(one.base.map((r) => r.id))).has(id));
+  const isIn = (one: (typeof known)[number], id: string) => (one.ids ??= new Set(one.base.map((r) => r.id))).has(id);
+  const isOut = (id: string) => known.some((one) => !isIn(one, id));
   if (own.includes(undefined))
     for (const { base } of known) {
       const was = base.map((r) => keyOf(r.cells));
@@ -132,6 +134,8 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[], fi
       };
       const { to, hits, said } = aligned(was, now, {
         like(i, j) {
+          // Nobody else can have changed one that only we have: one that's nearly the same is somebody else's.
+          if (!isIn(known[0], base[i].id)) return 0;
           const much = likeness(base[i].cells, list[j].cells);
           return much < AWAY && isNamed(i, j) ? AWAY : much;
         },
@@ -181,15 +185,15 @@ function named(list: readonly Row[], bases: readonly (readonly SheetRow[])[], fi
   const ats = placesFor(names.map((id) => places.get(id)));
   return list.map((raw, j) => ({ id: names[j], at: ats[j], raw }));
 }
-// The things of a list by name: their own ids, those that they had, or new ones.
-function thingsOf(list: readonly Row[], prefix: string, bases: readonly unknown[]): Keyed {
+// The things of a list by name: their own ids, those that they had, or new ones. `said`: how a file has one.
+function thingsOf(list: readonly Row[], prefix: string, bases: readonly unknown[], said = bare): Keyed {
   const own = ownIds(list, () => true);
   const says = list.map((one) => JSON.stringify(one));
   let best: { names: string[]; places: (string | undefined)[]; stay: number } | undefined;
   for (const base of bases.length ? new Set(bases) : [undefined]) {
     const had = inTurn(base);
     const taken = new Set(own);
-    const free = had.flatMap(([name, one]) => (taken.has(name) ? [] : [{ name, says: JSON.stringify(bare(one)) }]));
+    const free = had.flatMap(([name, one]) => (taken.has(name) ? [] : [{ name, says: JSON.stringify(said(one)) }]));
     const take = (at: number): string => {
       const [{ name }] = free.splice(at, 1);
       taken.add(name);
@@ -276,15 +280,17 @@ export class SheetForm implements Form {
   follows(path: string, [group, , field]: readonly string[]): boolean {
     return path !== SHAPE && group === "cells" && field === "value";
   }
-  mend(rows: Rows, had: readonly Rows[], before = had): Rows {
-    // What the app shows is as whoever changed it left it.
-    if (had[1] && !Object.keys(changesIn(had[1], rows)).length) return rows;
-    return mendedRows(rows, had, [...before, ...this.#came]);
+  isLoose = isLoose;
+  mend(rows: Rows, had: readonly Rows[], before?: readonly Rows[], crossed = false): Rows {
+    if (crossed) return mendedRows(rows, had, [had[0], ...this.#came.slice(0, 1)], "crossed");
+    // What the app shows is as whoever changed it left it. The editor's frame may have what's only right for now.
+    if (!before && had[1] && !Object.keys(changesIn(had[1], rows)).length) return rows;
+    return mendedRows(rows, had, [...(before ?? had), ...this.#came]);
   }
   fit(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges {
     return fitted(patch, had, now, ours);
   }
-  madeOf(now: State, had: State, sent: readonly State[]): Rows {
+  madeOf(now: State, had: State, sent: readonly (State & { readonly of: State })[]): Rows {
     return madeOf(now, had, sent);
   }
 
@@ -410,12 +416,18 @@ export class SheetForm implements Form {
   #merged(size: unknown, column: string, tab: string, path: string, places: Places): unknown {
     if (!isObj(size)) return size;
     const { columns = 1, rows = 1, ...rest } = size;
-    const left = places.shape.tabs.find((t) => t.id === tab)!.columns.findIndex((c) => c.id === column);
-    const top = places.rows.get(tab)!.findIndex((r) => pathOf(tab, r.id) === path);
+    const [across, down] = [places.shape.tabs.find((t) => t.id === tab)!.columns, places.rows.get(tab)!];
+    const left = across.findIndex((c) => c.id === column);
+    const top = down.findIndex((r) => pathOf(tab, r.id) === path);
     if (left < 0 || !isCount(columns) || !isCount(rows) || (columns === 1 && rows === 1)) return size;
-    const area = { top, left, bottom: top + rows - 1, right: left + columns - 1 };
-    const ids = rangeAt(area, tab, places);
-    this.#note(`${path}\nmerged\n${column}`, ids, JSON.stringify(sizeSaid(columns, rows, rest)), size);
+    // It's of the cells that there are: somebody may have taken some of them out at the same time.
+    const [wide, high] = [Math.min(columns, across.length - left), Math.min(rows, down.length - top)];
+    const ids = rangeAt({ top, left, bottom: top + high - 1, right: left + wide - 1 }, tab, places);
+    const at = `${path}\nmerged\n${column}`;
+    if (wide === columns && high === rows) this.#note(at, ids, JSON.stringify(sizeSaid(columns, rows, rest)), size);
+    // One that a file came with stays as it is there, until something else does something to it.
+    else if (!this.#came.length) this.#odd.set(at, { kept: ids, said: cutTo(wide, high, places, tab), raw: size });
+    else if (!same(this.#odd.get(at)?.raw, size)) this.#odd.delete(at);
     return { ...taken(rest), [CELLS]: ids };
   }
   #shape(said: Row, places: Places, had: readonly Had[]): Row {
@@ -438,15 +450,20 @@ export class SheetForm implements Form {
       "c",
       was.map((tab) => tab.columns),
     );
+    const isList = (list: unknown): list is Row[] => Array.isArray(list) && list.length > 0 && list.every(isObj);
     for (const key of ["conditionalFormats", "charts"] as const) {
       const all = said[key];
-      if (!Array.isArray(all) || !all.length || !all.every(isObj)) continue;
+      if (!isList(all)) continue;
       const as = key === "charts" ? chartWith : formatWith;
-      now[key] = thingsOf(
-        all.map((one) => as(one, (range) => this.#range(range, id, places))!),
-        key === "charts" ? "chart" : "format",
-        was.map((tab) => tab[key]),
-      );
+      const bases = was.map((tab) => tab[key]);
+      const known = all.map((one) => as(one, (range) => this.#range(range, id, places))!);
+      const things = key === "charts" ? thingsOf(known, "chart", bases, chartBare) : thingsOf(known, "format", bases);
+      // A chart's lines are things too.
+      const lines = ([name, chart]: [string, Row]): [string, Row] => {
+        const had = bases.map((base) => field(field(base, name), "series"));
+        return [name, isList(chart.series) ? { ...chart, series: thingsOf(chart.series, "s", had) } : chart];
+      };
+      now[key] = key === "charts" ? keyed(inTurn(things).map(lines)) : things;
     }
     return now;
   }
@@ -458,7 +475,7 @@ export class SheetForm implements Form {
   }
 
   meant(now: State, had: State, sent: readonly Sent[], here: Rows, puts?: "the same" | "any"): Meant {
-    const { n, rows, back } = apart(now, had, sent);
+    const { n, rows, back } = apart(now, had, sent, puts === "the same");
     // Whoever changed something in it since had ours too. It may have shown more since that went, without ours to be seen.
     if (puts === "the same")
       return { seen: now, n, had: n ? withOurs(sent[n - 1], had.rows, here) : had.rows, without: now.rows };
@@ -500,7 +517,7 @@ export class SheetForm implements Form {
         is.formula !== was.formula &&
         field(says, "formula") === field(said, "formula");
       if (isGuess) follows ??= followsIn(bookOf(had.rows), bookOf(now.rows, had.rows));
-      if (!isGuess || follows!(was.formula, is.formula, path)) {
+      if (!isGuess || follows!(was.formula, is.formula, path, id)) {
         if (theirs !== undefined) this.#doubts.delete(at);
         if (old) this.#fresh.delete(at);
         continue;
@@ -563,7 +580,7 @@ export class SheetForm implements Form {
     if (isObj(row.merged)) {
       const merged: Row = {};
       for (const [id, size] of Object.entries(row.merged)) {
-        const now = this.#sizeSaid(size, `${path}\nmerged\n${id}`, tab, book);
+        const now = this.#sizeSaid(size, `${path}\nmerged\n${id}`, tab, book, startOf(book, tab, r.id, id));
         if (now !== undefined) put(merged, id, now);
       }
       if (Object.keys(merged).length || !Object.keys(row.merged).length) said.merged = merged;
@@ -574,13 +591,15 @@ export class SheetForm implements Form {
     this.#said.set(row, { said: out, where: goes ? where : null });
     return out;
   }
-  #sizeSaid(size: unknown, at: string, tab: string, book: Book): unknown {
+  #sizeSaid(size: unknown, at: string, tab: string, book: Book, from: readonly number[]): unknown {
     if (!isObj(size) || !isKept(size[CELLS])) return size;
     const ids = size[CELLS];
     const area = areaIn(ids, tab, book)?.area;
-    if (!area) return undefined;
+    if (!area || area.top !== from[0] || area.left !== from[1]) return undefined;
     const [columns, rows] = [area.right - area.left + 1, area.bottom - area.top + 1];
-    if (columns < 1 || rows < 1 || (columns === 1 && rows === 1)) return undefined;
+    if (columns < 1 || rows < 1) return undefined;
+    const came = this.#back(at, ids, cutTo(columns, rows, book, tab));
+    if (came !== undefined || (columns === 1 && rows === 1)) return came;
     const said = sizeSaid(columns, rows, bare(size));
     return this.#back(at, ids, JSON.stringify(said)) ?? said;
   }
@@ -720,7 +739,16 @@ function wholly(change: Row, is: Row): Row {
     if (isObj(value) && isObj(change[key])) out[key] = wholly(change[key], value);
   return out;
 }
+const startOf = (book: Book, tab: string, row: string, column: string): readonly number[] => [
+  indexOf(rowsIn(book, tab)).get(row) ?? -1,
+  book.shape.tabs.find((t) => t.id === tab)?.columns.findIndex(({ id }) => id === column) ?? -1,
+];
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
+// A merged cell that says more than there is: what's left of it, while its tab has as many rows and columns.
+const cutTo = (columns: number, rows: number, places: Places, tab: string): string => {
+  const across = places.shape.tabs.find(({ id }) => id === tab)!.columns;
+  return [columns, rows, across.length, places.rows.get(tab)?.length].join();
+};
 const sizeSaid = (columns: number, rows: number, rest: Row): Row => ({
   ...(columns > 1 ? { columns } : {}),
   ...(rows > 1 ? { rows } : {}),

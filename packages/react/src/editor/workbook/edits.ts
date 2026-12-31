@@ -7,30 +7,39 @@
 import { msFrom, serialOf } from "../../sheet-values.js";
 import { isObj, put, same } from "../rows.js";
 import type { Row } from "../rows.js";
-import { rowsIn, tabIn, withFields } from "./book.js";
+import { inTurn, isKeyed, isThing, rowsIn, tabIn, withFields } from "./book.js";
 import type { Book } from "./book.js";
 import {
   cellOf,
   cellProblem,
+  CHARTS_MAX,
+  colorOf,
   COLUMNS_MAX,
   frozenOf,
   isFormula,
   isHead,
   isSpill,
   inOrder,
-  keysBetween,
+  keyBetween,
   letters,
+  meet,
   nameProblem,
   PLACE,
-  room,
   ROWS_MAX,
+  rowsPlaced,
   shown,
   TABS_MAX,
   valueOf,
+  within,
+  withPlaces,
 } from "./cells.js";
-import type { Cell, Cells, Column, NewColumn, NewTab, SheetRow, Tab, Value } from "./cells.js";
-import { CELLS, columnsTested, mergedOf, tabWith } from "./looks.js";
-import type { For, Merged } from "./looks.js";
+import type { Area, Cell, Cells, Column, NewColumn, NewTab, SheetRow, Tab, Value } from "./cells.js";
+import { chartProblem } from "./chart.js";
+import { even } from "./even.js";
+import { withChart, withTab } from "./lines.js";
+import { CELLS, columnsTested, mergedOf, refsWith } from "./looks.js";
+import type { Merged, SayRef } from "./looks.js";
+import { mergedInto, split, without as apartIn } from "./merge.js";
 import { movedCells, movedFormats } from "./move.js";
 import type { BlockAt } from "./move.js";
 import {
@@ -38,7 +47,6 @@ import {
   carrier,
   indexOf,
   inPlace,
-  isKept,
   kept,
   LOST,
   mended,
@@ -49,7 +57,10 @@ import {
   shifted,
 } from "./refs.js";
 import type { Moved } from "./refs.js";
-import { named, tidied } from "./tidy.js";
+import { styled } from "./style.js";
+import type { Look } from "./style.js";
+import { named } from "./names.js";
+import { headless, shorter, tidied } from "./tidy.js";
 
 export type CellAt = readonly [row: string, column: string, cell: Cell | null];
 export interface NewRow {
@@ -75,9 +86,18 @@ export type Edit =
   | { kind: "renameTab"; tab: string; name: string }
   | { kind: "moveTabs"; tabs: readonly string[]; after: string | null }
   | { kind: "deleteTab"; tab: string }
-  | { kind: "setFrozen"; tab: string; rows?: number; columns?: number };
+  | { kind: "setFrozen"; tab: string; rows?: number; columns?: number }
+  // Colors. `rows` null: whole columns, with the rows that come. `columns` null: whole rows.
+  | { kind: "setStyle"; tab: string; rows: readonly string[] | null; columns: readonly string[] | null; to: Look }
+  // Cells next to each other are one, which holds the first thing that they did.
+  | { kind: "mergeCells"; tab: string; rows: readonly string[]; columns: readonly string[] }
+  | { kind: "splitCells"; tab: string; rows: readonly string[]; columns: readonly string[] } // the merged ones among them
+  // A chart as the book has it: the cells that it names by ids. null takes a field out.
+  | { kind: "addChart"; tab: string; id: string; chart: Row }
+  | { kind: "setChart"; tab: string; chart: string; to: Row }
+  | { kind: "deleteChart"; tab: string; chart: string };
 
-/** `said`: what somebody may not see right away: that a chart went with its cells. */
+/** `said`: what somebody may not see right away: that a chart went with its cells, or what they held as they were merged. */
 export interface Done {
   readonly book: Book;
   readonly said: readonly string[];
@@ -93,39 +113,21 @@ const count = (n: number) => n.toLocaleString("en-US");
 export function applyEdits(book: Book, edits: readonly Edit[]): Done {
   const w = new Work(book);
   for (const e of edits) w.make(e);
+  const made = w.now;
+  w.even(book);
   let rows = 0;
   for (const list of w.now.rows.values()) rows += list.length;
   if (rows > ROWS_MAX) no(`A sheet holds up to ${count(ROWS_MAX)} rows, and this makes ${count(rows)}.`);
-  return { book: tidied([book], w.now), said: w.said };
+  const out = tidied([book], w.now, [w.had]);
+  for (const title of shorter(made, out))
+    w.said.push(title ? `The chart “${title}” shows fewer cells now.` : "A chart shows fewer cells now.");
+  return { book: out, said: w.said };
 }
 
-// `list` with new places for those that lack one, given where they go: spread out again where there's no room.
-function withPlaces<T>(list: readonly T[], placeOf: (one: T) => string, to: (one: T, place: string) => T): T[] {
-  const out = [...list];
-  for (let i = 0; i < out.length; i++) {
-    if (placeOf(out[i])) continue;
-    let end = i;
-    while (end < out.length && !placeOf(out[end])) end++;
-    const keys = room(i ? placeOf(out[i - 1]) : null, end < out.length ? placeOf(out[end]) : null, end - i);
-    if (!keys) {
-      const even = keysBetween(null, null, out.length);
-      return out.map((one, n) => (placeOf(one) === even[n] ? one : to(one, even[n])));
-    }
-    keys.forEach((key, n) => (out[i + n] = to(out[i + n], key)));
-    i = end;
-  }
-  return out;
-}
 const placeOf = (one: { readonly [PLACE]: string }): string => one[PLACE];
 const columnsPlaced = (list: readonly Column[]): Column[] =>
   withPlaces(list, placeOf, (c, place) => ({ ...c, [PLACE]: place }));
 const tabsPlaced = (list: readonly Tab[]): Tab[] => withPlaces(list, placeOf, (t, place) => ({ ...t, [PLACE]: place }));
-const rowsPlaced = (list: readonly SheetRow[]): SheetRow[] =>
-  withPlaces(
-    list,
-    (r) => r.at,
-    (r, at) => ({ ...r, at }),
-  );
 // Rows in another order than they were. Two that somebody put in at one place at once go by their ids there: with others in
 // that place it's one for each.
 const rowsInTurn = (list: readonly SheetRow[]): readonly SheetRow[] =>
@@ -161,14 +163,13 @@ function withoutColumns(r: SheetRow, ids: ReadonlySet<string>): SheetRow {
 // How two cells are the same to whoever types: a formula, whatever it comes to.
 const alike = (a: Cell | undefined, b: Cell): boolean =>
   isFormula(a) && isFormula(b) ? a.formula === b.formula && a.format === b.format : same(a, b);
-type What = "formula" | "spill" | "merged" | For;
-
 class Work {
   now: Book;
+  had: Book; // as it was, but for what a sort puts elsewhere, and what charts are set to
   said: string[] = [];
   #written = 0;
   constructor(book: Book) {
-    this.now = book;
+    this.now = this.had = book;
   }
 
   #tab(id: string): Tab {
@@ -190,56 +191,18 @@ class Work {
   #after(at: ReadonlyMap<string, number>, after: string | null, what: string): number {
     return after === null ? 0 : (at.get(after) ?? no(`That ${what} is gone.`)) + 1;
   }
+  #cellsAt(t: Tab, rows: readonly string[], columns: readonly string[]): { ys: number[]; xs: number[] } {
+    const ys = this.#places(indexOf(rowsIn(this.now, t.id)), rows, "row");
+    return { ys, xs: this.#places(indexOf(t.columns), columns, "column") };
+  }
 
   /* ---------- what names cells ---------- */
 
-  // All of it, as `say` has it now, null for what's gone: formulas, what they fill, merged cells, and the cells of
-  // conditional formats and charts. A range comes as a formula has it. `column`: the one whose cell has it.
-  #refs(say: (ref: string, tab: string, row: SheetRow | null, what: What, column: string) => string | null): void {
-    for (const [tab, rows] of this.now.rows) {
-      let next: SheetRow[] | null = null;
-      rows.forEach((r, y) => {
-        const now = this.#rowWith(r, (ref, what, column) => say(ref, tab, r, what, column));
-        if (now !== r) (next ??= [...rows])[y] = now;
-      });
-      if (next) this.#set(tab, next);
-    }
-    const tabs = this.now.shape.tabs.map((tab) => {
-      const now = tabWith(tab, (range, what) => {
-        const said = say(`=${range}`, tab.id, null, what, "");
-        return said === null || said.includes(LOST) ? null : said.slice(1);
-      });
-      this.#lost(tab, now);
-      return now;
-    });
-    if (tabs.some((tab, i) => tab !== this.now.shape.tabs[i])) this.#tabs(tabs);
-  }
-  #rowWith(r: SheetRow, say: (ref: string, what: What, column: string) => string | null): SheetRow {
-    let cells: Row | null = null;
-    for (const [id, cell] of Object.entries(r.cells)) {
-      if (isFormula(cell)) {
-        const formula = say(cell.formula, "formula", id) ?? cell.formula;
-        if (formula !== cell.formula) put((cells ??= { ...r.cells }), id, { ...cell, formula });
-      } else if (isSpill(cell) && isKept(cell.spill)) {
-        const spill = say(`=${cell.spill}`, "spill", id);
-        if (spill === null || spill.includes(LOST)) delete (cells ??= { ...r.cells })[id];
-        else if (spill.slice(1) !== cell.spill) put((cells ??= { ...r.cells }), id, { ...cell, spill: spill.slice(1) });
-      }
-    }
-    let merged: Row | null = null;
-    if (isObj(r.merged))
-      for (const [id, size] of Object.entries(r.merged)) {
-        if (!isObj(size) || !isKept(size[CELLS])) continue;
-        const now = say(`=${size[CELLS]}`, "merged", id);
-        if (now === null || now.includes(LOST)) delete (merged ??= { ...r.merged })[id];
-        else if (now.slice(1) !== size[CELLS])
-          put((merged ??= { ...r.merged }), id, { ...size, [CELLS]: now.slice(1) });
-      }
-    if (!cells && !merged) return r;
-    return withFields(r, {
-      ...(cells ? { cells } : {}),
-      ...(merged ? { merged: Object.keys(merged).length ? merged : undefined } : {}),
-    });
+  // All of it, as `say` has it now (looks.ts).
+  #refs(say: SayRef): void {
+    const { tabs } = this.now.shape;
+    this.now = refsWith(this.now, say);
+    tabs.forEach((tab, i) => this.#lost(tab, this.now.shape.tabs[i]));
   }
   // Charts that went with their cells.
   #lost(was: Tab, now: Tab): void {
@@ -253,8 +216,9 @@ class Work {
   // Rows or columns went from a tab, `less` of them, or away to another place in it.
   #mended(was: Book, tab: string, less: { rows?: number; columns?: number }, moved?: Moved): void {
     const now = this.now;
-    this.#refs((ref, own, _, what) => {
-      const left = mended(ref, own, was, now, moved && [moved]);
+    this.#refs((ref, own, row, what, column) => {
+      const cell = what === "formula" && row ? { row: row.id, column } : undefined;
+      const left = mended(ref, own, was, now, moved && [moved], undefined, cell);
       // A chart stays where it was when all of its cells are gone.
       if (what === "place" && left.includes(LOST)) return inPlace(ref, own, was, now);
       return placed(left, own, now, tab, -(less.rows ?? 0), -(less.columns ?? 0));
@@ -264,6 +228,10 @@ class Work {
   #more(tab: string, more: { rows?: number; columns?: number }): void {
     const now = this.now;
     this.#refs((ref, own) => placed(ref, own, now, tab, more.rows ?? 0, more.columns ?? 0));
+  }
+  /** Each chart has as many cells in each of its lines again, if it had in `was` (even.ts). */
+  even(was: Book): void {
+    this.now = even([was], this.now);
   }
   // Rows or columns are where they weren't: among a chart's, where they're between its names and its numbers.
   #charted(was: Book, ids: readonly string[]): void {
@@ -482,7 +450,109 @@ class Work {
         const held = frozenOf(this.#tab(e.tab));
         return this.#hold(e.tab, e.rows ?? held.rows, e.columns ?? held.columns);
       }
+      case "setStyle":
+        return this.#style(this.#tab(e.tab), e.rows, e.columns, e.to);
+      case "mergeCells":
+        return this.#merge(this.#tab(e.tab), e.rows, e.columns);
+      case "splitCells": {
+        const t = this.#tab(e.tab);
+        const { ys, xs } = this.#cellsAt(t, e.rows, e.columns);
+        const some = this.#merged(e.tab).filter(
+          ({ area }) =>
+            ys.some((y) => y >= area.top && y <= area.bottom) && xs.some((x) => x >= area.left && x <= area.right),
+        );
+        if (some.length) this.now = split(was, t, some);
+        return;
+      }
+      case "addChart": {
+        const t = this.#tab(e.tab);
+        const had = inTurn(t.charts);
+        if (had.length >= CHARTS_MAX) no(`A tab has up to ${CHARTS_MAX} charts.`);
+        if (had.some(([name]) => name === e.id)) no("That chart is there already.");
+        const fresh = headless(e.chart, t.id, was);
+        const wrong = chartProblem(was, t, fresh);
+        if (wrong) no(wrong);
+        const last = had.at(-1)?.[1][PLACE] as string | undefined;
+        const chart = { [PLACE]: keyBetween(last ?? null, null), id: e.id, ...fresh };
+        return this.#picked(t, e.id, chart);
+      }
+      case "setChart": {
+        const [t, chart] = this.#chart(e.tab, e.chart);
+        const to = Object.fromEntries(Object.entries(e.to).map(([key, value]) => [key, value ?? undefined]));
+        const now = withFields(chart, to);
+        const next = chartProblem(was, t, chart) ? now : headless(now, t.id, was);
+        const wrong = chartProblem(was, t, next, chart);
+        if (wrong) no(wrong);
+        return this.#picked(t, e.chart, next);
+      }
+      case "deleteChart": {
+        const [t] = this.#chart(e.tab, e.chart);
+        const left = without(t.charts as Row, new Set([e.chart]));
+        return this.#change(withFields(t, { charts: Object.keys(left).length ? left : undefined }));
+      }
     }
+  }
+  #picked(tab: Tab, name: string, chart: Row): void {
+    this.#change(withChart(tab, name, chart));
+    const had = tabIn(this.had, tab.id);
+    if (had) this.had = withTab(this.had, withChart(had, name, chart));
+  }
+  #chart(tab: string, name: string): [Tab, Row] {
+    const t = this.#tab(tab);
+    const chart = isKeyed(t.charts) && Object.hasOwn(t.charts, name) ? t.charts[name] : undefined;
+    return [t, isThing(chart) ? chart : no("That chart is gone.")];
+  }
+  #style(t: Tab, rows: readonly string[] | null, columns: readonly string[] | null, to: Look): void {
+    for (const color of [to.fill, to.color]) if (color != null && !colorOf(color)) no("That isn't a color.");
+    const { ys, xs } = this.#cellsAt(t, rows ?? [], columns ?? []);
+    if (rows && columns && (this.#written += ys.length * xs.length) > CELLS_MAX)
+      no(`Up to ${count(CELLS_MAX)} cells change at once.`);
+    const under = new Set<number>();
+    const at = (y: number, x: number) => y * COLUMNS_MAX + x;
+    // Of a merged cell, it's the first one's color that counts.
+    for (const { area } of this.#merged(t.id))
+      for (let y = area.top; y <= area.bottom; y++)
+        for (let x = area.left; x <= area.right; x++) if (y > area.top || x > area.left) under.add(at(y, x));
+    const which = { rows: rows && new Set(ys), columns: columns && new Set(xs) };
+    this.now = styled(this.now, t.id, { ...which, isUnder: (y, x) => under.has(at(y, x)) }, to);
+  }
+  #merge(t: Tab, rows: readonly string[], columns: readonly string[]): void {
+    const { ys, xs } = this.#cellsAt(t, rows, columns);
+    const area: Area = { top: ys[0], bottom: ys.at(-1)!, left: xs[0], right: xs.at(-1)! };
+    if (ys.length * xs.length < 2) no("Select two cells or more to merge them.");
+    if (area.bottom - area.top >= ys.length || area.right - area.left >= xs.length)
+      no("Only cells next to each other can be merged.");
+    if (ys.length * xs.length > CELLS_MAX) no(`Up to ${count(CELLS_MAX)} cells are merged at once.`);
+    const inside = this.#merged(t.id).filter((m) => meet(m.area, area));
+    if (inside.some((m) => within(area, m.area))) return;
+    if (inside.some((m) => !within(m.area, area))) no("Some of them are part of a merged cell: select all of that.");
+    this.now = apartIn(
+      this.now,
+      t.id,
+      inside.map(({ row, column }) => [row, column]),
+    );
+    const list = rowsIn(this.now, t.id);
+    const typed = ys.flatMap((y) =>
+      xs.flatMap((x) => {
+        const cell = cellOf(list[y], t.columns[x].id);
+        return cell == null || isSpill(cell) ? [] : [{ y, x, cell }];
+      }),
+    );
+    const [first, ...others] = typed;
+    // What names the first of them names the merged cell.
+    const block = (y: number, x: number): BlockAt => ({ tab: t.id, rows: [list[y].id], columns: [t.columns[x].id] });
+    if (first && (first.y > area.top || first.x > area.left))
+      this.#moveCells(block(first.y, first.x), block(area.top, area.left), true);
+    this.#write(
+      this.#tab(t.id),
+      others.map(({ y, x }): CellAt => [list[y].id, t.columns[x].id, null]),
+    );
+    this.now = mergedInto(this.now, this.#tab(t.id), area);
+    if (!others.length) return;
+    const words = shown(first.cell).replace(/\s+/g, " ").trim();
+    const said = words.length > 40 ? `${words.slice(0, 40).trimEnd()}…` : words;
+    const cleared = others.length === 1 ? "another one was" : `${count(others.length)} others were`;
+    this.said.push(`The merged cell keeps ${said ? `“${said}”` : "the first of them"}, and ${cleared} cleared.`);
   }
   #hold(tab: string, rows: number, columns: number): void {
     const t = this.#tab(tab);
@@ -526,7 +596,7 @@ class Work {
 
   // A block goes over another: its cells, how they look, and the merged ones among them. Formulas and charts go on naming
   // the cells that they do, wherever those are now, and so does a conditional format that's for cells in it alone.
-  #moveCells(from: BlockAt, to: BlockAt): void {
+  #moveCells(from: BlockAt, to: BlockAt, alone = false): void {
     const [here, there] = [this.#tab(from.tab), this.#tab(to.tab)];
     if (from.columns.length !== to.columns.length) no(`A tab has up to ${COLUMNS_MAX} columns.`);
     if (from.rows.length !== to.rows.length) no("Those aren't as many rows.");
@@ -552,7 +622,7 @@ class Work {
       if (!along.has(ref, own)) return ref;
       return goes ? along.to(ref, own, on) : what === "spill" ? null : ref;
     });
-    this.now = movedCells(was, this.now, from, to, along);
+    this.now = movedCells(was, this.now, from, to, along, alone);
     if (here === there) this.#change(movedFormats(this.#tab(here.id), rows, columns, along));
   }
 

@@ -33,6 +33,8 @@ const hues: Record<string, [ink: string, mark: string]> = {
 const hue = (v: unknown) => (typeof v === "string" && Object.hasOwn(hues, v) ? hues[v] : undefined);
 /** A color of the file's for a chart's line or bar. */
 export const markOf = (v: unknown) => (hex(v) ? v : hue(v)?.[1]);
+/** The darkest of a hue. */
+export const darkOf = (v: unknown) => hue(v)?.[0];
 
 export type Style = { fill?: unknown; color?: unknown };
 export function paint({ fill, color }: Style): CSSProperties | undefined {

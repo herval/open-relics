@@ -8,7 +8,7 @@
 // makes these rows of a file, and a file of them.
 
 import { difference, isObj, put, same } from "../rows.js";
-import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
+import type { Loose, Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { inOrder, localeOf, PLACE } from "./cells.js";
 import type { Cells, Column, Shape, SheetRow, Tab } from "./cells.js";
 
@@ -48,6 +48,15 @@ export const keyed = (all: Iterable<readonly [name: string, thing: Row]>): Keyed
   const out: Row = {};
   for (const [name, thing] of all) put(out, name, thing);
   return out as Keyed;
+};
+
+/** Colors, a row's merged cells, and a tab's charts and conditional formats: where there are none, there's no object. */
+export const isLoose: Loose = (path, keys) => {
+  const [first, , list, , key] = keys;
+  if (path !== SHAPE)
+    return keys.length === 1 ? /^(styles?|merged)$/.test(first) : keys.length === 2 && first === "styles";
+  if (keys.length === 3) return list === "charts" || list === "conditionalFormats";
+  return keys.length === 5 && list === "columns" && key === "style";
 };
 
 /* ---------- from its rows, and back ---------- */

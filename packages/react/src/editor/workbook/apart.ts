@@ -6,8 +6,8 @@ import type { Sent } from "../form.js";
 import { applied, changesIn, isGone, isObj, mergeRow, mergeRows, own, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { SHAPE } from "./book.js";
-import { isFormula, isSpill } from "./cells.js";
-import { LOST } from "./refs.js";
+import { isFormula, isSpill, PLACE } from "./cells.js";
+import { isKept, LOST } from "./refs.js";
 
 // Where a row says something of other cells.
 type Group = "cells" | "merged";
@@ -38,8 +38,11 @@ const isLost = (names: unknown): boolean => typeof names === "string" && names.i
 const anywhere = (row: unknown, change: RowChange): unknown =>
   mergeRow(row, change && "set" in change ? { set: change.set } : change);
 
-/** `now`: what the app shows. `was`: what it showed before. `sent`: ours since then, the oldest first. */
-export function apart(now: Both, was: Both, sent: readonly Sent[]): Apart {
+/**
+ * `now`: what the app shows. `was`: what it showed before. `sent`: ours since then, the oldest first. `knew`: whoever wrote
+ * something in it had all that was there before.
+ */
+export function apart(now: Both, was: Both, sent: readonly Sent[], knew = false): Apart {
   const others = Object.keys(changesIn(was.out, now.out));
   const isAll = (rows: Rows, paths: Iterable<string>) => {
     for (const path of paths) if (!same(rows.get(path), now.out.get(path))) return false;
@@ -61,7 +64,7 @@ export function apart(now: Both, was: Both, sent: readonly Sent[]): Apart {
     const next = mergeRows(ours, one.rows);
     const last = n ? sent[n - 1].to : undefined;
     const ids = { was: last ?? was.rows, now: now.rows, from: last ?? one.of.rows, to: one.to };
-    if (isIn(changesIn(ours, next), ours, next, now.out, ids)) [n, ours] = [i + 1, next];
+    if (isIn(changesIn(ours, next), ours, next, now.out, ids, knew)) [n, ours] = [i + 1, next];
     else if (!one.failed) break;
   }
   const back: Apart["back"] = [];
@@ -90,21 +93,46 @@ export function apart(now: Both, was: Both, sent: readonly Sent[]): Apart {
   return { n, rows, back };
 }
 
-/** Of an app that has whole files: the rows that somebody made `now` of. That's the last of ours that's in it, or `was`. */
-export function madeOf(now: Both, was: Both, sent: readonly Both[]): Rows {
+/**
+ * Of an app that has whole files: the rows that somebody made `now` of. That's the last of ours that's in it, or `was`.
+ * `sent`: ours, each with what the app showed when it was made (`of`).
+ */
+export function madeOf(now: Both, was: Both, sent: readonly (Both & { readonly of: Both })[]): Rows {
   let last = was;
   for (const one of sent) {
-    const ids = { was: last.rows, now: now.rows, from: last.rows, to: one.rows };
-    if (isIn(changesIn(last.out, one.out), last.out, one.out, now.out, ids)) last = one;
+    const ids = { was: last.rows, now: now.rows, from: one.of.rows, to: one.rows };
+    // What it only has as it was then says nothing: somebody may have changed that since, and taken it back.
+    const ours = inBoth(changesIn(last.out, one.out), changesIn(one.of.out, one.out));
+    if (isIn(ours, last.out, one.out, now.out, ids, true)) last = one;
   }
   return last.rows;
+}
+// Of a patch, what another one changes too.
+function inBoth(all: RowChanges, other: RowChanges): RowChanges {
+  const fields = (set: Row, its: Row): Row => {
+    const out: Row = {};
+    for (const [key, value] of Object.entries(set)) {
+      if (!Object.hasOwn(its, key)) continue;
+      const [a, b] = [value, its[key]];
+      put(out, key, isObj(a) && isObj(b) && !isGone(a) && !isGone(b) ? fields(a, b) : a);
+    }
+    return out;
+  };
+  const out: Record<string, RowChange> = {};
+  for (const [path, change] of Object.entries(all)) {
+    if (!Object.hasOwn(other, path)) continue;
+    const its = other[path];
+    out[path] = change && its && "set" in change && "set" in its ? { set: fields(change.set, its.set) } : change;
+  }
+  return out;
 }
 
 // Whether a change of ours is in it: something is as it left that, and nothing that it changed as it was before. What says
 // where cells are does so in other words once those are somewhere else: `ids` has what it means, in what the app showed
-// before and shows now, and in what ours was made from and to.
+// before and shows now, and in what ours was made from and to. `knew`: whoever changed a tab's charts or colors had all that
+// was there before, so each of them says something. Else the last who wrote them may not have had ours.
 type Ids = Readonly<Record<"was" | "now" | "from" | "to", Rows>>;
-function isIn(all: RowChanges, had: Rows, next: Rows, now: Rows, ids: Ids): boolean {
+function isIn(all: RowChanges, had: Rows, next: Rows, now: Rows, ids: Ids, knew: boolean): boolean {
   // What was changed, and what formulas come to: others work that out too, so it only counts where there's nothing else.
   const [typed, comes] = [
     { ours: 0, old: 0 },
@@ -131,8 +159,16 @@ function isIn(all: RowChanges, had: Rows, next: Rows, now: Rows, ids: Ids): bool
     else if (had === undefined && isLost(has) && !isLost(made)) to.ours++;
     else count(to, is, before, after);
   };
+  // Whether there's a chart, say, that ours took out: whoever changed something in it since hadn't had that.
+  const isBack = (before: unknown, is: unknown): boolean =>
+    isObj(before) &&
+    isObj(is) &&
+    (Object.hasOwn(before, PLACE) || Object.keys(before).some((key) => isBack(before[key], field(is, key))));
   const leaves = (set: unknown, is: unknown, before: unknown, after: unknown): void => {
-    if (!isObj(set) || isGone(set) || !isObj(after) || !Object.keys(set).length) return count(typed, is, before, after);
+    if (isGone(set) && isBack(before, is)) return void typed.old++;
+    // Where a chart's cells are goes with the rows around them.
+    if (!isObj(set) || isGone(set) || !isObj(after) || !Object.keys(set).length)
+      return count(isKept(before) && isKept(after) ? comes : typed, is, before, after);
     for (const [key, inner] of Object.entries(set))
       leaves(inner, field(is, key), field(before, key), field(after, key));
   };
@@ -140,8 +176,15 @@ function isIn(all: RowChanges, had: Rows, next: Rows, now: Rows, ids: Ids): bool
     const [is, before, after] = [now.get(path), had.get(path), next.get(path)];
     if (!change || "put" in change) count(typed, is !== undefined, !change, !!change);
     else if (is === undefined) continue;
-    else if (path === SHAPE) means(typed, (rows) => rows.get(path), is, before, after);
-    else
+    else if (path === SHAPE && !knew) means(typed, (rows) => rows.get(path), is, before, after);
+    else if (path === SHAPE && Array.isArray(field(after, "tabs"))) {
+      // It's said in lists where the app has the rows itself: by ids, each thing in them says something.
+      const [has, from, made] = [ids.now, ids.from, ids.to].map((rows) => rows.get(path));
+      const ours = changesIn(new Map([[path, from]]), new Map([[path, made]]))[path];
+      if (ours && "set" in ours)
+        for (const [key, set] of Object.entries(ours.set))
+          leaves(set, field(has, key), field(from, key), field(made, key));
+    } else
       for (const [key, inner] of Object.entries(change.set)) {
         if (!GROUPS.includes(key) || !isObj(inner) || !isObj(field(after, key))) {
           leaves(inner, field(is, key), field(before, key), field(after, key));

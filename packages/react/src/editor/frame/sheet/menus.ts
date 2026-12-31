@@ -42,6 +42,8 @@ interface Does {
   // What's selected, to the clipboard, or what was copied here from it.
   clip(what: "cut" | "copy" | "paste"): void;
   clips(): boolean;
+  // Colors, merging and a chart, of what's selected.
+  looks(at: At): Item[];
 }
 const TYPES: [ColumnType | "", string][] = [
   ["", "Any"],
@@ -103,6 +105,8 @@ export class Menus {
       ...(looks.length ? [{ label: "Format", says: looks.find((i) => i.on)?.label, more: () => looks }] : []),
       null,
       ...this.#clip(),
+      null,
+      ...this.#d.looks(at),
       null,
       { label: `Insert ${some(n, "column")} left`, run: () => change.insertColumns(a.left, n) },
       { label: `Insert ${some(n, "column")} right`, run: () => change.insertColumns(a.right + 1, n) },
@@ -411,6 +415,8 @@ export class Menus {
     menu(at, [
       ...this.#clip(),
       null,
+      ...this.#d.looks(at),
+      null,
       ...this.#rowItems(a),
       ...this.#moves(a, "row"),
       { label: "Header", on: isHead(row) ? true : undefined, run: () => change.header(a.bottom) },
@@ -434,6 +440,8 @@ export class Menus {
       { label: "Clear", run: () => change.clear(a) },
       ...(h > 1 ? [{ label: "Fill down", run: () => change.fillRest(a, true) }] : []),
       ...(w > 1 ? [{ label: "Fill right", run: () => change.fillRest(a, false) }] : []),
+      null,
+      ...this.#d.looks(at),
       null,
       ...(there ? this.#rowItems(a) : []),
       { label: `Insert ${some(w, "column")} left`, run: () => change.insertColumns(a.left, w) },
