@@ -69,9 +69,11 @@ test("a part that one moves while the other types in it is there once, with the 
   const box = (name, ...parts) => `<div data-or-box="${name}">\n${parts.map((part) => `  ${part}\n`).join("")}  </div>`;
   const laid = (left, right) => slide(h, box("row", box("column", ...left), box("column", ...right)));
   each(laid([], [a, b, l]), laid([more(a)], [b, l]), laid([], [more(a), b, l]), laid([a], [b, l]));
-  // Both move it: it goes where whoever was first to have that saved has put it.
-  assert.equal(woven(was, slide(a, h, b, l), slide(h, b, l, a)), slide(h, b, l, a));
-  assert.equal(woven(was, slide(h, b, l, a), slide(a, h, more(b), l)), slide(a, h, more(b), l));
+  // Both move it, past two: it goes where whoever was first to have that saved has put it.
+  const c = "<p>There's tea on board</p>";
+  const [mid, end] = [slide(h, b, a, l, c), slide(h, b, l, c, a)];
+  assert.equal(woven(mid, slide(a, h, b, l, c), end), end);
+  assert.equal(woven(mid, end, slide(a, h, more(b), l, c)), slide(a, h, more(b), l, c));
   // One takes out what the other types in: as whoever was first to have that saved has it.
   const [less, typed] = [slide(h, b, l), slide(h, more(a), b, l)];
   assert.deepEqual([woven(was, less, typed), woven(was, typed, less)], [typed, less]);
