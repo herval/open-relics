@@ -48,6 +48,8 @@ export interface Typed {
   done(lost: Lost | null, now: Element, at: At): void;
   /** Whether they're typed in still, with the keyboard somewhere else: at the address of a link in them, say. */
   held?(): boolean;
+  /** A key that's pressed as words are typed in, and does nothing to them here: the browser may do something with it. */
+  key?(e: KeyboardEvent): void;
 }
 /** Null where the file has something else there. What's selected in it stays so. */
 export function editWords(on: Drawing, box: HTMLElement, at: { x: number; y: number } | null, to: Typed): Words | null {
@@ -155,7 +157,7 @@ export function editWords(on: Drawing, box: HTMLElement, at: { x: number; y: num
       // It would press that.
       e.preventDefault();
       go("insertText", " ");
-    }
+    } else to.key?.(e);
   };
   const paste = (e: ClipboardEvent) => {
     e.preventDefault();

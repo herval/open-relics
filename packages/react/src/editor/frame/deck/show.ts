@@ -1,8 +1,10 @@
-// Present: a deck's slides one at a time, over everything, with their motion, their steps and how each one comes in. It takes
-// the whole screen where the browser gives one to a frame, and else the whole page (page.ts).
+// Present: a deck's slides one at a time, over everything, with their motion, their steps, their clips and how each one comes
+// in. It takes the whole screen where the browser gives one to a frame, and else the whole page (page.ts).
 //
 // →, space, a click or a swipe go on (a step of the slide first), ← goes back, N shows what the speaker says, Esc ends it.
 
+import { inFile } from "../../html/marks.js";
+import { located } from "../files.js";
 import { overPage } from "../page.js";
 import { byFinger, el } from "../ui.js";
 import { drawSlide } from "./slide.js";
@@ -101,6 +103,33 @@ function build(s: Step, wait: number, there: (x: HTMLElement, on: boolean) => vo
     if (move) move.onfinish = null;
     move?.cancel();
   };
+}
+
+/* ---------- a slide's clips ---------- */
+
+// A clip is a picture (`data-video` on it) until it's presented. A click plays it, or stops it.
+const LIKE = ["id", "class", "style", "width", "height", "data-fragment-index", "data-build-in", "data-build-out"];
+function clipsIn(section: HTMLElement): void {
+  for (const img of section.querySelectorAll<HTMLImageElement>("img[data-video]")) {
+    const { video, videoSound, videoLoop, videoStart, videoDelay } = img.dataset;
+    if (!video || img.closest("x-embed")) continue;
+    const clip = document.createElement("video");
+    for (const name of LIKE) if (img.hasAttribute(name)) clip.setAttribute(name, img.getAttribute(name)!);
+    located(inFile(img, "src") ?? "", (url) => url && (clip.poster = url));
+    clip.muted = videoSound !== "on";
+    clip.loop = videoLoop !== "off";
+    clip.playsInline = true;
+    clip.setAttribute("aria-label", img.alt);
+    const play = () => clip.isConnected && void clip.play().catch(() => {});
+    clip.onclick = () => (clip.paused ? play() : clip.pause());
+    const wait = Math.max(0, Math.min(60, Number(videoDelay) || 0)) * 1000;
+    located(video, (url) => {
+      if (!url) return;
+      clip.src = url;
+      if (videoStart !== "click") setTimeout(play, wait);
+    });
+    img.replaceWith(clip);
+  }
 }
 
 /* ---------- from one slide to the next ---------- */
@@ -217,6 +246,7 @@ export function present(
     const was = now;
     at = i;
     now = drawSlide(look, slides[i].section, i + 1, { live: !still() });
+    clipsIn(now.section);
     stage.append(now.host);
     steps = stepsOf(now.section);
     k = back ? steps.n : 0;
@@ -232,8 +262,9 @@ export function present(
     if (by < 0 && k > 0) return steps.to(--k, false);
     const i = at + by;
     if (i < 0 || i >= slides.length) return;
-    // A slide says how it comes in, and going back takes that back.
-    draw(i, slides[Math.max(at, i)].section?.dataset.transition || "", by < 0);
+    // A slide says how it comes in, or how it's left, and going back takes that back.
+    const says = look.ways.leaves ? Math.min(at, i) : Math.max(at, i);
+    draw(i, slides[says].section?.dataset.transition || "", by < 0);
   };
   const say = (show: boolean) => void (notes.hidden = !show);
   const jump = (i: number) => i >= 0 && i < slides.length && i !== at && draw(i, "", false);
@@ -282,6 +313,7 @@ export function present(
         );
       return;
     }
+    if (path.some((x) => x instanceof HTMLMediaElement)) return;
     // With a finger, the left of the screen goes back.
     go(byFinger() && e.clientX < innerWidth * 0.3 ? -1 : 1);
   };

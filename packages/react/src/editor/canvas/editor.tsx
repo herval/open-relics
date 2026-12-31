@@ -22,17 +22,17 @@ import { Alone, Turn } from "./tools.js";
 const HOME = "index.html";
 type Mode = "canvas" | "files" | "page";
 const MODES: readonly [Mode, string, string][] = [
-  ["canvas", "Edit", "Change its screens and notes"],
-  ["files", "Files", "Change its files"],
-  ["page", "Preview", "See it as its readers do"],
+  ["canvas", "Edit", "Change screens and notes"],
+  ["files", "Files", "Change the files"],
+  ["page", "Preview", "See what readers see"],
 ];
 
-export default function CanvasEditor({ session, host, look }: ViewProps) {
+export default function CanvasEditor({ session, host, look, at, preview }: ViewProps) {
   const link = useLink(session, (of) => new Store(of));
   const [board] = useState(() => new Board(link));
   const { live } = link;
   const [mode, setMode] = useState<Mode>("canvas");
-  const [wants, setWants] = useState(HOME);
+  const [wants, setWants] = useState(at ?? HOME);
   const [turns, setTurns] = useState(0);
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const still = useRef<Still>(null);
@@ -50,6 +50,18 @@ export default function CanvasEditor({ session, host, look }: ViewProps) {
   useEffect(() => {
     if (gone) board.go(null);
   }, [board, gone]);
+  // Where the app says: a screen, alone, or another of its files.
+  const went = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (went.current === at) return;
+    went.current = at;
+    if (!at) return;
+    if (screens.some(({ id }) => id === at)) {
+      still.current?.end();
+      setMode("canvas");
+      board.go(at);
+    } else if (texts.includes(at)) toFile(at);
+  });
   const pick = (path: string) => {
     setWants(path);
     if (board.open !== null && board.open !== path && screens.some(({ id }) => id === path)) board.go(path);
@@ -86,6 +98,10 @@ export default function CanvasEditor({ session, host, look }: ViewProps) {
     if (key !== "s") step(which);
   };
   const drawn = alone ? drawnIn(textIn(link, screen.id)) : undefined;
+  // `file`: the screen that somebody is at.
+  const seen = (files: Files, file: string | null) =>
+    preview ? preview(files, file ?? "") : <Seen key={file} board={board} files={files} host={host} file={file} />;
+  const modes = preview === null ? MODES.filter(([name]) => name !== "page") : MODES;
   return (
     <div className="or-site or-canvas-editor" onKeyDown={(e) => (e.target as Element).closest(".or-ui-pop") || key(e.nativeEvent)}>
       <div className="or-bar" role="toolbar" aria-label="Tools" onMouseDown={stay}>
@@ -96,7 +112,7 @@ export default function CanvasEditor({ session, host, look }: ViewProps) {
         {mode === "canvas" && <div className="or-ui-group or-turns">{alone ? <Alone board={board} /> : <Turn board={board} />}</div>}
         <div ref={setTools} className="or-ui-group" />
         <div className="or-ui-group or-end" role="group" aria-label="What to change">
-          {MODES.map(([name, label, title]) => (
+          {modes.map(([name, label, title]) => (
             <button key={name} type="button" className="or-ui-tool" aria-pressed={mode === name} title={title} onClick={() => go(name)}>
               {label}
             </button>
@@ -108,10 +124,12 @@ export default function CanvasEditor({ session, host, look }: ViewProps) {
         <>
           {drawn && (
             <p className="or-by-scripts">
-              {drawn === "all" ? "Its scripts put its words there. " : "What its scripts draw isn't here. "}
-              <button type="button" className="or-text-link" onClick={() => go(drawn === "all" ? "files" : "page")}>
-                {drawn === "all" ? "Change them in its file" : "See it in the preview"}
-              </button>
+              {drawn === "all" ? "Scripts put the words there. " : "What scripts draw isn't here. "}
+              {(drawn === "all" || preview !== null) && (
+                <button type="button" className="or-text-link" onClick={() => go(drawn === "all" ? "files" : "page")}>
+                  {drawn === "all" ? "Change them in the file" : "See the preview"}
+                </button>
+              )}
             </p>
           )}
           <Fitted w={screen.w} h={screen.h} fill={screen.fill} radius={screen.radius}>
@@ -142,19 +160,17 @@ export default function CanvasEditor({ session, host, look }: ViewProps) {
           host={host}
           texts={texts}
           file={file}
-          home={HOME}
+          stays={[HOME]}
           pick={pick}
           turns={turns}
           // A screen goes with its file.
           without={(path) => (live.rows.has(boardAt(path)) ? edits.removed(live.rows, [boardAt(path)]) : { [path]: null })}
         >
-          {(files) => <Seen key={file} board={board} files={files} host={host} file={isPage(file) ? file : board.open} />}
+          {preview === null ? null : (files) => seen(files, isPage(file) ? file : board.open)}
         </Texts>
       )}
       {mode === "page" && (
-        <div className="or-shown">
-          <Seen board={board} files={link.files} host={host} file={board.open} />
-        </div>
+        <div className="or-shown">{seen(link.files, board.open)}</div>
       )}
       <Said said={link.said} />
     </div>

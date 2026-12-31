@@ -29,7 +29,7 @@ test("the reader has every kind that the format has", () => {
 test("the example has them all, and each says what it is and what's in it", () => {
   const charts = example.panels.filter((p) => p.type === "chart");
   const plain = ["line", "bar", "stacked", "scatter"];
-  assert.deepEqual(Object.keys(KINDS).filter((kind) => !charts.some((p) => p.data.kind === kind)), ["line", "stacked"]);
+  assert.deepEqual(Object.keys(KINDS).filter((kind) => !charts.some((p) => p.data.kind === kind)), []);
   for (const panel of charts) {
     const html = draw(panel.data, { panel });
     fine(html, panel.id);

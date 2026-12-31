@@ -74,17 +74,17 @@ function Tabs({ ed, items }: { ed: Editing; items: readonly Tab[] }) {
           <button type="button" role="tab" aria-selected={id === ed.path} disabled={!there(id)} title={there(id) ? undefined : `Missing ${id}`} onClick={() => ed.go(id)}>
             {name}
           </button>
-          {(id === ed.path || !there(id)) && (
+          {!ed.still && (id === ed.path || !there(id)) && (
             <button type="button" className="or-tab-more" aria-label={`${name}: more`} aria-haspopup="menu" onClick={(e) => ed.over(open ? null : { is: "tab", path: id, by: e.currentTarget })}>
               <Icon name="down" size={14} />
             </button>
           )}
         </span>
       ))}
-      <Tool icon="plus" label="Add a tab" opens on={names?.path === ""} run={(by) => setNames({ path: "", by })} />
+      {!ed.still && <Tool icon="plus" label="Add a tab" opens on={names?.path === ""} run={(by) => setNames({ path: "", by })} />}
       {open && <Menu at={beside(open.by)} by={open.by} label="Tab" items={menu(open.path)} close={() => ed.over(null)} />}
       {names && (
-        <Popup at={beside(names.by)} by={names.by} label="Its name" close={() => setNames(null)}>
+        <Popup at={beside(names.by)} by={names.by} label="Name" close={() => setNames(null)}>
           <Field
             label="The tab's name"
             value={items.find(({ id }) => id === names.path)?.name ?? ""}
@@ -159,7 +159,7 @@ function Bar({ ed, raw, setRaw, more }: { ed: Editing; raw: boolean; setRaw: (on
       </span>
       {adds && <AddMenu ed={ed} id={adds.id} by={adds.by} close={() => setAdds(null)} />}
       {tab && (
-        <Popup at={beside(tab)} by={tab} label="Its name" close={() => setTab(null)}>
+        <Popup at={beside(tab)} by={tab} label="Name" close={() => setTab(null)}>
           <Field
             label="The tab's name"
             value=""
@@ -223,9 +223,10 @@ function Raw({ ed }: { ed: Editing }) {
 /* ---------- the doc ---------- */
 
 const written = (path: string) => /\.md$/i.test(path) || path === "doc.json";
-export default function DocEditor({ session, host }: ViewProps) {
+export default function DocEditor({ session, host, look: { edit }, doc: ways }: ViewProps) {
   const link = useLink(session, (of) => new Live(of));
-  const [ed] = useState(() => new Editing(link));
+  const [ed] = useState(() => new Editing(link, host?.breaks, ways));
+  ed.still = !edit;
   const [raw, setRaw] = useState(false);
   const others = useOthers(link.files, written);
   const { open } = ed;
@@ -247,29 +248,38 @@ export default function DocEditor({ session, host }: ViewProps) {
     else ed.undo();
     ed.focus();
   }
-  const string = (value: unknown) => (typeof value === "string" ? value : undefined);
+  const { bare } = ways ?? {};
+  const own = (value: unknown) => (!bare && typeof value === "string" ? value : undefined);
   return (
     <section onKeyDown={keyed}>
-      <Bar
-        ed={ed}
-        raw={raw}
-        setRaw={(on) => {
-          ed.open = null;
-          if (!on) ed.resume();
-          setRaw(on);
-        }}
-        more={(by) => {
-          const [here] = ed.selected();
-          if (here) ed.over(open?.is === "block" ? null : { is: "block", id: here.id, by });
-        }}
-      />
-      <Tabs ed={ed} items={items} />
-      {raw ? (
+      {edit && !bare && (
+        <Bar
+          ed={ed}
+          raw={raw}
+          setRaw={(on) => {
+            ed.open = null;
+            if (!on) ed.resume();
+            setRaw(on);
+          }}
+          more={(by) => {
+            const [here] = ed.selected();
+            if (here) ed.over(open?.is === "block" ? null : { is: "block", id: here.id, by });
+          }}
+        />
+      )}
+      {!bare && <Tabs ed={ed} items={items} />}
+      {raw && edit && !bare ? (
         <Raw key={ed.path} ed={ed} />
       ) : (
         <Designed files={others} host={host}>
-          <div className="or-doc" data-width={string(look.width)} data-font={string(look.font)}>
-            <Paper key={ed.path} ed={ed} files={others} host={host} label={items.find(({ id }) => id === ed.path)?.name ?? "Doc"} />
+          <div
+            className="or-doc"
+            data-bare={bare || undefined}
+            data-still={ed.still || undefined}
+            data-width={own(look.width)}
+            data-font={own(look.font)}
+          >
+            <Paper key={ed.path} ed={ed} files={others} host={host} label={items.find(({ id }) => id === ed.path)?.name ?? "Doc"} ways={ways} />
           </div>
         </Designed>
       )}

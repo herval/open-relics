@@ -37,8 +37,8 @@ export function Selected({ board, files }: { board: Board; files: (path: string)
           <button
             type="button"
             className="or-ui-tool or-ui-turn"
-            title="Its size"
-            aria-label={`Its size: ${sized(screen)}`}
+            title="Size"
+            aria-label={`Size: ${sized(screen)}`}
             aria-haspopup="menu"
             aria-expanded={over?.is === "size"}
             onClick={(e) => board.ask({ is: "size", by: e.currentTarget })}
@@ -49,8 +49,8 @@ export function Selected({ board, files }: { board: Board; files: (path: string)
       )}
       {picks.length === 1 && note?.kind === "image" && (
         <>
-          <Picture board={board} thing={picks[0]} />
-          <Tool icon="text" label="What it shows" {...opens("alt")} />
+          {board.link.attaches && <Picture board={board} thing={picks[0]} />}
+          <Tool icon="text" label="Description" {...opens("alt")} />
         </>
       )}
       {words && (
@@ -142,7 +142,7 @@ function moreOf(board: Board, files: (path: string) => void): (Choice | null)[] 
     ...(one
       ? [
           { label: starts ? "Open the canvas with all screens" : "Open the canvas at this screen", icon: icon("screen"), run: () => board.do(edits.opensAt(rows, starts ? null : one.id)) },
-          ...(typeof rows.get(one.id) === "string" ? [{ label: "Edit its file", icon: icon("source"), run: () => files(one.id) }] : []),
+          ...(typeof rows.get(one.id) === "string" ? [{ label: "Edit the file", icon: icon("source"), run: () => files(one.id) }] : []),
         ]
       : []),
     null,
@@ -165,8 +165,8 @@ function sizeMenu(board: Board, { path, screen, w, h }: Thing, by: Over["by"]): 
     })),
     { label: "Another size…", on: false, stays: true, run: () => board.ask({ is: "exact", by }) },
     null,
-    { label: "Fill the window when it's opened", on: screen!.fill, run: put({ expand: screen!.fill ? undefined : "fill" }) },
-    { label: "No shadow around it", on: screen!.frameless, run: put({ frameless: screen!.frameless ? undefined : true }) },
+    { label: "Fill the window when opened", on: screen!.fill, run: put({ expand: screen!.fill ? undefined : "fill" }) },
+    { label: "No shadow", on: screen!.frameless, run: put({ frameless: screen!.frameless ? undefined : true }) },
   ];
 }
 function lettersMenu(board: Board): Choice[] {
@@ -201,7 +201,7 @@ function addMenu(board: Board, at: Point | undefined, picture: () => void): Choi
     note("section", "Section", "section"),
     note("rect", "Box", "box"),
     note("oval", "Oval", "oval"),
-    { label: "Picture…", icon: icon("picture"), run: picture },
+    ...(board.link.attaches ? [{ label: "Picture…", icon: icon("picture"), run: picture }] : []),
   ];
 }
 /** Its pages, and what it's called. */
@@ -229,8 +229,8 @@ function pagesMenu(board: Board, by: Over["by"]): (Choice | null)[] {
     ...(several
       ? [
           { label: "Rename this page", icon: icon("pen"), stays: true, run: () => board.ask({ is: "page", by }) },
-          ...move(-1, "Move it earlier", "before"),
-          ...move(1, "Move it later", "after"),
+          ...move(-1, "Move earlier", "before"),
+          ...move(1, "Move later", "after"),
         ]
       : []),
     { label: "Rename the canvas", icon: icon("text"), stays: true, run: () => board.ask({ is: "title", by }) },
@@ -245,7 +245,7 @@ function pagesMenu(board: Board, by: Over["by"]): (Choice | null)[] {
               const { name } = pages[at];
               if (!board.do(edits.removePage(rows, page))) return;
               board.turn((pages[at + 1] ?? pages[at - 1]).id);
-              board.link.say(`${name} is gone, with what was on it. Undo brings it back.`);
+              board.link.say(`Deleted ${name}, with everything there.`);
             },
           },
         ]
@@ -315,7 +315,7 @@ export function Overs({ board, files, give }: { board: Board; files: (path: stri
       />
       {over?.is === "add" && <Menu {...put!} label="Add to the canvas" items={addMenu(board, at, picture)} />}
       {over?.is === "more" && !(over.by instanceof HTMLElement) && <More board={board} over={over} files={files} />}
-      {over?.is === "size" && one?.screen && <Menu {...put!} label="Its size" items={sizeMenu(board, one, over.by)} />}
+      {over?.is === "size" && one?.screen && <Menu {...put!} label="Size" items={sizeMenu(board, one, over.by)} />}
       {over?.is === "letters" && one?.note && <Menu {...put!} label="Size of the letters" items={lettersMenu(board)} />}
       {over?.is === "exact" && one?.screen && <Exact board={board} thing={one} over={over} />}
       {over?.is === "look" && one?.note && (
@@ -330,10 +330,10 @@ export function Overs({ board, files, give }: { board: Board; files: (path: stri
         </Popup>
       )}
       {over?.is === "alt" && one?.note && (
-        <Popup {...put!} label="What it shows">
+        <Popup {...put!} label="Description">
           <Field
-            label="What it shows"
-            hint="For people who can't see it"
+            label="Description"
+            hint="For people who can't see the picture"
             value={text(one.note.data.alt)}
             done={(alt) => {
               put!.close(true);
@@ -350,7 +350,7 @@ function Exact({ board, thing, over }: { board: Board; thing: Thing; over: Over 
   const [join] = useState(() => `size ${Date.now()}`);
   const put = (box: { w?: number; h?: number }) => board.do(edits.placed(board.rows, new Map([[path, box]])), join);
   return (
-    <Popup {...shown(board, over)} label="Its size">
+    <Popup {...shown(board, over)} label="Size">
       <div className="or-sizes">
         <Px label="Width" value={w} least={edits.leastOf(thing)} set={(w) => put({ w })} />
         <Px label="Height" value={h} least={edits.leastOf(thing)} set={(h) => put({ h })} />

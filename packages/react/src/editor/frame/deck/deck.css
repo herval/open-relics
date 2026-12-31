@@ -115,6 +115,9 @@ body {
 .th.is-on .th-b {
   outline: 3px solid var(--blue);
 }
+.th.is-off .th-s {
+  opacity: 0.38;
+}
 .th.is-moving {
   opacity: 0.6;
 }
@@ -437,6 +440,39 @@ body {
   }
   #notes {
     margin: 0 12px 12px;
+  }
+  /* Only looked at: they're the page. */
+  #app.is-read {
+    display: flex;
+    flex-direction: column;
+  }
+  .is-read #strip {
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 4px 12px 24px;
+    overflow: hidden auto;
+  }
+  .is-read .th-w {
+    width: auto;
+    margin: 0 0 -10px;
+  }
+  .is-read .th {
+    width: auto;
+  }
+  .is-read :is(.th-b, .th-s) {
+    border-radius: 10px;
+  }
+  .is-read .th.is-on .th-b {
+    outline: 1px solid var(--line);
+  }
+  .is-read .th-n {
+    right: 8px;
+    bottom: 8px;
+    padding: 1px 8px;
+  }
+  .is-read :is(#main, #notes) {
+    display: none;
   }
 }
 /* All the buttons, and which slide it is only down below. */

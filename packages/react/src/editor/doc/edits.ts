@@ -26,7 +26,7 @@ import {
   type Quote,
   type Text,
 } from "./blocks.js";
-import { cellAt, cellsWithin, sizeOf, withCell } from "./table.js";
+import { cellAt, cellsWithin, signsIn, sizeOf, withCell } from "./table.js";
 import {
   alike,
   CODE,
@@ -40,6 +40,7 @@ import {
   oneThing,
   part,
   plain,
+  readsBy,
   rewritten,
   sameWords,
   THING,
@@ -91,14 +92,26 @@ const lastWith = <T>(all: readonly T[], is: (one: T) => boolean): T | undefined 
 /** One that nobody sees: where a link goes, or what a doc's choices are. */
 export const isHidden = (block: Block): boolean =>
   (block.kind === "raw" && !!block.hidden) || (block.kind === "code" && /^choices\b/.test(block.lang));
+/** One that's drawn from what can be changed under it: a formula, a diagram, Markdown that has no line here. */
+export const isDrawnFrom = (block: Block): boolean => block.kind === "raw" || (block.kind === "code" && !/^toc\b/.test(block.lang));
 export const isPicture = (block: Block, names: Names): boolean => {
   if (block.kind !== "text" || block.level || block.note || block.item) return false;
   const words = wordsIn(block, names);
   return words?.text === THING && words.things.get(0)!.kind === "image";
 };
+/** A line that's only a link, when that's more than one to the app: where it goes, and what it says. */
+export function cardOf(block: Block, names: Names): { href: string; says: string } | undefined {
+  if (!names.card || block.kind !== "text" || block.level || block.note !== undefined || block.item) return undefined;
+  const words = wordsIn(block, names);
+  const link = words?.marks[0]?.find(({ t }) => t === "link");
+  if (!words || !link?.href || link.auto || words.things.size || !words.marks.every((how) => how.includes(link))) return undefined;
+  return names.card(link.href, words.text) ? { href: link.href, says: words.text } : undefined;
+}
+/** Whether it's one thing, though it's written as words are. */
+export const isThing = (block: Block, names: Names): boolean => isPicture(block, names) || !!cardOf(block, names);
 /** Whether it has words that can be typed in. */
 export const isWords = (block: Block, names: Names): block is Text =>
-  block.kind === "text" && !!wordsIn(block, names) && !isPicture(block, names);
+  block.kind === "text" && !!wordsIn(block, names) && !isThing(block, names);
 /** Whether it has a line to type in, or cells that have one each. */
 export function typesIn(block: Block, names: Names = {}): boolean {
   if (block.kind === "code") return !/^(?:math|mermaid|toc)\b/.test(block.lang);
@@ -162,7 +175,7 @@ const oneLine = ({ level, under }: Text): boolean => level > 0 && !under;
 export function readsAs(block: Text, names: Names): Reads {
   const { level, item } = block;
   const sign = item && !level && !item.folds && item.done === undefined ? item.mark : "";
-  return (source) => {
+  return readsBy(names, (source) => {
     if (/^[ \t]*\{:/m.test(source)) return undefined;
     // With the sign of its item it may be a line across the page: "- --".
     if (sign && /^([-*])[ \t]*(?:\1[ \t]*){2,}$/.test(sign + source.split("\n", 1)[0])) return undefined;
@@ -177,7 +190,7 @@ export function readsAs(block: Text, names: Names): Reads {
       if (tokens.length !== 3 || tokens[0].type !== kind || tokens[1].content !== source) return undefined;
     }
     return inlineOf(source, names);
-  };
+  });
 }
 /** A block with other words. `was`: those that they were made of. */
 export function withWords(block: Text, now: Words, names: Names, was: Written | null = wordsIn(block, names) ?? null): Text {
@@ -396,6 +409,11 @@ export function settled(doc: Doc, now: readonly Block[], ids: Iterable<number> =
   const again = next(doc, clear);
   return others(clear, again).size < odd.size ? again : made;
 }
+/** One with nothing in it, for blocks that are in no other. */
+export const EMPTY: Doc = read("");
+/** Some blocks as they're written, by themselves. */
+export const markdownOf = (blocks: readonly Block[]): string =>
+  settled(EMPTY, blocks, blocks.filter(({ item }) => item).map(({ id }) => id)).text;
 const splice = (blocks: readonly Block[], i: number, n: number, ...put: readonly Block[]): Block[] => [
   ...blocks.slice(0, i),
   ...put,
@@ -517,7 +535,7 @@ export function instead(doc: Doc, ids: readonly number[], ...put: readonly Block
 /** What a block is once its Markdown is this: it may be read as another, or as several. */
 export function rewrite(doc: Doc, id: number, markdown: string): Edit {
   const { depth, quote } = doc.blocks[find(doc.blocks, id)];
-  return instead(doc, [id], ...rebased(copies(read(endedBy(markdown, doc.end)).blocks), 0, quote, depth));
+  return instead(doc, [id], ...rebased(copies(read(endedBy(markdown, doc.end), doc.names).blocks), 0, quote, depth));
 }
 /** A block that's drawn from its Markdown with that changed, or undefined where the change makes something else of it. */
 export function respelled(doc: Doc, id: number, markdown: string): Doc | undefined {
@@ -589,23 +607,32 @@ const eachPiece = (doc: Doc, all: readonly Piece[], change: (piece: Piece) => Wo
 // A color goes in another's place, and a letter isn't both above the line and below it.
 const rivals = (mark: Mark) => (m: Mark) =>
   m.t === mark.t || (mark.t === "sup" && m.t === "sub") || (mark.t === "sub" && m.t === "sup");
+// The letters of a piece that no look goes on: the signs of a cell's list, which it would be none without.
+function bare(doc: Doc, { place, words }: Piece): (i: number) => boolean {
+  const signs = doc.names.lists && place.cell ? signsIn(words) : [];
+  return (i) => signs.some(({ at: [from, to] }) => i >= from && i < to);
+}
 /** Whether all the words between two places look like this. */
 export function looksLike(doc: Doc, from: Place, to: Place, mark: Mark): boolean {
-  const all = pieces(doc, from, to).flatMap(({ words, from: a, to: b }) =>
-    words.marks.slice(a, b).filter((_, k) => /\S/.test(words.text[a + k])),
-  );
+  const all = pieces(doc, from, to).flatMap((piece) => {
+    const { words, from: a, to: b } = piece;
+    const isBare = bare(doc, piece);
+    return words.marks.slice(a, b).filter((_, k) => /\S/.test(words.text[a + k]) && !isBare(a + k));
+  });
   return all.length > 0 && all.every((how) => has(how, mark));
 }
 /** Words between two places look like this, or don't any more. */
 export function look(doc: Doc, from: Place, to: Place, mark: Mark, on = !looksLike(doc, from, to, mark)): Doc {
-  return eachPiece(doc, pieces(doc, from, to), ({ words, from: a, to: b }) =>
-    marked(words, a, b, (how, i) => {
+  return eachPiece(doc, pieces(doc, from, to), (piece) => {
+    const { words, from: a, to: b } = piece;
+    const isBare = bare(doc, piece);
+    return marked(words, a, b, (how, i) => {
       // Code has no pictures in it, and nothing else does either.
-      if (mark === CODE && on && (words.things.has(i) || words.text[i] === "\n")) return how;
+      if (isBare(i) || (mark === CODE && on && (words.things.has(i) || words.text[i] === "\n"))) return how;
       const rest = how.filter((m) => !alike(m, mark) && !(on && rivals(mark)(m)));
       return on ? [...rest, mark] : rest;
-    }),
-  );
+    });
+  });
 }
 /** Words between two places without any look, or any that `drop` says. */
 export const unlook = (doc: Doc, from: Place, to: Place, drop: (mark: Mark) => boolean = () => true): Doc =>
@@ -625,6 +652,15 @@ export function withThing(doc: Doc, place: Place, thing: Thing | undefined): Doc
   if (!words?.things.has(place.at)) return doc;
   const made = thing ? oneThing(thing, words.marks[place.at]) : NONE;
   return say(doc, place, joined(part(words, 0, place.at), made, part(words, place.at + 1)));
+}
+
+/** An item of a cell's list is done now, or not any more. `place`: where its sign starts. */
+export function ticked(doc: Doc, place: Place): Doc {
+  const words = wordsAt(doc, place);
+  const i = words ? words.text.indexOf("[", place.at) + 1 : 0;
+  if (!words || !i) return doc;
+  const { text } = words;
+  return say(doc, place, { ...words, text: text.slice(0, i) + (text[i] === " " ? "x" : " ") + text.slice(i + 1) });
 }
 
 /* ---------- Enter and Backspace ---------- */
@@ -735,13 +771,13 @@ function join(doc: Doc, i: number, unseen: Unseen = NOTHING): Edit | undefined {
   const own = isWords(over, names) ? wordsIn(over, names)! : undefined;
   if (own && !own.text.trim() && !over.item && !(over as Text).level && (over as Text).note === undefined)
     return { doc: settled(doc, splice(blocks, p, 1)), from: { id: block.id, at: 0 } };
-  if (own && words && !isPicture(block, names)) {
+  if (own && words && !isThing(block, names)) {
     const now = splice(splice(blocks, i, 1), p, 1, withWords(over as Text, joined(own, words), names));
     return { doc: settled(doc, now), from: { id: over.id, at: own.text.length } };
   }
   const end = { id: over.id, at: lengthOf(over, names) };
   if (words && !words.text.trim()) return { doc: settled(doc, splice(blocks, i, 1)), from: end };
-  if (over.kind === "rule" || isPicture(over, names))
+  if (over.kind === "rule" || isThing(over, names))
     return { doc: settled(doc, splice(blocks, p, 1)), from: { id: block.id, at: 0 } };
   // What's drawn from its source is picked first.
   return typesIn(over, names) ? { doc, from: end } : { doc, from: { id: over.id, at: 0 }, to: end };
@@ -852,6 +888,8 @@ export function nudge(doc: Doc, ids: Iterable<number>, by: 1 | -1): Doc {
 }
 const EMOJI = /^\s*\p{Extended_Pictographic}(?:\ufe0f|\u200d\p{Extended_Pictographic})*\s*/u;
 const CALLS = "💡";
+/** How many letters a callout's sign is, with the space after it. */
+export const signOf = (text: string): number => EMOJI.exec(text)?.[0].length ?? 0;
 const ITEMS: Partial<Record<Shape, Partial<Item>>> = {
   bullet: { mark: "- " },
   number: { mark: "1. " },
@@ -895,7 +933,7 @@ export function turn(doc: Doc, ids: Iterable<number>, to: Shape): Doc {
     const now = ITEMS[to];
     // A callout that isn't one any more loses its sign too.
     const words = wordsIn(text, names);
-    const calls = to === "text" && text.quote && !item && words && EMOJI.exec(words.text)?.[0].length;
+    const calls = to === "text" && text.quote && !item && words && signOf(words.text);
     const made = now
       ? { level, item: { ...now, mark: item && /^\d/.test(item.mark) === /^\d/.test(now.mark!) ? item.mark : now.mark!, ...(item?.in && { in: item.in }), ...(item?.list && { list: item.list }) } }
       : { level, item: undefined };
@@ -932,7 +970,7 @@ function quoted(blocks: Block[], named: ReadonlySet<number>, calls: boolean, nam
   if (top.kind !== "text") return all;
   const words = wordsIn(top, names) ?? NONE;
   if (isCallout(words.text) === calls) return all;
-  const said = calls ? joined(plain(`${CALLS} `), words) : part(words, EMOJI.exec(words.text)?.[0].length ?? 0);
+  const said = calls ? joined(plain(`${CALLS} `), words) : part(words, signOf(words.text));
   const made = withWords(top, said, names);
   return all.map((block) => (block.id === made.id ? made : block));
 }
@@ -941,7 +979,7 @@ export function calledBy(doc: Doc, id: number, emoji: string): Doc {
   const block = doc.blocks[find(doc.blocks, id)];
   const words = block?.kind === "text" ? wordsIn(block, doc.names) : undefined;
   if (!words) return doc;
-  const rest = part(words, EMOJI.exec(words.text)?.[0].length ?? 0);
+  const rest = part(words, signOf(words.text));
   return say(doc, { id }, joined(plain(`${emoji} `), rest));
 }
 export function check(doc: Doc, id: number, done: boolean): Doc {
@@ -1043,7 +1081,7 @@ export function renamed(blocks: readonly Block[], was: Names, now: Names, notes:
  * from the middle of a line at its start, and at its end. What's there before and after it goes on in those lines then.
  */
 export function paste(doc: Doc, from: Place, to: Place, markdown: string, open?: readonly [boolean, boolean], unseen?: Unseen): Edit {
-  const said = read(endedBy(markdown, doc.end));
+  const said = read(endedBy(markdown, doc.end), doc.names);
   const isNote = (block: Block): block is Text => block.kind === "text" && block.note !== undefined;
   // Its footnotes are at the end of the doc, by a name that's free, unless the doc has the same one.
   const refs: Record<string, number> = { ...doc.names.footnotes?.refs };
@@ -1067,7 +1105,10 @@ export function paste(doc: Doc, from: Place, to: Place, markdown: string, open?:
   const plainLine = (block?: Block) => isLine(block) && !block.level && !block.item && !block.quote;
   const inCode = start?.kind === "code" && typesIn(start);
   if (from.cell || inCode || !some.length) {
-    const text = some.map((block) => (block.kind === "text" ? wordsIn(block, names)?.text.replaceAll(THING, "") : "") || sourceOf(block));
+    const lists = !!from.cell && !!names.lists;
+    const signOf = ({ item, depth }: Block) =>
+      item && lists ? `${"  ".repeat(depth)}${item.mark}${item.done === undefined ? "" : `[${item.done ? "x" : " "}] `}` : "";
+    const text = some.map((block) => signOf(block) + ((block.kind === "text" ? wordsIn(block, names)?.text.replaceAll(THING, "") : "") || sourceOf(block)));
     const one = some.length === 1 && plainLine(first) && from.cell ? wordsIn(first as Text, names) : undefined;
     return put(doc, from, to, one ?? plain(inCode ? endedBy(markdown) : text.join("\n")), unseen);
   }

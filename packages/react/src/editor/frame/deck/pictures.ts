@@ -39,9 +39,6 @@ interface Put {
   own?: Rect;
 }
 
-// Its file is named by its ending in a slide, as any other one is.
-const named = (src: string, type: string): string =>
-  `${src.replace(/^\//, "")}.${(/^image\/(\w+)/.exec(type)?.[1] ?? "").replace("jpeg", "jpg")}`;
 async function kept(files: readonly File[]): Promise<Taken[]> {
   const slow = setTimeout(
     () => say(files.length > 1 ? `Adding ${files.length} pictures…` : "Adding the picture…"),
@@ -52,7 +49,7 @@ async function kept(files: readonly File[]): Promise<Taken[]> {
   clearTimeout(slow);
   if (why.length) say(`Couldn't add ${why.length > 1 ? `${why.length} pictures` : "the picture"}: ${why[0]}`);
   else unsaid();
-  return got.flatMap((x) => (x ? [{ src: named(x.src, x.type), w: x.w, h: x.h }] : []));
+  return got.flatMap((x) => (x ? [x] : []));
 }
 const px = (n: number): string => `${Math.round(n)}px`;
 const lies = ({ x, y, w, h }: Rect): string =>

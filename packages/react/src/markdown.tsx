@@ -4,6 +4,8 @@ import { asset, resolvePath } from "./files.js";
 import { contents, isTag, parseHtml, project, tags, type Tag } from "./html.js";
 import { attributes } from "./markdown-attrs.js";
 import { htmlOf } from "./markdown-parser.js";
+import { asApp } from "./own.js";
+import { SOUND, VIDEO } from "./paths.js";
 import { Live } from "./blocks.js";
 import type { Files, Host } from "./registry.js";
 
@@ -36,7 +38,7 @@ export function choices(blocks: Tag[]) {
   }
   return colors;
 }
-export const parse = (source: string, inline: boolean) => parseHtml(htmlOf(source, inline));
+export const parse = (source: string, inline: boolean, breaks?: boolean) => parseHtml(htmlOf(source, inline, breaks));
 /** What a line of it says, without the marks. */
 export const unmarked = (source: string) => contents(parse(source, true));
 
@@ -61,7 +63,7 @@ export function Markdown({
   open?: (path: string) => (() => void) | undefined;
 }) {
   const id = useId();
-  const nodes = useMemo(() => parse(source, inline), [source, inline]);
+  const nodes = useMemo(() => parse(source, inline, host?.breaks), [source, inline, host?.breaks]);
   const { skip, overrides } = attributes(nodes);
   const colors = choices(tags(nodes, (t) => t.name === "pre"));
   const headings = tags(nodes, (t) => /^h[1-6]$/.test(t.name));
@@ -116,7 +118,7 @@ export function Markdown({
         );
       }
       if (name === "or-math")
-        return host?.renderBlock?.("inlineMath", contents(tag)) ?? <code>{"$" + contents(tag) + "$"}</code>;
+        return asApp(host?.renderBlock?.("inlineMath", contents(tag)), "span") ?? <code>{"$" + contents(tag) + "$"}</code>;
       if (name === "li" && tag.children.find(isTag)?.name === "blockquote")
         return (
           <li className="or-toggle">
@@ -137,9 +139,9 @@ export function Markdown({
         };
         if (path?.startsWith("files/") && /\.html?$/i.test(path) && Object.hasOwn(files, path))
           return <Live host={host} frame={{ kind: "live", path, files, html: files[path], title: a.alt || path }} />;
-        if (path && /\.(?:mp4|webm|mov|mp3|wav|ogg|m4a)$/i.test(path)) {
+        if (path && (VIDEO.test(path) || SOUND.test(path))) {
           const url = asset(a.src, files, host, from);
-          const Media = /\.(?:mp4|webm|mov)$/i.test(path) ? "video" : "audio";
+          const Media = VIDEO.test(path) ? "video" : "audio";
           return url ? <Media controls src={url} aria-label={a.alt} /> : a.alt;
         }
       }
@@ -152,7 +154,7 @@ export function Markdown({
       if (kind === "choices" && colors.size) return null;
       if (kind === "math" || kind === "mermaid")
         return (
-          host?.renderBlock?.(kind, body) ?? (
+          asApp(host?.renderBlock?.(kind, body)) ?? (
             <pre data-language={kind}>
               <code>{body}</code>
             </pre>

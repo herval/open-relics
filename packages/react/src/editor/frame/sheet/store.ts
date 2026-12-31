@@ -34,6 +34,10 @@ export interface OfSheet extends Of {
   send(n: number, patch: RowChanges, first?: RowChanges, more?: boolean): void;
   /** `undo`: whoever reads it may want to undo what was done last. */
   say(message: string, undo?: boolean): void;
+  /** Whether anything can be changed. It can, where this isn't there. */
+  edits?(): boolean;
+  /** Whether the app works out what formulas come to: its rows say so, a little after each change. */
+  worked?(): boolean;
   engine(): Promise<Engine>;
   worker(script: string): Port;
 }
@@ -257,6 +261,7 @@ export class Store extends Live<OfSheet> {
   constructor(of: OfSheet) {
     super(of);
     this.#calculator = new Calculator({
+      off: () => !!of.worked?.(),
       engine: () => of.engine(),
       worker: (script) => of.worker(script),
       rows: () => {
@@ -315,6 +320,7 @@ export class Store extends Live<OfSheet> {
    * be.
    */
   make(edits: readonly Edit[], join = ""): Done | null {
+    if (this.of.edits?.() === false) return null;
     const was = this.book;
     let done: Done;
     try {
@@ -406,9 +412,10 @@ export class Store extends Live<OfSheet> {
     return out;
   }
   // The page puts theirs together with what's on its way there once it has that. Until then a range may be the wrong way
-  // round here, and somebody may go on from it.
+  // round here, and somebody may go on from it. Ours goes on top there, so it does here: a cell that both typed in would go
+  // back and forth between the two.
   protected override mend(was: Rows): RowChanges {
-    const right = this.sends ? mendedRows(this.rows, [was, this.page], [was, this.page], "for now") : this.rows;
+    const right = this.sends ? mendedRows(this.rows, [this.page, was], [was, this.page], "for now") : this.rows;
     return right === this.rows ? {} : followed(changesIn(this.rows, right), this.rows, new Set());
   }
   // A row that came blank, and that somebody else typed in since, stays when what it came with is undone.

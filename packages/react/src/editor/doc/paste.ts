@@ -11,6 +11,7 @@ import {
   CODE,
   EM,
   fresh,
+  given,
   inlineOf,
   joined,
   markOf,
@@ -19,17 +20,17 @@ import {
   part,
   pictureOf,
   plain,
+  readsBy,
   STRONG,
   STRUCK,
   THING,
   type Mark,
+  type Names,
   type Words,
 } from "./words.js";
 
 const NAMES = {};
-const EMPTY: Doc = read("");
-const markdownOf = (blocks: readonly Block[]): string =>
-  edits.settled(EMPTY, blocks, blocks.filter(({ item }) => item).map(({ id }) => id)).text;
+const { EMPTY, markdownOf } = edits;
 
 /* ---------- copied ---------- */
 
@@ -60,10 +61,10 @@ export function copied(doc: Doc, from: Place, to: Place, unseen: edits.Unseen = 
     return { markdown, html: tidy(htmlOf(markdown, false)), text, open: [false, false] };
   }
   const words = one ? edits.wordsAt(doc, from) : undefined;
-  if (words && !(first.kind === "text" && edits.isPicture(first, names))) {
+  if (words && !(first.kind === "text" && edits.isThing(first, names))) {
     const some = part(words, from.at, to.at);
-    const markdown = fresh(some, (source) => inlineOf(source, names))?.source ?? some.text;
-    return { markdown, html: tidy(htmlOf(markdown, true)), text: says(some), open: [true, true] };
+    const markdown = fresh(some, readsBy(names, (source) => inlineOf(source, names)))?.source ?? some.text;
+    return { markdown, html: tidy(htmlOf(markdown, true, names.breaks)), text: says(some), open: [true, true] };
   }
   if (one && first.kind === "code") {
     const text = edits.sourceIn(first).slice(from.at, to.at);
@@ -72,7 +73,7 @@ export function copied(doc: Doc, from: Place, to: Place, unseen: edits.Unseen = 
   const under = new Set(from.at ? blocks.slice(i + 1, edits.endOf(blocks, i)) : []);
   const some = blocks.slice(i, j + 1).flatMap((block): Block[] => {
     if (edits.isHidden(block) || (under.has(block) && unseen.has(block.id))) return [];
-    if (block.kind !== "text" || edits.isPicture(block, names)) return [block];
+    if (block.kind !== "text" || edits.isThing(block, names)) return [block];
     const own = edits.wordsAt(doc, { id: block.id });
     if (!own) return [block];
     const cut = part(own, block === first ? from.at : 0, block === last ? to.at : undefined);
@@ -84,10 +85,10 @@ export function copied(doc: Doc, from: Place, to: Place, unseen: edits.Unseen = 
   const named = new Set<string>();
   for (const block of some) for (const [, name] of sourceOf(block).matchAll(/\[\^([^\]\s]+)\]/g)) named.add(name);
   const notes = blocks.filter((b) => b.kind === "text" && b.note !== undefined && named.has(b.note) && !some.includes(b));
-  const own = { footnotes: names.footnotes };
+  const own: Names = { footnotes: names.footnotes, ...given(names) };
   const { text } = edits.settled({ ...doc, names: own, tail: [] }, edits.renamed([...some, ...notes], names, own));
   const within = (block: Block, at: number) => at > 0 && at < edits.lengthOf(block, names);
-  return { markdown: text, html: tidy(htmlOf(text, false)), text, open: [within(first, from.at), within(last, to.at)] };
+  return { markdown: text, html: tidy(htmlOf(text, false, names.breaks)), text, open: [within(first, from.at), within(last, to.at)] };
 }
 const escaped = (text: string): string => text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 // The format's own tags as those that every app knows.
@@ -135,9 +136,9 @@ export function pasted(data: Pick<DataTransfer, "getData">): string | { text: st
 }
 
 /** What's on a clipboard as cells, for a table that the caret is in: those of a table, or lines with or without tabs in them. */
-export function cellsOf(data: Pick<DataTransfer, "getData">): Words[][] | undefined {
+export function cellsOf(data: Pick<DataTransfer, "getData">, by?: Names): Words[][] | undefined {
   const own = data.getData("text/markdown");
-  const { blocks, names } = own ? read(own) : { blocks: blocksIn(data.getData("text/html"), 1), names: NAMES };
+  const { blocks, names } = own ? read(own, by) : { blocks: blocksIn(data.getData("text/html"), 1), names: NAMES };
   const some = blocks.filter((block) => !edits.isHidden(block));
   if (some.length === 1 && some[0].kind === "table") return gridOf(some[0], names);
   const text = own ? "" : data.getData("text/plain").replace(/\r\n?/g, "\n").replace(/\n$/, "");

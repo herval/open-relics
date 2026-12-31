@@ -2,7 +2,7 @@
 //
 // A block's element has its id in data-b, and an element with words to type in has data-w: a cell's row and column, or "".
 
-import { isFiller, isThing } from "./draw.js";
+import { isFiller, lettersIn } from "./draw.js";
 import type { Place } from "./edits.js";
 
 export interface Range {
@@ -33,8 +33,9 @@ export function whoseWords(el: HTMLElement): Pick<Place, "id" | "cell"> | undefi
 
 const lengthOf = (node: Node): number => {
   if (node instanceof Text) return node.data.length;
-  if (isThing(node)) return 1;
-  if (node instanceof HTMLBRElement) return isFiller(node) ? 0 : 1;
+  const own = lettersIn(node);
+  if (own !== undefined) return own.length;
+  if (node instanceof HTMLBRElement) return 1;
   let n = 0;
   for (const child of node.childNodes) n += lengthOf(child);
   return n;
@@ -48,8 +49,8 @@ function before(el: Element, node: Node, offset: number): number {
     for (const child of kids) n += lengthOf(child);
   }
   for (let at: Node = node; at !== el; at = at.parentNode!) {
-    // In something that's one letter: before it, or after.
-    if (isThing(at)) n = n ? 1 : 0;
+    // In something that's one letter, or a name: before it, or after. In what's none, it's at its place.
+    if (n && lettersIn(at) !== undefined) n = lettersIn(at)!.length;
     for (let prev = at.previousSibling; prev; prev = prev.previousSibling) n += lengthOf(prev);
   }
   return n;
@@ -116,14 +117,16 @@ export function pointAt(root: Element, place: Place): [node: Node, offset: numbe
   const walk = (node: Node): [Node, number] | undefined => {
     for (const [i, child] of [...node.childNodes].entries()) {
       if (child instanceof Text) {
-        if (left <= child.data.length && (left || !child.data.length || place.at === 0 || isThing(last[0]))) return [child, left];
+        if (left <= child.data.length && (left || !child.data.length || place.at === 0 || lettersIn(last[0]))) return [child, left];
         left -= child.data.length;
         last = [child, child.data.length];
         continue;
       }
-      if (isThing(child) || child instanceof HTMLBRElement) {
+      if (isFiller(child) && !(child instanceof HTMLBRElement)) continue;
+      if (lettersIn(child) || child instanceof HTMLBRElement) {
         if (!left) return [node, i];
-        left -= lengthOf(child);
+        // There's no place in a name.
+        left = Math.max(0, left - lengthOf(child));
         last = [child, 0];
         if (!left && !child.nextSibling) return [node, i + 1];
         continue;
@@ -177,11 +180,11 @@ export function select(root: Element, { anchor, focus }: Range, as: Range = { an
   if (is && samePlace(is.anchor, as.anchor) && samePlace(is.focus, as.focus)) meant.delete(root);
   else meant.set(root, { sel: as, as: has() });
 }
-/** Whether a node is among the words of a line, and not in something that's one letter to them. */
+/** Whether a node is among the words of a line, and not in something that's one letter to them, or none. */
 export function isAmong(line: Element, node: Node | null | undefined): boolean {
   for (let at = node ?? null; at; at = at.parentNode) {
     if (at === line) return true;
-    if (isThing(at)) return false;
+    if (lettersIn(at) !== undefined && !(at instanceof HTMLBRElement)) return false;
   }
   return false;
 }

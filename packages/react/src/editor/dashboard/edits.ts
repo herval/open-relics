@@ -12,7 +12,7 @@ export const WIDTHS: readonly { width: Width; span: number; label: string }[] = 
   { width: "third", span: 4, label: "A third" },
   { width: "half", span: 6, label: "Half" },
   { width: "two-thirds", span: 8, label: "Two thirds" },
-  { width: "full", span: 12, label: "All of it" },
+  { width: "full", span: 12, label: "Full" },
 ];
 const widthOf = (span: number): Width => WIDTHS.find((one) => one.span === span)!.width;
 
@@ -143,11 +143,11 @@ export function asked(rows: Rows, filter: string): boolean {
   ];
   return rules.some((rule) => record(rule) && Object.hasOwn(rule, filter));
 }
-/** One like it, behind it, in the same place when that's a stack. -> its id too. */
-export function duplicate(rows: Rows, id: string): { id: string; changes: RowChanges } | undefined {
+/** One like it, behind it, in the same place when that's a stack. `named`: what its id is like. -> that too. */
+export function duplicate(rows: Rows, id: string, named = (like: string) => like): { id: string; changes: RowChanges } | undefined {
   const panel = panelIn(rows, id);
   if (!panel) return undefined;
-  const made = freeId(rows, id.replace(/_\d+$/, ""));
+  const made = freeId(rows, named(id.replace(/_\d+$/, "")));
   const copy = { ...panel, id: made };
   if (!panel.stack || panel.type === "filter") return { id: made, changes: add(rows, copy, id) };
   const changes = drafted(rows, (draft) => {

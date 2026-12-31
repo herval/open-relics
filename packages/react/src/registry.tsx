@@ -70,10 +70,17 @@ export interface Host {
   rows?: Rows;
   /** A URL for one authorized package asset, typically a blob URL. */
   assetUrl?: (path: string) => string | undefined;
-  /** Every file of the package by its path, with those that aren't text. A design system's pictures are found by it. */
+  /**
+   * Every file of the package by its path, with those that aren't text. A design system's pictures are found by it, and an
+   * editor lists those that `assetUrl` knows.
+   */
   paths?: readonly string[];
   /** Whether the app is in "light" or "dark". Without it, a reader goes by --or-text, which is light in a dark app. */
   theme?: "light" | "dark";
+  /** Where your page may have a picture from that's at an address on the web. Without this, its description is shown. */
+  pictureUrl?: (address: string) => string | undefined;
+  /** Your app has a line break where a line of Markdown ends, as in a chat. Otherwise a paragraph's lines are one. */
+  breaks?: boolean;
   /** Return undefined for the static fallback, or null to suppress a frame. */
   renderFrame?: (frame: Frame) => ReactNode;
   /** Opening a link or drafting a question always requires a user gesture. */

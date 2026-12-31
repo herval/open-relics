@@ -10,7 +10,7 @@ import { field, text } from "../../data.js";
 import { CROSSED, objectIn, ROWS, Unreadable } from "../form.js";
 import type { Form, Meant, Sent, State, Writer } from "../form.js";
 import { byId, JsonFile } from "../json.js";
-import { changesIn, isObj, only, put, same } from "../rows.js";
+import { changesIn, isGone, isObj, only, put, same } from "../rows.js";
 import type { Row, RowChange, RowChanges, Rows } from "../rows.js";
 import { aligned, AWAY, grouped, placesFor, staying } from "./align.js";
 import { apart, madeOf, withBack, withOurs } from "./apart.js";
@@ -19,7 +19,7 @@ import type { Book, Keyed } from "./book.js";
 import { inOrder, isFormula, isSpill, newId, PLACE } from "./cells.js";
 import type { SheetRow } from "./cells.js";
 import { bare, CELLS, chartBare, chartWith, formatWith, tabSaid, taken } from "./looks.js";
-import { fitted, followsIn, mendedRows } from "./mend.js";
+import { fitted, followsIn, mendedRows, workedOut } from "./mend.js";
 import { addressed, areaIn, indexOf, isKept, kept, rangeAt, rangeKept, rangeSaid } from "./refs.js";
 import type { Places } from "./refs.js";
 
@@ -51,9 +51,9 @@ const stays = (was: Places, now: Places): boolean =>
     const tab = now.shape.tabs[i];
     return name === tab.name && alike(columns, tab.columns) && alike(was.rows.get(id) ?? [], now.rows.get(id) ?? []);
   });
-// Whether a row says something of other cells, by where they are.
-const names = ({ cells, merged }: Row): boolean =>
-  isObj(merged) || (isObj(cells) && Object.values(cells).some((cell) => isFormula(cell) || isSpill(cell)));
+// Whether a row says something of other cells, by where they are. `ids`: its formulas don't.
+const names = ({ cells, merged }: Row, ids: boolean): boolean =>
+  isObj(merged) || (!ids && isObj(cells) && Object.values(cells).some((cell) => isFormula(cell) || isSpill(cell)));
 
 /* ---------- names ---------- */
 
@@ -225,6 +225,7 @@ function thingsOf(list: readonly Row[], prefix: string, bases: readonly unknown[
 
 export class SheetForm implements Form {
   #app: boolean; // it has the rows itself
+  #ids: boolean; // whose formulas are as they are here
   #shapeIn: string | undefined; // the file that its shape is in
   #parsed: { path: string; text: string; value: Row }[] = [];
   // What rows are called that are in a file's lists.
@@ -241,8 +242,14 @@ export class SheetForm implements Form {
   // The first rows there were, and the last that others left: what isn't right in those stays as it is.
   #came: Rows[] = [];
 
-  constructor(files: Files, app: AppRows | undefined) {
+  worked?: Form["worked"];
+
+  constructor(files: Files, app: AppRows | undefined, { ids = false, values = false } = {}) {
     this.#app = !!app;
+    this.#ids = this.#app && ids;
+    if (this.#app && values) this.worked = workedOut;
+    // Then a row says nothing that others could make mean something else: ours and theirs are told apart field by field.
+    if (this.#ids) Object.defineProperty(this, "meant", { value: undefined });
     this.#shapeIn = this.#holder(files, app);
   }
   #holder(files: Files, app: AppRows | undefined): string | undefined {
@@ -289,7 +296,21 @@ export class SheetForm implements Form {
     return mendedRows(rows, had, [...(before?.slice(0, 1) ?? had), ...this.#came]);
   }
   fit(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges {
-    return fitted(patch, had, now, ours);
+    return fitted(this.#own.size ? this.#under(patch) : patch, had, now, ours);
+  }
+  // What the app shows without the cells that somebody typed in here since it got the last: that goes on top of it.
+  #under(patch: RowChanges): RowChanges {
+    const out: Record<string, RowChange> = { ...patch };
+    for (const [path, change] of Object.entries(patch)) {
+      const row = change && ("set" in change ? change.set : change.put);
+      if (!isObj(row) || !isObj(row.cells)) continue;
+      const cells = Object.entries(row.cells);
+      const left = cells.filter(([column]) => !this.#own.has(`${path}\n${column}`));
+      if (left.length === cells.length) continue;
+      const now = { ...row, cells: Object.fromEntries(left) };
+      out[path] = "set" in change! ? { ...change, set: now } : { put: now };
+    }
+    return out;
   }
   madeOf(now: State, had: State, sent: readonly (State & { readonly of: State })[]): Rows {
     return madeOf(now, had, sent);
@@ -383,13 +404,14 @@ export class SheetForm implements Form {
     if (this.#app)
       for (const { rows, out, still } of had) {
         const row = rows.get(path);
-        if (isObj(row) && !this.#guessed.has(row) && same(out.get(path), raw) && (still || !names(raw))) return row;
+        if (isObj(row) && !this.#guessed.has(row) && same(out.get(path), raw) && (still || !names(raw, this.#ids))) return row;
       }
     let goes = false; // by where other cells are
     const cells: Row = {};
     for (const [id, cell] of Object.entries(isObj(raw.cells) ? raw.cells : {})) {
       let now = cell;
-      if (isFormula(cell)) {
+      if (this.#ids) {
+      } else if (isFormula(cell)) {
         now = { ...cell, formula: this.#kept(cell.formula, tab, `${path}\n${id}`, places) };
       } else if (isSpill(cell)) now = { ...cell, spill: rangeKept(cell.spill, tab, places) ?? cell.spill };
       goes ||= now !== cell;
@@ -566,7 +588,8 @@ export class SheetForm implements Form {
     const cells: Row = {};
     for (const [id, cell] of Object.entries(r.cells)) {
       let now: unknown = cell;
-      if (isFormula(cell)) {
+      if (this.#ids) {
+      } else if (isFormula(cell)) {
         const formula = addressed(cell.formula, tab, book);
         now = { ...cell, formula: this.#back(`${path}\n${id}`, cell.formula, formula) ?? formula };
       } else if (isSpill(cell) && isKept(cell.spill)) {
@@ -694,13 +717,20 @@ export class SheetForm implements Form {
   }
   // The cells whose formula was typed here since the app was handed the last, by their row's path and their column.
   #typed = new Set<string>();
+  // Those among them that hold something else now, whatever a formula comes to.
+  #own = new Set<string>();
   took(change: RowChanges, said: RowChanges): void {
     if (!this.#app) return;
     for (const [path, one] of Object.entries(change)) {
       const [cells, from] = [field(one && ("set" in one ? one.set : one.put), "cells"), said[path]];
       const when = from && "set" in from ? from.when : undefined;
-      for (const column of isObj(cells) ? Object.keys(cells) : [])
-        if (!when || !Object.hasOwn(when, column)) this.#typed.add(`${path}\n${column}`);
+      const says = field(from && ("set" in from ? from.set : from.put), "cells");
+      for (const [column, cell] of isObj(cells) ? Object.entries(cells) : []) {
+        // Or it's what it took to put the sheet right with that in it.
+        if ((when && Object.hasOwn(when, column)) || !isObj(says) || !Object.hasOwn(says, column)) continue;
+        this.#typed.add(`${path}\n${column}`);
+        if (!isWorked(cell)) this.#own.add(`${path}\n${column}`);
+      }
     }
   }
   // Whole cells: an app that puts a value in a cell which somebody else has typed in would have one with a value of nothing.
@@ -709,6 +739,7 @@ export class SheetForm implements Form {
     if (!this.#app) return {};
     const typed = this.#typed;
     this.#typed = new Set();
+    this.#own.clear();
     const cellIn = (rows: Rows, path: string, id: string) => field(field(rows.get(path), "cells"), id);
     const whole = ([path, change]: [string, RowChange]): [string, RowChange] => {
       if (!change || !("set" in change) || !isObj(change.set.cells)) return [path, change];
@@ -718,6 +749,8 @@ export class SheetForm implements Form {
         const is = cellIn(now.out, path, id);
         const mine = typed.has(`${path}\n${id}`);
         if (this.#doubts.has(`${path}\n${id}`) && !mine) continue;
+        // One that a formula filled went with that, and somebody may have typed there since.
+        if (this.worked && !mine && is === undefined && isSpill(cellIn(had, path, id))) continue;
         put(cells, id, isObj(cell) && (isFormula(is) || isSpill(is)) ? wholly(cell, is as unknown as Row) : cell);
         // Its cells are somewhere else, or come to something else: nobody typed it.
         const was = cellIn(had, path, id);
@@ -744,6 +777,9 @@ const startOf = (book: Book, tab: string, row: string, column: string): readonly
   indexOf(rowsIn(book, tab)).get(row) ?? -1,
   book.shape.tabs.find((t) => t.id === tab)?.columns.findIndex(({ id }) => id === column) ?? -1,
 ];
+// Whether a change to a cell is only what its formula comes to, or what one fills it with.
+const isWorked = (cell: unknown): boolean =>
+  isObj(cell) && !isGone(cell) && Object.keys(cell).every((key) => ["value", "kept", "spill"].includes(key));
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
 // A merged cell that says more than there is: what's left of it, while its tab has as many rows and columns.
 const cutTo = (columns: number, rows: number, places: Places, tab: string): string => {

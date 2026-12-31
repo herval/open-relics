@@ -238,6 +238,8 @@ export interface Choice {
   bad?: boolean;
   /** What it does goes on in the menu's place. */
   stays?: boolean;
+  /** All that its row shows, in place of the icon and the words. */
+  row?: ReactNode;
 }
 /** A line between two groups is null, and there's none at an end or beside another. */
 const lined = (items: readonly (Choice | null)[]): (Choice | null)[] =>
@@ -269,10 +271,14 @@ export function Rows({ items, active, pick, id }: {
         tabIndex={-1}
         onClick={() => pick(item)}
       >
-        {ticks ? <i>{item.on && <Icon name="check" size={16} />}</i> : item.icon !== undefined && <i>{item.icon}</i>}
-        <span>{item.label}</span>
-        {item.says && <small>{item.says}</small>}
-        {item.more && <Icon name="next" size={16} />}
+        {item.row ?? (
+          <>
+            {ticks ? <i>{item.on && <Icon name="check" size={16} />}</i> : item.icon !== undefined && <i>{item.icon}</i>}
+            <span>{item.label}</span>
+            {item.says && <small>{item.says}</small>}
+            {item.more && <Icon name="next" size={16} />}
+          </>
+        )}
       </button>
     ) : (
       <hr key={i} />

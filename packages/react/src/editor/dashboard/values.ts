@@ -510,6 +510,25 @@ export const addArrow = (data: Data, from: string, to: string): Data =>
   arrowsOf(data).length >= 60 ? data : { ...data, edges: [...arrowsOf(data), { from, to }] };
 export const withArrow = (data: Data, i: number, fields: Record<string, unknown>): Data => ({ ...data, edges: changed(arrowsOf(data), i, withFields(arrowsOf(data)[i], fields)) });
 export const dropArrow = (data: Data, i: number): Data => ({ ...data, edges: without(arrowsOf(data), i) });
+/** An arrow with another end. One that would go back to the box it's from is turned around instead. */
+export function bent({ from, to }: { from?: unknown; to?: unknown }, end: "from" | "to", box: string): { from: unknown; to: unknown } {
+  const [other, now] = end === "from" ? [to, from] : [from, to];
+  if (box === other && now !== other) return { from: to, to: from };
+  return end === "from" ? { from: box, to } : { from, to: box };
+}
+/** The boxes that an end of an arrow may go to: not where another arrow is already, which it would lie on. */
+export function endsOf(data: Data, i: number, end: "from" | "to"): string[] {
+  const arrows = arrowsOf(data);
+  const taken = (one: { from: unknown; to: unknown }) => arrows.some(({ from, to }, n) => n !== i && from === one.from && to === one.to);
+  return boxesOf(data).map(boxId).filter((box) => box === arrows[i][end] || !taken(bent(arrows[i], end, box)));
+}
+/** Where a new arrow goes: between the last two boxes if none is there, or else between the first two that have none. */
+export function freeArrow(data: Data): [from: string, to: string] | undefined {
+  const all = boxesOf(data).map(boxId);
+  const pairs = all.flatMap((from, i) => all.slice(i + 1).map((to): [string, string] => [from, to]));
+  const taken = new Set(arrowsOf(data).map(({ from, to }) => JSON.stringify([from, to])));
+  return [...pairs.slice(-1), ...pairs, ...pairs.map(([a, b]): [string, string] => [b, a])].find((pair) => !taken.has(JSON.stringify(pair)));
+}
 
 /* ---------- a new one ---------- */
 
@@ -528,7 +547,7 @@ export const SORTS: readonly Sort[] = [
   { type: "chart", label: "Chart", icon: "chart", width: "half", data: { kind: "bar", x: [], series: [{ name: "", values: [] }] } },
   { type: "table", label: "Table", icon: "table", width: "half", data: { columns: ["Name", "Value"], rows: [] } },
   { type: "list", label: "List", icon: "bullet", width: "third", data: { items: [] } },
-  { type: "tasks", label: "To-dos", icon: "todo", width: "half", data: { items: [] } },
+  { type: "tasks", label: "Tasks", icon: "todo", width: "half", data: { items: [] } },
   { type: "doc", label: "Text", icon: "doc", width: "two-thirds", data: { text: "" } },
   { type: "link", label: "Link", icon: "link", width: "third", data: { url: "https://" } },
   { type: "options", label: "Options to pick from", icon: "choice", width: "two-thirds", data: { items: [] } },

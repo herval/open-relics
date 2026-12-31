@@ -8,6 +8,11 @@ export const text = (value: unknown, fallback = "") => (typeof value === "string
 export const number = (value: unknown, fallback = 0) =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
 export const field = (v: unknown, key: string) => (record(v) && Object.hasOwn(v, key) ? v[key] : undefined);
+export function jsonObject(source: string) {
+  const data: unknown = JSON.parse(source);
+  if (!record(data)) throw new Error("Expected a JSON object.");
+  return data;
+}
 
 export function uniqueIds(items: unknown[]) {
   const ids = new Set<string>();

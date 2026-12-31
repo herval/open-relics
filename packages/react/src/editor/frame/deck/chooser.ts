@@ -31,7 +31,7 @@ export class Layouts {
     const own = on ? (had?.get("") ?? laidOff(html)) : html;
     const { name, isFree } = await seen(look, own, n, ownOf);
     const all: Choice[] = [{ name: "", label: name, html: own, on: !on }];
-    if (isFree) return { all, says: "Everything on this slide has a place of its own. Drag it to where you want it." };
+    if (isFree) return { all, says: "Everything on this slide has a place of its own. Drag things to where you want them." };
     for (const [name, label] of Object.entries(LAYOUTS) as [Layout, string][]) {
       const like = name === on ? html : (had?.get(name) ?? (await laidOut(look, own, n, name)));
       if (like) all.push({ name, label, html: like, on: name === on });
@@ -76,7 +76,7 @@ export function choose(
     const picture = el("span", "lay-s");
     picture.inert = true;
     picture.ariaHidden = "true";
-    const { host } = drawSlide(look, sectionOf(choice.html), n);
+    const { host } = drawSlide(look, sectionOf(choice.html), n, { small: true });
     host.shadowRoot!.adoptedStyleSheets = [...host.shadowRoot!.adoptedStyleSheets, prompts, plainer];
     picture.append(host);
     b.append(picture, el("span", "", choice.label));

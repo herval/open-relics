@@ -22,11 +22,11 @@
 .or-scroll * {
   box-sizing: border-box;
 }
-.or-dashboard :is(h3, p),
+.or-dashboard :is(h3, p):where(:not(.or-own *)),
 .or-quiz :is(h3, p) {
   margin: 0;
 }
-:where(.or-dashboard, .or-quiz, .or-chart, .or-scroll) button {
+button:where(.or-dashboard :not(.or-own *), :is(.or-quiz, .or-chart, .or-scroll) *) {
   font: inherit;
   cursor: pointer;
   color: inherit;
@@ -203,19 +203,19 @@
 .or-panel {
   grid-column: span var(--span);
 }
-.or-panel h3 + :is(.or-state, p) {
+.or-panel h3 + :is(.or-state, p):where(:not(.or-own *)) {
   margin-top: 10px;
 }
-.or-panel h3 {
+.or-panel h3:where(:not(.or-own *)) {
   font-size: 1em;
   line-height: 1.4;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
-.or-panel .or-figure {
+.or-panel .or-figure:where(:not(.or-own *)) {
   margin: 0.16em 0 0.04em;
 }
-.or-panel .or-spark {
+.or-panel .or-spark:where(:not(.or-own *)) {
   color: var(--accent);
   height: 2.05em;
   margin-top: 0.8em;
@@ -299,23 +299,23 @@
   .or-panel[data-type="metric"] + [data-type="metric"] {
     grid-column: span 6;
   }
-  .or-panel .or-spark {
+  .or-panel .or-spark:where(:not(.or-own *)) {
     height: 22px;
   }
   .or-chart {
     font-size: 0.77em;
   }
-  .or-dashboard .or-filter {
+  .or-dashboard .or-filter:where(:not(.or-own *)) {
     gap: 5px;
     margin-bottom: 11px;
   }
-  .or-dashboard .or-filter button {
+  .or-dashboard .or-filter:where(:not(.or-own *)) button {
     flex: 1 0 auto;
     padding: 7px 9px;
     font-size: 0.84em;
     min-height: 36px;
   }
-  .or-panel h3 {
+  .or-panel h3:where(:not(.or-own *)) {
     font-size: 1em;
   }
   .or-scroll table {
@@ -329,7 +329,7 @@
   .or-panel[data-type="metric"] {
     --or-number-size: 1.6em;
   }
-  .or-dashboard .or-filter button {
+  .or-dashboard .or-filter:where(:not(.or-own *)) button {
     font-size: 0.8em;
     padding: 6px;
   }

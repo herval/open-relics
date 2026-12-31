@@ -27,6 +27,12 @@ export function fetched(ref: string): Promise<string | null> {
   coming.set(ref, me);
   return me;
 }
+// `use` gets that, now or once it's known.
+export function located(ref: string, use: (url: string | null) => void): void {
+  const url = urlOf(ref);
+  if (url !== undefined) use(url);
+  else void fetched(ref).then(use);
+}
 // Those asked for so far are here.
 export const arrived = (): Promise<unknown> => Promise.all(coming.values());
 // They're others now.

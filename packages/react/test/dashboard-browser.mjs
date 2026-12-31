@@ -122,8 +122,8 @@ export async function dashboardTest(browser) {
       await page.getByLabel("Status").selectOption("None");
       await page.getByLabel("Bad at").fill("$1,2");
       await page.getByLabel("Bad at").fill("$1,200");
-      await page.getByLabel("Line under it").fill("3, 4.5 x");
-      await page.getByLabel("Line under it").fill("3, 4.5, 6");
+      await page.getByLabel("Line under the number").fill("3, 4.5 x");
+      await page.getByLabel("Line under the number").fill("3, 4.5, 6");
       await data("waste", { value: "12,400", unit: "%", change: "+1.5", good: "up", series: [3, 4.5, 6] }, "A number as it's typed, how it's to be seen, and its line");
       await until((files) => assert.deepEqual(panelOf(files, "waste").thresholds, { bad: 1200 }), "Where it's bad");
       await page.getByLabel("Bad at").fill("");
@@ -132,7 +132,7 @@ export async function dashboardTest(browser) {
       await page.getByRole("button", { name: "Bread", exact: true }).click();
       await card("sales").getByText("1120").waitFor();
       await edit("sales");
-      assert.equal(await page.getByLabel("Its own numbers for Bread").isChecked(), true);
+      assert.equal(await page.getByLabel("Other numbers for Bread").isChecked(), true);
       await named("The number").fill("1130");
       await named("Unit").fill("€");
       await until((files) => {
@@ -142,10 +142,10 @@ export async function dashboardTest(browser) {
       await page.getByRole("button", { name: "Cakes", exact: true }).click();
       await named("The number").fill("715");
       await until((files) => assert.equal(panelOf(files, "sales").data.value, 715), "It has none for this one: it's for all of them");
-      await page.getByLabel("Its own numbers for Cakes").check();
+      await page.getByLabel("Other numbers for Cakes").check();
       await named("The number").fill("700");
       await until((files) => assert.deepEqual([panelOf(files, "sales").data.value, panelOf(files, "sales").data.per.product.Cakes], [715, { value: 700 }]), "Now it has");
-      await page.getByLabel("Its own numbers for Cakes").uncheck();
+      await page.getByLabel("Other numbers for Cakes").uncheck();
       await until((files) => assert.deepEqual(Object.keys(panelOf(files, "sales").data.per.product), ["Bread"]), "And it hasn't");
       await done();
     },
@@ -174,7 +174,7 @@ export async function dashboardTest(browser) {
       await row("Bad");
       await card("news").getByRole("button", { name: "Butter went up 9%: more" }).click();
       await row("Link");
-      await page.getByRole("textbox", { name: "Where it goes" }).fill("mill.example/prices");
+      await page.getByRole("textbox", { name: "Address" }).fill("mill.example/prices");
       await page.keyboard.press("Enter");
       const butter = { text: "Butter went up 9%", status: "bad", sub: "from Monday", label: "prices", link: "https://mill.example/prices" };
       await data("news", { items: ["The oven is fixed again", butter, { text: "Closed on the 1st" }] }, "Its label, status and link");
@@ -291,7 +291,7 @@ export async function dashboardTest(browser) {
       }, "Numbers, one that isn't there, and a label more");
       await valid();
       await card("week").getByRole("button", { name: "Row 2: more" }).click();
-      await row("Mark it on the chart");
+      await row("Mark on the chart");
       await page.getByRole("textbox", { name: "What happened then" }).fill("Holiday");
       await page.keyboard.press("Enter");
       await card("week").getByRole("button", { name: "Row 4: more" }).click();
@@ -414,7 +414,7 @@ export async function dashboardTest(browser) {
       await edit("stock");
       const first = (await card("stock").getByRole("textbox", { name: "Name of column 1" }).inputValue()).trim();
       await page.getByLabel("A click on a row asks").fill(`Why is {${first}} low?`);
-      await page.getByLabel("Offers its rows as a file").check();
+      await page.getByLabel("Offer the rows as a file").check();
       await card("stock").getByRole("button", { name: "Left (kg): more" }).click();
       await row("Shown as");
       await row("Money");
@@ -438,17 +438,17 @@ export async function dashboardTest(browser) {
       await valid();
 
       await edit("product");
-      await page.getByLabel("Takes several").check();
+      await page.getByLabel("Several values at once").check();
       await page.getByLabel("Begins with").selectOption("Bread");
       await until((files) => assert.deepEqual([panelOf(files, "product").data.multiple, json(files).params], [true, { product: ["Bread"] }]), "Several of them at once");
       await card("product").getByRole("button", { name: "Cakes", exact: true }).click();
       assert.equal(await card("product").locator('[aria-pressed="true"]').count(), 2);
-      await page.getByLabel("Takes several").uncheck();
+      await page.getByLabel("Several values at once").uncheck();
       await until((files) => assert.deepEqual(json(files).params, { product: "Bread" }), "And one again");
       await page.getByRole("button", { name: "Add a panel" }).first().click();
       await row("Search box");
       await page.keyboard.type("Find");
-      await page.getByLabel("Says while it's empty").fill("Flour, sugar…");
+      await page.getByLabel("Hint in the empty box").fill("Flour, sugar…");
       await until((files) => assert.deepEqual(json(files).panels.find(({ title }) => title === "Find").data, { kind: "search", hint: "Flour, sugar…" }), "A search box");
       await edit("stock");
       await page.getByLabel("Find picks rows by").selectOption("Any column");
@@ -500,7 +500,7 @@ export async function dashboardTest(browser) {
       const { page, press, card, named, data, edit, row, until, valid, done } = await open("dashboard-others");
       await edit("supplier");
       await page.getByRole("textbox", { name: "Address" }).fill("mill.example/new");
-      await named("Its name").fill("New prices");
+      await named("Name").fill("New prices");
       await data("supplier", { url: "https://mill.example/new", title: "New prices", text: "They change them on the 1st." }, "A link");
 
       await edit("ovens");
@@ -539,17 +539,17 @@ export async function dashboardTest(browser) {
 
       await edit("clock");
       await named("HTML").fill("<p>Open until 7</p>");
-      await page.getByLabel("Its code").selectOption("Data");
-      await named("Its data").fill('{ "until": ');
+      await page.getByLabel("Code").selectOption("Data");
+      await named("Data").fill('{ "until": ');
       await card("clock").getByRole("alert").waitFor();
-      await named("Its data").fill('{ "until": 7 }');
+      await named("Data").fill('{ "until": 7 }');
       await until((files) => {
         const { html, css, data, height } = panelOf(files, "clock").data;
         assert.deepEqual([html, css, data, height], ["<p>Open until 7</p>", "p { font: 600 22px system-ui; color: teal }", { until: 7 }, 90]);
       }, "A live block's code, also when something else is pressed at once");
 
       await edit("odd");
-      await named("Its data").fill('{ "city": "Braga" }');
+      await named("Data").fill('{ "city": "Braga" }');
       await until((files) => assert.deepEqual(panelOf(files, "odd"), { id: "odd", type: "weather", title: "From elsewhere", width: "third", data: { city: "Braga" } }), "One that it doesn't know");
       await valid();
       await done();
@@ -578,7 +578,7 @@ export async function dashboardTest(browser) {
       const other = await open("dashboard-rules", asks);
       await other.edit("product");
       await other.named("A new choice").fill("Drinks");
-      await other.card("product").getByText("Not shown, because a query here doesn't take it: Drinks.").waitFor();
+      await other.card("product").getByText("Not shown: a query here doesn't take Drinks.").waitFor();
       assert.equal(await other.page.getByLabel("For all of them").count(), 0);
       await other.page.getByLabel("Begins with").selectOption("Cakes");
       await other.until((files) => assert.deepEqual(json(files).params, { product: "Cakes" }), "One of those that it takes");
@@ -670,7 +670,7 @@ export async function dashboardTest(browser) {
       await page.keyboard.press("Enter");
       await page.keyboard.type("312");
       await until((files) => assert.deepEqual(json(files).panels, [{ id: "metric", type: "metric", title: "Visitors", width: "quarter", data: { value: 312 } }]), "A number");
-      const kinds = ["Note", "Chart", "Table", "List", "To-dos", "Text", "Link", "Options to pick from", "Boxes and arrows", "Filter", "Search box", "Live block"];
+      const kinds = ["Note", "Chart", "Table", "List", "Tasks", "Text", "Link", "Options to pick from", "Boxes and arrows", "Filter", "Search box", "Live block"];
       for (const kind of kinds) {
         await page.getByRole("button", { name: "Add a panel" }).first().click();
         await page.locator(".or-ui-row").getByText(kind, { exact: true }).click();
@@ -726,7 +726,7 @@ export async function dashboardTest(browser) {
       await page.getByLabel("Bad at").fill("8");
       await until((files) => assert.deepEqual([panelOf(files, "hours").title, panelOf(files, "hours").thresholds], ["By hour", { bad: 8 }]), "What it's called, and where it's bad");
       assert.equal((await asked()).length, first, "Nothing's asked again for that");
-      await card("hours").getByText("Filled by “Orders by hour”, from warehouse.").waitFor();
+      await card("hours").getByText("Filled by “Orders by hour”, from warehouse, each time somebody looks.").waitFor();
       await page.getByLabel("Kind of chart").selectOption("Line");
       await until((files) => assert.deepEqual(panelOf(files, "hours").shape, { kind: "line", x: "hour" }), "How it's drawn");
       await page.waitForFunction((n) => window.app.asked.length === n, first + 1);
@@ -821,7 +821,7 @@ export async function dashboardTest(browser) {
       await card("week").getByRole("button", { name: /^Edit / }).click();
       await page.getByRole("textbox", { name: "Rye, row 6" }).fill("7");
       await card("week").getByRole("button", { name: "Row 2: more" }).press("Enter");
-      await row("Mark it on the chart");
+      await row("Mark on the chart");
       await page.keyboard.type("Rain");
       await page.keyboard.press("ControlOrMeta+z");
       assert.equal(await page.getByRole("textbox", { name: "What happened then" }).inputValue(), "");
@@ -962,6 +962,24 @@ export async function dashboardTest(browser) {
       await done();
     },
 
+    async function withoutSome() {
+      // What the app has no place for, nobody is asked for.
+      const { page, card, edit, menu, done } = await open("dashboard-without", bakery(), { panels: { without: ["limits", "questions", "export", "begins"], theirs: ["note"] } });
+      const there = async (...labels) => Promise.all(labels.map((label) => page.getByLabel(label).count()));
+      await edit("stock");
+      assert.deepEqual(await there("Offer the rows as a file", "A click on a row asks"), [0, 0]);
+      await edit("week");
+      assert.deepEqual(await there("Kind of chart", "Goal", "Bad at", "A click on a mark asks"), [1, 1, 0, 0]);
+      await edit("product");
+      assert.deepEqual(await there("Several values at once", "Begins with"), [1, 0]);
+      await menu("week");
+      await page.locator(".or-ui-row", { hasText: "Duplicate" }).waitFor();
+      assert.equal(await page.locator(".or-ui-row", { hasText: "Add a button that asks" }).count(), 0);
+      await page.keyboard.press("Escape");
+      assert.equal(await card("note").count(), 1);
+      await done();
+    },
+
     async function itsOwnPage() {
       // One that draws itself is changed as a page is, and its datasets in their file.
       const html = `<!doctype html>\n<title>Mine</title>\n<h1>Signups</h1>\n<div id="bars"></div>\n<script>bars.textContent = "drawn"</script>\n`;
@@ -973,7 +991,7 @@ export async function dashboardTest(browser) {
       await page.keyboard.type(", by week");
       await page.keyboard.press("Escape");
       await until((files) => assert.equal(files["index.html"], html.replace("Signups", "Signups, by week")), "Typed in, as any page");
-      await page.getByRole("button", { name: "See it in the preview" }).click();
+      await page.getByRole("button", { name: "See the preview" }).click();
       await page.locator(".or-shown iframe[data-drawn=dashboard]").waitFor();
       await page.getByRole("button", { name: "Files" }).click();
       const file = (name) => page.locator(".or-names").getByRole("button", { name }).click();
@@ -982,7 +1000,7 @@ export async function dashboardTest(browser) {
       await code.fill("week,n\n1,5\n");
       await file(FILE);
       await code.fill('{ "layout": "html" }');
-      await page.getByText("Not kept until it's right").waitFor();
+      await page.getByText("Not kept yet").waitFor();
       assert.equal((await now())[FILE], files[FILE], "A dashboard has datasets");
       await code.fill('{ "layout": "html", "datasets": {} }');
       await until((files) => assert.deepEqual([files[FILE], files["data/signups.csv"]], ['{ "layout": "html", "datasets": {} }', "week,n\n1,5\n"]), "Changed, as they're written");

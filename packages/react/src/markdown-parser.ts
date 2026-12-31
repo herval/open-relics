@@ -8,13 +8,17 @@ import footnote from "markdown-it-footnote";
 
 /** Tags for how words look, a color for them, and a line break. Any other HTML is shown as it's written. */
 export const LOOK = /^<\/?(?:mark|u|sup|sub|span)>$|^<(?:span|mark) data-c="[#\w]+">$|^<br ?\/?>$/;
-/** What a picture may have right after it: its width, and its side. */
-export const OPTIONS = /^\{([^}\n]+)\}/;
-export function options(text: string): { all: string; width?: string; align?: string } | undefined {
-  const found = OPTIONS.exec(text);
-  const width = found && /\bwidth=(\d+)\b/.exec(found[1])?.[1];
-  const align = found && /\balign=(center|left|right)\b/.exec(found[1])?.[1];
-  return width || align ? { all: found![0], width: width || undefined, align: align || undefined } : undefined;
+// What an app says of a picture in a way of its own is no words of the doc either: {data=rows.json}, say.
+const PAIRS = /^\s*[\w-]+=\S+(?:\s+[\w-]+=\S+)*\s*$/;
+/** What a picture may have right after it: its width, its side, and `more` that isn't the format's. */
+export function options(text: string): { all: string; width?: string; align?: string; more?: string } | undefined {
+  const [all, own] = /^\{([^}\n]+)\}/.exec(text) ?? [];
+  if (!all) return undefined;
+  const width = /\bwidth=(\d+)\b/.exec(own)?.[1];
+  const align = /\balign=(center|left|right)\b/.exec(own)?.[1];
+  if (!width && !align && !PAIRS.test(own)) return undefined;
+  const more = own.replace(/(?:^|\s)(?:width|align)=\S*/g, "").trim();
+  return { all, width, align, ...(more && { more }) };
 }
 
 const CHIP = /\[\[([^[\]\n]+)\]\]/y;
@@ -165,6 +169,8 @@ Object.assign(drawing.renderer.rules, {
   or_chip: tagged("or-chip"),
   or_person: tagged("or-person"),
   or_math: tagged("or-math"),
+  softbreak: (_tokens: Token[], _i: number, _options: unknown, { breaks }: { breaks?: boolean }) => (breaks ? "<br>" : "\n"),
 });
-export const htmlOf = (source: string, inline: boolean): string =>
-  inline ? drawing.renderInline(source) : drawing.render(separated(source).body);
+/** `breaks`: a line ends where one does in the source, as some apps have it. */
+export const htmlOf = (source: string, inline: boolean, breaks = false): string =>
+  inline ? drawing.renderInline(source, { breaks }) : drawing.render(separated(source).body, { breaks });
