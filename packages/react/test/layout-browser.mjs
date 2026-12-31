@@ -331,6 +331,10 @@ export async function layoutTest(browser) {
     await frame.locator("#pages").tap();
     await list.getByRole("menuitem", { name: "More" }).last().tap();
     await large();
+    // The name typed before has it drawn again only where nothing else did, or a tap could come to nothing.
+    const earlier = await list.getByRole("menuitem", { name: "Move earlier" }).elementHandle();
+    await page.waitForTimeout(350);
+    assert.ok(await earlier.evaluate((el) => el.isConnected), "The list was drawn again");
     await list.getByRole("menuitem", { name: "Move earlier" }).tap();
     await until((now) => assert.deepEqual(namesIn(now), ["Refunds", "Page 1"]), "Moved");
     await page.keyboard.press("Escape");
