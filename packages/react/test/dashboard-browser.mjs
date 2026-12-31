@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { bakery, written } from "./dashboard-files.mjs";
 import { alone, beside, editorApp, HARBOR, harbor, itsOwn, LINE_END, LINE_START, lines, looksOf } from "./editor-app.mjs";
 import { validate } from "./packages.mjs";
+import { hand } from "./page-hand.mjs";
 
 const FILE = "dashboard.json";
 const json = (files) => JSON.parse(files[FILE]);
@@ -832,10 +833,31 @@ export async function dashboardTest(browser) {
     },
 
     async function itsOwnPage() {
-      const html = "<!doctype html><title>Mine</title><h1>Drawn by itself</h1>";
-      const { page, done } = await app("dashboard-html", { "dashboard.json": JSON.stringify({ layout: "html", datasets: {} }), "index.html": html }, { draws: true });
-      await page.locator("iframe").waitFor();
-      assert.equal(await page.locator(".or-editor").count(), 0, "One that can only be read is");
+      // One that draws itself is changed as a page is, and its datasets in their file.
+      const html = `<!doctype html>\n<title>Mine</title>\n<h1>Signups</h1>\n<div id="bars"></div>\n<script>bars.textContent = "drawn"</script>\n`;
+      const files = { [FILE]: `${JSON.stringify({ layout: "html", datasets: { signups: { file: "data/signups.csv" } } }, null, 2)}\n`, "data/signups.csv": "week,n\n1,4\n", "index.html": html };
+      const { page, until, now, done } = await app("dashboard-html", files, { draws: true });
+      const { press } = hand(page);
+      await press("Signups");
+      await page.keyboard.press(LINE_END);
+      await page.keyboard.type(", by week");
+      await page.keyboard.press("Escape");
+      await until((files) => assert.equal(files["index.html"], html.replace("Signups", "Signups, by week")), "Typed in, as any page");
+      await page.getByRole("button", { name: "See it in the preview" }).click();
+      await page.locator(".or-shown iframe[data-drawn=dashboard]").waitFor();
+      await page.getByRole("button", { name: "Files" }).click();
+      const file = (name) => page.locator(".or-names").getByRole("button", { name }).click();
+      const code = page.locator(".or-text");
+      await file("data/signups.csv");
+      await code.fill("week,n\n1,5\n");
+      await file(FILE);
+      await code.fill('{ "layout": "html" }');
+      await page.getByText("Not kept until it's right").waitFor();
+      assert.equal((await now())[FILE], files[FILE], "A dashboard has datasets");
+      await code.fill('{ "layout": "html", "datasets": {} }');
+      await until((files) => assert.deepEqual([files[FILE], files["data/signups.csv"]], ['{ "layout": "html", "datasets": {} }', "week,n\n1,5\n"]), "Changed, as they're written");
+      for (let i = 0; i < 9 && (await page.getByRole("button", { name: /^Undo/ }).isEnabled()); i++) await page.getByRole("button", { name: /^Undo/ }).click();
+      await until((now) => assert.deepEqual(now, files), "All undone");
       await done();
     },
   ];

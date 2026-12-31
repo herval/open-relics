@@ -872,15 +872,26 @@ After
 
   // With a finger: the bar has what a selection's own has with a mouse.
   async function touch() {
-    const on = await start("# Plan\n\nSome words\n\n- [ ] Do it\n", {}, { width: 390, height: 844, hasTouch: true, isMobile: true });
+    const md = "# Plan\n\nSome words\n\n- [ ] Do it\n\n![A dot](dot.png)\n\n---\n";
+    const on = await start({ "doc.md": md, "dot.png": dot }, {}, { width: 390, height: 844, hasTouch: true, isMobile: true });
     const { page, k, paper, says } = on;
     await paper.getByText("Some words").tap();
     await k.press(LINE_END);
     for (let i = 0; i < 5; i++) await k.press("Shift+ArrowLeft");
     await page.getByRole("button", { name: /^Bold/ }).tap();
-    await says("bold", "# Plan\n\nSome **words**\n\n- [ ] Do it\n");
+    await says("bold", md.replace("words", "**words**"));
     await paper.getByRole("checkbox").tap();
-    await says("done", "# Plan\n\nSome **words**\n\n- [x] Do it\n");
+    await says("done", md.replace("words", "**words**").replace("[ ]", "[x]"));
+    // What isn't words is picked by a tap, also where its click says that a mouse made it, as on an iPhone (WebKit 282988).
+    const picked = (is) =>
+      on.until(async () => assert.deepEqual(await paper.locator("[data-on]").evaluateAll((all) => all.map((el) => el.dataset.is)), [is]), `a ${is}`);
+    await paper.locator('[data-is="picture"]').tap();
+    await picked("picture");
+    await paper.locator('[data-is="rule"] hr').evaluate((el) => {
+      for (const [type, pointerType] of [["pointerdown", "touch"], ["click", "mouse"]])
+        el.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true, cancelable: true }));
+    });
+    await picked("rule");
     const small = await page.evaluate(() =>
       [...document.querySelectorAll(".or-bar button, .or-tabs button")]
         .map((el) => [el.getAttribute("aria-label") ?? el.textContent, el.getBoundingClientRect()])

@@ -12,7 +12,7 @@ export const isStyle = (path: string): boolean => path === "relic.json" || /\.cs
 
 const NAMED = `"([^"]*)"|'([^']*)'`;
 /** What a stylesheet names in it: one of the three has it. */
-export const URLS = new RegExp(`url\\(\\s*(?:${NAMED}|([^"')\\s]+))\\s*\\)`, "gi");
+export const URLS = new RegExp(`url\\(\\s*(?:${NAMED}|([^"'()\\s]+))\\s*\\)`, "gi");
 // The first of those that it imports, after what may come before that, and what else is said of it.
 const IMPORT = new RegExp(
   `^(?:\\s|/\\*[^]*?\\*/|@charset[^;]*;)*@import\\s*(?:url\\(\\s*(?:${NAMED}|([^"')\\s]+))\\s*\\)|${NAMED})([^;]*);`,

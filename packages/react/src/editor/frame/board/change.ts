@@ -8,7 +8,8 @@ import type { Head } from "../../../board-route.js";
 import { letters, nextId } from "./rules.js";
 import { GONE, isObj } from "../../rows.js";
 import type { RowChanges } from "../../rows.js";
-import { PAD, TITLE, about, around, holds } from "./scene.js";
+import { holds } from "../../boxes.js";
+import { PAD, TITLE, about } from "./scene.js";
 import type { Item, Scene } from "./scene.js";
 import type { Point, Rect } from "../../../board-route.js";
 
@@ -334,37 +335,3 @@ export const cellBox = (i: Item, row: number, col: number): Rect => {
 };
 // The box a section's title is typed in.
 export const titleBox = (b: Rect): Rect => ({ x: b.x + 2, y: b.y - TITLE + 3, w: Math.max(80, b.w - 4), h: 20 });
-
-/* ---------- lining up ---------- */
-
-export interface Guide {
-  x?: number;
-  y?: number;
-  from: number;
-  to: number;
-}
-// How much more a box goes to line up with another's edge or middle, and the lines that shows.
-export function lined(b: Rect, others: Rect[], near: number): { dx: number; dy: number; guides: Guide[] } {
-  const marks = (p: number, size: number) => [p, p + size / 2, p + size];
-  const guides: Guide[] = [];
-  const best = (of: (r: Rect) => number[]): number => {
-    let d = Infinity;
-    for (const o of others) for (const p of of(o)) for (const q of of(b)) if (Math.abs(p - q) < Math.abs(d)) d = p - q;
-    return Math.abs(d) <= near ? d : 0;
-  };
-  const across = (r: Rect) => marks(r.x, r.w);
-  const down = (r: Rect) => marks(r.y, r.h);
-  const [dx, dy] = [best(across), best(down)];
-  const now = { ...b, x: b.x + dx, y: b.y + dy };
-  for (const [of, k] of [
-    [across, "x"],
-    [down, "y"],
-  ] as const)
-    for (const q of of(now)) {
-      const on = others.filter((o) => of(o).some((p) => Math.abs(p - q) < 0.6));
-      if (!on.length) continue;
-      const all = around([now, ...on])!;
-      guides.push(k === "x" ? { x: q, from: all.y, to: all.y + all.h } : { y: q, from: all.x, to: all.x + all.w });
-    }
-  return { dx, dy, guides };
-}

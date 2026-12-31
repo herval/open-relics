@@ -7,11 +7,12 @@ import { arrived, forget } from "../files.js";
 import { isImage } from "../board/picture.js";
 import { listen, openLink, send } from "../page.js";
 import { draws, homeBy, iconButton, isOpen, keyOf, menu, say, el } from "../ui.js";
+import { pathOf, placed } from "../../html/source.js";
+import { editWords, type Words } from "../../html/words.js";
 import { LOST } from "../../live.js";
 import { withMore, without } from "./change.js";
 import { choose, Layouts, newOnes } from "./chooser.js";
-import { again, editWords, freshId, pathOf, placed, wordsAt } from "./edit.js";
-import type { Words } from "./edit.js";
+import { again, freshId, wordsAt } from "./edit.js";
 import { Hands } from "./hands.js";
 import { empty, filled, isEmpty, laidOff, NEW, newSlide } from "./layouts.js";
 import { apart, lastOf, Pictures } from "./pictures.js";
@@ -20,7 +21,7 @@ import { dress, drawSlide, lookOf } from "./slide.js";
 import type { Drawn, Look } from "./slide.js";
 import { slideName } from "./rules.js";
 import type { Deck, Slide } from "./rules.js";
-import { notesOf, sectionOf, withId, withNotes } from "./source.js";
+import { notesOf, sectionOf, SLIDE, withId, withNotes } from "./source.js";
 import { Store, added, moved, removed, rewritten } from "./store.js";
 
 draws({
@@ -430,12 +431,12 @@ function type(on: HTMLElement, to?: { x: number; y: number }): void {
   const path = pathOf(box, drawn.section);
   let latest = of.html;
   let others = false; // somebody else changed something in the slide meanwhile
-  words = editWords(drawn, box, to ?? null, {
+  words = editWords({ root: drawn.section, tree: drawn.host.shadowRoot!, as: SLIDE }, box, to ?? null, {
     html: () => htmlOf(of.id),
-    write(typed, section, el) {
+    write(typed, as, section, el) {
       others ||= htmlOf(of.id) !== latest;
-      const html = mark === null ? typed : filled(typed, section, el, mark);
-      const kept = store.edit(rewritten(of.id, html), join);
+      const html = mark === null ? typed : filled(typed, section as HTMLElement, el, mark);
+      const kept = store.edit(rewritten(of.id, html), join, { undone: as === "undone" });
       if (kept) latest = html;
       return kept;
     },

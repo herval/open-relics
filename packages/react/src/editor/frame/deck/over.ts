@@ -2,7 +2,7 @@
 // larger by, and the lines that it lines up along.
 
 import type { Rect } from "../../../board-route.js";
-import type { Guide } from "../board/change.js";
+import type { Guide } from "../../boxes.js";
 import { el } from "../ui.js";
 import type { Box, Handle, Plane } from "./parts.js";
 

@@ -2,8 +2,9 @@
 // the file stays as it's written (source.ts). Each of these takes the file, its <section> and an element of that, and changes
 // those two as well, so that they can go one after another.
 
-import { placeOf, tagsIn, written } from "./source.js";
-import type { Place, Range } from "./source.js";
+import { asCalled, CALLED_AS, renamed as called } from "../../html/marks.js";
+import { tagsIn, type Place, type Range } from "../../html/source.js";
+import { placeOf, written } from "./source.js";
 
 /* ---------- what a tag says ---------- */
 
@@ -139,7 +140,7 @@ const isAlone = (el: Element): boolean => {
 const nodesIn = (html: string): ChildNode[] => {
   const t = document.createElement("template");
   t.innerHTML = html;
-  return [...t.content.childNodes];
+  return [...called(t.content).childNodes];
 };
 type At = Iterable<[Range, string]>;
 // An element's text, from its start tag to where it ends: after its end tag, or before some other one if it's left open.
@@ -165,7 +166,7 @@ export function markupOf(html: string, section: HTMLElement, el: Element): strin
     if (made?.isEqualNode(el) && !more.some((n) => n.textContent!.trim() || n instanceof Element))
       return text.trimEnd();
   }
-  return el.outerHTML;
+  return asCalled(el.outerHTML);
 }
 
 /** `made` in the place of an element. */
@@ -192,11 +193,12 @@ const IN_URL = /(url\(\s*(?:["']|&(?:quot|apos|#0*3[49]);)?#)([^\s"'()&]+)/gi;
  * so does all that names it, as a drawing names its colors.
  */
 export function anew(html: string, section: Element): string {
-  const idsIn = (box: ParentNode) => [...box.querySelectorAll("[id]")].map(({ id }) => id);
+  const idsIn = (box: ParentNode) =>
+    ["id", `${CALLED_AS}id`].flatMap((by) => [...box.querySelectorAll(`[${by}]`)].map((el) => el.getAttribute(by)!));
   const taken = new Set([section.id, ...idsIn(section)]);
   const t = document.createElement("template");
   t.innerHTML = html;
-  const all = idsIn(t.content);
+  const all = idsIn(called(t.content));
   const others = new Map<string, string>();
   for (const id of all) {
     if (!id || !taken.has(id) || others.has(id)) continue;

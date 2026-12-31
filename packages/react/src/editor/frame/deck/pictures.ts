@@ -6,7 +6,7 @@ import { isImage, taken } from "../board/picture.js";
 import { say, unsaid } from "../ui.js";
 import { instead, styleWith, WAS, withAttrs, withMore, without } from "./change.js";
 import type { Style } from "./change.js";
-import { pathOf, placed } from "./edit.js";
+import { pathOf, placed } from "../../html/source.js";
 import { foundIn } from "./hands.js";
 import type { Hands, Picked } from "./hands.js";
 import { glimpsed, laidOff, seen } from "./layouts.js";

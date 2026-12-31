@@ -963,9 +963,10 @@ export class Session {
     if (waiting.some(({ value }) => value === theirs)) return this.#waiting.heard(path, theirs) ? theirs : undefined;
     // They changed one that they were shown: what the app had, or as much of ours as went to it since. That's the one that's
     // most like theirs, but not where nothing of ours is in theirs: the app never took that one, and others changed what it
-    // was made of.
+    // was made of. Something that ours only moved is hardly any of that, but theirs is nearer to ours then.
     const weave = weaves(path);
-    const isIn = (of: string, ours: string) => apart(theirs, weave(of, ours, theirs)) < apart(of, ours);
+    const isIn = (of: string, ours: string, far: number) =>
+      of === ours || far < apart(of, theirs) || apart(theirs, weave(of, ours, theirs)) < apart(of, ours);
     const had = this.#seen.rows.get(path);
     const bases = [
       { n: 0, value: had, of: undefined },
@@ -973,11 +974,11 @@ export class Session {
         over ? [] : [{ n, value: rows.get(path), of: of.rows.get(path) }],
       ),
       ...waiting.filter(({ n }) => n <= this.#went).map(({ n, value }) => ({ n, value, of: had })),
-    ].flatMap(({ n, value, of }) =>
-      typeof value !== "string" || (typeof of === "string" && !isIn(of, value))
-        ? []
-        : [{ n, text: value, far: apart(value, theirs) }],
-    );
+    ].flatMap(({ n, value, of }) => {
+      if (typeof value !== "string") return [];
+      const far = apart(value, theirs);
+      return typeof of !== "string" || isIn(of, value, far) ? [{ n, text: value, far }] : [];
+    });
     if (!bases.length) return theirs;
     // One that's gone here stays gone.
     if (typeof mine !== "string") return undefined;

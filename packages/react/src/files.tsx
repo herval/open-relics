@@ -50,6 +50,7 @@ export function Link({
   files,
   from,
   navigate,
+  looks,
   children,
 }: {
   href: string;
@@ -57,10 +58,26 @@ export function Link({
   files: Files;
   from?: string;
   navigate?: (path: string) => void;
+  /** What a package's own HTML has on it. Its rules are for an `a`, so it's one wherever it goes. */
+  looks?: Record<string, unknown>;
   children: ReactNode;
 }) {
+  const nowhere = () => (looks ? <a {...looks}>{children}</a> : <span>{children}</span>);
+  const to = (go: () => void) => (
+    <a
+      {...looks}
+      href="#"
+      onClick={(e) => {
+        e.preventDefault();
+        go();
+      }}
+    >
+      {children}
+    </a>
+  );
   if (/^https?:\/\/|^mailto:/i.test(href)) {
-    if (!host?.openLink) return <span>{children}</span>;
+    if (!host?.openLink) return nowhere();
+    if (looks) return to(() => host.openLink?.(href));
     return (
       <button type="button" className="or-text-link" onClick={() => host.openLink?.(href)}>
         {children}
@@ -68,26 +85,15 @@ export function Link({
     );
   }
   const path = resolvePath(href, from);
-  if (!path) return <span>{children}</span>;
-  if (navigate && Object.hasOwn(files, path) && /\.html?$/i.test(path))
-    return (
-      <a
-        href="#"
-        onClick={(e) => {
-          e.preventDefault();
-          navigate(path);
-        }}
-      >
-        {children}
-      </a>
-    );
+  if (!path) return nowhere();
+  if (navigate && Object.hasOwn(files, path) && /\.html?$/i.test(path)) return to(() => navigate(path));
   const local = files[path];
   const written = (text: string) =>
     mediaType(path) && text.startsWith("data:") ? text : "data:text/plain;charset=utf-8," + encodeURIComponent(text);
   const url = host?.assetUrl?.(path) ?? (typeof local === "string" ? written(local) : undefined);
-  if (!url) return <span>{children}</span>;
+  if (!url) return nowhere();
   return (
-    <a download={path.split("/").pop()} href={url}>
+    <a {...looks} download={path.split("/").pop()} href={url}>
       {children}
     </a>
   );
