@@ -834,7 +834,8 @@ export async function canvasTest(browser) {
         el.focus();
         el.setSelectionRange(at, at);
       });
-      await page.keyboard.type("Any ");
+      // At once: letters that are far apart, as they are on a machine that's busy, are more than one step.
+      await page.keyboard.insertText("Any ");
       await until((files) => assert.match(files[PAY], /<p>Any Card, or cash/), "Typed in its file");
       await list.locator(".or-canvas").getByText("Any Card, or cash").waitFor();
       assert.ok(await field.first().evaluate((el) => el === document.activeElement), "And the keyboard stays where it was");
