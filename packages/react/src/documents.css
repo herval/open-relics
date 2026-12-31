@@ -21,34 +21,32 @@
 .or-doc article > :first-child {
   margin-top: 0;
 }
-.or-doc article :is(h1, h2, h3, h4) {
+.or-doc article :is(h1, h2, h3, h4):where(:not(.or-own *)) {
   line-height: 1.2;
   letter-spacing: -0.025em;
   margin: 1.2em 0 0.5em;
 }
-.or-doc article h1 {
+.or-doc article h1:where(:not(.or-own *)) {
   font-size: clamp(27px, 5cqw, 38px);
 }
-.or-doc article h2 {
+.or-doc article h2:where(:not(.or-own *)) {
   font-size: 1.45em;
 }
-.or-doc article nav {
+.or-doc article nav:where(:not(.or-own *)) {
   display: grid;
   gap: 4px;
 }
-.or-doc article img,
-.or-doc article video,
-.or-doc article iframe,
+.or-doc article :is(img, video, iframe):where(:not(.or-own *)),
 .or-prose img {
   max-width: 100%;
   height: auto;
 }
-.or-doc article blockquote {
+.or-doc article blockquote:where(:not(.or-own *)) {
   border-left: 3px solid var(--rule);
   padding: 5px 18px;
   margin: 1.2em 0;
 }
-.or-doc article blockquote p {
+.or-doc article blockquote p:where(:not(.or-own *)) {
   margin: 0;
 }
 .or-doc article blockquote.or-callout,
@@ -96,7 +94,7 @@
 .or-chip + .or-chip {
   margin-inline-start: 4px;
 }
-:is(.or-reader, .or-panel) :is(a, .or-text-link) {
+:is(.or-reader, .or-panel) :is(a, .or-text-link):where(:not(.or-own *)) {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -111,24 +109,24 @@
   padding: 0;
   border: 0;
 }
-:is(.or-doc article, .or-prose) table {
+:is(.or-doc article, .or-prose) table:where(:not(.or-own *)) {
   border-collapse: collapse;
   display: block;
   overflow: auto;
   max-width: 100%;
   margin: 1em 0;
 }
-:is(.or-doc article, .or-prose) :is(td, th) {
+:is(.or-doc article, .or-prose) :is(td, th):where(:not(.or-own *)) {
   border: 1px solid var(--rule);
   text-align: left;
   padding: 8px 12px;
   min-width: 80px;
 }
-:is(.or-doc article, .or-prose) th,
-.or-doc article code {
+:is(.or-doc article, .or-prose) th:where(:not(.or-own *)),
+.or-doc article code:where(:not(.or-own *)) {
   background: color-mix(in srgb, var(--accent) 5%, var(--paper));
 }
-:is(.or-doc article, .or-prose, .or-panel) pre {
+:is(.or-doc article, .or-prose, .or-panel) pre:where(:not(.or-own *)) {
   max-width: 100%;
   overflow: auto;
   background: color-mix(in srgb, var(--accent) 5%, var(--paper));
@@ -137,7 +135,7 @@
   font-size: 0.9em;
   line-height: 1.6;
 }
-.or-doc article pre code {
+.or-doc article pre code:where(:not(.or-own *)) {
   background: none;
 }
 .or-doc article input,

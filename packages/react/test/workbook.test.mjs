@@ -522,7 +522,7 @@ test("a chart goes with its cells, and out of the way of what's typed", () => {
   sheet.edit(budget("deleteRows", { rows: ["r3", "r4", "r5", "r6", "r7", "r8"] }));
   assert.deepEqual(
     [place(), sheet.said()],
-    [undefined, ["The chart “February and April went over” went with its cells."]],
+    [undefined, ["The chart “February and April went over” went with the cells."]],
   );
   sheet.undo();
   assert.equal(place(), "F1:I9");

@@ -91,7 +91,7 @@ off.ariaHidden = "true";
 document.body.append(off);
 /** What there is to see of a slide that's drawn out of sight, at once: maybe without its pictures. */
 export function glimpsed<T>(look: Look, html: string, sees: (drawn: Drawn) => T): T {
-  const drawn = drawSlide(look, sectionOf(html), 1);
+  const drawn = drawSlide(look, sectionOf(html), 1, { small: true });
   off.append(drawn.host);
   try {
     return sees(drawn);
@@ -103,7 +103,7 @@ const LONG = 2000; // ms
 let most = LONG;
 /** The same once they're there. */
 export async function seen<T>(look: Look, html: string, n: number, sees: (drawn: Drawn) => T | Promise<T>): Promise<T> {
-  const drawn = drawSlide(look, sectionOf(html), n);
+  const drawn = drawSlide(look, sectionOf(html), n, { small: true });
   off.append(drawn.host);
   try {
     if (drawn.section.querySelector("img")) {

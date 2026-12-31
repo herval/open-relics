@@ -1312,7 +1312,7 @@ export async function sheetTest(browser) {
     });
     const said = frame.locator("#say");
     await said.getByText("The cell you were typing in was deleted.").waitFor();
-    await said.getByRole("button", { name: "Copy it" }).click();
+    await said.getByRole("button", { name: "Copy the text" }).click();
     await cell("E6").click();
     await keyboard.press("ControlOrMeta+v");
     await until((now) => {

@@ -24,6 +24,68 @@
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
+.or-chart .or-chart-nav[data-laid] button {
+  pointer-events: none;
+}
+.or-chart-hits {
+  fill: transparent;
+  cursor: crosshair;
+}
+.or-chart-area[data-asks] .or-chart-hits,
+.or-chart-area[data-asks] .or-chart-nav button {
+  cursor: pointer;
+}
+.or-chart-here {
+  fill: currentColor;
+  fill-opacity: 0.07;
+  stroke: currentColor;
+  stroke-opacity: 0.55;
+}
+.or-plot-svg .or-chart-on {
+  fill: var(--or-text, #1f302e);
+}
+.or-plot-svg .or-chart-name {
+  fill: var(--or-text, #1f302e);
+  font-weight: 520;
+}
+.or-plot-svg .or-chart-figure {
+  fill: var(--or-text, #1f302e);
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+/* Words over what's drawn, which reads through them otherwise. */
+.or-plot-svg .or-chart-over {
+  paint-order: stroke;
+  stroke: var(--or-card, #fff);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.or-plot-svg .or-chart-slice {
+  stroke: var(--or-card, #fff);
+  stroke-width: 1.5px;
+}
+.or-chart-none {
+  fill: var(--or-border, #d8ddd9);
+  fill-opacity: 0.38;
+}
+.or-chart-step,
+.or-chart-goal,
+.or-chart-when,
+.or-chart-after {
+  stroke: var(--or-muted, #596764);
+}
+.or-chart-goal,
+.or-chart-when {
+  stroke-dasharray: 4 4;
+}
+.or-chart-step {
+  opacity: 0.55;
+}
+.or-chart .or-chart-note {
+  margin: 0.5em 0 0;
+  color: var(--or-muted, #596764);
+}
 .or-chart-area[data-zoom] {
   touch-action: pan-y;
 }
@@ -110,6 +172,14 @@
   height: 0.7em;
   border-radius: 0.2em;
   flex-shrink: 0;
+}
+.or-chart-tip em {
+  max-width: 26em;
+  margin-top: 0.2em;
+  padding-top: 0.5em;
+  border-top: 1px solid var(--or-border, #d8ddd9);
+  color: var(--or-muted, #596764);
+  font-style: normal;
 }
 .or-chart-tip strong {
   margin-inline-start: auto;

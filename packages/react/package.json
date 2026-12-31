@@ -20,6 +20,7 @@
     "dist",
     "!dist/editor/calc",
     "!dist/editor/frame",
+    "!dist/editor/standalone/open.*",
     "src/*.css",
     "src/styles.d.ts",
     "CHANGELOG.md"
@@ -44,6 +45,30 @@
     "./editor/whiteboard": {
       "types": "./dist/editor/whiteboard.d.ts",
       "import": "./dist/editor/whiteboard.js"
+    },
+    "./editor/standalone/sheet": {
+      "types": "./dist/editor/standalone/sheet.d.ts",
+      "import": "./dist/editor/standalone/sheet.js"
+    },
+    "./editor/standalone/slides": {
+      "types": "./dist/editor/standalone/slides.d.ts",
+      "import": "./dist/editor/standalone/slides.js"
+    },
+    "./editor/standalone/whiteboard": {
+      "types": "./dist/editor/standalone/whiteboard.d.ts",
+      "import": "./dist/editor/standalone/whiteboard.js"
+    },
+    "./editor/standalone/sheet.css": {
+      "types": "./src/styles.d.ts",
+      "default": "./dist/editor/standalone/sheet.css"
+    },
+    "./editor/standalone/slides.css": {
+      "types": "./src/styles.d.ts",
+      "default": "./dist/editor/standalone/slides.css"
+    },
+    "./editor/standalone/whiteboard.css": {
+      "types": "./src/styles.d.ts",
+      "default": "./dist/editor/standalone/whiteboard.css"
     },
     "./docx": {
       "types": "./dist/office/docx.d.ts",

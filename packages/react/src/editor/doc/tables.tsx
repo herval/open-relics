@@ -182,18 +182,19 @@ export function TableTools({ ed, page }: { ed: Editing; page: React.RefObject<HT
     for (const cell of cellsWithin(own, ...range)) el?.querySelector(`[data-w="${cell.join(",")}"]`)?.setAttribute("data-in", "");
   });
   const el = at && ed.root && blockEl(ed.root, at.id)?.querySelector(".or-roll");
-  // It may be scrolled, or its cells made larger.
+  // It may be scrolled, its cells made larger, or what's above it.
   useEffect(() => {
     if (!el) return;
     const again = () => measured((n) => n + 1);
     const seen = new ResizeObserver(again);
     seen.observe(el);
+    if (ed.root) seen.observe(ed.root);
     el.addEventListener("scroll", again, { passive: true });
     return () => {
       seen.disconnect();
       el.removeEventListener("scroll", again);
     };
-  }, [el]);
+  }, [ed, el]);
   if (!at || !table || !el || !page.current) return null;
   const cell = el.querySelector<HTMLElement>(`[data-w="${at.cell.join(",")}"]`);
   if (!cell) return null;

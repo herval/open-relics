@@ -525,6 +525,12 @@ export function rangeKept(range: unknown, own: string, book: Places): string | n
   return kept(`=${range}`, own, book).slice(1);
 }
 export const isKept = (range: unknown): range is string => typeof range === "string" && ONE.test(range);
+/** The ids of the column and the row that it starts at. */
+export function startOf(range: string): readonly [column: string, row: string] {
+  const [m] = range.matchAll(IDS);
+  const { a } = keptIn(m);
+  return [a.col, a.row];
+}
 /** The range as a file has it, or null when what it names is gone. */
 export function rangeSaid(range: string, own: string, book: Places): string | null {
   const out = addressed(`=${range}`, own, book).slice(1);

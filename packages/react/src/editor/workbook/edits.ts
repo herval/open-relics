@@ -210,7 +210,7 @@ class Work {
     for (const [name, chart] of Object.entries(had)) {
       if (Object.hasOwn(has, name)) continue;
       const title = isObj(chart) && typeof chart.title === "string" ? chart.title.trim() : "";
-      this.said.push(title ? `The chart “${title}” went with its cells.` : "A chart went with its cells.");
+      this.said.push(title ? `The chart “${title}” went with the cells.` : "A chart went with the cells.");
     }
   }
   // Rows or columns went from a tab, `less` of them, or away to another place in it.

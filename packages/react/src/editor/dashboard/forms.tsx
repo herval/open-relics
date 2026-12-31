@@ -2,10 +2,11 @@
 // look as they do there. Under them is what can't be seen in the drawing: a chart's numbers, or where a number turns bad.
 
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { choicesOf } from "../../dashboard.js";
+import { choicesOf } from "../../filters.js";
 import { record, scalar, type Grid, type Panel } from "../../data.js";
 import { asset } from "../../files.js";
 import { Sparkline } from "../../metric.js";
+import { asApp } from "../../own.js";
 import { MetricPanel, PanelBody } from "../../panels.js";
 import type { Files, Host, PanelData } from "../../registry.js";
 import { StatusBadge } from "../../status.js";
@@ -20,11 +21,13 @@ import { caretAt, Words, type Key } from "../view/words.js";
 import { words } from "../weave.js";
 import { Text, type Board } from "./board.js";
 import { Cells, type Items } from "./cells.js";
+import * as charts from "./charts.js";
 import { headIn, panelsIn } from "./codec.js";
-import { begin, withChoice } from "./edits.js";
+import { begin, several, withChoice } from "./edits.js";
 import { atEnd, atStart, Box, NumBox, Pick, Setting, Tick, useKeys, useNext, useTyped, useWaiting } from "./fields.js";
 import * as values from "./values.js";
 import { list, wordsOf } from "./values.js";
+import type { PanelWays } from "./ways.js";
 
 export interface FormProps {
   board: Board;
@@ -35,6 +38,7 @@ export interface FormProps {
   set: (make: (data: PanelData) => PanelData, join?: string) => void;
   files: Files;
   host?: Host;
+  ways?: PanelWays;
 }
 const icon = (name: string) => <Icon name={name} />;
 export const STATUSES = [["ok", "Good"], ["warn", "Warning"], ["bad", "Bad"], ["idle", "Idle"]] as const;
@@ -44,6 +48,14 @@ const did = (_: unknown): true => true;
 const optional = (typed: string): string | undefined => typed || undefined;
 const some = (fields: Row): Row | undefined => (Object.keys(fields).length ? fields : undefined);
 const numbersOf = (value: unknown): (number | null)[] => (Array.isArray(value) ? value.map((v) => (typeof v === "number" ? v : null)) : []);
+
+/** What the app draws of a panel itself. Nothing: it leaves that to its reader. */
+export const own = (ways: PanelWays | undefined, panel: Panel, params: NonNullable<Host["params"]>): ReactNode => asApp(ways?.draw?.(panel, params));
+
+/** A panel that's open, drawn as when it's closed. What the filters leave of it is in its data by now. */
+function shown({ panel, data: { per: _, match: __, ...data }, files, host, ways }: FormProps): ReactNode {
+  return own(ways, { ...panel, data }, {}) ?? <PanelBody panel={panel} data={data} files={files} host={host} />;
+}
 
 /** Where a number, or a chart's, is one to look at. */
 function Limits({ board, panel }: Pick<FormProps, "board" | "panel">) {
@@ -66,7 +78,7 @@ function Limits({ board, panel }: Pick<FormProps, "board" | "panel">) {
 
 function Note({ board, panel, files, host }: FormProps) {
   const [text] = useState(() => new Text(board, panel.id));
-  const [ed] = useState(() => new Editing(text));
+  const [ed] = useState(() => new Editing(text, host?.breaks));
   // The words may be others: undone, or changed by somebody else.
   useLayoutEffect(() => board.link.subscribe(text.tell), [board, text]);
   useSyncExternalStore(text.subscribe, () => text.n);
@@ -84,7 +96,7 @@ function Note({ board, panel, files, host }: FormProps) {
 
 /* ---------- a number ---------- */
 
-function Metric({ board, panel, data, set }: FormProps) {
+function Metric({ board, panel, data, set, ways }: FormProps) {
   const field = (key: string) => (typed: string) => set((data) => values.withFields(data, { [key]: typed }), key);
   const status = record(data.status) ? data.status.status : data.status;
   return (
@@ -113,8 +125,8 @@ function Metric({ board, panel, data, set }: FormProps) {
           options={[["", "None"], ...STATUSES] as never}
           set={(now) => set((data) => values.withFields(data, { status: now && record(data.status) ? { ...data.status, status: now } : optional(now) }))}
         />
-        <Limits board={board} panel={panel} />
-        <Numbers label="Line under it" value={data.series} set={(series) => set((data) => values.withFields(data, { series }), "series")} />
+        {!ways?.without?.includes("limits") && <Limits board={board} panel={panel} />}
+        <Numbers label="Line under the number" value={data.series} set={(series) => set((data) => values.withFields(data, { series }), "series")} />
       </div>
     </>
   );
@@ -125,13 +137,19 @@ function Tone({ panel, data, children }: Pick<FormProps, "panel" | "data"> & { c
   return <span data-tone={tone}>{children}</span>;
 }
 /** Numbers in a row, with commas or spaces between. Where there's nothing between two commas is a gap. */
-function Numbers({ label, value, set }: { label: string; value: unknown; set: (now: (number | null)[] | undefined) => void }) {
+function Numbers({ label, value, set, check }: {
+  label: string;
+  value: unknown;
+  set: (now: (number | null)[] | undefined) => void;
+  /** Whether it can be these. */
+  check?: (all: readonly (number | null)[]) => boolean;
+}) {
   const read = (typed: string): (number | null)[] | undefined => {
     const parts = typed.split(/[,;]/);
     // One more may come after the last comma.
     if (!parts.at(-1)!.trim()) parts.pop();
     const all = parts.flatMap((part) => (part.trim() ? part.trim().split(/\s+/).map(values.numberIn) : [null]));
-    return all.every((n) => n !== undefined) ? all : undefined;
+    return all.every((n) => n !== undefined) && (check?.(all) ?? true) ? all : undefined;
   };
   const says = (all: readonly (number | null)[]) => all.map((n) => n ?? "").join(", ") + (all.at(-1) === null ? "," : "");
   const typed = useTyped(
@@ -161,7 +179,7 @@ function addressed(board: Board, typed: string, set: (now: string | undefined) =
   if (now || !typed.trim()) set(now);
   else board.link.say(`“${typed.trim().slice(0, 60)}” isn't an address.`);
 }
-function Lines({ board, panel, data, set }: FormProps) {
+function Lines({ board, panel, data, set, ways }: FormProps) {
   const tasks = panel.type === "tasks";
   const boxes = tasks || data.check === true;
   const box = useRef<HTMLUListElement>(null);
@@ -280,7 +298,7 @@ function Lines({ board, panel, data, set }: FormProps) {
                 <Words name={`line-${i}`} label={item ? `Line ${i + 1}` : "A new line"} hint={item ? "" : tasks ? "Something to do" : "A line"} value={wordsOf(item?.text)} set={(text) => type(i, text)} keys={keys(i)} paste={paste(i)} />
                 {item && (below || here === key) && (
                   <small>
-                    <Words label={`Note of line ${i + 1}`} hint="A note under it" value={below} set={(typed) => put(i, { [under]: typed }, `${under} ${i}`)} />
+                    <Words label={`Note of line ${i + 1}`} hint="Note" value={below} set={(typed) => put(i, { [under]: typed }, `${under} ${i}`)} />
                   </small>
                 )}
                 {item?.ask === "ok" && <span className="or-decision">{item.ok === true ? "Approved" : item.ok === false ? "Declined" : "Asks for an OK"}</span>}
@@ -298,7 +316,7 @@ function Lines({ board, panel, data, set }: FormProps) {
           );
         })}
       </ul>
-      {!tasks && (
+      {!tasks && !ways?.without?.includes("boxes") && (
         <div className="or-sets">
           <Tick label="With boxes to tick" on={data.check === true} set={(on) => set((data) => values.withFields(data, { check: on || undefined }))} />
         </div>
@@ -309,7 +327,7 @@ function Lines({ board, panel, data, set }: FormProps) {
       {menu && about >= 0 && menu.is === "link" && (
         <Popup at={beside(menu.by)} by={menu.by} label="Link" close={() => setMenu(null)}>
           <Field
-            label="Where it goes"
+            label="Address"
             hint="https://…"
             value={wordsOf(items[about].link)}
             done={(typed) => {
@@ -325,8 +343,10 @@ function Lines({ board, panel, data, set }: FormProps) {
 
 /* ---------- a table ---------- */
 
+const FORMATS = [["number", "A number"], ["percent", "A percentage"], ["currency", "Money"], ["date", "A day"], ["datetime", "A day and a time"]] as const;
+const MONEY: readonly string[] = ["USD", "EUR", "GBP", "BRL", "MXN", "COP", "ARS", "CLP", "JPY", "INR"];
 const KINDS: readonly (readonly [values.CellKind, string])[] = [["words", "Words or a number"], ...STATUSES, ["meter", "A bar, 0 to 100"]];
-function Table({ board, panel, data, set }: FormProps) {
+function Table({ board, panel, data, set, ways }: FormProps) {
   const [columns, rows] = [values.columnsOf(data), values.rowsOf(data)];
   const [cols, lines] = [useKeys(columns), useKeys(rows)];
   const by = values.sortedBy(data);
@@ -351,6 +371,25 @@ function Table({ board, panel, data, set }: FormProps) {
   const [r, c] = here ? [shown.indexOf(here.row), cols.at(here.col)] : [-1, -1];
   const filters = panelsIn(board.rows).filter(({ type, data }) => type === "filter" && data?.kind !== "time");
   const match = record(data.match) ? data.match : {};
+  const format = (c: number) => values.formatOf(data, columns[c]);
+  const shownAs = (c: number): Items => {
+    const now = format(c);
+    const pick = (label: string, to: Row | undefined, on: boolean, more?: Items): Items[number] => ({
+      label,
+      on,
+      ...(more ? { more: () => more } : { run: () => whole((data) => values.withFormat(data, columns[c], to)) }),
+    });
+    const decimals = typeof now?.decimals === "number" ? { decimals: now.decimals } : {};
+    const kept = wordsOf(now?.currency);
+    const money = (kept && !MONEY.includes(kept) ? [kept, ...MONEY] : MONEY).map((currency) => pick(currency, { kind: "currency", currency, ...decimals }, kept === currency));
+    const counts = ["number", "percent", "currency"].includes(String(now?.kind));
+    return [
+      pick("As written", undefined, !now),
+      ...FORMATS.map(([kind, label]) => (kind === "currency" ? pick(label, undefined, now?.kind === kind, money) : pick(label, { kind, ...(kind.startsWith("date") ? {} : decimals) }, now?.kind === kind))),
+      null,
+      ...(counts ? [undefined, 0, 1, 2, 3].map((n) => pick(n === undefined ? "Decimals as they are" : `${n} decimal${n === 1 ? "" : "s"}`, { ...now, decimals: n } as Row, now?.decimals === n)) : []),
+    ];
+  };
   return (
     <>
       <Cells
@@ -393,6 +432,8 @@ function Table({ board, panel, data, set }: FormProps) {
           { label: "Largest first", icon: icon("under"), on: by?.col === c && by.down, run: () => whole((data) => ({ ...data, sort: `-${columns[c]}` })) },
           ...(by?.col === c ? [{ label: "As they're written", icon: icon("x"), on: false, run: () => whole((data) => values.withFields(data, { sort: undefined })) }] : []),
           null,
+          { label: "Shown as", icon: icon("figure"), says: FORMATS.find(([kind]) => kind === format(c)?.kind)?.[1], more: () => shownAs(c) },
+          null,
           { label: "Add one before", icon: icon("plus"), run: () => whole((data) => values.addColumn(data, c)) },
           { label: "Add one after", icon: icon("plus"), run: () => whole((data) => values.addColumn(data, c + 1)) },
           ...(c ? [{ label: "Move left", icon: icon("before"), run: () => whole((data) => values.moveColumn(data, c, c - 1)) }] : []),
@@ -414,7 +455,7 @@ function Table({ board, panel, data, set }: FormProps) {
         ]}
       />
       {rows.length > shown.length && <p className="or-asked">{`These are the first ${shown.length} of ${rows.length} rows. The others stay as they are.`}</p>}
-      {((r >= 0 && c >= 0) || filters.length > 0) && (
+      {
         <div className="or-sets">
           {r >= 0 && c >= 0 && (
             <Pick says label="This cell" value={values.kindOf(cell(r, c))} options={KINDS} set={(to) => set((data) => values.withCell(data, i(r), c, values.asKind(values.cellAt(data, i(r), c), to)))} />
@@ -425,12 +466,13 @@ function Table({ board, panel, data, set }: FormProps) {
               says
               label={`${title || id} picks rows by`}
               value={wordsOf(match[id])}
-              options={[["", "Nothing"], ...[...new Set(columns)].filter(Boolean).map((name) => [name, name] as const)]}
+              options={[["", "Nothing"], ["*", "Any column"], ...[...new Set(columns)].filter((name) => name && name !== "*").map((name) => [name, name] as const)]}
               set={(name) => whole((data) => values.withFields(data, { match: some(values.withFields(record(data.match) ? data.match : {}, { [id]: name })) }))}
             />
           ))}
+          {!ways?.without?.includes("export") && <Tick label="Offer the rows as a file" on={panel.export === true} set={(on) => board.field(panel.id, "export", () => on || undefined)} />}
         </div>
-      )}
+      }
     </>
   );
 }
@@ -441,45 +483,127 @@ const numericKind = (cell: unknown): string => {
 
 /* ---------- a chart ---------- */
 
-export const CHARTS: readonly (readonly [values.ChartKind, string])[] = [["line", "Line"], ["bar", "Bars"], ["stacked", "Stacked bars"], ["scatter", "Dots"]];
+export const CHARTS: readonly (readonly [values.ChartKind, string])[] = [
+  ["line", "Line"], ["area", "Area"], ["bar", "Bars"], ["stacked", "Stacked bars"], ["combo", "Bars and lines"], ["scatter", "Dots"], ["bubble", "Bubbles"],
+  ["pie", "Pie"], ["donut", "Donut"], ["funnel", "Funnel"], ["waterfall", "Waterfall"], ["histogram", "Histogram"], ["box", "Box plot"],
+  ["heatmap", "Heatmap"], ["calendar", "Calendar"], ["radar", "Radar"], ["multiples", "Small charts"],
+  ["treemap", "Treemap"], ["sunburst", "Sunburst"], ["sankey", "Flows"], ["gantt", "Plan"], ["states", "States over time"],
+];
+const kinds = (...all: values.ChartKind[]): ReadonlySet<unknown> => new Set(all);
+// What each of them has a use for.
+const WITH_GOAL = kinds("line", "area", "bar", "stacked", "combo", "scatter", "bubble", "waterfall", "box", "multiples");
+const WITH_LIMITS = kinds("line", "area", "bar", "stacked", "combo", "scatter", "bubble", "heatmap", "calendar");
+const WITH_MARKS = kinds("line", "area", "bar", "stacked", "combo");
+const WITH_BEFORE = kinds("line", "area", "bar", "stacked", "combo", "radar", "multiples");
+const WITH_TIMES = kinds("gantt", "states");
 const goalOf = (data: PanelData): Row => (record(data.target) ? data.target : {});
+const isCounted = (data: PanelData): boolean => data.kind === "histogram" && Array.isArray(data.edges);
 function Chart(props: FormProps) {
-  const { board, panel, data, set, files, host } = props;
+  const { board, panel, data, set, ways } = props;
   const kind = values.chartKind(data);
-  const field = (key: string) => (typed: string) => set((data) => values.withFields(data, { [key]: typed }), key);
-  const goal = goalOf(data);
+  const form = charts.formOf(data);
+  // Kinds are tried one after another: each is made of what was there before the first, so nothing's lost on the way.
+  const tried = useRef<{ from: PanelData; to: PanelData }>(undefined);
+  const become = (to: values.ChartKind) =>
+    set((data) => {
+      const from = tried.current && same(tried.current.to, data) ? tried.current.from : data;
+      const now = charts.asChart(from, to);
+      tried.current = { from, to: now };
+      return now;
+    });
   return (
     <>
-      <PanelBody panel={panel} data={data} files={files} host={host} />
+      {shown(props)}
       <div className="or-sets">
-        <Pick label="Kind of chart" value={kind} options={CHARTS} set={(to) => set((data) => values.asChart(data, to))} />
+        <Pick label="Kind of chart" value={kind ?? wordsOf(data.kind)} options={CHARTS} set={(to) => become(to as values.ChartKind)} />
+        {kind && <Turns kind={kind} said={data} put={(fields, join) => set((data) => values.withFields(data, fields), join)} />}
       </div>
-      {kind === "scatter" ? <Dots {...props} /> : <Numbered {...props} />}
-      <div className="or-sets">
-        <Setting label={kind === "scatter" ? "Unit up" : "Unit"}>
-          <Box value={wordsOf(data.unit)} set={field("unit")} />
-        </Setting>
-        {kind === "scatter" && (
-          <Setting label="Unit across">
-            <Box value={wordsOf(data.x_unit)} set={field("x_unit")} />
-          </Setting>
-        )}
-        <Setting label="Goal">
-          <NumBox value={goal.value} set={(value) => set((data) => values.withFields(data, { target: value === undefined ? undefined : { ...goalOf(data), value } }), "goal")} />
-        </Setting>
-        {goal.value !== undefined && (
-          <Setting label="called">
-            <Box value={wordsOf(goal.label)} hint="Goal" set={(label) => set((data) => ({ ...data, target: values.withFields(goalOf(data), { label }) }), "goal's name")} />
-          </Setting>
-        )}
-        <Limits board={board} panel={panel} />
-      </div>
+      {!kind ? (
+        <Json label="Data" value={data} set={(now) => set(() => now as PanelData, "json")} whole />
+      ) : form === "dots" ? (
+        <Dots {...props} />
+      ) : form === "numbers" ? (
+        <Numbered {...props} />
+      ) : (
+        <Entries key={form} {...props} of={form} />
+      )}
+      {kind && <Around {...{ board, panel, data, set, ways, kind }} />}
     </>
   );
 }
-function Numbered({ panel, data, set }: FormProps) {
+/** How a kind of chart is drawn, where there's more than one way to. */
+function Turns({ kind, said, put }: { kind: values.ChartKind; said: Row; put: (fields: Row, join?: string) => void }) {
+  const tick = (key: string, label: string) => <Tick label={label} on={said[key] === true} set={(on) => put({ [key]: on || undefined })} />;
+  const whole = (lo: number, hi: number) => (n: number) => Math.max(lo, Math.min(hi, Math.round(n)));
+  if (kind === "bar" || kind === "stacked") return tick("horizontal", "Across");
+  if (kind === "area" || kind === "combo") return tick("stacked", "Stacked");
+  if (kind === "histogram" && !Array.isArray(said.edges))
+    return (
+      <Setting label="About how many bars">
+        <NumBox value={said.bins} to={whole(2, 50)} set={(bins) => put({ bins }, "bins")} />
+      </Setting>
+    );
+  if (kind === "radar")
+    return (
+      <Setting label="Value at the edge">
+        <NumBox value={said.max} to={(n) => (n > 0 ? n : 1)} set={(max) => put({ max }, "max")} />
+      </Setting>
+    );
+  if (kind === "waterfall")
+    return (
+      <Setting label="Name of the total">
+        <Box value={wordsOf(said.total)} hint="None" max={60} set={(total) => put({ total }, "total")} />
+      </Setting>
+    );
+  return null;
+}
+/** What's around the drawing: units, a goal, and what's in the middle. */
+function Around({ board, panel, data, set, ways, kind }: Pick<FormProps, "board" | "panel" | "data" | "set" | "ways"> & { kind: values.ChartKind }) {
+  const field = (key: string, label: string, hint?: string) => (
+    <Setting label={label}>
+      <Box value={wordsOf(data[key])} hint={hint} set={(typed) => set((data) => values.withFields(data, { [key]: typed }), key)} />
+    </Setting>
+  );
+  const goal = goalOf(data);
+  const dots = values.isDots(kind);
+  const middle = record(data.center) ? data.center : {};
+  const center = (key: string, label: string, hint: string) => (
+    <Setting label={label}>
+      <Box
+        value={wordsOf(middle[key])}
+        hint={hint}
+        set={(typed) => set((data) => values.withFields(data, { center: some(values.withFields(record(data.center) ? data.center : {}, { [key]: typed })) }), `center ${key}`)}
+      />
+    </Setting>
+  );
+  if (WITH_TIMES.has(kind)) return null;
+  return (
+    <div className="or-sets">
+      {field("unit", dots ? "Unit up" : "Unit")}
+      {dots && field("x_unit", "Unit across")}
+      {kind === "bubble" && field("size_unit", "Unit of size")}
+      {kind === "combo" && values.seriesOf(data).some(({ right }) => right === true) && field("right_unit", "Unit at the right")}
+      {kind === "donut" && center("value", "In the middle", "Their sum")}
+      {kind === "donut" && center("label", "under that", "")}
+      {WITH_GOAL.has(kind) && (
+        <Setting label="Goal">
+          <NumBox value={goal.value} set={(value) => set((data) => values.withFields(data, { target: value === undefined ? undefined : { ...goalOf(data), value } }), "goal")} />
+        </Setting>
+      )}
+      {WITH_GOAL.has(kind) && goal.value !== undefined && (
+        <Setting label="called">
+          <Box value={wordsOf(goal.label)} hint="Goal" set={(label) => set((data) => ({ ...data, target: values.withFields(goalOf(data), { label }) }), "goal's name")} />
+        </Setting>
+      )}
+      {WITH_LIMITS.has(kind) && !ways?.without?.includes("limits") && <Limits board={board} panel={panel} />}
+    </div>
+  );
+}
+function Numbered({ panel, data, set: put }: FormProps) {
   const [marks, setMarks] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const kind = values.chartKind(data);
+  const set: FormProps["set"] = (make, join) => put((data) => charts.fitted(make(data)), join);
   const [series, labels, n] = [values.seriesOf(data), values.labelsOf(data), values.lengthOf(data)];
   const says = (s: number, r: number) => {
     const all = series[s].values;
@@ -488,46 +612,79 @@ function Numbered({ panel, data, set }: FormProps) {
   const rows = Array.from({ length: n }, (_, r) => [wordsOf(labels[r]), ...series.map((_, s) => says(s, r))]);
   const lines = useKeys(rows);
   const cols = useKeys(["", ...series.map(({ values: _, ...one }) => one)]);
-  const marked = marks === null ? -1 : lines.at(marks);
+  // Values that are to be counted have no labels.
+  const from = kind === "histogram" ? 1 : 0;
+  const marking = WITH_MARKS.has(kind) && data.horizontal !== true;
+  const marked = marks === null || !marking ? -1 : lines.at(marks);
+  const most = values.seriesMax(kind);
+  const line = kind === "heatmap" ? "Row" : "Line";
+  const turn = (s: number, key: string, label: string, name: string): Items[number] => ({
+    label,
+    icon: icon(name),
+    on: series[s][key] === true,
+    run: () => set((data) => values.withSeries(data, s, { [key]: values.seriesOf(data)[s][key] === true ? undefined : true })),
+  });
   return (
     <div ref={box}>
+      {kind === "histogram" && (
+        <div className="or-sets">
+          <Tick label="They're counted already" on={isCounted(data)} set={(on) => set((data) => values.withFields(data, { edges: on ? [] : undefined }))} />
+          {isCounted(data) && (
+            <Numbers
+              label="Where each bar begins, and the last one ends"
+              value={data.edges}
+              set={(edges) => edges && put((data) => values.withFields(data, { edges }), "edges")}
+              check={(edges) => edges.length === n + 1 && edges.every((edge, i) => edge !== null && (!i || edge > edges[i - 1]!))}
+            />
+          )}
+        </div>
+      )}
       <Cells
         label={`The numbers of ${panel.title || "the chart"}`}
-        names={["", ...series.map(({ name }) => wordsOf(name))]}
-        rows={rows}
+        names={["", ...series.map(({ name }) => wordsOf(name))].slice(from)}
+        rows={rows.map((row) => row.slice(from))}
         lines={lines}
-        cols={cols}
-        hint={(r, c) => (r < 0 ? (c ? `Line ${c}` : "Labels") : r === n ? (c ? "0" : "Label") : "")}
-        rename={(c, name) => c && set((data) => values.withSeries(data, c - 1, { name }), `name ${c}`)}
+        cols={{ all: cols.all.slice(from) }}
+        hint={(r, c) => (r < 0 ? (c + from ? `${line} ${c + from}` : kind === "calendar" ? "Day" : "Labels") : r === n ? (c + from ? "0" : kind === "calendar" ? "2027-01-04" : "Label") : "")}
+        rename={(c, name) => c + from && set((data) => values.withSeries(data, c + from - 1, { name }), `name ${c + from}`)}
         reads={(r, c, typed) => {
-          if (r < 0 || !c) return typed;
+          if (r < 0 || (!(c + from) && kind !== "calendar")) return typed;
+          if (!(c + from)) return charts.dayIn(typed);
           const number = values.numberIn(typed);
           return number === undefined ? undefined : wordsOf(number);
         }}
-        type={(r, c, typed) => set((data) => (c ? values.withValue(data, r, c - 1, values.numberIn(typed) ?? null) : values.withLabel(data, r, typed)), `cell ${r} ${c}`)}
-        fill={(r, c, grid) => set((data) => values.fillChart(data, r, c, grid))}
-        drop={(r) => set((data) => values.dropPoint(data, r))}
-        move={(r, by) => set((data) => values.movePoint(data, r, r + by))}
-        addColumn={series.length < 8 ? () => set((data) => values.addSeries(data, series.length)) : undefined}
-        numeric={(c) => c > 0}
-        full={n >= 400}
-        look={(r, c) => (!c && r < n && values.markerAt(data, labels[r]) ? <i className="or-marked" title={wordsOf(values.markerAt(data, labels[r])!.label)} /> : null)}
-        columnMenu={(c) =>
-          c
-            ? [
-                { label: "The period before", icon: icon("rule"), on: series[c - 1].before === true, run: () => set((data) => values.withSeries(data, c - 1, { before: series[c - 1].before === true ? undefined : true })) },
-                null,
-                ...(c > 1 ? [{ label: "Move left", icon: icon("before"), run: () => set((data) => values.moveSeries(data, c - 1, c - 2)) }] : []),
-                ...(c < series.length ? [{ label: "Move right", icon: icon("after"), run: () => set((data) => values.moveSeries(data, c - 1, c)) }] : []),
-                ...(series.length > 1 ? [{ label: "Delete the line", icon: icon("trash"), bad: true, run: () => set((data) => values.dropSeries(data, c - 1)) }] : []),
-              ]
-            : undefined
+        type={(r, c, typed) =>
+          set((data) => (c + from ? values.withValue(data, r, c + from - 1, values.numberIn(typed) ?? null) : values.withLabel(data, r, kind === "calendar" ? charts.dayIn(typed)! : typed)), `cell ${r} ${c + from}`)
         }
+        fill={(r, c, grid) => set((data) => values.fillChart(data, r, c + from, grid))}
+        drop={(r) => set((data) => charts.dropPoint(data, r))}
+        move={(r, by) => set((data) => values.movePoint(data, r, r + by))}
+        addColumn={series.length < most ? () => set((data) => values.addSeries(data, series.length)) : undefined}
+        numeric={(c) => c + from > 0}
+        full={n >= values.POINTS_MAX}
+        look={(r, c) => (!(c + from) && r < n && marking && values.markerAt(data, labels[r]) ? <i className="or-marked" title={wordsOf(values.markerAt(data, labels[r])!.label)} /> : null)}
+        columnMenu={(at) => {
+          const c = at + from;
+          if (!c) return undefined;
+          const menu = [
+            ...(kind === "combo" ? [turn(c - 1, "line", "Drawn as a line", "chart"), turn(c - 1, "right", "By a scale at the right", "after")] : []),
+            ...(WITH_BEFORE.has(kind) ? [turn(c - 1, "before", "The period before", "rule")] : []),
+            null,
+            ...(c > 1 ? [{ label: "Move left", icon: icon("before"), run: () => set((data) => values.moveSeries(data, c - 1, c - 2)) }] : []),
+            ...(c < series.length ? [{ label: "Move right", icon: icon("after"), run: () => set((data) => values.moveSeries(data, c - 1, c)) }] : []),
+            ...(series.length > 1 ? [{ label: `Delete the ${line.toLowerCase()}`, icon: icon("trash"), bad: true, run: () => set((data) => values.dropSeries(data, c - 1)) }] : []),
+          ];
+          return menu.some(Boolean) ? menu : undefined;
+        }}
         rowMenu={(r) => [
-          { label: values.markerAt(data, labels[r]) ? "Change its mark…" : "Mark it on the chart…", icon: icon("note"), stays: true, run: () => setMarks(lines.all[r]) },
-          ...(values.markerAt(data, labels[r]) ? [{ label: "Take its mark off", icon: icon("x"), run: () => set((data) => values.withMarker(data, labels[r], undefined)) }] : []),
+          ...(marking
+            ? [
+                { label: values.markerAt(data, labels[r]) ? "Change the mark…" : "Mark on the chart…", icon: icon("note"), stays: true, run: () => setMarks(lines.all[r]) },
+                ...(values.markerAt(data, labels[r]) ? [{ label: "Take the mark off", icon: icon("x"), run: () => set((data) => values.withMarker(data, labels[r], undefined)) }] : []),
+              ]
+            : []),
           null,
-          ...(n < 400
+          ...(n < values.POINTS_MAX
             ? [
                 { label: "Add one above", icon: icon("plus"), run: () => set((data) => values.addPoint(data, r)) },
                 { label: "Add one below", icon: icon("plus"), run: () => set((data) => values.addPoint(data, r + 1)) },
@@ -536,7 +693,7 @@ function Numbered({ panel, data, set }: FormProps) {
           ...(r ? [{ label: "Move up", icon: icon("up"), run: () => set((data) => values.movePoint(data, r, r - 1)) }] : []),
           ...(r < n - 1 ? [{ label: "Move down", icon: icon("under"), run: () => set((data) => values.movePoint(data, r, r + 1)) }] : []),
           null,
-          { label: "Delete the row", icon: icon("trash"), bad: true, run: () => set((data) => values.dropPoint(data, r)) },
+          { label: "Delete the row", icon: icon("trash"), bad: true, run: () => set((data) => charts.dropPoint(data, r)) },
         ]}
       />
       {marked >= 0 && (
@@ -554,32 +711,89 @@ function Numbered({ panel, data, set }: FormProps) {
     </div>
   );
 }
-const DOTS = { all: ["group", "across", "up", "label"] };
+const DOTS: Readonly<Record<string, readonly [name: string, hint: string]>> = { "": ["Group", "Group"], x: ["Across", "0"], y: ["Up", "0"], size: ["Size", "0"], label: ["Label", ""] };
 function Dots({ panel, data, set }: FormProps) {
   const points = values.pointsOf(data);
   const series = values.seriesOf(data);
   const lines = useKeys(points.map(({ point }) => point));
-  const number = (c: number) => c === 1 || c === 2;
+  const fields = values.dotFields(data);
+  const number = (c: number) => ["x", "y", "size"].includes(fields[c]);
   return (
     <Cells
       label={`The dots of ${panel.title || "the chart"}`}
-      names={["Group", "Across", "Up", "Label"]}
-      rows={points.map(({ s, point }) => [wordsOf(series[s].name), wordsOf(point.x), wordsOf(point.y), wordsOf(point.label)])}
+      names={fields.map((field) => DOTS[field][0])}
+      rows={points.map(({ s, point }) => fields.map((field) => wordsOf(field ? point[field] : series[s].name)))}
       lines={lines}
-      cols={DOTS}
-      hint={(r, c) => (r === points.length ? ["Group", "0", "0", ""][c] : "")}
+      cols={{ all: fields }}
+      hint={(r, c) => (r === points.length ? DOTS[fields[c]][1] : "")}
       reads={(_, c, typed) => {
-        if (!number(c)) return typed;
-        const value = values.numberIn(typed);
-        return value == null ? undefined : String(value);
+        const value = values.typedDot(fields[c], typed);
+        return value === undefined ? undefined : String(value);
       }}
       later={(c) => !c}
-      type={(r, c, typed) => set((data) => (c ? values.withPoint(data, r, { [values.DOT[c]]: number(c) ? values.numberIn(typed) : typed }) : values.regroup(data, r, typed)), `dot ${r} ${c}`)}
+      type={(r, c, typed) => set((data) => (c ? values.withPoint(data, r, { [fields[c]]: values.typedDot(fields[c], typed) }) : values.regroup(data, r, typed)), `dot ${r} ${c}`)}
       fill={(r, c, grid) => set((data) => values.fillDots(data, Math.max(0, r), c, grid))}
       drop={(r) => set((data) => values.dropDot(data, r))}
       numeric={number}
       rowMenu={(r) => [{ label: "Delete the dot", icon: icon("trash"), bad: true, run: () => set((data) => values.dropDot(data, r)) }]}
     />
+  );
+}
+/** Boxes, parts, flows and spans of time: a row each. */
+function Entries({ panel, data, set, of }: FormProps & { of: charts.Entries }) {
+  const all = charts.entriesOf(data, of);
+  const columns = charts.columnsFor(data, of);
+  const lines = useKeys(all);
+  const [here, setHere] = useState("");
+  const on = of === "spans" ? lines.all.indexOf(here) : -1;
+  const n = all.length;
+  const full = n >= charts.MOST[of];
+  const status = (r: number) => STATUSES.find(([one]) => one === all[r]?.status)?.[0];
+  return (
+    <>
+      <Cells
+        label={`What's in ${panel.title || "the chart"}`}
+        names={columns.map(({ name }) => name)}
+        rows={all.map((_, r) => columns.map((column) => charts.saysOf(data, of, r, column)))}
+        lines={lines}
+        cols={{ all: columns.map(({ key }) => key) }}
+        hint={(r, c) => (r === n ? columns[c].hint : columns[c].key === "end" ? "Goes on" : "")}
+        reads={(r, c, typed) => {
+          const value = charts.typedEntry(data, of, r, columns[c], typed);
+          return value === undefined ? undefined : charts.saysOf(charts.withEntry(data, of, r, columns[c].key, value), of, r, columns[c]);
+        }}
+        type={(r, c, typed) =>
+          set((data) => {
+            const value = charts.typedEntry(data, of, r, columns[c], typed);
+            return value === undefined ? data : charts.withEntry(data, of, r, columns[c].key, value);
+          }, `entry ${r} ${c}`)
+        }
+        fill={(r, c, grid) => set((data) => charts.fillEntries(data, of, Math.max(0, r), c, grid))}
+        drop={(r) => set((data) => charts.dropEntry(data, of, r))}
+        move={(r, by) => set((data) => charts.moveEntry(data, of, r, r + by))}
+        numeric={(c) => charts.isNumber(columns[c])}
+        full={full}
+        here={(r) => setHere(lines.all[r] ?? lines.next)}
+        look={(r, c) => (!c && of === "spans" && status(r) ? <StatusBadge value={{ status: status(r)!, text: " " }} /> : null)}
+        rowMenu={(r) => [
+          ...(full
+            ? []
+            : [
+                { label: "Add one above", icon: icon("plus"), run: () => set((data) => charts.addEntry(data, of, r)) },
+                { label: "Add one below", icon: icon("plus"), run: () => set((data) => charts.addEntry(data, of, r + 1)) },
+              ]),
+          ...(r ? [{ label: "Move up", icon: icon("up"), run: () => set((data) => charts.moveEntry(data, of, r, r - 1)) }] : []),
+          ...(r < n - 1 ? [{ label: "Move down", icon: icon("under"), run: () => set((data) => charts.moveEntry(data, of, r, r + 1)) }] : []),
+          null,
+          { label: "Delete the row", icon: icon("trash"), bad: true, run: () => set((data) => charts.dropEntry(data, of, r)) },
+        ]}
+      />
+      {on >= 0 && (
+        <div className="or-sets">
+          <Pick says label="Status of this one" value={status(on) ?? ""} options={[["", "None"], ...STATUSES] as never} set={(now) => set((data) => charts.withEntry(data, of, on, "status", optional(now) ?? null))} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -596,10 +810,10 @@ function Link({ data, set }: FormProps) {
       <div className="or-link-card">
         {domain && <small>{domain}</small>}
         <strong>
-          <Words label="Its name" hint={domain ?? "What it's called"} value={wordsOf(data.title)} set={field("title")} />
+          <Words label="Name" hint={domain ?? "Name"} value={wordsOf(data.title)} set={field("title")} />
         </strong>
         <span>
-          <Words lines label="A line about it" hint="A line about it" value={wordsOf(data.text)} set={field("text")} />
+          <Words lines label="A line about the page" hint="A line about the page" value={wordsOf(data.text)} set={field("text")} />
         </span>
       </div>
       <div className="or-sets">
@@ -639,7 +853,7 @@ function Side({ i, name, side, data, set, go }: SideProps) {
       <Words
         name={`${side}-${i}-${k}`}
         label={`${side === "pros" ? "For" : "Against"} ${name || `option ${i + 1}`}, ${k + 1}`}
-        hint={says === null ? (side === "pros" ? "Good about it" : "Bad about it") : ""}
+        hint={says === null ? (side === "pros" ? "A reason for" : "A reason against") : ""}
         value={says ?? ""}
         set={(typed) => {
           if (says === null) lines.took();
@@ -700,7 +914,7 @@ function Options({ board, data, set, files, host }: FormProps) {
                 <Words name={`option-${i}`} label={`Option ${i + 1}`} hint={`Option ${i + 1}`} value={name} set={(name) => put(i, { name: name.slice(0, 120) }, `name ${i}`)} />
               </strong>
               <p>
-                <Words lines label={`About option ${i + 1}`} hint="What it is" value={wordsOf(item.text)} set={(text) => put(i, { text }, `text ${i}`)} />
+                <Words lines label={`About option ${i + 1}`} hint="What that means" value={wordsOf(item.text)} set={(text) => put(i, { text }, `text ${i}`)} />
               </p>
               <Side side="pros" {...{ i, name, data, set, go }} />
               <Side side="cons" {...{ i, name, data, set, go }} />
@@ -724,7 +938,7 @@ function Options({ board, data, set, files, host }: FormProps) {
           label="Option"
           close={() => setMenu(null)}
           items={[
-            { label: items[about].image ? "Another picture…" : "Picture…", icon: icon("picture"), run: () => picture(menu.key) },
+            ...(board.link.attaches ? [{ label: items[about].image ? "Another picture…" : "Picture…", icon: icon("picture"), run: () => picture(menu.key) }] : []),
             ...(items[about].image ? [{ label: "Take the picture out", icon: icon("x"), run: () => put(about, { image: undefined }) }] : []),
             null,
             ...(about ? [{ label: "Move earlier", icon: icon("before"), run: () => set((data) => values.moveItem(data, about, about - 1)) }] : []),
@@ -740,13 +954,14 @@ function Options({ board, data, set, files, host }: FormProps) {
 /* ---------- boxes and arrows ---------- */
 
 const STATES = [["", "Plain"], ["on", "Going on"], ["done", "Done"], ["failed", "Failed"], ["off", "Off"]] as const;
-function Diagram({ panel, data, set, files, host }: FormProps) {
+function Diagram(props: FormProps) {
+  const { data, set } = props;
   const box = useRef<HTMLDivElement>(null);
   const next = useNext();
   const [boxes, arrows] = [values.boxesOf(data), values.arrowsOf(data)];
   const [lines, ways] = [useKeys(boxes), useKeys(arrows)];
   const code = useField<HTMLTextAreaElement>(wordsOf(data.mermaid), (mermaid) => set((data) => ({ ...data, mermaid }), "mermaid"));
-  const drawn = <PanelBody panel={panel} data={data} files={files} host={host} />;
+  const drawn = shown(props);
   if (typeof data.mermaid === "string")
     return (
       <>
@@ -765,7 +980,18 @@ function Diagram({ panel, data, set, files, host }: FormProps) {
     });
   };
   const put = (i: number, fields: Row, join?: string) => set((data) => values.withBox(data, i, fields), join);
-  const bend = (i: number, fields: Row, join?: string) => set((data) => values.withArrow(data, i, fields), join);
+  const End = ({ i, end }: { i: number; end: "from" | "to" }) => {
+    const ends = values.endsOf(data, i, end);
+    return (
+      <Pick
+        label={`Arrow ${i + 1}: ${end}`}
+        value={wordsOf(arrows[i][end])}
+        options={all.filter(([id]) => ends.includes(id))}
+        set={(box) => set((data) => values.withArrow(data, i, values.bent(values.arrowsOf(data)[i], end, box)))}
+      />
+    );
+  };
+  const free = arrows.length < 60 ? values.freeArrow(data) : undefined;
   return (
     <>
       {boxes.length > 0 && drawn}
@@ -780,17 +1006,17 @@ function Diagram({ panel, data, set, files, host }: FormProps) {
               set={(title) => put(i, { title }, `box ${i}`)}
               keys={(e) => e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing && add()}
             />
-            <Box label={`Under box ${i + 1}`} hint="A line under it" value={wordsOf(one.text)} set={(text) => put(i, { text }, `under ${i}`)} />
+            <Box label={`Under box ${i + 1}`} hint="Second line" value={wordsOf(one.text)} set={(text) => put(i, { text }, `under ${i}`)} />
             <Pick label={`State of box ${i + 1}`} value={wordsOf(one.state) as ""} options={STATES as never} set={(state) => put(i, { state: optional(state) })} />
             <Tool icon="trash" label={`Delete ${all[i][1]}`} run={() => set((data) => values.dropBox(data, i))} />
           </div>
         ))}
         {arrows.map((one, i) => (
           <div key={`arrow ${ways.all[i]}`}>
-            <Pick label={`Arrow ${i + 1}: from`} value={wordsOf(one.from)} options={all} set={(from) => bend(i, { from })} />
+            {End({ i, end: "from" })}
             <Icon name="after" size={15} />
-            <Pick label={`Arrow ${i + 1}: to`} value={wordsOf(one.to)} options={all} set={(to) => bend(i, { to })} />
-            <Box label={`Words on arrow ${i + 1}`} hint="Words on it" max={40} value={wordsOf(one.label)} set={(label) => bend(i, { label }, `arrow ${i}`)} />
+            {End({ i, end: "to" })}
+            <Box label={`Words on arrow ${i + 1}`} hint="Words" max={40} value={wordsOf(one.label)} set={(label) => set((data) => values.withArrow(data, i, { label }), `arrow ${i}`)} />
             <Tool icon="trash" label={`Delete arrow ${i + 1}`} run={() => set((data) => values.dropArrow(data, i))} />
           </div>
         ))}
@@ -800,8 +1026,8 @@ function Diagram({ panel, data, set, files, host }: FormProps) {
               <Icon name="plus" size={16} /> Add a box
             </button>
           )}
-          {boxes.length > 1 && arrows.length < 60 && (
-            <button type="button" className="or-add-one" onClick={() => set((data) => values.addArrow(data, all.at(-2)![0], all.at(-1)![0]))}>
+          {free && (
+            <button type="button" className="or-add-one" onClick={() => set((data) => values.addArrow(data, ...free))}>
               <Icon name="plus" size={16} /> Add an arrow
             </button>
           )}
@@ -819,19 +1045,20 @@ function Diagram({ panel, data, set, files, host }: FormProps) {
 /* ---------- a live block, and any other ---------- */
 
 const PARTS = [["html", "HTML"], ["css", "CSS"], ["js", "JavaScript"], ["data", "Data"]] as const;
-function Html({ panel, data, set, files, host }: FormProps) {
+function Html(props: FormProps) {
+  const { data, set } = props;
   const [part, setPart] = useState<(typeof PARTS)[number][0]>("html");
   return (
     <>
-      {wordsOf(data.html) && <PanelBody panel={panel} data={data} files={files} host={host} />}
+      {wordsOf(data.html) && shown(props)}
       <div className="or-sets">
-        <Pick label="Its code" value={part} options={PARTS} set={setPart} />
+        <Pick label="Code" value={part} options={PARTS} set={setPart} />
         <Setting label="Height">
           <NumBox value={data.height} hint="300" to={(n) => Math.max(40, Math.min(1600, n))} set={(height) => set((data) => values.withFields(data, { height }), "height")} />
         </Setting>
       </div>
       {part === "data" ? (
-        <Json key="data" value={data.data} set={(now) => set((data) => values.withFields(data, { data: now }), "data")} label="Its data" />
+        <Json key="data" value={data.data} set={(now) => set((data) => values.withFields(data, { data: now }), "data")} label="Data" />
       ) : (
         <Later
           key={part}
@@ -888,7 +1115,7 @@ export function Json({ label, value, set, whole, check }: {
     if (!text.trim() && !whole) return { value: undefined };
     try {
       const now: unknown = JSON.parse(text);
-      const error = whole && !record(now) ? "It has to be an object: { … }" : check?.(now);
+      const error = whole && !record(now) ? "Write an object: { … }" : check?.(now);
       return error ? { error } : { value: now };
     } catch (e) {
       return { error: (e as Error).message };
@@ -924,7 +1151,8 @@ export function Json({ label, value, set, whole, check }: {
 /* ---------- a filter ---------- */
 
 const PERIODS = ["15m", "1h", "4h", "12h", "24h", "2d", "7d", "30d", "90d"];
-function Filter({ board, panel, data, set }: FormProps) {
+function Filter({ board, panel, data, set, ways }: FormProps) {
+  const begins = !ways?.without?.includes("begins");
   const box = useRef<HTMLDivElement>(null);
   const next = useNext();
   const all = list(data.values).map(wordsOf);
@@ -932,9 +1160,18 @@ function Filter({ board, panel, data, set }: FormProps) {
   const put = (make: (all: readonly unknown[]) => unknown[]) => set((data) => ({ ...data, values: make(list(data.values)) }));
   const go = (k: number) => caretAt(box.current?.querySelector(`[name="value-${k}"]`));
   const { params, datasets } = headIn(board.rows);
-  const first = record(params) ? wordsOf(params[panel.id]) : "";
+  const now = record(params) ? params[panel.id] : undefined;
+  const first = list(now).length ? list(now).map(wordsOf).join(", ") : wordsOf(now);
   const shown = choicesOf(panel, { datasets: record(datasets) ? (datasets as Grid["datasets"]) : {}, panels: panelsIn(board.rows) });
   const missing = all.filter((says) => says && !shown.values.includes(says));
+  if (data.kind === "search")
+    return (
+      <div className="or-sets">
+        <Setting label="Hint in the empty box">
+          <Box wide value={wordsOf(data.hint)} hint={panel.title || panel.id} max={80} name="first" set={(hint) => set((data) => values.withFields(data, { hint }), "hint")} />
+        </Setting>
+      </div>
+    );
   if (data.kind === "time") {
     // One that isn't among those here stays where it is.
     const after = (one: string) => (value: unknown) => PERIODS.indexOf(String(value)) > PERIODS.indexOf(one);
@@ -948,7 +1185,7 @@ function Filter({ board, panel, data, set }: FormProps) {
         {PERIODS.map((one) => (
           <Tick key={one} label={one} on={all.includes(one)} set={tick(one)} />
         ))}
-        <Pick says label="Begins with" value={first} options={all.map((one) => [one, one] as const)} set={(value) => board.do(begin(board.rows, panel.id, value))} />
+        {begins && <Pick says label="Begins with" value={first} options={all.map((one) => [one, one] as const)} set={(value) => board.do(begin(board.rows, panel.id, value))} />}
       </div>
     );
   }
@@ -997,24 +1234,74 @@ function Filter({ board, panel, data, set }: FormProps) {
             <Box value={wordsOf(data.all)} hint="All" set={(typed) => set((data) => values.withFields(data, { all: typed.slice(0, 60) }), "all")} />
           </Setting>
         )}
-        <Pick
-          says
-          label="Begins with"
-          value={first}
-          options={[["", shown.all ?? "None of them"], ...shown.values.filter(Boolean).map((one) => [one, one] as const)]}
-          set={(value) => board.do(begin(board.rows, panel.id, value || null))}
-        />
+        {begins && (
+          <Pick
+            says
+            label="Begins with"
+            value={first}
+            options={[["", shown.all ?? "None of them"], ...shown.values.filter(Boolean).map((one) => [one, one] as const)]}
+            set={(value) => board.do(begin(board.rows, panel.id, !value ? null : shown.multiple ? [value] : value))}
+          />
+        )}
+        <Tick label="Several values at once" on={data.multiple === true} set={(on) => board.do(several(board.rows, panel.id, on))} />
       </div>
-      {missing.length > 0 && <p className="or-asked">{`Not shown, because a query here doesn't take ${missing.length > 1 ? "them" : "it"}: ${missing.join(", ")}.`}</p>}
+      {data.multiple === true && !shown.multiple && <p className="or-asked">One at a time: a query here takes no more.</p>}
+      {missing.length > 0 && <p className="or-asked">{`Not shown: a query here doesn't take ${missing.join(", ")}.`}</p>}
+    </>
+  );
+}
+
+/* ---------- what it asks the app ---------- */
+
+/** Words that there have to be some of: with none, what was there stays. */
+function Said({ value, set, max, ...rest }: { value: string; set: (typed: string) => void; max: number; label: string; name?: string; wide?: boolean }) {
+  const typed = useTyped(value, (typed) => (typed.trim() ? typed : undefined), set);
+  const field = useField<HTMLInputElement>(typed.value, typed.type);
+  return <input {...field} name={rest.name} aria-label={rest.label} data-wide={rest.wide || undefined} maxLength={max} onBlur={typed.leave} />;
+}
+/** The questions that a panel asks the app that it's in: when it's clicked, and by the buttons under it. */
+export function Asks({ board, panel, data }: Pick<FormProps, "board" | "panel" | "data">) {
+  const clicks = panel.type === "table" || panel.type === "chart";
+  const buttons = list(panel.buttons).filter(record);
+  const lines = useKeys(buttons);
+  if (!clicks && !buttons.length) return null;
+  const put = (make: (all: Row[]) => Row[], join?: string) =>
+    board.field(panel.id, "buttons", (was) => {
+      const now = make(list(was).filter(record));
+      return now.length ? now : undefined;
+    }, join);
+  const field = (i: number, key: string) => (typed: string) => put((all) => all.map((one, k) => (k === i ? { ...one, [key]: typed } : one)), `button ${i} ${key}`);
+  const names = panel.type === "chart" ? charts.clickedOf(panel.data?.kind ?? panel.shape?.kind) : values.columnsOf(data).filter((name) => name && !/[{}]/.test(name)).slice(0, 6);
+  return (
+    <>
+      {clicks && (
+        <div className="or-sets or-asks">
+          <Setting label={panel.type === "table" ? "A click on a row asks" : "A click on a mark asks"}>
+            <Box wide value={wordsOf(panel.ask)} hint={names.length ? `Tell me more about {${names[0]}}` : "Nothing"} max={500} set={(typed) => board.field(panel.id, "ask", () => typed || undefined, "ask")} />
+          </Setting>
+          {!!panel.ask && names.length > 0 && <span className="or-asked">{`${names.map((name) => `{${name}}`).join(", ")}: what was clicked.`}</span>}
+        </div>
+      )}
+      {buttons.length > 0 && (
+        <div className="or-parts or-asks">
+          {buttons.map((one, i) => (
+            <div key={lines.all[i]}>
+              <Said name={`button-${i}`} label={`Button ${i + 1}`} max={60} value={wordsOf(one.label)} set={field(i, "label")} />
+              <Said wide label={`What button ${i + 1} asks`} max={500} value={wordsOf(one.ask)} set={field(i, "ask")} />
+              <Tool icon="trash" label={`Delete button ${i + 1}`} run={() => put((all) => all.filter((_, k) => k !== i))} />
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }
 
 /* ---------- what a query fills ---------- */
 
-const REDUCES = [["", "As it comes"], ["last", "The last one"], ["avg", "Their average"], ["sum", "Their sum"], ["max", "The highest"], ["min", "The lowest"]] as const;
+const REDUCES = [["", "As usual"], ["last", "The last one"], ["avg", "Their average"], ["sum", "Their sum"], ["max", "The highest"], ["min", "The lowest"]] as const;
 /** Its numbers are asked for each time somebody looks. What can be changed is how they're shown. */
-export function Asked({ board, panel, body }: Pick<FormProps, "board" | "panel"> & { body: (panel: Panel) => ReactNode }) {
+export function Asked({ board, panel, body, ways }: Pick<FormProps, "board" | "panel" | "ways"> & { body: (panel: Panel) => ReactNode }) {
   const shape = panel.shape ?? {};
   const put = (fields: Row, join?: string) => board.field(panel.id, "shape", (was) => some(values.withFields((was as Row) ?? {}, fields)), join);
   const { datasets } = headIn(board.rows);
@@ -1022,11 +1309,13 @@ export function Asked({ board, panel, body }: Pick<FormProps, "board" | "panel">
   const source = record(dataset) ? dataset.source : panel.query;
   const text = record(source) ? wordsOf(source.text) : "";
   const { type } = panel;
+  const kind = values.chartKind(shape);
   return (
     <>
       {body(panel)}
       <div className="or-sets">
-        {type === "chart" && <Pick label="Kind of chart" value={values.chartKind(shape)} options={CHARTS.filter(([kind]) => kind !== "scatter")} set={(kind) => put({ kind })} />}
+        {type === "chart" && <Pick label="Kind of chart" value={kind ?? wordsOf(shape.kind)} options={CHARTS.filter(([one]) => one === kind || charts.formOf({ kind: one }) === "numbers")} set={(kind) => put({ kind })} />}
+        {type === "chart" && kind && <Turns kind={kind} said={shape} put={put} />}
         {type === "metric" && <Pick says label="From several" value={wordsOf(shape.reduce) as ""} options={REDUCES as never} set={(reduce) => put({ reduce: optional(reduce) })} />}
         {(type === "metric" || type === "chart") && (
           <Setting label="Unit">
@@ -1039,13 +1328,14 @@ export function Asked({ board, panel, body }: Pick<FormProps, "board" | "panel">
               <NumBox value={shape.decimals} to={(n) => Math.max(0, Math.min(10, Math.round(n)))} set={(decimals) => put({ decimals }, "decimals")} />
             </Setting>
             <Pick says label="Good when it goes" value={wordsOf(shape.good) as ""} options={WAYS as never} set={(good) => put({ good: optional(good) })} />
-            <Tick label="A line under it" on={shape.spark === true} set={(on) => put({ spark: on || undefined })} />
+            <Tick label="Line under the number" on={shape.spark !== false} set={(on) => put({ spark: on })} />
           </>
         )}
-        {(type === "metric" || type === "chart") && <Limits board={board} panel={panel} />}
+        {(type === "metric" || (type === "chart" && WITH_LIMITS.has(kind))) && <Limits board={board} panel={panel} />}
+        {type === "table" && !ways?.without?.includes("export") && <Tick label="Offer the rows as a file" on={panel.export === true} set={(on) => board.field(panel.id, "export", () => on || undefined)} />}
       </div>
       <p className="or-asked">
-        {`Filled by ${record(dataset) && dataset.title ? `“${wordsOf(dataset.title)}”` : "a query"}${record(source) && source.source ? `, from ${wordsOf(source.source)}` : ""}. It's asked each time somebody looks.`}
+        {`Filled by ${record(dataset) && dataset.title ? `“${wordsOf(dataset.title)}”` : "a query"}${record(source) && source.source ? `, from ${wordsOf(source.source)}` : ""}, each time somebody looks.`}
         {text && <code>{text}</code>}
       </p>
     </>

@@ -3,6 +3,7 @@ import test from "node:test";
 import { both } from "../dist/editor/dashboard/both.js";
 import { ORDER, orderIn, panelIn, panelsIn } from "../dist/editor/dashboard/codec.js";
 import * as edits from "../dist/editor/dashboard/edits.js";
+import * as charts from "../dist/editor/dashboard/charts.js";
 import * as values from "../dist/editor/dashboard/values.js";
 import { bakery, written } from "./dashboard-files.mjs";
 import { board, file, lettered, open, random, sound, together, typedIn, unfit } from "./dashboard-random.mjs";
@@ -235,6 +236,97 @@ test("a table that's pasted fills the cells from where it goes", () => {
 });
 
 test("a new panel of each kind is one that a reader can show", () => {
-  assert.equal(values.SORTS.length, 12);
+  assert.equal(values.SORTS.length, 13);
   for (const { type, data, label } of [...values.SORTS, values.TIME]) assert.equal(unfit({ id: "a", type, data }), undefined, label);
+});
+
+test("a chart that's made another kind says the same, as far as that has a place for it", () => {
+  const bars = { kind: "bar", unit: "kg", x: ["Rye", "Oat", "Nut"], series: [{ name: "Mon", values: [4, 7, null] }, { name: "Tue", values: [1, 2, 3] }] };
+  const to = (kind, data = bars) => {
+    const now = charts.asChart(data, kind);
+    assert.equal(unfit({ id: "a", type: "chart", data: now }), undefined, kind);
+    assert.equal(now.kind, kind);
+    assert.equal(now.unit, data.unit, "What it isn't about stays");
+    return now;
+  };
+  assert.deepEqual(to("pie").series, [{ name: "Mon", values: [4, 7, null] }], "A number each");
+  assert.deepEqual(to("combo").series.map(({ line }) => line), [undefined, true]);
+  assert.deepEqual(to("bubble").series[1].points, [{ x: 1, y: 1, label: "Rye" }, { x: 2, y: 2, label: "Oat" }, { x: 3, y: 3, label: "Nut" }]);
+  assert.deepEqual(to("treemap").parts, [
+    { name: "Mon" }, { name: "Tue" },
+    { name: "Rye", value: 4, in: "Mon" }, { name: "Oat", value: 7, in: "Mon" },
+    { name: "Rye", value: 1, in: "Tue" }, { name: "Oat", value: 2, in: "Tue" }, { name: "Nut", value: 3, in: "Tue" },
+  ]);
+  const flows = to("sankey").flows;
+  assert.deepEqual(flows[0], { from: "Rye", to: "Mon", value: 4 });
+  // And back: where from by where to.
+  assert.deepEqual(to("bar", to("sankey")), { ...bars, series: [{ name: "Mon", values: [4, 7, null] }, bars.series[1]] });
+  assert.deepEqual(to("pie", to("sankey")).series, [{ name: "", values: [5, 9, 3] }], "All that's from each");
+  assert.deepEqual(to("box", { kind: "line", unit: "min", x: [], series: [{ name: "Wait", values: [1, 2, 3, 4, 5, 40] }] }).boxes, [{ name: "Wait", min: 1, q1: 2.25, median: 3.5, q3: 4.75, max: 5, far: [40] }]);
+  assert.deepEqual(to("bar", to("box")).series.map(({ name }) => name), ["Lowest", "A quarter under", "Middle", "Three quarters under", "Highest"]);
+  assert.deepEqual(to("bar", { kind: "histogram", unit: "min", edges: [0, 5, 10], series: [{ name: "n", values: [3, 4] }] }).x, ["0–5", "5–10"]);
+  // Days for a calendar: those there are, and otherwise one after another.
+  assert.deepEqual(to("calendar", { ...bars, x: ["2027-01-04", "x", "2027-01-09"] }).x, ["2027-01-04", "2027-01-05", "2027-01-09"]);
+  assert.deepEqual(to("gantt").spans.map(({ name }) => name), bars.x);
+  assert.deepEqual(to("bar", { kind: "gantt", unit: undefined, spans: [{ name: "Oven", start: "2027-01-04", end: "2027-01-06" }, { name: "Sign", start: "2027-01-04" }] }).series, [{ name: "Days", values: [3, null] }]);
+  // One that nobody here knows has its data still.
+  assert.deepEqual(charts.asChart({ kind: "violin", boxes: [{ name: "A", min: 1, q1: 1, median: 2, q3: 3, max: 3 }] }, "box").boxes.length, 1);
+});
+
+test("an entry of a chart says only what can be so", () => {
+  const typed = (data, r, key, said) => {
+    const of = charts.formOf(data);
+    const column = charts.columnsFor(data, of).find((one) => one.key === key);
+    const value = charts.typedEntry(data, of, r, column, said);
+    return value === undefined ? undefined : charts.withEntry(data, of, r, key, value);
+  };
+  const box = { kind: "box", boxes: [] };
+  // From left to right, the others give way: at no time is it one that goes down.
+  const [one, two] = [typed(box, 0, "min", "5"), typed(typed(box, 0, "min", "5"), 0, "median", "9")];
+  assert.deepEqual([one.boxes, two.boxes], [[{ name: "", min: 5, q1: 5, median: 5, q3: 5, max: 5 }], [{ name: "", min: 5, q1: 5, median: 9, q3: 9, max: 9 }]]);
+  assert.deepEqual(typed(two, 0, "far", "20, 31").boxes[0].far, [20, 31]);
+  const parts = { kind: "treemap", parts: [{ name: "Bread" }, { name: "Rye", value: 3, in: "Bread" }, { name: "Dark", value: 2, in: "Rye" }] };
+  assert.equal(typed(parts, 0, "in", "Dark"), undefined, "It would be in itself");
+  assert.equal(typed(parts, 1, "in", "Cakes"), undefined, "There's no such part");
+  assert.equal(typed(parts, 1, "value", "-3"), undefined);
+  assert.deepEqual(typed(parts, 0, "name", "Loaves").parts.map((part) => part.in), [undefined, "Loaves", "Rye"], "What's in it goes along");
+  assert.deepEqual(charts.dropEntry(parts, "parts", 1).parts, [{ name: "Bread" }, { name: "Dark", value: 2, in: "Bread" }], "and is in the next one when it's gone");
+  const flows = { kind: "sankey", flows: [{ from: "Mill", to: "Oven", value: 4 }, { from: "Oven", to: "Shop", value: 3 }] };
+  assert.equal(typed(flows, 2, "from", "Shop").flows.length, 3);
+  assert.equal(typed(typed(flows, 2, "from", "Shop"), 2, "to", "Mill"), undefined, "It would lead back");
+  const plan = { kind: "gantt", spans: [{ name: "Build", start: "2027-01-04", end: "2027-01-08" }, { name: "Paint", start: "2027-01-11", after: ["Build"] }] };
+  assert.equal(typed(plan, 0, "end", "2027-01-03"), undefined);
+  assert.equal(typed(plan, 0, "start", "2027-02-31"), undefined, "No such day");
+  assert.deepEqual(typed(plan, 0, "start", "2027-1-9").spans[0], { name: "Build", start: "2027-01-09", end: "2027-01-09" });
+  assert.equal(typed(plan, 0, "after", "Paint"), undefined, "That one is after it already");
+  assert.deepEqual(typed(plan, 0, "name", "Walls").spans[1].after, ["Walls"]);
+  assert.equal(charts.dropEntry(plan, "spans", 0).spans[0].after, undefined);
+  assert.deepEqual(typed(plan, 2, "name", "Open").spans[2], { name: "Open", start: "2027-01-12" }, "On from the last one");
+  // From a spreadsheet, with its first row of names, and one that's part of what comes after it.
+  const sheet = values.gridIn("Part\tValue\tPart of\nRye\t3\tBread\nBread\t\t\n");
+  assert.deepEqual(charts.fillEntries({ kind: "treemap", parts: [] }, "parts", 0, 0, sheet).parts, [{ name: "Rye", value: 3, in: "Bread" }, { name: "Bread" }]);
+});
+
+test("a column's format goes with it, and a filter that takes several begins with what it can", () => {
+  const { board: on, panel, json } = board(
+    [
+      { id: "team", type: "filter", data: { values: ["West", "East"], multiple: true } },
+      { id: "t", type: "table", data: { columns: ["Item", "Price"], rows: [["Rye", 4]], formats: { Price: { kind: "currency", currency: "EUR" } } } },
+    ],
+    {},
+    { params: { team: ["West", "East"] } },
+  );
+  on.whole("t", (data) => values.nameColumn(data, 1, "Cost") ?? data);
+  assert.deepEqual(panel("t").data.formats, { Cost: { kind: "currency", currency: "EUR" } });
+  on.whole("t", (data) => values.withFormat(data, "Item", { kind: "date" }));
+  on.whole("t", (data) => values.dropColumn(data, 1));
+  assert.deepEqual(panel("t").data.formats, { Item: { kind: "date" } });
+  on.whole("t", (data) => values.withFormat(data, "Item", undefined));
+  assert.equal(panel("t").data.formats, undefined);
+  on.change((rows) => edits.withChoice(rows, "team", 0, "Western"));
+  assert.deepEqual(json().params.team, ["Western", "East"]);
+  on.change((rows) => edits.several(rows, "team", false));
+  assert.deepEqual([json().params.team, panel("team").data], [null, { values: ["Western", "East"] }]);
+  // With one value picked in a filter that takes several, what's shown is what there is for that one.
+  assert.deepEqual(values.shownOf({ data: { value: 1, per: { team: { East: { value: 2 } } } } }, { team: ["East"] }).data.value, 2);
 });

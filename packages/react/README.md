@@ -97,7 +97,7 @@ export function Board({ saved }: { saved: Files }) {
 | Page | Press the words of a page and type, make some bold, italic or a link, and go on to its other pages. Copy, move and delete its parts, and change its pictures and what they say of them. Change its files as text (HTML, CSS, scripts, data) with the page beside them, and add or delete files. A dashboard that draws itself is edited the same way |
 | Doc | Write in it as it reads: headings, lists, to-dos, toggles, callouts, tables, code, formulas, diagrams, pictures, files, links, footnotes and chips. Type `/` or Markdown for any of them, drag a block or a table's column by its handle, and paste from Word, Google Docs or a page. Add tabs, choose the letters and the width, say what agents should know, and see the Markdown itself |
 | Canvas | Open a screen and type in it as in a page, and go from it to those it links to. Move, resize, name, reorder, duplicate and delete screens, with guides that line them up, and add new ones as large as a phone, a tablet, a laptop or another screen. Write sticky notes, titles and sections around them, draw boxes and ovals, and add pictures. Add, name, order and delete pages, and choose the screen that it opens at. Change its files as text, with the screen beside them |
-| Dashboard | Press a panel and type in it: numbers, charts, tables, lists, to-dos, notes, options, links, and boxes and arrows, each where its reader shows it. Drag panels to move or stack them, and their edge to make them wider. Add, duplicate and delete panels and filters, and say what a panel shows for a filter's value. A panel that a query fills keeps its query, and its kind of chart, unit and limits can be changed. Any panel can be edited as JSON, which is where a table's `pageSize` and a time filter's `custom` are set |
+| Dashboard | Press a panel and type in it: numbers, charts, tables, lists, to-dos, notes, options, links, and boxes and arrows, each where its reader shows it. Drag panels to move or stack them, and their edge to make them wider. Add, duplicate and delete panels and filters, and say what a panel shows for a filter's value. Any of the 22 kinds of chart can be made, by hand or from another kind, and its marks are typed in a table under it. Say how a column shows its numbers and dates, whether a filter takes several values or a search, and what a click or a button asks. A panel that a query fills keeps its query, and its kind of chart, unit and limits can be changed. Any panel can be edited as JSON, which is where a table's `pageSize` and a time filter's `custom` are set |
 | Sheet | Type words, numbers, dates and [formulas](#formulas), which are calculated as they're typed. Fill, copy, cut and paste cells, also from and to other spreadsheets. Filter by a column, or sort by it, which leaves headers and a total at the end where they are. Freeze and resize columns, and add, move and delete columns and rows. Set a column's type and format, and a dropdown's options. Color cells and their words, and merge cells or split them again. Make a chart of some cells, drag and resize it, and change its kind, title, series and colors. Find words, save a tab as CSV, and add, rename, reorder and delete tabs |
 | Whiteboard | Add shapes, sticky notes, text, sections, arrows, tables, pen lines and pictures. Move, resize, align with guides, group, lock, stack, duplicate, copy and paste them. Change their words, colors and sizes, and move them to another page. Go from page to page, and add, name, duplicate, reorder and delete pages. An arrow stays on what it joins and goes round what's in its way |
 | Slides | Change words where they are, and speaker notes. Add text and pictures. Move, resize, align with guides, reorder, stack, duplicate, copy, paste and delete what's on a slide. Lay a slide out in two columns, beside a picture or over one, after seeing it in each. Add, duplicate, reorder and delete slides. Present them full screen, and print them or save them as a PDF |
@@ -110,7 +110,7 @@ A page, a doc, a canvas and a dashboard are edited in your own page, because you
 
 The words of a page, or of a canvas's screen, are typed in on a still copy of it, in a sandboxed frame of its own: no script in it runs, no form is sent, and all that it can load is the pictures, fonts and media that `assetUrl` gives. If your app has a content security policy, let it allow those and `style-src 'unsafe-inline'`, as the readers need too. The preview is what `renderFrame` draws.
 
-A sheet, a whiteboard and slides are edited in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 49 to 97 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
+A sheet, a whiteboard and slides are edited in a sandboxed frame without your app's origin, so nothing in a package can reach your page, cookies or storage. It makes no requests: what it needs comes with this package, 48 to 98 KB compressed for each editor, and loads when one opens, and your page hands it the pictures. If your content security policy keeps a frame from having scripts of its own, serve the default exports of `@open-relics/react/editor/sheet`, `@open-relics/react/editor/whiteboard` and `@open-relics/react/editor/slides` as HTML, from the version your app has, and give their addresses in `frameUrl(editor)`. Each page has its own policy in it. One that your server adds to it has to allow the same, which for a sheet includes `'wasm-unsafe-eval'` and `worker-src blob:`.
 
 ### Formulas
 
@@ -167,7 +167,72 @@ An app that keeps rows in a database and passes them as `host.rows` finds the ch
 
 Save rows and files together, in one transaction and over one version, and have the rows in what's saved: `rows: mergeRows(newest.current.rows, change.rows)` beside `files` above, and in what `server.load` gives. This matters most for a sheet, where a formula, a chart or a merged cell names the cells of other rows: a change that goes into other rows than it was made of may name the wrong ones, or rows that aren't there, or leave an old value beside a formula. A whiteboard's and slides' rows stand on their own, so an app may also put those into the rows as they are by then, whatever the version. What somebody typed in a sheet and what its formulas come to are one change, which comes up to a quarter of a second later. Where formulas take longer than that, as while what calculates them is loading, their values come as a second change. A page that's closed before then leaves the old ones in the file, and they're put right with the next change that somebody makes in the editor.
 
-The host decides who may edit: show `RelicView` to somebody who may not, and check it again on the server.
+The host decides who may edit: show `RelicView`, or the editor with `readOnly`, to somebody who may not, and check it again on the server.
+
+### Use the editors in an app's own pages
+
+An app that has pages, comments and saving of its own can have the editors fit in there. All of these are optional.
+
+| Prop of `RelicEditor` | What it does |
+| --- | --- |
+| `as` | Names the editor, for an app that knows by itself what a package is: `page`, `doc`, `canvas`, `dashboard`, `sheet`, `whiteboard`, `slides`, or `files` for a package's files as text, whatever its type |
+| `readOnly` | Nobody can change anything, as without `onChange`. A sheet, a whiteboard and slides stay in their editor's page. The others show as their readers have them |
+| `at`, `onPlace(at)` | Where to open, and where to go once `at` is another: the id of a whiteboard's page or element, a slide, or a sheet's tab or cell (`t1/r5/b`), or the path of a file of a page or a canvas. `onPlace` says when somebody goes to another page, slide or tab |
+| `onPicture(blob)` | Keeps a picture that somebody adds to a whiteboard or a slide, for an app that doesn't have them in `files`. Return a promise of the `src` it has from then on, which your `assetUrl` knows |
+| `onFile(file)` | The same for a file added to a doc, a dashboard, a page or a canvas. With `null`, nobody can add one |
+| `onSave(file)` | Takes a file that somebody saves, such as a sheet's tab as CSV. Without it, the browser downloads it |
+| `isText(path)`, `onHeld(held)` | Which files of a page, a canvas or a dashboard can be changed as text, and which of them, such as `relic.json`, have something typed in them that isn't right yet, and so isn't in `files` |
+| `preview(files, at)` | Draws a page, a canvas or files as your app shows them, beside the files being changed. With `null` there's no preview |
+| `panels` | For a dashboard. `draw` shows a panel your way, `under` puts something below one, and `look` gives its card classes of yours. `theirs` names the types of panel that your app fills, so only their title and place can be changed. `without` leaves out what your app has no place for |
+| `doc` | For a doc. `marks` marks words, for a comment or a suggestion. `names` says what an @ names. `tools`, `menu` and `adds` add what can be done with the words or a block, and what can be put in. `under` puts something below a block, and `bare` leaves only the words, without a bar or tabs. With `doc`, somebody who can't change the doc has the marks and tools too |
+
+The types `PanelWays` and `DocWays` describe each part of `panels` and `doc`. Keep what you pass in them the same between renders, as each new one is drawn again.
+
+A doc's comments, for example, can be marked in it and made from what's selected:
+
+```tsx
+import { useMemo } from "react"
+import type { Files } from "@open-relics/react"
+import { RelicEditor, type DocMark, type DocPart, type DocWays } from "@open-relics/react/editor"
+
+type Comment = { id: string; words: string }
+
+export function Doc({ files, comments, onComment }: {
+  files: Files
+  comments: readonly Comment[]
+  onComment: (parts: readonly DocPart[]) => void
+}) {
+  const doc = useMemo<DocWays>(() => ({
+    marks: (lines) => comments.flatMap(({ id, words }): DocMark[] => {
+      const line = lines.find(({ text }) => text.includes(words))
+      if (!line) return []
+      const from = line.text.indexOf(words)
+      return [{ key: id, id: line.id, cell: line.cell, from, to: from + words.length, className: "comment" }]
+    }),
+    tools: ({ parts }) => [{ label: "Comment", run: () => onComment(parts) }],
+  }), [comments, onComment])
+  return <RelicEditor as="doc" files={files} readOnly doc={doc} />
+}
+```
+
+**Refuse a change.** Throw a `Refused` in `onChange`, or reject its promise with one, and the editor takes that change back and tells the person why: `throw new Refused("This slide is locked.")`. After any other error it tries again later.
+
+**Save now and then.** An app that saves a whole package a while after somebody opened it can call `mergeFiles(now, was, mine)` when others saved in between. `was` is the package as it was opened, `mine` has the person's changes, and `now` is what's saved. It returns `now` with those changes in it. Where both changed the same words, those of `now` stay and `lost` is called, from the options in the fourth argument.
+
+**Load it early.** `loadEditor("doc")` loads an editor before somebody opens it.
+
+**Without React.** `openEditor` opens a sheet, slides or a whiteboard in the page it's called in. That page has to be all its own, such as a frame of your app's. It has none of the protection of the sandboxed frame that `RelicEditor` makes, so give it an origin and a content security policy that a stranger's file may have.
+
+```ts
+import { openEditor } from "@open-relics/react/editor/standalone/whiteboard"
+import "@open-relics/react/editor/standalone/whiteboard.css"
+
+const editor = await openEditor({ files, user: "Ana", onChange: save })
+editor.update({ files: newer }) // somebody else changed it
+editor.close()                  // what was typed last goes to onChange first
+```
+
+It takes what `RelicEditor` does of `files`, `host`, `onChange`, `readOnly`, `user`, `theme`, `at`, `onPlace`, `onPicture`, `onSave` and `engineUrl`. `bare` shows only the content, for a picture of it, and `url(ref)` says where a file is by what names it. `onFull` says when slides are presented over the whole page and the frame should be as large as yours. `say(text)` shows a line for a few seconds, and `broken` names a file that can't be read.
 
 ## Render a saved grid
 
@@ -202,8 +267,8 @@ Each widget below is a named export. Import `@open-relics/react/dashboard.css` o
 | Panel | Components | Integration |
 | --- | --- | --- |
 | Metric | `MetricPanel`, `Metric`, `Sparkline`, `StatusBadge` | Pass display data to `MetricPanel` or explicit props to `Metric`. A null sample leaves a gap. |
-| Chart | `Chart`, `BarChart` | Line, grouped bar, stacked bar and scatter. Give `Chart` increasing millisecond timestamps in `data.times` and an `onZoom(from, to)` callback for drag selection. |
-| Table | `Table` | Object or array rows, meters and statuses. For host sorting, pass already ordered rows and `manualSort={{ by, onSort }}`. Index `bars` by column and supply percentages in input row order. Set `pageSize`, or `data.pageSize`, to show the rows in pages. |
+| Chart | `Chart`, `BarChart` | [22 kinds](#charts), all drawn as SVG with no library. Give `Chart` increasing millisecond timestamps in `data.times` and an `onZoom(from, to)` callback for drag selection. |
+| Table | `Table` | Object or array rows, meters and statuses. For host sorting, pass already ordered rows and `manualSort={{ by, onSort }}`. Index `bars` by column and supply percentages in input row order. Set `pageSize`, or `data.pageSize`, to show the rows in pages. `data.formats` says how a column shows its numbers and dates, in `host.locale` in a grid. |
 | List | `List` | Pass `onAction` to enable approvals. |
 | Options | `Options` | Pass `onAction` to enable picks and `imageUrl` to resolve approved images. |
 | Tasks | `Tasks`, `TaskList` | Render a read-only snapshot with `Tasks`. Pass `items` and `renderItem` to `TaskList` for native task rows. |
@@ -211,7 +276,7 @@ Each widget below is a named export. Import `@open-relics/react/dashboard.css` o
 | Link | `LinkCard` | External links are inert until the host supplies `openLink` or a trusted `linkHref` resolver. |
 | Diagram | `Diagram` | Pass nodes and edges, optional host geometry in `layout`, or a Mermaid source and `host.renderBlock`. |
 | HTML | `HtmlPanel` | Executable content requires a host-owned frame through `host.renderFrame`. |
-| Filter | `Filter` | Pass the active value, choices and `onChange`. Supplying `all` adds a button that selects null. Add `DateRange` as a child for a custom period, which gives `2026-12-01/2026-12-15`. A grid shows it for a filter with `kind: "time"` and `custom: true`. |
+| Filter | `Filter` | Pass the active value, choices and `onChange`. Supplying `all` adds a button that selects null. Add `DateRange` as a child for a custom period, which gives `2026-12-01/2026-12-15`. A grid shows it for a filter with `kind: "time"` and `custom: true`. `MultiFilter` takes several values, and `SearchFilter` the words somebody types. |
 
 A host that owns the cards can compose the grid with `DashboardGrid`. The first panel in a stack determines placement and width. Use `className` and `stackClassName` to keep existing grid styles, or `groupPanels` for just the grouping logic. A `Chart` is as high as its width asks for, or takes `height`, the pixels for it and its legend, 120 or more. `formatNumber` says the numbers of the axis, and those of the series too unless `formatValue(value, series)` does. If it rounds, give the `decimals` it leaves, and the axis goes by steps it can say.
 
@@ -234,6 +299,12 @@ export function Report({ panels, decide }: { panels: Panel[], decide?: (panelId:
   )
 }
 ```
+
+### Charts
+
+`data.kind` is one of `line`, `area`, `bar`, `stacked`, `combo`, `scatter`, `bubble`, `pie`, `donut`, `funnel`, `waterfall`, `histogram`, `box`, `heatmap`, `calendar`, `radar`, `multiples`, `treemap`, `sunburst`, `sankey`, `gantt` and `states`. [The schema](../../schemas/widget.schema.json) says what each has in its data, and [an example](../../examples/dashboard-charts/dashboard.json) has one of each. With no data, or a kind from a later version, a chart says so in place of a drawing.
+
+Each is drawn for the width it has, in your theme's colors, and says its numbers in words to a screen reader. A kind with no axis takes no `onZoom`.
 
 The optional `onAction(action, index, label)` callback receives `ok`, `no`, `pick` or `unpick` for the original item index. Bind the panel ID in a closure when several panels accept actions. The host verifies access, saves the decision and supplies refreshed data. Controls stay disabled while the callback is pending. Only supply URL resolvers for origins and schemes the app allows.
 
@@ -321,11 +392,17 @@ Set `host.scope` to a stable string for the viewer, artifact and version. Changi
 | `assetUrl(path)` | Resolve a package-relative asset from authorized files. Return `undefined` for missing or denied assets. An SVG at a `blob:` address of your app runs its scripts as your app once someone opens it in a tab of its own, so give the `data:` address that `decodeFiles` makes, or one on another origin. |
 | `paths` | The path of every file in the package, as `decodeFiles` returns it. A design system's pictures are found by it. |
 | `theme` | `"light"` or `"dark"`, as the app is now, for a design system that has both and for what follows one. Without it the reader goes by `--or-text`, which is light in a dark app. |
+| `pictureUrl(address)` | Where your page may load a picture from that's at an address on the web: that address, or one of a proxy. Without it, or for `undefined`, the picture's description is shown. |
+| `breaks` | `true` for an app where a new line in Markdown is a new line on the page, as in a chat. Otherwise the lines of a paragraph run on. |
 | `renderFrame(frame)` | Mount an isolated frame for a page, HTML dashboard, Canvas screen, embedded slide or live block. Return `undefined` for the default preview or `null` to hide the frame. |
 | `renderPage(files)` | Earlier page callback, also used for an HTML dashboard when no frame renderer takes over. |
 | `renderBlock(kind, source)` | Draw `math`, `inlineMath` or `mermaid`. The default displays source. |
 | `openLink(url)`, `draftMessage(text)` | Handle a clicked link or fill the app's composer. Drafting leaves sending to the user. |
-| `params`, `onParamsChange(params)` | Restore a grid's filter values from the address and update the address when the user selects another option. Supplied values are controlled by the host. |
+| `params`, `onParamsChange(params)` | Restore a grid's filter values from the address and update the address when the user selects another option. Supplied values are controlled by the host. A filter with `multiple` has a list of values, and a search has text. With nothing picked or typed they're `null`, or `[]` and `""` where a query has a rule for them. |
+| `ask({ text, panelId, params, about })` | Take a question from a click on a row, on a chart's mark or on a panel's button. `about` has what was clicked. Without it, `draftMessage` gets the text, and with neither there's nothing to click. See [Questions from a panel](#questions-from-a-panel). |
+| `loadRows({ panelId, params, from, signal })` | Return `{ rows, more, total }`, the rows after the first `from`, for a table whose data has `more: true`. Without it, the table says how many rows aren't shown. |
+| `exportRows({ panelId, title, params, data })` | Make a file of a table with `export: true` and hand it over. `data` has only the rows that are loaded, so get the rest from where they are. |
+| `locale` | The language of dates, times and amounts, as in `"pt-BR"`. Default: the browser's. |
 | `query({ datasetIds, panelIds, params, signal })` | Return a promise for display data keyed by **panel ID**. Named datasets are deduplicated. Optional panel IDs identify inline queries and markers. Honor the abort signal on filter changes. |
 | `readRow(path)`, `writeRow(path, row)` | Read or update a synchronous local cache for `answers/{self}` and `cards/{self}`. Load saved rows before mounting. The app resolves the viewer, syncs changes and handles persistence failures. |
 
@@ -367,6 +444,25 @@ function reports(artifactId: string, scope: string): Host {
 ```
 
 The server authenticates the viewer, checks access to the artifact and revision, resolves each requested dataset from the trusted definition, validates the filter rules and shapes results for each panel. Keep connector credentials and execution on the server. A missing panel result shows an unavailable state. A rejected batch offers a retry. Saved panels stay usable in both cases.
+
+A panel's data can say why some of it isn't there, in `state: { status, text }`: `denied` for a viewer who may not see it, `slow` for a source that took too long, and `partial` for numbers with some missing, which are drawn under a line that says so. `text` replaces the reader's own words.
+
+`loadRows` and `exportRows` name a panel and its filters, and nothing else. Check both again on the server, as for `query`: somebody can call it with any of them.
+
+### Questions from a panel
+
+A panel can say what a click on it asks, as in `"ask": "Why did {label} change?"`, and have `buttons` with questions of their own.
+
+```ts
+const host: Host = {
+  ask({ text, panelId, about }) {
+    composer.fill(text)          // or send it, where a click may
+    composer.context({ panelId, about })
+  }
+}
+```
+
+The words are the file's and its data's, so whoever wrote the dashboard wrote the question. Show it before it's sent, or send it as something that a stranger wrote: with the viewer's own access, and with nothing done because of it that they haven't agreed to.
 
 The grid draws all twelve widget types. Tasks, approvals and option selections display saved state. The host shapes live results, including connector reductions and comparisons. Saved data supports `per` overrides and table `match`. Imported tool calls show the saved answer and timestamp. Unknown widgets stay in the model. [RelicEditor](#let-people-edit-it) edits a grid. Syncing and archiving are host responsibilities.
 

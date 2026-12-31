@@ -3,7 +3,7 @@
 
 import { record, type Panel } from "../../data.js";
 import { groupPanels, spanOf } from "../../layout.js";
-import { difference, GONE, isObj, own, type Row, type RowChanges, type Rows } from "../rows.js";
+import { difference, GONE, isObj, own, same, type Row, type RowChanges, type Rows } from "../rows.js";
 import { HEAD, headIn, ORDER, orderIn, panelIn, panelsIn, pathOf } from "./codec.js";
 
 export type Width = NonNullable<Panel["width"]>;
@@ -12,7 +12,7 @@ export const WIDTHS: readonly { width: Width; span: number; label: string }[] = 
   { width: "third", span: 4, label: "A third" },
   { width: "half", span: 6, label: "Half" },
   { width: "two-thirds", span: 8, label: "Two thirds" },
-  { width: "full", span: 12, label: "All of it" },
+  { width: "full", span: 12, label: "Full" },
 ];
 const widthOf = (span: number): Width => WIDTHS.find((one) => one.span === span)!.width;
 
@@ -143,11 +143,11 @@ export function asked(rows: Rows, filter: string): boolean {
   ];
   return rules.some((rule) => record(rule) && Object.hasOwn(rule, filter));
 }
-/** One like it, behind it, in the same place when that's a stack. -> its id too. */
-export function duplicate(rows: Rows, id: string): { id: string; changes: RowChanges } | undefined {
+/** One like it, behind it, in the same place when that's a stack. `named`: what its id is like. -> that too. */
+export function duplicate(rows: Rows, id: string, named = (like: string) => like): { id: string; changes: RowChanges } | undefined {
   const panel = panelIn(rows, id);
   if (!panel) return undefined;
-  const made = freeId(rows, id.replace(/_\d+$/, ""));
+  const made = freeId(rows, named(id.replace(/_\d+$/, "")));
   const copy = { ...panel, id: made };
   if (!panel.stack || panel.type === "filter") return { id: made, changes: add(rows, copy, id) };
   const changes = drafted(rows, (draft) => {
@@ -241,13 +241,26 @@ export const withChoice = (rows: Rows, filter: string, k: number, name: string):
       draft.set(id, { data: { ...data, per: { ...(data!.per as Row), [filter]: now } } });
     }
     const head = headIn(rows);
-    if (record(head.params) && own(head.params, filter) === was) draft.rows.set(HEAD, { ...head, params: { ...head.params, [filter]: name } });
+    const first = record(head.params) ? own(head.params, filter) : undefined;
+    const now = first === was ? name : Array.isArray(first) && first.includes(was) ? first.map((one) => (one === was ? name : one)) : first;
+    if (now !== first) draft.rows.set(HEAD, { ...head, params: { ...(head.params as Row), [filter]: now } });
+  });
+/** Whether a filter can be on several of its values at once. One that began with several begins with all of them where it can't. */
+export const several = (rows: Rows, filter: string, on: boolean): RowChanges =>
+  drafted(rows, (draft) => {
+    const panel = panelIn(rows, filter);
+    if (!panel) return;
+    const { multiple: _, ...data } = panel.data ?? {};
+    draft.set(filter, { data: on ? { ...data, multiple: true } : data });
+    const head = headIn(rows);
+    const first = record(head.params) ? own(head.params, filter) : undefined;
+    if (!on && Array.isArray(first)) draft.rows.set(HEAD, { ...head, params: { ...(head.params as Row), [filter]: first.length === 1 ? first[0] : null } });
   });
 /** The values that filters begin with. */
-export function begin(rows: Rows, filter: string, value: string | null | undefined): RowChanges {
+export function begin(rows: Rows, filter: string, value: string | readonly string[] | null | undefined): RowChanges {
   const head = headIn(rows);
   const had = record(head.params) ? own(head.params, filter) : undefined;
-  if (had === value) return {};
+  if (same(had, value)) return {};
   const said = value === undefined ? GONE : value;
   return { [HEAD]: { set: { params: { [filter]: said } } } };
 }

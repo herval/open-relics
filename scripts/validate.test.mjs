@@ -73,6 +73,43 @@ refuses("a formula with no value", "sheet", "rows.json", (r) => delete cellOf(r,
 refuses("a word a filter's rule doesn't have", "dashboard-grid", "dashboard.json", (d) => (d.datasets.errors.source.rules.service.only = "api"), /additional properties/);
 refuses("a word a row's rule doesn't have", "page", "relic.json", (r) => (r.capabilities.db.rules[0].until = "noon"), /additional properties/);
 
+// What a chart, a table and a filter have that goes by something else in them.
+const panel = (d, id) => d.panels.find((p) => p.id === id);
+const chartsKeep = (what, edit, names) => keeps(what, "dashboard-charts", "dashboard.json", edit, names);
+const chartsRefuse = (what, edit, why) => refuses(what, "dashboard-charts", "dashboard.json", edit, why);
+chartsRefuse("a kind of chart that there isn't", (d) => (panel(d, "mix").data.kind = "ring"), /kind/);
+chartsRefuse("two series in a pie", (d) => panel(d, "payments").data.series.push({ name: "More", values: [1, 2, 3, 4] }), /panels\/\d+\/data\/series/);
+chartsKeep("a heatmap of more than eight rows", (d) => { panel(d, "hours").data.series = Array.from({ length: 24 }, (_, i) => ({ name: `Row ${i}`, values: [i] })); });
+chartsRefuse("more than eight lines", (d) => { panel(d, "sales").data.series = Array.from({ length: 9 }, (_, i) => ({ name: `Row ${i}`, values: [i] })); }, /series/);
+chartsRefuse("a calendar of words", (d) => (panel(d, "year").data.x[0] = "Monday"), /data\/x\/0/);
+chartsRefuse("a sankey with no flows", (d) => delete panel(d, "green").data.flows, /panels\.green: a sankey has its flows/);
+chartsKeep("a sankey that a query fills", (d) => { d.datasets.beans = { title: "Beans", source: { kind: "query", source: "postgres", lang: "sql", text: "select 1", rules: {} } }; Object.assign(panel(d, "green"), { data: {}, dataset: "beans", shape: { kind: "sankey", fields: { from: "origin" } } }); });
+chartsRefuse("a histogram with as many edges as bars", (d) => { panel(d, "waits").data = { kind: "histogram", edges: [0, 5, 10], series: [{ name: "Orders", values: [1, 2, 3] }] }; }, /3 edges are of 2 bars, and Orders has 3/);
+chartsRefuse("a histogram whose edges fall", (d) => { panel(d, "waits").data = { kind: "histogram", edges: [0, 5, 5], series: [{ name: "Orders", values: [1, 2] }] }; }, /edges rise/);
+chartsRefuse("a box whose median is under its first quarter", (d) => (panel(d, "roasts").data.boxes[0].median = 1), /the box Old drum: min, q1, median, q3 and max go up/);
+chartsRefuse("a part in one that isn't there", (d) => (panel(d, "shelf").data.parts[1].in = "Tea"), /the part Colombia is in Tea, which isn't one of the parts/);
+chartsRefuse("a part that's in itself", (d) => (panel(d, "shelf").data.parts[0].in = "Colombia"), /is in itself, by way of others/);
+chartsRefuse("two parts of one name with more in them", (d) => panel(d, "shelf").data.parts.push({ name: "Beans" }), /two parts are called Beans/);
+chartsRefuse("flows in a circle", (d) => panel(d, "green").data.flows.push({ from: "Cups", to: "Colombia", value: 1 }), /back to/);
+chartsRefuse("a span that ends before it starts", (d) => (panel(d, "opening").data.spans[0].end = "2026-02-01"), /Lease ends before it starts/);
+chartsKeep("a span of a single day, and one with a time zone", (d) => panel(d, "opening").data.spans.push({ name: "Party", start: "2026-05-10", end: "2026-05-10" }, { name: "Speech", start: "2026-05-10T18:00:00+0200", end: "2026-05-10T17:00:00Z" }));
+chartsRefuse("a time that isn't one", (d) => (panel(d, "opening").data.spans[0].start = "in May"), /start/);
+chartsRefuse("a step after one that isn't there", (d) => panel(d, "opening").data.spans[2].after.push("Paint"), /Building work comes after Paint, which isn't in the plan/);
+chartsRefuse("steps that wait for each other", (d) => (panel(d, "opening").data.spans[0].after = ["Opening day"]), /comes after itself, by way of others/);
+chartsRefuse("a format for a column that isn't there", (d) => (panel(d, "wholesale").data.formats.Total = { kind: "number" }), /formats has Total/);
+chartsRefuse("money in no currency", (d) => (panel(d, "wholesale").data.formats.Amount = { kind: "currency" }), /currency/);
+chartsRefuse("numbers for one value of a filter that takes several", (d) => (panel(d, "mix").data.per = { city: { Porto: { unit: "k" } } }), /that filter takes several/);
+chartsRefuse("a question with a name that nothing has", (d) => (panel(d, "wholesale").ask = "Where is {Customr}?"), /ask has \{Customr\}, which is neither/);
+chartsRefuse("a button about something clicked", (d) => (panel(d, "sales").buttons[0].ask = "Why {label}?"), /the button Explain the autumn has \{label\}/);
+chartsKeep("a question with a filter in it", (d) => (panel(d, "sales").buttons[0].ask = "How was the autumn in {city}?"));
+chartsRefuse("a question about a click on a note", (d) => (panel(d, "about").ask = "Why?"), /a note has none: give it buttons/);
+chartsKeep("what there is to say about the data", (d) => (panel(d, "sales").data.state = { status: "partial", text: "Hill is missing since Monday." }));
+chartsRefuse("a state that there isn't", (d) => (panel(d, "sales").data.state = { status: "tired" }), /status/);
+const listed = (d, first) => { d.datasets.sold = { title: "Sold", source: { kind: "query", source: "postgres", lang: "sql", text: "select * from sold where city = any($city)", rules: { city: { type: "string", items: { enum: ["Porto", "Lisbon"] } } } } }; d.params.city = first; delete d.datasets.sold.source.rules.city.type; };
+chartsKeep("a filter of several that a query takes", (d) => listed(d, []));
+chartsRefuse("one value to begin with, where a query takes a list", (d) => listed(d, null), /is for a list: \[\] for none/);
+chartsRefuse("a list that begins with a value the rule doesn't have", (d) => listed(d, ["Faro"]), /doesn't allow/);
+
 // Draft: a sheet's charts, merged cells, colors and conditional formats.
 const budget = (s) => s.tabs[0], hours = (s) => s.tabs[1];
 const sheetKeeps = (what, file, edit, names) => keeps(what, "sheet-charts", file, edit, names);

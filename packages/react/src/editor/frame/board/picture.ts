@@ -80,22 +80,22 @@ const LIGHT = 1024 * 1024; // under this it's kept as it came
 export const isImage = (f: File): boolean =>
   /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg|heic|avif)$/i.test(f.name);
 
-// Put among the package's files, as it came or smaller. -> what an element names it by, what it's of, and how large it is.
-export async function taken(file: File): Promise<{ src: string; type: string } & Size> {
+// Put among the package's files, as it came or smaller. -> what names it there, and how large it is.
+export async function taken(file: File): Promise<{ src: string } & Size> {
   const url = URL.createObjectURL(file);
   try {
     const img = await opened(url).catch(() => {
-      throw new Error(`This browser can't open ${file.name || "it"}.`);
+      throw new Error(`This browser can't open ${file.name || "that picture"}.`);
     });
     const size = sizeOf(img);
     const kept = await small(file, img, size);
-    return { src: await ask<string>("picture", kept), type: kept.type, ...size };
+    return { src: await ask<string>("picture", kept), ...size };
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 async function small(file: File, img: HTMLImageElement, { w, h }: Size): Promise<Blob> {
-  const over = () => new Error(`${file.name || "It"} is over ${MOST / 1024 / 1024} MB.`);
+  const over = () => new Error(`${file.name || "That picture"} is over ${MOST / 1024 / 1024} MB.`);
   const kept = TYPES.includes(file.type);
   // One that moves or is drawn in lines is only ever itself.
   const itself = file.type === "image/gif" || file.type === "image/svg+xml";

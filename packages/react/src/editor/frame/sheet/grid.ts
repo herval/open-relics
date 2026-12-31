@@ -26,6 +26,8 @@ export interface View {
   held: { rows: number; columns: number };
   // Where charts lie, which may be past the last line and column.
   over: readonly Area[];
+  // Whether it's changed by hand: columns are added, and rows and columns dragged.
+  edits: boolean;
 }
 export interface Place {
   line: number;
@@ -66,11 +68,27 @@ const ADDS = 44; // how wide the box that adds a column is
 const WIDE = 40; // more columns than this, and only those in view are drawn
 const WIDEST = 2000;
 
+// A row as it is `now`, in the one that was there. What's the same in it stays the same boxes: one that's pressed ends what's
+// typed, which draws all of it again before it's let go of, and a press whose box has gone by then comes to nothing.
+function again(row: HTMLElement, now: HTMLElement): void {
+  if (row.isEqualNode(now)) return;
+  for (const name of row.getAttributeNames()) if (!now.hasAttribute(name)) row.removeAttribute(name);
+  for (const name of now.getAttributeNames())
+    if (name === "style") row.style.cssText = now.style.cssText;
+    else row.setAttribute(name, now.getAttribute(name)!);
+  const [had, boxes] = [[...row.children], [...now.children]];
+  boxes.forEach((box, i) => {
+    if (!had[i]) row.append(box);
+    else if (!had[i].isEqualNode(box)) had[i].replaceWith(box);
+  });
+  for (const box of had.slice(boxes.length)) box.remove();
+}
+
 export class Grid {
   readonly host: HTMLElement;
   /** For what lies over the cells. */
   readonly laid: HTMLElement;
-  view: View = { columns: [], lines: [], merged: [], held: { rows: 0, columns: 0 }, over: [] };
+  view: View = { columns: [], lines: [], merged: [], held: { rows: 0, columns: 0 }, over: [], edits: false };
   readonly ROW: number;
   readonly HEAD = 28;
   #in = el("div", "in");
@@ -166,7 +184,7 @@ export class Grid {
     this.host.style.setProperty("--gutter", `${this.#gutter}px`);
     this.host.setAttribute("aria-rowcount", String(lines.length));
     this.host.setAttribute("aria-colcount", String(columns.length));
-    const right = Math.max(this.left(columns.length) + ADDS, ...over.map((a) => this.left(a.right + 1) + 6));
+    const right = Math.max(this.left(columns.length) + (this.view.edits ? ADDS : 0), ...over.map((a) => this.left(a.right + 1) + 6));
     const bottom = Math.max(lines.length, ...over.map((a) => a.bottom + 1));
     this.#in.style.width = `${right}px`;
     this.#body.style.height = `${(bottom - this.heldRows) * this.ROW}px`;
@@ -192,20 +210,15 @@ export class Grid {
     return x <= n ? this.#lefts[x] : this.#lefts[n] + (x - n) * WIDTH;
   }
   redraw(): void {
-    for (const r of this.#drawn.values()) r.remove();
-    for (const b of this.#drawnBlocks.values()) b.remove();
-    this.#drawn.clear();
-    this.#drawnBlocks.clear();
     this.#cols = this.#inView();
-    // The same letters stay the same boxes: one that's pressed ends what's typed, which draws all of it again before it's let
-    // go of.
-    const [letters, now] = [this.#letters(), this.#top.firstElementChild];
-    if (now?.outerHTML === letters.outerHTML) while (now!.nextSibling) now!.nextSibling.remove();
-    else this.#top.replaceChildren(letters);
     const held = this.heldRows;
-    for (let i = 0; i < held; i++) this.#top.append(this.#line(i));
-    for (const b of this.view.merged) if (b.area.top < held && this.#across(b)) this.#top.append(this.#block(b, false));
-    this.#draw();
+    const top = [this.#letters()];
+    for (let i = 0; i < held; i++) top.push(this.#line(i));
+    for (const b of this.view.merged) if (b.area.top < held && this.#across(b)) top.push(this.#block(b, false));
+    const had = [...this.#top.children] as HTMLElement[];
+    top.forEach((row, i) => (had[i] ? again(had[i], row) : this.#top.append(row)));
+    for (const row of had.slice(top.length)) row.remove();
+    this.#draw(true);
     this.#draws.placed();
   }
   #soon(): void {
@@ -233,7 +246,8 @@ export class Grid {
   #across({ area }: Block): boolean {
     return area.left < this.#held || (area.left < this.#cols[1] && area.right >= this.#cols[0]);
   }
-  #draw(): void {
+  // Those that came into view, or `all` of them again.
+  #draw(all = false): void {
     const held = this.heldRows;
     const top = this.host.scrollTop;
     const first = Math.max(held, held + Math.floor(top / this.ROW) - OVER);
@@ -242,10 +256,12 @@ export class Grid {
     this.host.classList.toggle("is-along", this.host.scrollLeft > 0);
     this.host.classList.toggle("is-down", this.host.scrollTop > 0);
     for (const [i, r] of this.#drawn)
-      if (i >= held && (i < first || i >= last)) {
+      if (i < first || i >= last) {
         r.remove();
         this.#drawn.delete(i);
       }
+    const boxes = all ? [...this.#drawnBlocks.values()] : [];
+    if (all) this.#drawnBlocks.clear();
     for (const [b, box] of this.#drawnBlocks)
       if (b.area.bottom < first || b.area.top >= last) {
         box.remove();
@@ -253,18 +269,25 @@ export class Grid {
       }
     const add = document.createDocumentFragment();
     for (let i = first; i < last; i++) {
-      if (this.#drawn.has(i)) continue;
+      const had = this.#drawn.get(i);
+      if (had && !all) continue;
       const r = this.#line(i);
       r.style.top = `${(i - held) * this.ROW}px`;
-      add.append(r);
+      if (had) again(had, r);
+      else {
+        this.#drawn.set(i, r);
+        add.append(r);
+      }
     }
     this.#rows.append(add);
     for (const b of this.view.merged) {
       if (b.area.bottom < first || b.area.top >= last || this.#drawnBlocks.has(b) || !this.#across(b)) continue;
-      const box = this.#block(b, true);
-      this.#drawnBlocks.set(b, box);
-      this.#blocks.append(box);
+      const [had, box] = [boxes.shift(), this.#block(b, true)];
+      if (had) again(had, box);
+      else this.#blocks.append(box);
+      this.#drawnBlocks.set(b, had ?? box);
     }
+    for (const box of boxes) box.remove();
   }
   #box(cls: string, x: number, to = x): HTMLElement {
     const c = el("div", cls);
@@ -303,6 +326,7 @@ export class Grid {
       if (this.#has(null, x)) c.classList.add("is-on");
       return c;
     });
+    if (!this.view.edits) return row;
     const b = el("button", "add", "+");
     b.type = "button";
     b.title = "Add column";
@@ -341,7 +365,6 @@ export class Grid {
       this.#mark(c, i, x);
       return c;
     });
-    this.#drawn.set(i, row);
     return row;
   }
   // A merged cell, or what's of it among the frozen rows, or under them: it says what it does in the first of the two.
@@ -453,8 +476,12 @@ export class Grid {
     const on = at.line === line && at.x === x;
     // Of a column that's selected, a title over several isn't.
     const has = within(this.#whole({ line, x }), area);
-    c.classList.toggle("is-at", on && has);
-    c.classList.toggle("is-sel", many && has);
+    const marks = [...(on && has ? ["is-at"] : []), ...(many && has ? ["is-sel"] : [])];
+    // In this order, as in a box that's drawn anew.
+    if (["is-at", "is-sel"].some((mark) => c.classList.contains(mark) !== marks.includes(mark))) {
+      c.classList.remove("is-at", "is-sel");
+      c.classList.add(...marks);
+    }
     if (on) {
       c.id = "at";
       c.setAttribute("aria-selected", "true");
@@ -666,7 +693,7 @@ export class Grid {
         this.#drag = { ...start, way: "pick", from };
         return e.preventDefault();
       }
-      const way = !e.shiftKey && this.whole(from) ? "move" : "select";
+      const way = this.view.edits && !e.shiftKey && this.whole(from) ? "move" : "select";
       this.#drag = { ...start, way, from };
       if (way === "select") this.select(from, e.shiftKey);
     });

@@ -1,24 +1,26 @@
 // What a panel's data says, as somebody types it: a table's cells, a chart's numbers, a list's lines. Each change gives new
 // data, with all that it isn't about as it was. No React and no DOM.
 
-import { record, scalar, type Panel } from "../../data.js";
+import { kindOf as knownKind, type ChartKind } from "../../charts/index.js";
+import { record, scalar, single, type Panel } from "../../data.js";
 import type { PanelData, Params } from "../../registry.js";
 import { own, same } from "../rows.js";
 import { numberIn } from "../view/number.js";
 
 export { numberIn };
+export type { ChartKind };
 type Data = PanelData;
 export const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 export const wordsOf = (value: unknown): string => (scalar(value) ? String(value) : "");
-const swapped = <T>(all: readonly T[], from: number, to: number): T[] => {
+export const swapped = <T>(all: readonly T[], from: number, to: number): T[] => {
   const out = [...all];
   const [one] = out.splice(from, 1);
   out.splice(to, 0, one);
   return out;
 };
-const without = <T>(all: readonly T[], i: number): T[] => all.filter((_, k) => k !== i);
-const put = <T>(all: readonly T[], i: number, ...some: T[]): T[] => [...all.slice(0, i), ...some, ...all.slice(i)];
-const changed = <T>(all: readonly T[], i: number, value: T): T[] => all.map((one, k) => (k === i ? value : one));
+export const without = <T>(all: readonly T[], i: number): T[] => all.filter((_, k) => k !== i);
+export const put = <T>(all: readonly T[], i: number, ...some: T[]): T[] => [...all.slice(0, i), ...some, ...all.slice(i)];
+export const changed = <T>(all: readonly T[], i: number, value: T): T[] => all.map((one, k) => (k === i ? value : one));
 /** `fields` that are undefined, and those that say nothing, go. */
 export function withFields(row: Record<string, unknown>, fields: Record<string, unknown>): Record<string, unknown> {
   const out = { ...row };
@@ -53,8 +55,9 @@ export interface Shown {
 export function shownOf(panel: Panel, params: Params): Shown {
   const base = panel.data ?? {};
   let out: Shown = { data: base };
-  for (const [filter, value] of Object.entries(params)) {
-    if (value == null || Array.isArray(value)) continue;
+  for (const [filter, picked] of Object.entries(params)) {
+    const value = single(picked);
+    if (value === undefined) continue;
     const over = perOf(panel, filter, String(value));
     if (over) out = { data: { ...out.data, ...over }, per: { filter, value: String(value) } };
   }
@@ -167,6 +170,14 @@ function restructured(data: Data, make: (columns: readonly string[], c?: number)
     if (match.length) out.match = Object.fromEntries(match);
     else delete out.match;
   }
+  if (record(data.formats)) {
+    const formats = Object.entries(data.formats).flatMap(([name, format]) => {
+      const now = renamed(name);
+      return now === undefined ? [] : [[now, format]];
+    });
+    if (formats.length) out.formats = Object.fromEntries(formats);
+    else delete out.formats;
+  }
   if (record(data.per))
     out.per = mapped(data.per, (values) =>
       !record(values)
@@ -275,18 +286,32 @@ export function sortedBy(data: Data): { col: number; down: boolean } | undefined
   return col < 0 ? undefined : { col, down: sort.startsWith("-") };
 }
 
+/** How a column shows its numbers and dates. undefined: as they're written. */
+export function withFormat(data: Data, name: string, format: Record<string, unknown> | undefined): Data {
+  const all = { ...(record(data.formats) ? data.formats : {}) };
+  if (format) all[name] = format;
+  else delete all[name];
+  return withFields(data, { formats: Object.keys(all).length ? all : undefined });
+}
+export const formatOf = (data: Data, name: string): Record<string, unknown> | undefined => {
+  const said = record(data.formats) ? own(data.formats, name) : undefined;
+  return record(said) ? said : undefined;
+};
+
 /* ---------- a chart ---------- */
 
-export type ChartKind = "line" | "bar" | "stacked" | "scatter";
-export const chartKind = (data: Data): ChartKind =>
-  ["bar", "stacked", "scatter"].includes(String(data.kind)) ? (data.kind as ChartKind) : "line";
-const SERIES_MAX = 8;
-const POINTS_MAX = 400;
+/** undefined: one of a later version, or of another product. */
+export const chartKind = (data: Data): ChartKind | undefined => knownKind(data);
+/** The kinds that have a number for one thing only, and those with a row for each. */
+const ONE: ReadonlySet<unknown> = new Set(["pie", "donut", "funnel", "waterfall", "calendar"]);
+export const seriesMax = (kind: ChartKind | undefined): number => (ONE.has(kind) ? 1 : kind === "heatmap" || kind === "multiples" ? 60 : 8);
+export const isDots = (kind: ChartKind | undefined): boolean => kind === "scatter" || kind === "bubble";
+export const POINTS_MAX = 400;
 type Series = Record<string, unknown>;
 export const seriesOf = (data: Data): Series[] => list(data.series).filter(record);
 export const labelsOf = (data: Data): readonly unknown[] => list(data.x);
 export const lengthOf = (data: Data): number => Math.max(labelsOf(data).length, ...seriesOf(data).map((one) => list(one.values).length));
-const longer = <T>(all: readonly T[], n: number, blank: T): T[] => [...all, ...Array.from({ length: Math.max(0, n - all.length) }, () => blank)];
+export const longer = <T>(all: readonly T[], n: number, blank: T): T[] => [...all, ...Array.from({ length: Math.max(0, n - all.length) }, () => blank)];
 export function withLabel(data: Data, r: number, typed: string): Data {
   if (r >= Math.max(POINTS_MAX, lengthOf(data))) return data;
   const was = labelsOf(data)[r];
@@ -307,7 +332,7 @@ export function withValue(data: Data, r: number, s: number, value: number | null
   return labelsOf(data).length > r ? out : { ...out, x: longer(labelsOf(data), r + 1, "") };
 }
 export const addSeries = (data: Data, at: number, name = ""): Data =>
-  seriesOf(data).length >= SERIES_MAX ? data : { ...data, series: put(seriesOf(data), at, chartKind(data) === "scatter" ? { name, points: [] } : { name, values: [] }) };
+  seriesOf(data).length >= seriesMax(chartKind(data)) ? data : { ...data, series: put(seriesOf(data), at, isDots(chartKind(data)) ? { name, points: [] } : { name, values: [] }) };
 export const dropSeries = (data: Data, s: number): Data => ({ ...data, series: without(seriesOf(data), s) });
 export const moveSeries = (data: Data, s: number, to: number): Data => ({ ...data, series: swapped(seriesOf(data), s, to) });
 const eachRow = (data: Data, make: (all: unknown[], blank: unknown) => unknown[]): Data => {
@@ -329,7 +354,7 @@ export const movePoint = (data: Data, r: number, to: number): Data => eachRow(da
 export function fillChart(data: Data, r: number, c: number, grid: readonly (readonly string[])[]): Data {
   let out = data;
   const most = Math.max(...grid.map((row) => row.length));
-  while (seriesOf(out).length < Math.min(SERIES_MAX, c + most - 1)) out = addSeries(out, seriesOf(out).length);
+  while (seriesOf(out).length < Math.min(seriesMax(chartKind(data)), c + most - 1)) out = addSeries(out, seriesOf(out).length);
   const numbers = grid[0].slice(c ? 0 : 1);
   const named = r <= 0 && numbers.length > 0 && numbers.every((typed) => numberIn(typed) === undefined);
   if (named || r < 0) numbers.forEach((name, k) => seriesOf(out)[k + Math.max(0, c - 1)] && (out = withSeries(out, k + Math.max(0, c - 1), { name })));
@@ -366,10 +391,10 @@ export function withPoint(data: Data, r: number, fields: Record<string, unknown>
   const at = pointsOf(data)[r];
   const series = seriesOf(data);
   if (!at) {
-    if (pointsOf(data).length >= POINTS_MAX * SERIES_MAX) return data;
+    if (pointsOf(data).length >= POINTS_MAX * seriesMax(chartKind(data))) return data;
     const s = Math.max(0, series.length - 1);
     const all = series.length ? series : [{ name: "" }];
-    return { ...data, series: changed(all, s, { ...all[s], points: [...list(all[s].points), { x: 0, y: 0, ...fields }] }) };
+    return { ...data, series: changed(all, s, { ...all[s], points: [...list(all[s].points), withFields({ x: 0, y: 0 }, fields)] }) };
   }
   const { s, i, point } = at;
   return withSeries(data, s, { points: changed(list(series[s].points), i, { ...withFields(point, fields), x: fields.x ?? point.x, y: fields.y ?? point.y }) });
@@ -384,28 +409,36 @@ export function regroup(data: Data, r: number, name: string): Data {
   const to = seriesOf(data).findIndex((one) => wordsOf(one.name) === name);
   if (!at) {
     const all: Series[] = to < 0 ? [...seriesOf(data).filter(({ points }) => list(points).length), { name, points: [] }] : seriesOf(data);
-    if (all.length > SERIES_MAX || pointsOf(data).length >= POINTS_MAX * SERIES_MAX) return data;
+    if (all.length > seriesMax(chartKind(data)) || pointsOf(data).length >= POINTS_MAX * seriesMax(chartKind(data))) return data;
     const s = to < 0 ? all.length - 1 : to;
     return { ...data, series: changed(all, s, { ...all[s], points: [...list(all[s].points), { x: 0, y: 0 }] }) };
   }
   if (to === at.s) return data;
   const out = dropDot(data, r);
   const all = to < 0 ? [...seriesOf(out), { name, points: [] as unknown[] }] : seriesOf(out);
-  if (all.length > SERIES_MAX) return data;
+  if (all.length > seriesMax(chartKind(data))) return data;
   const s = to < 0 ? all.length - 1 : to;
   const series = changed(all as Series[], s, { ...all[s], points: [...list(all[s].points), at.point] });
   return { ...out, series: series.filter((one, k) => k !== at.s || list(one.points).length) };
 }
 /** What a dot says, by its column where they're typed in. The first is its group. */
-export const DOT = ["", "x", "y", "label"] as const;
+export const dotFields = (data: Data): readonly string[] => (chartKind(data) === "bubble" ? ["", "x", "y", "size", "label"] : ["", "x", "y", "label"]);
+/** What's typed for one of these, or undefined when it can't be that. */
+export function typedDot(field: string, typed: string): string | number | undefined {
+  if (field === "x" || field === "y") return numberIn(typed) ?? undefined;
+  if (field !== "size") return typed;
+  const n = numberIn(typed);
+  return n === null ? "" : n === undefined || n < 0 ? undefined : n;
+}
 /** Rows of dots from a spreadsheet, from one of these columns on. */
 export function fillDots(data: Data, r: number, c: number, grid: readonly (readonly string[])[]): Data {
   let out = data;
+  const fields = dotFields(data);
   grid.forEach((row, i) =>
     row.forEach((typed, k) => {
-      const field = DOT[c + k];
-      const value = field === "label" ? typed : field && numberIn(typed);
-      if (field && value != null) out = withPoint(out, r + i, { [field]: value });
+      const field = fields[c + k];
+      const value = field ? typedDot(field, typed) : undefined;
+      if (field && value !== undefined) out = withPoint(out, r + i, { [field]: value });
     }),
   );
   if (c) return out;
@@ -417,33 +450,6 @@ export function fillDots(data: Data, r: number, c: number, grid: readonly (reado
   });
   return out;
 }
-/** One of another kind says the same, as far as that has a place for it. */
-export function asChart(data: Data, kind: ChartKind): Data {
-  const was = chartKind(data);
-  if (was === kind) return data;
-  if (kind === "scatter") {
-    const { x: _, ...rest } = data;
-    const labels = labelsOf(data);
-    const series = seriesOf(data).map(({ values, ...one }) => ({
-      ...one,
-      points: list(values).flatMap((y, i) => {
-        if (typeof y !== "number") return [];
-        const n = numberIn(wordsOf(labels[i]));
-        return [{ x: n ?? i + 1, y, ...(n == null && labels[i] ? { label: labels[i] } : {}) }];
-      }),
-    }));
-    return { ...rest, kind, series };
-  }
-  if (was !== "scatter") return { ...data, kind };
-  const all = pointsOf(data);
-  const labels = [...new Map(all.map(({ point }) => [wordsOf(point.label ?? point.x), point])).entries()].sort(([, a], [, b]) => Number(a.x) - Number(b.x)).map(([label]) => label);
-  const series = seriesOf(data).map(({ points, ...one }) => ({
-    ...one,
-    values: labels.map((label) => list(points).filter(record).find((point) => wordsOf(point.label ?? point.x) === label)?.y ?? null),
-  }));
-  return { ...data, kind, x: labels.map((label) => typedAs(label, undefined)), series };
-}
-
 /* ---------- lines, options, boxes and arrows ---------- */
 
 /** One may be no more than its words. */
@@ -504,6 +510,25 @@ export const addArrow = (data: Data, from: string, to: string): Data =>
   arrowsOf(data).length >= 60 ? data : { ...data, edges: [...arrowsOf(data), { from, to }] };
 export const withArrow = (data: Data, i: number, fields: Record<string, unknown>): Data => ({ ...data, edges: changed(arrowsOf(data), i, withFields(arrowsOf(data)[i], fields)) });
 export const dropArrow = (data: Data, i: number): Data => ({ ...data, edges: without(arrowsOf(data), i) });
+/** An arrow with another end. One that would go back to the box it's from is turned around instead. */
+export function bent({ from, to }: { from?: unknown; to?: unknown }, end: "from" | "to", box: string): { from: unknown; to: unknown } {
+  const [other, now] = end === "from" ? [to, from] : [from, to];
+  if (box === other && now !== other) return { from: to, to: from };
+  return end === "from" ? { from: box, to } : { from, to: box };
+}
+/** The boxes that an end of an arrow may go to: not where another arrow is already, which it would lie on. */
+export function endsOf(data: Data, i: number, end: "from" | "to"): string[] {
+  const arrows = arrowsOf(data);
+  const taken = (one: { from: unknown; to: unknown }) => arrows.some(({ from, to }, n) => n !== i && from === one.from && to === one.to);
+  return boxesOf(data).map(boxId).filter((box) => box === arrows[i][end] || !taken(bent(arrows[i], end, box)));
+}
+/** Where a new arrow goes: between the last two boxes if none is there, or else between the first two that have none. */
+export function freeArrow(data: Data): [from: string, to: string] | undefined {
+  const all = boxesOf(data).map(boxId);
+  const pairs = all.flatMap((from, i) => all.slice(i + 1).map((to): [string, string] => [from, to]));
+  const taken = new Set(arrowsOf(data).map(({ from, to }) => JSON.stringify([from, to])));
+  return [...pairs.slice(-1), ...pairs, ...pairs.map(([a, b]): [string, string] => [b, a])].find((pair) => !taken.has(JSON.stringify(pair)));
+}
 
 /* ---------- a new one ---------- */
 
@@ -522,18 +547,22 @@ export const SORTS: readonly Sort[] = [
   { type: "chart", label: "Chart", icon: "chart", width: "half", data: { kind: "bar", x: [], series: [{ name: "", values: [] }] } },
   { type: "table", label: "Table", icon: "table", width: "half", data: { columns: ["Name", "Value"], rows: [] } },
   { type: "list", label: "List", icon: "bullet", width: "third", data: { items: [] } },
-  { type: "tasks", label: "To-dos", icon: "todo", width: "half", data: { items: [] } },
+  { type: "tasks", label: "Tasks", icon: "todo", width: "half", data: { items: [] } },
   { type: "doc", label: "Text", icon: "doc", width: "two-thirds", data: { text: "" } },
   { type: "link", label: "Link", icon: "link", width: "third", data: { url: "https://" } },
   { type: "options", label: "Options to pick from", icon: "choice", width: "two-thirds", data: { items: [] } },
   { type: "diagram", label: "Boxes and arrows", icon: "diagram", width: "half", data: { nodes: [], edges: [] } },
   { type: "filter", label: "Filter", icon: "filter", data: { values: [], all: "All" } },
+  { type: "filter", label: "Search box", icon: "search", data: { kind: "search" } },
   { type: "html", label: "Live block", icon: "code", width: "half", data: { html: "" } },
 ];
 /** What queries that ask by time go by. */
 export const TIME: Sort = { id: "range", type: "filter", label: "Time filter", icon: "date", data: { kind: "time", values: ["24h", "7d", "30d"] } };
 /** What a panel is called where it has no title. */
-export const sortOf = ({ type }: Pick<Panel, "type">): string => SORTS.find((sort) => sort.type === type)?.label ?? type;
+export const sortOf = ({ type, data }: Pick<Panel, "type" | "data">): string => {
+  const all = SORTS.filter((sort) => sort.type === type);
+  return (all.find((sort) => sort.data.kind === data?.kind) ?? all[0])?.label ?? type;
+};
 
 /* ---------- what's pasted ---------- */
 

@@ -1,6 +1,6 @@
 import { hasBox, LINE, plain, type ArrowEl, type El } from "./board.js";
 import type { Rect } from "./board-route.js";
-import { jsonObject } from "./files.js";
+import { jsonObject } from "./data.js";
 
 export function readBoard(source: string) {
   const raw = jsonObject(source);

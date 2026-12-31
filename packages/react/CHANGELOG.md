@@ -14,9 +14,21 @@ People can edit all seven types, and save slides as PowerPoint files and docs as
   - **Sheets.** People can type in cells and write formulas, color cells and their words, merge cells and make charts, with buttons in the bar and in the menus. A chart is dragged and resized on the sheet, and a pane beside it changes its kind, title, series and colors.
   - **Whiteboards.** People can draw, move and change shapes, notes, text, arrows, tables and pictures. They can also add, name, duplicate, reorder and delete pages, and move what's picked to another one.
   - **Slides.** People can pick, move and resize everything on a slide, add and replace pictures, and lay a slide out in another way after seeing it in each. New slides come in eight layouts.
+- **Editors in an app's own pages.** An app that has its own pages, comments and saving can use the editors there. The README says [how](README.md#use-the-editors-in-an-apps-own-pages).
+  - `as` names the editor for an app that knows what a package is, and `preview` shows a page, a canvas or files as the app does.
+  - `doc` adds an app's comments, suggestions, names and tools to a doc, also for somebody who can only read it. `panels` lets an app draw or fill some of a dashboard's panels itself.
+  - `readOnly` shows a package that nobody can change. `at` and `onPlace` say where somebody is in it. `onPicture` and `onFile` let an app keep the pictures and files that people add.
+  - An app that throws `Refused` in `onChange` has the change taken back, and the person reads why. `mergeFiles` puts somebody's changes into what others saved in between. `loadEditor` loads an editor before it's needed.
+  - `openEditor` from `@open-relics/react/editor/standalone/sheet`, `…/slides` and `…/whiteboard` opens an editor in a page of its own, without React.
 - **Formulas.** The sheet editor calculates them with `@open-relics/formulas`, a package of its own, since it's 4.5 MB. Without it, people can still edit a sheet, and its formulas keep the values they have.
 - **Word and PowerPoint files.** `docToDocx` from `@open-relics/react/docx` and `deckToPptx` from `@open-relics/react/pptx` write files to be edited there. The command `open-relics-export` does the same without an app. The README has [what goes over and what doesn't](README.md#save-as-word-or-powerpoint).
+- **Charts.** A dashboard's chart has 18 more kinds: `area`, `combo` (bars with lines), `pie`, `donut`, `funnel`, `waterfall`, `histogram`, `box`, `bubble`, `heatmap`, `calendar`, `radar`, `multiples`, `treemap`, `sunburst`, `sankey`, `gantt` and `states`. Bars can go across, with `horizontal: true`. They need no library, and the dashboard editor makes and changes all of them.
+- **Questions.** A click on a table's row, on a chart's mark or on a panel's button can ask the app something, through `host.ask`. The README says [what an app does with one](README.md#questions-from-a-panel).
+- **Filters** take several values with `multiple: true`, or words to search for with `kind: "search"`. `MultiFilter` and `SearchFilter` do that in an app's own filters.
+- **Tables** show numbers, percentages, amounts of money and dates by `formats`, load more rows with `host.loadRows`, and offer them as a file with `host.exportRows`.
+- **Missing data.** A panel says that the viewer has no access, that its source took too long or that some numbers are missing, by its data's `state`.
 - **A dashboard's widgets.** `pageSize` shows a table's rows in pages. With `custom: true`, a time filter takes any two dates. `DateRange` and `readRange` do that in an app's own filters, and `Chart` takes `height`, `formatValue` and `decimals`.
+- **Pictures and line breaks.** `host.pictureUrl` says where a picture that's on the web may come from, whose description is shown otherwise. With `host.breaks`, a new line in Markdown is one on the page too, as in a chat.
 - **Files.** `encodeFiles` gives the bytes of a package's files, to upload or to zip. `decodeFiles` also returns `paths`, the name of every file.
 
 These are drafts, so their fields can change in any release:
@@ -35,8 +47,10 @@ Everything that 0.2.0 exports is still there and takes what it took. These look 
 - **A sheet's numbers** are written in the sheet's language, such as `1234,5` in Portuguese. An amount below zero is `-$310`, where it was `$-310`, and a number without a format has at most 10 decimals. Formats such as `0" kg"` and `#,##0;(#,##0)` are read, and a number in a date's format shows as a date.
 - **A whiteboard** opens on the first page of its list, where it always opened Page 1. Its words stay as they're written, so `$10k to $20k` isn't a formula any more. Arrows, pen lines, shapes and colors are drawn as the format says, and SVG pictures show.
 - **Markdown** says a few things in docs that it didn't. `\$` and `\@` are plain signs, `$5 and $6` are two prices, `<br>` starts a new line, an empty `- [ ]` is a to-do, and `@ana.` is a person and a period. A to-do's box is where another item has its dot.
+- **A chart of a kind that this version doesn't know** says so. It was drawn as a line.
 - **A dashboard's lists** show a line that's only words. What's to do has its note, and who it's for.
 - **Slides** take the rules of `deck.css` that have a `>` in them or are for `:root`, and each connecting line is where it belongs.
+- **A hidden slide**, whose file has `<section hidden>`, isn't in the show, unless all of them are hidden.
 - **A page that's drawn without a frame** keeps what its `<html>` says, such as `dir` or `class="dark"`, and leaves out styles that are only for print. Colors with `light-dark()` show, and a line in an SVG is as wide as it says, also with `0` or `2px`.
 - **Links of a page that's drawn without a frame** look as the page says they do.
 - **A page's background** fills all of what shows it, also in a canvas's screens.

@@ -3,7 +3,14 @@
   max-width: 100%;
   line-height: 1.45;
 }
-.or-reader :is(button, select),
+/* What an app draws itself (./own.tsx) lies there as the rest does, and looks as on the app's own pages. */
+.or-own {
+  display: contents;
+}
+.or-own > iframe {
+  max-width: 100%;
+}
+.or-reader :is(button, select):where(:not(.or-own *)),
 .or-button {
   font: inherit;
   color: inherit;
@@ -384,7 +391,7 @@
 :where(.or-editor) {
   height: clamp(420px, 76vh, 860px);
 }
-.or-editor iframe {
+.or-editor iframe:where(:not(.or-own *)) {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -393,7 +400,7 @@
   border-radius: 14px;
   background: #fff;
 }
-.or-editor[data-theme="dark"] iframe {
+.or-editor[data-theme="dark"] iframe:where(:not(.or-own *)) {
   background: #16191d;
 }
 .or-editor[data-full] {

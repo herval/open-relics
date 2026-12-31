@@ -81,10 +81,10 @@ export class Bar {
             { label: "Send to back", says: "[", run: () => h.stack("back") },
           ]
         : []),
-      ...(h.isMoved ? [{ label: "Put back in its place", run: () => h.putBack() }] : []),
+      ...(h.isMoved ? [{ label: "Put back in place", run: () => h.putBack() }] : []),
       { label: "Size and place…", run: () => this.#sizes() },
       ...(around
-        ? [{ label: "Select the box around it", says: MAC ? "⇧↩" : "Shift+Enter", run: () => h.pick(around) }]
+        ? [{ label: "Select the box around", says: MAC ? "⇧↩" : "Shift+Enter", run: () => h.pick(around) }]
         : []),
       null,
       { label: "Delete", says: MAC ? "⌫" : "Del", bad: true, run: () => h.remove() },

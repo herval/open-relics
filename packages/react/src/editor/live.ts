@@ -7,8 +7,14 @@ import type { Row, RowChange, RowChanges, Rows } from "./rows.js";
 
 const STEPS = 200;
 const HAD = 1_000_000; // rows that they keep as they were, all of them together
-// Why a change can't be made, in words for whoever makes it.
-export class Refused extends Error {}
+/** Why a change can't be made, in words for whoever makes it. */
+export class Refused extends Error {
+  override name = "Refused";
+  /** One from another copy of this package, too. */
+  static is(e: unknown): e is Refused {
+    return e instanceof Error && e.name === "Refused";
+  }
+}
 /** What's said when some of what was typed can't stay. */
 export const LOST = "Somebody else changed the same words just then. Theirs are there now.";
 

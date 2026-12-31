@@ -1,13 +1,15 @@
 // What's over a doc while it's edited: what there is to add, what a block can be done with, how words can look, and what a
 // chip or a formula says.
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { color, filled, hues, inks } from "../../colors.js";
 import type { Choices } from "../../markdown.js";
+import { asApp } from "../../own.js";
 import { beside, Field, Icon, keys, Menu, Popup, Rows, stay, Tool, type At, type Choice } from "../view/ui.js";
-import { alignIn, setBy, sourceOf, type Block, type Doc } from "./blocks.js";
-import { blockEl, isCaret, wordsEl } from "./caret.js";
+import { alignIn, isCallout, setBy, sourceOf, type Block, type Doc } from "./blocks.js";
+import { blockEl, isCaret, samePlace, selectedIn, wordsEl, type Range } from "./caret.js";
 import { choicesFor, choicesOf, plainLabel, withChoices } from "./choices.js";
+import { blockFor } from "./lines.js";
 import { thingIn } from "./draw.js";
 import * as edits from "./edits.js";
 import { find, isHidden, newCode, newRule, newText, shapeOf, type Edit, type Place, type Shape } from "./edits.js";
@@ -16,6 +18,7 @@ import { UNDERLINED } from "./state.js";
 import { newTable, type Align } from "./table.js";
 import { resize } from "./view.js";
 import { tableMenu } from "./tables.js";
+import type { DocAdd } from "./ways.js";
 import { CODE, EM, markOf, oneThing, pictureOf, STRONG, STRUCK, type Mark, type Thing } from "./words.js";
 
 /** The colors that the format names. */
@@ -27,7 +30,7 @@ export const Dot = ({ of }: { of?: string }) => <b className="or-ui-dot" style={
 
 export interface Kind {
   label: string;
-  icon: string;
+  icon: ReactNode;
   /** What else somebody may look for it by. */
   also: string;
   says?: string;
@@ -35,7 +38,12 @@ export interface Kind {
   put?: (doc: Doc, at: Place) => Edit;
   /** What's next, once it's there. */
   then?: (ed: Editing, at: Place) => void;
+  /** It's a file of whoever edits. */
+  file?: true;
+  /** It's the app's. */
+  own?: DocAdd["put"];
 }
+const iconOf = ({ icon }: Kind): ReactNode => (typeof icon === "string" ? <Icon name={icon} /> : icon);
 export const SHAPES: readonly (Kind & { shape: Shape })[] = [
   { label: "Text", icon: "text", also: "paragraph plain words", shape: "text" },
   { label: "Heading 1", icon: "h1", also: "title big #", says: "#", shape: "h1" },
@@ -64,8 +72,8 @@ const among = (thing: Thing) => (doc: Doc, at: Place): Edit => edits.put(doc, at
 const STATUS: Choices = { name: "Status", options: [{ label: "To do" }, { label: "Doing", hue: "blue" }, { label: "Done", hue: "green" }] };
 const MORE: readonly Kind[] = [
   { label: "Table", icon: "table", also: "grid rows columns", put: block(() => newTable(3, 3), ({ id }) => ({ id, cell: [0, 0], at: 0 })) },
-  { label: "Picture", icon: "picture", also: "image photo screenshot", then: (ed) => choose(ed, "image/*") },
-  { label: "File, video or sound", icon: "file", also: "attachment pdf upload audio", then: (ed) => choose(ed) },
+  { label: "Picture", icon: "picture", also: "image photo screenshot", file: true, then: (ed) => choose(ed, "image/*") },
+  { label: "File, video or sound", icon: "file", also: "attachment pdf upload audio", file: true, then: (ed) => choose(ed) },
   { label: "Divider", icon: "rule", also: "line rule hr ---", says: "---", put: block(() => newRule()) },
   { label: "Formula", icon: "formula", also: "equation tex latex math", put: block(() => newCode("math"), before), then: (ed, { id }) => ed.show(id) },
   {
@@ -90,15 +98,19 @@ const MORE: readonly Kind[] = [
   { label: "Contents", icon: "toc", also: "table of contents headings outline", put: block(() => newCode("toc")) },
   { label: "Footnote", icon: "note", also: "reference source", put: edits.footnote },
 ];
-export const KINDS: readonly Kind[] = [...SHAPES, ...MORE];
-export function matching(q: string): Kind[] {
+const more = (ed: Editing): readonly Kind[] => [
+  ...MORE.filter(({ file }) => !file || ed.link.attaches),
+  ...(ed.ways?.adds ?? []).map(({ label, icon, also = "", put }): Kind => ({ label, icon, also, own: put })),
+];
+export function matching(ed: Editing, q: string): Kind[] {
+  const kinds: readonly Kind[] = [...SHAPES, ...more(ed)];
   // To-do is found by todo too.
   const plain = (text: string) => text.toLowerCase().replace(/(\w)-(?=\w)/g, "$1").split(/\s+/).filter(Boolean);
   const words = plain(q);
   const has = (text: string) => words.every((word) => plain(text).some((one) => one.startsWith(word)));
   // Those that are called so come before those that may be.
-  const named = KINDS.filter(({ label }) => has(label));
-  return [...named, ...KINDS.filter((kind) => !named.includes(kind) && has(`${kind.label} ${kind.also}`))];
+  const named = kinds.filter(({ label }) => has(label));
+  return [...named, ...kinds.filter((kind) => !named.includes(kind) && has(`${kind.label} ${kind.also}`))];
 }
 /** A file, or more, of whoever edits. */
 export function choose(ed: Editing, accept = "", once?: (file: File) => void): void {
@@ -152,22 +164,30 @@ export function add(ed: Editing, kind: Kind, after?: number): void {
   } else if (kind.put) edit = kind.put(doc, at);
   ed.do(...(more ?? [edit]));
   ed.focus();
+  if (kind.own) void ed.put(edit.from, kind.own);
   kind.then?.(ed, edit.from);
 }
-export function Slash({ ed }: { ed: Editing }) {
-  const { open } = ed;
-  const typed = open?.is === "add" ? open : null;
-  const found = typed ? matching(typed.q) : [];
+/** What there is for what's typed after a /, or after an @ among the app's names. */
+export function Offers({ ed }: { ed: Editing }) {
+  const { open, ways } = ed;
+  const typed = open?.is === "add" || open?.is === "name" ? open : null;
+  const found: readonly Choice[] =
+    typed?.is === "add"
+      ? matching(ed, typed.q).map((kind) => ({ label: kind.label, says: kind.says, icon: iconOf(kind), run: () => add(ed, kind) }))
+      : typed
+        ? (ways?.names?.find?.(typed.q, typed) ?? []).map((one) => ({ ...one, run: () => ed.name(one) }))
+        : [];
   const none = !!typed && !found.length;
+  const active = Math.min(typed?.active ?? 0, found.length - 1);
   useEffect(() => {
     if (none) ed.over(null);
   }, [ed, none]);
   useEffect(() => {
-    if (!typed) return;
+    if (!typed || none) return;
     ed.keys = (e) => {
       const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-      if (step) ed.over({ ...typed, active: (typed.active + step + found.length) % found.length });
-      else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) add(ed, found[typed.active]);
+      if (step) ed.over({ ...typed, active: (active + step + found.length) % found.length });
+      else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) found[active].run!();
       else return false;
       return true;
     };
@@ -177,19 +197,15 @@ export function Slash({ ed }: { ed: Editing }) {
   });
   if (!typed || none) return null;
   return (
-    <Popup at={ed.rect} close={() => ed.over(null)} label="Add" role="listbox" className="or-ui-menu">
-      <Rows
-        items={found.map(({ label, icon, says }) => ({ label, says, icon: <Icon name={icon} /> }))}
-        active={typed.active}
-        pick={({ label }) => add(ed, KINDS.find((kind) => kind.label === label)!)}
-      />
+    <Popup at={ed.rect} close={() => ed.over(null)} label={typed.is === "add" ? "Add" : (ways?.names?.label ?? "Names")} role="listbox" className="or-ui-menu">
+      <Rows items={found} active={active} pick={({ run }) => run!()} />
     </Popup>
   );
 }
 export function AddMenu({ ed, id, by, close }: { ed: Editing; id: number; by: Element; close: () => void }) {
   const items = (kinds: readonly Kind[]): Choice[] =>
-    kinds.map((kind) => ({ label: kind.label, says: kind.says, icon: <Icon name={kind.icon} />, run: () => add(ed, kind, id) }));
-  return <Menu at={beside(by)} by={by} label="Add a block" close={close} items={[...items(SHAPES), null, ...items(MORE)]} />;
+    kinds.map((kind) => ({ label: kind.label, says: kind.says, icon: iconOf(kind), run: () => add(ed, kind, id) }));
+  return <Menu at={beside(by)} by={by} label="Add a block" close={close} items={[...items(SHAPES), null, ...items(more(ed))]} />;
 }
 
 /* ---------- a block's menu ---------- */
@@ -201,12 +217,34 @@ const SIDES: readonly [Align, string][] = [
 ];
 export function shapes(ed: Editing, ids: readonly number[]): Choice[] {
   const now = ids.map((id) => ed.block(id)).map((one) => one && shapeOf(one));
-  return SHAPES.map(({ label, icon, shape }) => ({
-    label,
-    icon: <Icon name={icon} />,
-    on: now.every((one) => one === shape),
-    run: () => ed.turn(shape, [...ids]),
+  return SHAPES.map((kind) => ({
+    label: kind.label,
+    icon: iconOf(kind),
+    on: now.every((one) => one === kind.shape),
+    run: () => ed.turn(kind.shape, [...ids]),
   }));
+}
+// What a callout may start with. Any other can be typed there.
+const SIGNS: readonly [sign: string, label: string][] = [
+  ["💡", "Idea"],
+  ["ℹ️", "Note"],
+  ["⚠️", "Warning"],
+  ["❗", "Important"],
+  ["❓", "Question"],
+  ["✅", "Done"],
+  ["📌", "Pin"],
+  ["🎯", "Goal"],
+  ["📝", "Draft"],
+  ["🔥", "Urgent"],
+  ["🚧", "In progress"],
+  ["🎉", "Celebration"],
+];
+function signed(ed: Editing, { id, quote }: Block): Choice[] {
+  const text = ed.wordsAt({ id })?.text ?? "";
+  if (!quote || !isCallout(text) || ed.doc.blocks.find((one) => one.quote?.id === quote.id)?.id !== id) return [];
+  const now = text.slice(0, edits.signOf(text)).trim();
+  const signs = () => SIGNS.map(([sign, label]) => ({ label, icon: sign, run: () => ed.do(edits.calledBy(ed.doc, id, sign)) }));
+  return [{ label: "Sign", icon: now, more: signs }];
 }
 export function blockMenu(ed: Editing, id: number, ask: (what: "says") => void): (Choice | null)[] {
   const one = ed.block(id);
@@ -223,23 +261,27 @@ export function blockMenu(ed: Editing, id: number, ask: (what: "says") => void):
     icon: <Icon name={now} />,
     more: () => SIDES.map(([to, label]) => ({ label, on: now === to, run: () => run(to) })),
   });
-  const source = one.kind === "raw" ? "Change its Markdown" : one.kind === "code" && /^math\b/.test(one.lang) ? "Change the formula" : one.kind === "code" && /^mermaid\b/.test(one.lang) ? "Change the diagram" : "";
+  const own = ed.ways?.menu?.(blockFor(one)).filter(({ off }) => !off) ?? [];
+  const source = one.kind === "raw" ? "Change the Markdown" : one.kind === "code" && /^math\b/.test(one.lang) ? "Change the formula" : one.kind === "code" && /^mermaid\b/.test(one.lang) ? "Change the diagram" : "";
   return [
+    ...own.map(({ label, icon, run }) => ({ label, icon, run })),
+    null,
     ...(one.kind === "table" ? tableMenu(ed, id) : []),
     source ? { label: source, icon: <Icon name="pen" />, run: () => ed.show(id) } : null,
     ...(picture
       ? [
-          { label: "Replace…", icon: <Icon name="picture" />, run: () => choose(ed, "", (file) => void replace(ed, id, file)) },
+          ed.link.attaches ? { label: "Replace…", icon: <Icon name="picture" />, run: () => choose(ed, "", (file) => void replace(ed, id, file)) } : null,
           { label: "Description…", icon: <Icon name="text" />, run: () => ask("says") },
           sides(picture.align ?? "left", (to) => set({ align: to === "left" ? undefined : to })),
-          ...(picture.width ? [{ label: "As large as it is", icon: <Icon name="size" />, run: () => resize(ed, one, undefined) }] : []),
+          ...(picture.width ? [{ label: "Original size", icon: <Icon name="size" />, run: () => resize(ed, one, undefined) }] : []),
         ]
       : []),
     null,
-    all.every((b) => (b.kind === "text" && !ed.isPicture(b) && b.note === undefined) || (b.kind === "code" && ed.typesIn(b)))
+    all.every((b) => (b.kind === "text" && !edits.isThing(b, ed.names) && b.note === undefined) || (b.kind === "code" && ed.typesIn(b)))
       ? { label: "Turn into", icon: <Icon name="text" />, more: () => shapes(ed, ids) }
       : null,
     sided && !picture ? sides(side, (to) => ed.do(edits.aligned(ed.doc, ids, to === "left" ? undefined : to))) : null,
+    ...signed(ed, one),
     null,
     { label: "Duplicate", icon: <Icon name="copy" />, says: keys("Mod+D"), run: () => ed.do(edits.duplicate(ed.doc, ids)) },
     { label: "Move up", icon: <Icon name="up" />, says: keys("Mod+Shift+↑"), run: () => ed.do(edits.nudge(ed.doc, ids, -1)) },
@@ -286,12 +328,32 @@ export function Looks({ ed }: { ed: Editing }) {
     </span>
   );
 }
-// With a finger, the system has its own menu there, and the bar has the looks.
 const touched = () => matchMedia("(pointer: coarse)").matches;
-/** Over what's selected, with a mouse. */
+/** Beside what's selected: how it looks, and what else can be done with it. */
 export function Bubble({ ed }: { ed: Editing }) {
   const sel = useSelected(ed);
   const [pressed, setPressed] = useState(false);
+  // The keyboard is somewhere else by now: in a field of the app's, say.
+  const [away, setAway] = useState(false);
+  // The app did something with this one.
+  const [had, setHad] = useState<Range | null>(null);
+  const done = !!had && !!sel && samePlace(had.anchor, sel.anchor) && samePlace(had.focus, sel.focus);
+  useEffect(() => {
+    if (had && !done) setHad(null);
+  }, [had, done]);
+  useEffect(() => {
+    const moved = () => {
+      const { root } = ed;
+      const { activeElement: on, body } = document;
+      setAway(!on || on === body ? !root || !selectedIn(root) : !root?.contains(on) && !on.closest(".or-ui-pop"));
+    };
+    document.addEventListener("focusin", moved);
+    document.addEventListener("selectionchange", moved);
+    return () => {
+      document.removeEventListener("focusin", moved);
+      document.removeEventListener("selectionchange", moved);
+    };
+  }, [ed]);
   useEffect(() => {
     const down = (e: Event) => ed.root?.contains(e.target as Node) && setPressed(true);
     const up = () => setPressed(false);
@@ -304,15 +366,41 @@ export function Bubble({ ed }: { ed: Editing }) {
       removeEventListener("pointercancel", up, true);
     };
   }, [ed]);
-  if (!sel || isCaret(sel) || pressed || ed.open || ed.source !== null || ed.picked(sel) || touched()) return null;
+  // With a finger, the system has its own menu there, and the bar has the looks, where there's one.
+  const finger = touched();
+  if (!sel || isCaret(sel) || pressed || away || done || ed.open || ed.source !== null || ed.picked(sel)) return null;
   const range = ed.range(sel);
-  if (!range || !edits.pieces(ed.doc, ...range).some(({ from, to }) => to > from)) return null;
-  const ids = ed.selected().map(({ id }) => id);
-  const shape = SHAPES.find((one) => one.shape === shapeOf(ed.block(ids[0])!));
+  if (!range) return null;
+  const looks = !ed.still && !(finger && !ed.ways?.bare) && edits.pieces(ed.doc, ...range).some(({ from, to }) => to > from);
+  const chosen = ed.ways?.tools && ed.chosen();
+  const tools = chosen?.parts.some(({ from, to }) => to > from) ? ed.ways!.tools!(chosen) : [];
+  if (!looks && !tools.length) return null;
+  const [first] = ed.selected();
+  const shape = first && SHAPES.find((one) => one.shape === shapeOf(first));
   return (
-    <Popup at={ed.rect} over middle stays close={() => {}} label="How it looks" role="toolbar" className="or-ui-bubble">
-      {!range[0].cell && <Turner ed={ed} label={shape?.label ?? "Text"} />}
-      <Looks ed={ed} />
+    <Popup at={ed.rect} over={!finger} middle stays close={() => {}} label={looks ? "Look of the words" : "The words"} role="toolbar" className="or-ui-bubble">
+      {looks && !range[0].cell && <Turner ed={ed} label={shape?.label ?? "Text"} />}
+      {looks && <Looks ed={ed} />}
+      {tools.length > 0 && (
+        <span className="or-ui-group">
+          {tools.map(({ label, icon, off, run }) => (
+            <button
+              key={label}
+              type="button"
+              className="or-ui-tool"
+              title={off || label}
+              aria-label={label}
+              disabled={!!off}
+              onClick={() => {
+                setHad(sel);
+                run();
+              }}
+            >
+              {icon ?? label}
+            </button>
+          ))}
+        </span>
+      )}
     </Popup>
   );
 }
@@ -415,12 +503,12 @@ export function LinkPanel({ ed }: { ed: Editing }) {
   return (
     <Popup at={ed.rect} close={shut} label="Link">
       <Field
-        label="Where it goes"
+        label="Address"
         hint="https://…"
         value={had}
         button={had ? "Change" : "Link"}
         done={(typed) => {
-          const href = addressOf(typed);
+          const href = addressOf(typed) ?? (ed.leads(typed.trim()) ? typed.trim() : "");
           if (!href) return setBad(true);
           const mark = markOf({ t: "link", href });
           shut();
@@ -454,10 +542,11 @@ export function LinkTip({ ed }: { ed: Editing }) {
   const on = edits.around(words, from.at, isLink);
   if (!on?.mark.href || from.at === on.from || (from.at === on.to && !on.mark.auto && on.to === words.text.length)) return null;
   const { href } = on.mark;
+  const goes = ed.leads(href);
   return (
     <Popup at={ed.rect} stays close={() => {}} label="Link" className="or-ui-tip">
       <span>{href.replace(/^https?:\/\//, "")}</span>
-      {ed.host?.openLink && /^(?:https?:|mailto:)/i.test(href) && <Tool icon="open" label="Open" run={() => ed.host?.openLink?.(href)} />}
+      {goes && <Tool icon="open" label="Open" run={goes} />}
       <Tool icon="pen" label="Change the link" run={() => ed.over({ is: "link" })} />
     </Popup>
   );
@@ -512,7 +601,7 @@ export function ThingPanel({ ed, place, by }: { ed: Editing; place: Place; by: H
     return (
       <Popup at={at} by={by} close={shut} label="Description">
         <Field
-          label="What it shows"
+          label="Description"
           value={thing.says}
           done={(says) => {
             shut();
@@ -611,7 +700,7 @@ function Formula({ at, by, tex, host, set, close }: {
         <button type="submit" className="or-ui-go">
           Done
         </button>
-        {host?.renderBlock && said && <p className="or-ui-shows">{host.renderBlock("inlineMath", said)}</p>}
+        {host?.renderBlock && said && <p className="or-ui-shows">{asApp(host.renderBlock("inlineMath", said), "span")}</p>}
       </form>
     </Popup>
   );
@@ -624,9 +713,11 @@ export function Gutter({ ed, page }: { ed: Editing; page: React.RefObject<HTMLDi
   const [on, setOn] = useState<number | null>(null);
   const [adds, setAdds] = useState<{ id: number; by: Element } | null>(null);
   const [drop, setDrop] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [, measured] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const menu = ed.open?.is === "block" ? ed.open.id : null;
   const id = menu ?? adds?.id ?? on;
+  const shows = id !== null;
   useEffect(() => {
     const el = page.current;
     if (!el) return;
@@ -647,6 +738,13 @@ export function Gutter({ ed, page }: { ed: Editing; page: React.RefObject<HTMLDi
       el.removeEventListener("keydown", type);
     };
   }, [ed, page]);
+  // What's above it may grow without the doc being drawn again: a picture that's there at last, or something of the app's.
+  useEffect(() => {
+    if (!shows || !ed.root) return;
+    const seen = new ResizeObserver(() => measured((n) => n + 1));
+    seen.observe(ed.root);
+    return () => seen.disconnect();
+  }, [ed, shows]);
   // Beside its first line, wherever that is now.
   useLayoutEffect(() => {
     const [el, to, own] = [id !== null && ed.root && blockEl(ed.root, id), page.current, box.current];
@@ -656,7 +754,10 @@ export function Gutter({ ed, page }: { ed: Editing; page: React.RefObject<HTMLDi
     const [a, b] = [line.getBoundingClientRect(), to.getBoundingClientRect()];
     const high = Math.min(a.height, Number.parseFloat(style.lineHeight) || 24);
     own.style.top = `${a.top - b.top + (Number.parseFloat(style.paddingTop) || 0) + high / 2 - 14}px`;
-    own.style.left = `${ed.root!.getBoundingClientRect().left - b.left - 54}px`;
+    const { left } = ed.root!.getBoundingClientRect();
+    own.style.left = `${left - b.left - 54}px`;
+    // An app's own page may have no room for them.
+    own.style.visibility = ed.ways?.bare && left < 54 ? "hidden" : "";
   });
   function grab(e: React.PointerEvent<HTMLButtonElement>) {
     if (e.button || id === null) return;

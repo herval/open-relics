@@ -1,20 +1,30 @@
 // What a cell looks like: as the reader has it (../../../sheet.tsx). A tick for true and false, a dropdown's options in
-// their colors, a number at the end, and words with their bold, italic and links.
+// their colors, people, a number at the end, and words with their bold, italic and links.
 
-import { color } from "../../../colors.js";
+import { color, readable } from "../../../colors.js";
 import { cellNumber } from "../../../sheet-cells.js";
-import { isFormula, optionsOf, typeOf, valueOf } from "../../workbook/cells.js";
+import { isFormula, isPerson, optionsOf, typeOf, valueOf } from "../../workbook/cells.js";
 import type { Cell, Column, Option } from "../../workbook/cells.js";
 import { shownIn } from "../../workbook/words.js";
 import { el, icon } from "../ui.js";
 
-export function chip(label: string, hue: string | undefined): HTMLElement {
+export function chip(label: string, hue?: string): HTMLElement {
   const c = el("span", "chip", label);
-  c.style.background = color(hue, "#e6eeef");
+  const of = color(hue, "#e6eeef");
+  c.style.setProperty("--of", of);
+  c.style.setProperty("--on", readable(of));
   return c;
 }
 export function chips(options: readonly Option[], labels: readonly string[]): HTMLElement[] {
   return labels.map((label) => chip(label, options.find((o) => o.label === label)?.color));
+}
+const ADDRESS = /^https?:\/\/\S+$/i;
+/** Words that are only an address are a link there. */
+function linked(text: string): Text | HTMLAnchorElement {
+  if (!ADDRESS.test(text)) return new Text(text);
+  const a = el("a", "", text);
+  a.href = text;
+  return a;
 }
 /** What a dropdown's cell has picked. */
 export const picked = (col: Column | undefined, text: string): string[] =>
@@ -80,7 +90,7 @@ export function drawCell(box: HTMLElement, c: Cell | undefined, col: Column | un
   const v = valueOf(c);
   if (isFormula(c) && c.kept) {
     box.classList.add("is-kept");
-    box.title = "This formula can't be calculated here, so it keeps the value it had.";
+    box.title = "This formula can't be calculated here. The value is an older one.";
   }
   if (v == null) return;
   if (typeof v === "boolean") return box.append(tick(v));
@@ -94,12 +104,15 @@ export function drawCell(box: HTMLElement, c: Cell | undefined, col: Column | un
   if (typeOf(col) === "dropdown") return box.append(...chips(optionsOf(col), picked(col, label)));
   if (typeof v === "object" && "error" in v) box.classList.add("is-bad");
   if (col && cellNumber(v) !== null) box.classList.add("is-end");
-  box.append(label);
+  const people = [v].flat().filter(isPerson);
+  if (people.length) box.append(...people.map((p) => chip(p.name)));
+  else box.append(typeof v === "string" ? linked(label) : label);
+  for (const link of box.querySelectorAll("a")) link.tabIndex = -1;
   if (label.length > 24) box.title = label;
 }
 /** All of what a cell holds, for the bar above the grid. A formula is said by main.ts, as its cells go by address there. */
 export function drawWhole(box: HTMLElement, c: Cell | undefined, col: Column | undefined, locale: string): void {
   const v = valueOf(c);
   if (v && typeof v === "object" && "markdown" in v) box.replaceChildren(marked(v.markdown));
-  else box.textContent = shownIn(c, col, locale);
+  else box.replaceChildren(linked(shownIn(c, col, locale)));
 }

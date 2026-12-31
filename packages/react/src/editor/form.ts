@@ -63,6 +63,8 @@ export interface Form {
    * they took the cells out that it named, say, while somebody typed over it.
    */
   fit?(patch: RowChanges, had: Rows, now: Rows, ours: Rows): RowChanges;
+  /** For an app that works some of it out by itself: `rows` with that as it's `shown`. */
+  worked?(rows: Rows, shown: Rows): Rows;
   /**
    * The rows that somebody made `now` of, where the app has files: the last of ours that's in it, or what it `had`. `sent`:
    * ours since that, whole, the oldest first, each with what the app showed when it was made (`of`).

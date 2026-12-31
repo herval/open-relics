@@ -14,6 +14,8 @@ export interface Port {
   terminate(): void;
 }
 export interface Of {
+  /** Whether somebody else works it out: the app that has the sheet. */
+  off?(): boolean;
   engine(): Promise<Engine>;
   worker(script: string): Port;
   /** The sheet as it is now, with what its formulas were said to come to. */
@@ -76,14 +78,14 @@ export class Calculator {
     this.#told = false;
     this.#changes = [];
     this.#from = this.#n + 1;
-    this.#on = on || !!this.#port;
+    this.#on = !this.#of.off?.() && (on || !!this.#port);
     if (this.#on) this.#next();
     if (this.#on && this.#none) this.#of.turned();
   }
   /** It's changed, in one go. `formula`: there's one in it. -> whether it's going to say what comes of it. */
   hear(changes: readonly Change[], formula: boolean): boolean {
-    const first = formula && !this.#on;
-    this.#on ||= formula;
+    const first = formula && !this.#on && !this.#of.off?.();
+    this.#on ||= first;
     if (!this.#on) return false;
     if (this.#told) this.#changes.push(...changes);
     this.#next();

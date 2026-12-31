@@ -62,6 +62,7 @@ const DRAWN: Record<string, string> = {
   chart: "M5 19v-8M12 19V5M19 19v-6",
   doc: "M7 4h7l4 4v12H7zM14 4v4h4M10 12h5M10 15.5h5",
   filter: "M5 6.5h14M8 12h8M10.5 17.5h3",
+  search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM14.5 14.5 19.5 19.5",
   screen: "M7 4h10v16H7zM10.5 17.2h3",
   sticky: "M5 5h14v9l-5 5H5zM19 14h-5v5",
   section: "M4.5 9h15v10h-15zM4.5 5.5h6",
@@ -237,6 +238,8 @@ export interface Choice {
   bad?: boolean;
   /** What it does goes on in the menu's place. */
   stays?: boolean;
+  /** All that its row shows, in place of the icon and the words. */
+  row?: ReactNode;
 }
 /** A line between two groups is null, and there's none at an end or beside another. */
 const lined = (items: readonly (Choice | null)[]): (Choice | null)[] =>
@@ -268,10 +271,14 @@ export function Rows({ items, active, pick, id }: {
         tabIndex={-1}
         onClick={() => pick(item)}
       >
-        {ticks ? <i>{item.on && <Icon name="check" size={16} />}</i> : item.icon !== undefined && <i>{item.icon}</i>}
-        <span>{item.label}</span>
-        {item.says && <small>{item.says}</small>}
-        {item.more && <Icon name="next" size={16} />}
+        {item.row ?? (
+          <>
+            {ticks ? <i>{item.on && <Icon name="check" size={16} />}</i> : item.icon !== undefined && <i>{item.icon}</i>}
+            <span>{item.label}</span>
+            {item.says && <small>{item.says}</small>}
+            {item.more && <Icon name="next" size={16} />}
+          </>
+        )}
       </button>
     ) : (
       <hr key={i} />

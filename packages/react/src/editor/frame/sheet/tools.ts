@@ -35,6 +35,7 @@ export class Tools {
   #d: Does;
   #colors: Record<Key, HTMLButtonElement>;
   #merge: HTMLButtonElement;
+  readonly all: readonly HTMLButtonElement[];
   constructor(bar: HTMLElement, d: Does) {
     this.#d = d;
     // They're for the cells, which have the keyboard then: a chart that's picked isn't any more.
@@ -53,14 +54,14 @@ export class Tools {
       if (d.change.splits(area)) d.change.split(area);
       else d.change.merge(area);
     });
-    const all = [
+    this.all = [
       this.#colors.fill,
       this.#colors.color,
       this.#merge,
       button("chart", "Insert chart", () => this.#chart()),
     ];
-    for (const b of all) b.classList.add("of-cells");
-    bar.append(...all);
+    for (const b of this.all) b.classList.add("of-cells");
+    bar.append(...this.all);
   }
   /** As the cell you're at has it, and what's selected. */
   draw(): void {

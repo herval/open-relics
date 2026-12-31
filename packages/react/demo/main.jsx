@@ -9,6 +9,7 @@ import { designSystem } from "@open-relics/react";
 const readers = [...officialReaders, quiz, designSystem];
 const titles = {
   "dashboard-grid": ["Dashboard", "API health"],
+  "dashboard-charts": ["Every chart", "Harbor Coffee, 2026"],
   "dashboard-html": ["HTML dashboard", ""],
   canvas: ["Canvas", "Checkout redesign"],
   slides: ["Slides", "Q3 plan"],
@@ -110,8 +111,8 @@ function Demo() {
         ) : (
           <RelicView files={files} readers={readers} host={shown} />
         )}
-        {active === "doc" && draft && (
-          <textarea aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        {(active === "doc" || active === "dashboard-charts") && draft && (
+          <textarea aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} style={active === "doc" ? undefined : { position: "sticky", bottom: 12, zIndex: 1 }} />
         )}
       </div>
       <footer>{notes[active] ?? "Sample data"}</footer>
