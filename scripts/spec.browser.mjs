@@ -2,6 +2,7 @@
 //   npm run test:spec
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 // The React package has the browser its tests use.
@@ -43,6 +44,22 @@ try {
     assert.equal(await box.locator("svg rect").count(), 2);
     assert.equal(await box.locator("svg image").count(), 0);
     assert.equal(await page.evaluate(() => window.ran), undefined);
+    await close();
+  }
+
+  // The page draws four kinds of chart. Any other is there by its name and its numbers, and none is drawn as another one.
+  {
+    const { box, put, close } = await open("dashboard");
+    const example = JSON.parse(readFileSync(new URL("../examples/dashboard-charts/dashboard.json", import.meta.url), "utf8"));
+    assert.deepEqual(await put({ "dashboard.json": example }), []);
+    const title = (id) => box.locator(".dp", { hasText: example.panels.find((p) => p.id === id).title });
+    assert.match(await title("green").innerText(), /sankey, as its numbers[^]*Colombia[^]*Roastery[^]*14/);
+    assert.match(await title("roasts").innerText(), /box, as its numbers[^]*18\.2, 19\.1/);
+    assert.equal(await title("green").locator("svg").count(), 0);
+    assert.equal(await box.locator(".dp .err").count(), 0);
+    const globe = { id: "g", type: "chart", title: "Shops", data: { kind: '<img src=x onerror="window.ran=1">', series: [{ name: "Shops", values: [4] }] } };
+    assert.match((await put({ "dashboard.json": { layout: "grid", panels: [globe] } })).join(), /a kind of chart this reader doesn't know/);
+    assert.equal(await box.locator(".dp img").count(), 0);
     await close();
   }
 

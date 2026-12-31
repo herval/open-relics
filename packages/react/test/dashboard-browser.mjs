@@ -327,6 +327,136 @@ export async function dashboardTest(browser) {
       await done();
     },
 
+    async function kinds() {
+      const { page, card, named, data, edit, row, until, valid, done } = await open("dashboard-kinds");
+      const kind = (name) => page.getByLabel("Kind of chart").selectOption({ label: name });
+      const was = bakery().panels.find(({ id }) => id === "week").data;
+      await edit("week");
+      // Tried one after another, each of them is drawn, and the first is there again with all that it had.
+      const names = await page.getByLabel("Kind of chart").locator("option").allTextContents();
+      assert.equal(names.length, 22);
+      for (const name of names.filter((name) => name !== "Bars")) {
+        await kind(name);
+        await card("week").locator(".or-chart svg").first().waitFor();
+        assert.equal(await card("week").locator(".or-chart-none, .or-asked").count(), 0, `${name} has something to draw`);
+        await valid();
+      }
+      await kind("Bars");
+      await data("week", was, "As it was before all of them");
+      await page.getByLabel("Across", { exact: true }).check();
+      await until((files) => assert.equal(panelOf(files, "week").data.horizontal, true), "Bars that go across");
+      await kind("Bars and lines");
+      await card("week").getByRole("button", { name: "Wheat: more" }).click();
+      await row("By a scale at the right");
+      await page.getByLabel("Unit at the right").fill("kg");
+      await until((files) => {
+        const { series, right_unit } = panelOf(files, "week").data;
+        assert.deepEqual([series.map(({ line, right }) => [line, right]), right_unit], [[[undefined, undefined], [true, true]], "kg"]);
+      }, "A line with a scale of its own");
+      await kind("Donut");
+      await page.getByLabel("In the middle").fill("244");
+      await page.getByLabel("under that").fill("loaves");
+      await until((files) => assert.deepEqual(panelOf(files, "week").data.center, { value: "244", label: "loaves" }), "What's in the middle");
+      await card("week").locator(".or-chart").getByText("loaves").first().waitFor();
+      await valid();
+
+      await kind("Box plot");
+      await named("Name, row 2").fill("Wheat");
+      await named("Lowest, row 2").fill("10");
+      await named("Middle, row 2").fill("30");
+      await named("Highest, row 2").fill("20");
+      await until((files) => assert.deepEqual(panelOf(files, "week").data.boxes[1], { name: "Wheat", min: 10, q1: 10, median: 20, q3: 20, max: 20 }), "The others give way to what's typed last");
+      await valid();
+
+      await kind("Treemap");
+      const parts = (files) => panelOf(files, "week").data.parts;
+      const at = (await page.getByRole("textbox", { name: /^Part, row/ }).count()) - 1;
+      const line = (n) => `row ${at + n}`;
+      await named(`Part, ${line(1)}`).fill("Cakes");
+      await named(`Part, ${line(2)}`).fill("Carrot");
+      await named(`Value, ${line(2)}`).fill("12");
+      await named(`Part of, ${line(2)}`).fill("Cookies");
+      assert.equal(await named(`Part of, ${line(2)}`).getAttribute("aria-invalid"), "true", "There's no such part");
+      await named(`Part of, ${line(2)}`).fill("Cakes");
+      await until((files) => assert.deepEqual(parts(files).slice(-2), [{ name: "Cakes" }, { name: "Carrot", value: 12, in: "Cakes" }]), "A part in a part");
+      await named(`Part, ${line(1)}`).fill("Sweets");
+      await until((files) => assert.equal(parts(files).at(-1).in, "Sweets"), "What's in it goes along");
+      await valid();
+
+      await kind("Plan");
+      const spans = (files) => panelOf(files, "week").data.spans;
+      await named("What, row 1").fill("Oven");
+      await named("From, row 1").fill("2027-1-4");
+      await named("To, row 1").fill("2027-01-02");
+      assert.equal(await named("To, row 1").getAttribute("aria-invalid"), "true", "It can't end before it starts");
+      await named("To, row 1").fill("2027-01-08");
+      await named("Done, %, row 1").fill("40");
+      await page.getByLabel("Status of this one").selectOption("Warning");
+      await named("After, row 2").fill("Oven");
+      await until((files) => {
+        const [first, second] = spans(files);
+        assert.deepEqual([first, second.after], [{ name: "Oven", start: "2027-01-04", end: "2027-01-08", done: 40, status: "warn" }, ["Oven"]]);
+      }, "What's planned, and what comes after it");
+      await valid();
+
+      await kind("Calendar");
+      await named("Day, row 1").fill("soon");
+      assert.equal(await named("Day, row 1").getAttribute("aria-invalid"), "true");
+      await named("Day, row 1").fill("2027-01-04");
+      await until((files) => assert.equal(panelOf(files, "week").data.x[0], "2027-01-04"), "A day of a calendar");
+      await valid();
+      await done();
+    },
+
+    async function questions() {
+      const { page, press, card, named, edit, menu, row, until, valid, done } = await open("dashboard-questions");
+      const it = (files) => panelOf(files, "stock");
+      await edit("stock");
+      const first = (await card("stock").getByRole("textbox", { name: "Name of column 1" }).inputValue()).trim();
+      await page.getByLabel("A click on a row asks").fill(`Why is {${first}} low?`);
+      await page.getByLabel("Offers its rows as a file").check();
+      await card("stock").getByRole("button", { name: "Left (kg): more" }).click();
+      await row("Shown as");
+      await row("Money");
+      await row("EUR");
+      await until((files) => {
+        const { ask, export: offers, data } = it(files);
+        assert.deepEqual([ask, offers, Object.values(data.formats)], [`Why is {${first}} low?`, true, [{ kind: "currency", currency: "EUR" }]]);
+      }, "A question, its rows as a file, and money in a column");
+      await valid();
+      await menu("sales", "Add a button that asks");
+      await page.keyboard.type("Compare");
+      await named("What button 1 asks").fill("How do sales compare to last week?");
+      const compares = [{ label: "Compare", ask: "How do sales compare to last week?" }];
+      await until((files) => assert.deepEqual(panelOf(files, "sales").buttons, compares), "A button that asks");
+      await named("Button 1").fill("");
+      await page.keyboard.press("Escape");
+      // It's there to be seen, and a press on it here is one on the panel.
+      await press("sales", "Compare");
+      assert.equal(await card("sales").getAttribute("data-open"), "true");
+      await until((files) => assert.deepEqual(panelOf(files, "sales").buttons, compares), "A button has to say something");
+      await valid();
+
+      await edit("product");
+      await page.getByLabel("Takes several").check();
+      await page.getByLabel("Begins with").selectOption("Bread");
+      await until((files) => assert.deepEqual([panelOf(files, "product").data.multiple, json(files).params], [true, { product: ["Bread"] }]), "Several of them at once");
+      await card("product").getByRole("button", { name: "Cakes", exact: true }).click();
+      assert.equal(await card("product").locator('[aria-pressed="true"]').count(), 2);
+      await page.getByLabel("Takes several").uncheck();
+      await until((files) => assert.deepEqual(json(files).params, { product: "Bread" }), "And one again");
+      await page.getByRole("button", { name: "Add a panel" }).first().click();
+      await row("Search box");
+      await page.keyboard.type("Find");
+      await page.getByLabel("Says while it's empty").fill("Flour, sugar…");
+      await until((files) => assert.deepEqual(json(files).panels.find(({ title }) => title === "Find").data, { kind: "search", hint: "Flour, sugar…" }), "A search box");
+      await edit("stock");
+      await page.getByLabel("Find picks rows by").selectOption("Any column");
+      await until((files) => assert.equal(Object.values(it(files).data.match ?? {}).includes("*"), true), "It looks in all of them");
+      await valid();
+      await done();
+    },
+
     async function notes() {
       const { page, press, card, data, until, undo, valid, done } = await open("dashboard-notes");
       await press("note", "on the 24th");
@@ -540,7 +670,7 @@ export async function dashboardTest(browser) {
       await page.keyboard.press("Enter");
       await page.keyboard.type("312");
       await until((files) => assert.deepEqual(json(files).panels, [{ id: "metric", type: "metric", title: "Visitors", width: "quarter", data: { value: 312 } }]), "A number");
-      const kinds = ["Note", "Chart", "Table", "List", "To-dos", "Text", "Link", "Options to pick from", "Boxes and arrows", "Filter", "Live block"];
+      const kinds = ["Note", "Chart", "Table", "List", "To-dos", "Text", "Link", "Options to pick from", "Boxes and arrows", "Filter", "Search box", "Live block"];
       for (const kind of kinds) {
         await page.getByRole("button", { name: "Add a panel" }).first().click();
         await page.locator(".or-ui-row").getByText(kind, { exact: true }).click();
@@ -549,7 +679,7 @@ export async function dashboardTest(browser) {
         await until((files) => assert.equal(json(files).panels.length, kinds.indexOf(kind) + 2), kind);
         await valid();
       }
-      await until((files) => assert.deepEqual(json(files).panels.map(({ type }) => type), ["filter", "metric", "note", "chart", "table", "list", "tasks", "doc", "link", "options", "diagram", "html"]), "Each goes behind the one before");
+      await until((files) => assert.deepEqual(json(files).panels.map(({ type }) => type), ["filter", "filter", "metric", "note", "chart", "table", "list", "tasks", "doc", "link", "options", "diagram", "html"]), "Each goes behind the one before");
       // One that nobody put anything in goes again, and there's nothing to undo of it.
       const before = (await now())[FILE];
       await page.getByRole("button", { name: "Add a panel" }).last().click();

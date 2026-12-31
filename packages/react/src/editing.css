@@ -1051,6 +1051,8 @@
   width: 230px;
 }
 .or-form input[type="checkbox"] {
+  color: inherit;
+  font: inherit;
   flex: none;
   width: 15px;
   height: 15px;
@@ -1078,10 +1080,30 @@
   font: 12.5px/1.6 ui-monospace, monospace;
   resize: vertical;
 }
-.or-form > .or-asked {
-  margin-top: 14px;
+.or-form .or-sets.or-asks .or-set {
+  flex: 0 1 560px;
+}
+.or-form .or-sets.or-asks .or-set > span {
+  flex: none;
+  max-width: 50%;
+}
+.or-form .or-sets.or-asks input {
+  flex: 1;
+  width: auto;
+}
+.or-parts.or-asks input:first-child {
+  flex: 0 1 180px;
+}
+.or-parts.or-asks input:nth-child(2) {
+  flex: 1 1 190px;
+}
+.or-form > .or-asked,
+.or-form .or-asks > .or-asked {
   color: var(--soft);
   font-size: 13px;
+}
+.or-form > .or-asked {
+  margin-top: 14px;
 }
 .or-asked code {
   display: block;

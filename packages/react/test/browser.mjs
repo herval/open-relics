@@ -96,6 +96,17 @@ try {
       await page.locator(".title").getByRole("button", { name: "Done" }).click();
       await page.locator(".or-figure").getByText("99.97").waitFor();
 
+      await click("Every chart");
+      await see("Harbor Coffee, 2026");
+      assert.equal(await page.locator(".or-plot-svg").count(), 22);
+      await check("charts");
+      await button("Explain the autumn").click();
+      assert.equal(await page.getByRole("textbox", { name: "Draft" }).inputValue(), "Why does Market grow from September on, and Quay not?");
+      await click("Edit");
+      await page.getByRole("button", { name: "Edit How long people wait at Station" }).click();
+      await check("charts-editor");
+      await page.locator(".title").getByRole("button", { name: "Done" }).click();
+
       await click("HTML dashboard");
       const dashboard = page.frameLocator("iframe[title=Dashboard]");
       await dashboard.getByText("2026-12-15: 51").waitFor();
